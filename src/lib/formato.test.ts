@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import { formatoFecha, formatoFechaHora, formatoMes, formatoMoneda } from './formato'
+
+describe('formatoMoneda (RNF-12)', () => {
+  it('formatea centavos como $1,500.00', () => {
+    expect(formatoMoneda(150000)).toBe('$1,500.00')
+  })
+  it('conserva centavos y ceros', () => {
+    expect(formatoMoneda(0)).toBe('$0.00')
+    expect(formatoMoneda(5)).toBe('$0.05')
+    expect(formatoMoneda(123456789)).toBe('$1,234,567.89')
+  })
+  it('marca los negativos', () => {
+    expect(formatoMoneda(-150000)).toBe('-$1,500.00')
+  })
+  it('rechaza lo que no sea entero', () => {
+    expect(() => formatoMoneda(10.5)).toThrow(RangeError)
+    expect(() => formatoMoneda(Number.NaN)).toThrow(RangeError)
+  })
+})
+
+describe('formatoFecha y formatoMes (RNF-12)', () => {
+  it('escribe 5 dic 2026 sin cero a la izquierda', () => {
+    expect(formatoFecha('2026-12-05')).toBe('5 dic 2026')
+    expect(formatoFecha('2027-01-31')).toBe('31 ene 2027')
+  })
+  it('escribe el mes siempre con año', () => {
+    expect(formatoMes('2026-12')).toBe('dic 2026')
+    expect(formatoMes('2026-12-01')).toBe('dic 2026')
+    expect(formatoMes('2027-01')).toBe('ene 2027')
+  })
+  it('rechaza fechas inválidas', () => {
+    expect(() => formatoFecha('5/12/2026')).toThrow(RangeError)
+    expect(() => formatoMes('2026-13')).toThrow(RangeError)
+  })
+})
+
+describe('formatoFechaHora (zona de la privada)', () => {
+  it('convierte a America/Monterrey, que en diciembre es UTC-6', () => {
+    expect(formatoFechaHora('2026-12-05T20:30:00Z')).toBe('5 dic 2026, 14:30')
+  })
+  it('cruza el día cuando la zona lo pide', () => {
+    expect(formatoFechaHora('2026-12-06T03:15:00Z')).toBe('5 dic 2026, 21:15')
+  })
+  it('acepta otra zona', () => {
+    expect(formatoFechaHora('2026-12-05T20:30:00Z', 'UTC')).toBe('5 dic 2026, 20:30')
+  })
+  it('no confunde medianoche con 24:00', () => {
+    expect(formatoFechaHora('2026-12-05T06:00:00Z')).toBe('5 dic 2026, 00:00')
+  })
+})
