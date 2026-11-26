@@ -4,6 +4,11 @@
 export const colores = {
   rail: '#0E3B36',
   railText: '#E6F0ED',
+  // Del handoff del lote A (aún no están en DESIGN.md): fila activa, bloque de privada y su borde, esqueletos.
+  railActive: '#21574F',
+  railBlock: '#15463F',
+  railBlockBorder: '#4F7A73',
+  skeleton: '#E1E8E5',
   primary: '#0F5F55',
   primaryHover: '#0B4A42',
   onPrimary: '#FFFFFF',
