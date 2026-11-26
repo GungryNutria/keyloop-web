@@ -7,5 +7,5 @@ export default defineConfig({
     // En desarrollo, /api llega a la API local como lo hará nginx en producción.
     proxy: { '/api': 'http://localhost:3000' },
   },
-  test: { include: ['src/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.{ts,tsx}'] },
 })
