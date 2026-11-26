@@ -19,7 +19,7 @@ TypeScript queda en 5.9 porque `typescript-eslint` (<6.1) y `openapi-typescript`
 | `npm run typecheck` | `tsc -b` |
 | `npm run lint` | ESLint |
 | `npm test` | Vitest (pruebas unitarias en `src/**/*.test.ts`) |
-| `npm run test:e2e` | Playwright a 1366 × 768; hay que instalar antes Chromium con `npx playwright install chromium` |
+| `npm run test:e2e` | Playwright a 1366 × 768 con API simulada; levanta `vite` solo y pide `npx playwright install chromium` la primera vez |
 | `npm run api:tipos -- <url o archivo>` | Genera `src/api/tipos.ts` desde el `openapi.json` de keyloop-api |
 
 Sin argumento ni `OPENAPI_FUENTE`, usa `http://localhost:3000/api/v1/openapi.json`.
@@ -28,13 +28,17 @@ Sin argumento ni `OPENAPI_FUENTE`, usa `http://localhost:3000/api/v1/openapi.jso
 
 ```
 src/
-  api/      cliente openapi-fetch y tipos generados (tipos.ts es un marcador hasta que exista la API)
-  tema/     tema de MUI con los tokens de DESIGN.md, dirección A "Papel de seguridad"
-  lib/      formato de moneda y fechas (zona America/Monterrey)
+  api/        cliente openapi-fetch, errores de la API y tipos generados (tipos.ts, de keyloop-api feat/001-t5-auth)
+  sesion/     sesión (GET/POST/DELETE /sesion), privada activa y secciones del riel por rol
+  tema/       tema de MUI con los tokens de DESIGN.md, dirección A "Papel de seguridad"
+  lib/        formato (moneda y fechas, zona America/Monterrey), atajos de teclado e impresión del ticket
+  componentes/  campo con etiqueta arriba, tecla, estados comunes, avisos, datos sin guardar
+  rutas/      entrar, elegir privada, caja (inicio) y shell/ (riel, selector, encabezado, atajos)
+e2e/          Playwright contra una API simulada (api-falsa.ts) con las personas de F1
 nginx.conf  plantilla: estáticos, /api hacia ${API_INTERNA} y cabeceras de seguridad
 ```
 
-Las pantallas se construyen solo con el diseño aprobado (puerta de diseño). `src/MuestraDelTema.tsx` es una página temporal para ver el tema.
+Las pantallas se construyen solo con el diseño aprobado (puerta de diseño). Las secciones del riel cuya pantalla aún no existe muestran "Esta pantalla todavía no está disponible" (`rutas/Seccion.tsx`).
 
 ## nginx
 
