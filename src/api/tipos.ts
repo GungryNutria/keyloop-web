@@ -1056,7 +1056,7 @@ export interface components {
         CrearUnidadDto: {
             /** Format: uuid */
             calleId: string;
-            edificio?: string;
+            edificio: string;
             interior: string;
         };
         UnidadCreadaDto: {
