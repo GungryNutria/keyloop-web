@@ -1,0 +1,11 @@
+node_modules
+dist
+scripts
+test-results
+playwright-report
+.git
+.env*
+*.md
+Dockerfile
+.dockerignore
+*.tsbuildinfo
