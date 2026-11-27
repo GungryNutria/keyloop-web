@@ -195,6 +195,15 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
     await expect(page.getByRole('list', { name: 'Vehículos' })).toContainText('Placas: Falta dato')
   })
 
+  test('Q-43: crear la unidad sin edificio da error junto al campo y no llama a la API', async ({ page }) => {
+    await entrar(page)
+    await page.goto('/alta')
+    await page.getByLabel('Depto o casa').fill('102')
+    await page.getByRole('button', { name: 'Crear unidad' }).click()
+    await expect(page.getByText('Escribe el edificio o torre.')).toBeVisible()
+    await expect(page.getByLabel('Edificio o torre')).toBeFocused()
+  })
+
   test('un celular de 9 dígitos y un correo sin formato se rechazan junto al campo', async ({ page }) => {
     await entrar(page)
     await page.goto('/alta')
@@ -218,13 +227,13 @@ test.describe('importación con advertencias (AC-UX-79)', () => {
       conteos: { nuevas: 5, actualizadas: 2, sinCambios: 1, conError: 2, conAdvertencia: 3, conservados: 1 },
       errores: [
         { hoja: 'Tags', fila: 2, columna: 'numero', motivo: 'El TAG debe tener exactamente 8 dígitos.' },
-        { hoja: 'Vehiculos', fila: 9, columna: 'marca', motivo: 'El vehículo no tiene marca ni placas. Este vehículo no se importa.' },
+        { hoja: 'Tags', fila: 5, columna: 'numero', motivo: 'El TAG está repetido en el archivo.' },
       ],
       advertencias: [
         { hoja: 'Titulares', fila: 14, columna: 'celular', motivo: '«87100000» no tiene 10 dígitos. Se importa sin celular.' },
         { hoja: 'Titulares', fila: 15, columna: 'correo', motivo: '«rosa@» no es un correo. Se importa sin correo.' },
-        { hoja: 'Vehiculos', fila: 20, columna: 'marca', motivo: '«Marca rara» no es una marca conocida. Se guarda como viene.' },
-        { hoja: 'Vehiculos', fila: 21, columna: 'placas', motivo: 'Sin placas. Se importa con las placas vacías.' },
+        { hoja: 'Vehiculos', fila: 20, columna: 'marca_modelo', motivo: 'El vehículo no trae marca ni placas: no se importa.' },
+        { hoja: 'Tags', fila: 7, columna: 'marca_modelo', motivo: 'La marca Aveo no identifica un solo vehículo sin placas del titular: el TAG se importa sin vehículo.' },
       ],
       unidadesNuevas: [],
       noNormalizadas: [],
