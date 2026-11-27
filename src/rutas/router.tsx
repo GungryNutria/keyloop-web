@@ -8,7 +8,10 @@ import { claveSesion, salir, useSesion, type SesionVista } from '../sesion/sesio
 import { Caja } from './Caja'
 import { ElegirPrivada } from './ElegirPrivada'
 import { Entrar } from './Entrar'
+import { Configuracion } from './configuracion/Configuracion'
+import { Plataforma } from './plataforma/Plataforma'
 import { Seccion } from './Seccion'
+import { Tickets } from './Tickets'
 import { Shell } from './shell/Shell'
 
 // Escucha lo que cualquier llamada a la API dispare: la sesión venció (401) o falta elegir privada (409).
@@ -79,8 +82,8 @@ function Inicio({ sesion }: { sesion: SesionVista }) {
   return sesion.usuario.rol === 'operador' ? <Navigate to="/plataforma" replace /> : <Caja />
 }
 
-function Pantalla({ id }: { id: string }) {
-  return <ConSesion requierePrivada={false}>{(s) => <Seccion id={id} sesion={s} />}</ConSesion>
+function Pantalla({ id, pantalla }: { id: string; pantalla?: (s: SesionVista) => ReactNode }) {
+  return <ConSesion requierePrivada={false}>{(s) => <Seccion id={id} sesion={s}>{pantalla?.(s)}</Seccion>}</ConSesion>
 }
 
 export const router = createBrowserRouter([
@@ -104,9 +107,9 @@ export const router = createBrowserRouter([
           { path: 'solicitudes', element: <Pantalla id="solicitudes" /> },
           { path: 'corte', element: <Pantalla id="corte" /> },
           { path: 'carga', element: <Pantalla id="carga" /> },
-          { path: 'reportes', element: <Pantalla id="reportes" /> },
-          { path: 'configuracion', element: <Pantalla id="configuracion" /> },
-          { path: 'plataforma', element: <Pantalla id="plataforma" /> },
+          { path: 'reportes', element: <Pantalla id="reportes" pantalla={(s) => <Tickets sesion={s} />} /> },
+          { path: 'configuracion/:pestana?', element: <Pantalla id="configuracion" pantalla={(s) => <Configuracion sesion={s} />} /> },
+          { path: 'plataforma', element: <Pantalla id="plataforma" pantalla={(s) => <Plataforma sesion={s} />} /> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
       },

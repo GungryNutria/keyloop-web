@@ -1,0 +1,83 @@
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import CircularProgress from '@mui/material/CircularProgress'
+import Typography from '@mui/material/Typography'
+import type { ReactNode } from 'react'
+import { Tecla } from './Tecla'
+
+/** Tarjeta blanca con título, la unidad de composición de las pantallas de administración. */
+export function Panel({ titulo, children, destacado, ...resto }: { titulo?: string; children: ReactNode; destacado?: boolean; 'aria-label'?: string }) {
+  return (
+    <Box
+      component="section"
+      aria-label={titulo}
+      {...resto}
+      sx={{
+        p: 4,
+        bgcolor: 'background.paper',
+        border: destacado ? 2 : 1,
+        borderColor: destacado ? 'primary.main' : 'hairline',
+        borderRadius: 1.5,
+        boxShadow: destacado ? 8 : 'none',
+        m: destacado ? 0 : '1px',
+      }}
+    >
+      {titulo && (
+        <Typography variant="h2" component="h2" sx={{ fontSize: 15, fontWeight: 700, mb: 3 }}>
+          {titulo}
+        </Typography>
+      )}
+      {children}
+    </Box>
+  )
+}
+
+/** Confirmación "antes y después" de un cambio de configuración (capturas B5, B6, B15). */
+export function PanelConfirmar({
+  titulo,
+  filas,
+  nota,
+  cargando,
+  error,
+  onConfirmar,
+  onVolver,
+  textoConfirmar = 'Guardar',
+}: {
+  titulo: string
+  filas?: [string, string][]
+  nota: string
+  cargando?: boolean
+  error?: string | null
+  onConfirmar: () => void
+  onVolver: () => void
+  textoConfirmar?: string
+}) {
+  return (
+    <Panel titulo={titulo} destacado aria-label={titulo}>
+      {filas?.map(([k, v]) => (
+        <Typography key={k} sx={{ display: 'flex', gap: 3 }}>
+          <Box component="span" sx={{ minWidth: 64, color: 'text.secondary' }}>
+            {k}
+          </Box>
+          {v}
+        </Typography>
+      ))}
+      <Typography sx={{ mt: 3 }}>{nota}</Typography>
+      {error && (
+        <Typography role="alert" color="error" sx={{ mt: 2 }}>
+          {error}
+        </Typography>
+      )}
+      <Box sx={{ display: 'flex', gap: 3, mt: 4, justifyContent: 'flex-end' }}>
+        <Button variant="outlined" onClick={onVolver}>
+          Volver
+        </Button>
+        {/* El foco inicial no va en la acción que confirma (patrón de confirmaciones, AC-UX-10). */}
+        <Button variant="contained" onClick={onConfirmar} disabled={cargando} sx={{ gap: 2 }}>
+          {cargando ? <CircularProgress size={18} color="inherit" aria-label="Guardando" /> : textoConfirmar}
+          <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor', opacity: 0.8 }}>Enter</Tecla>
+        </Button>
+      </Box>
+    </Panel>
+  )
+}

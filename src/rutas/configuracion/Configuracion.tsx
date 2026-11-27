@@ -1,0 +1,64 @@
+import Box from '@mui/material/Box'
+import Tab from '@mui/material/Tab'
+import Tabs from '@mui/material/Tabs'
+import Typography from '@mui/material/Typography'
+import { Link, Navigate, useParams } from 'react-router-dom'
+import { SinPermiso } from '../../componentes/Estados'
+import type { SesionVista } from '../../sesion/sesion'
+import { Ciclos } from './Ciclos'
+import { Cobranza } from './Cobranza'
+import { Descuentos } from './Descuentos'
+import { Logo } from './Logo'
+import { Precios } from './Precios'
+import { Usuarios } from './Usuarios'
+
+const PESTANAS = [
+  { id: 'precios', etiqueta: 'Precios' },
+  { id: 'descuentos', etiqueta: 'Descuentos' },
+  { id: 'ciclos', etiqueta: 'Ciclos' },
+  { id: 'cobranza', etiqueta: 'Cobranza' },
+  { id: 'logo', etiqueta: 'Logo' },
+  { id: 'usuarios', etiqueta: 'Usuarios' },
+] as const
+
+const SUBTITULO: Record<string, (privada: string, empresa: string) => string> = {
+  precios: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
+  descuentos: (p) => `Los descuentos son de ${p}; no cambian las otras privadas.`,
+  ciclos: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
+  cobranza: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
+  logo: () => 'El logo de la empresa lo usan todas las privadas que no tienen uno propio.',
+  usuarios: (_p, e) => `Los usuarios son de la empresa ${e}; aquí se les asignan privadas.`,
+}
+
+// FX-14 y FX-15: configuración de la privada activa, en pestañas. Solo el administrador (AC-56).
+export function Configuracion({ sesion }: { sesion: SesionVista }) {
+  const { pestana } = useParams()
+  if (sesion.usuario.rol !== 'administrador') return <SinPermiso pantalla="Configuración" quien="del administrador" rol={sesion.usuario.rol} />
+  const privada = sesion.privadaActiva?.nombre ?? ''
+  if (!PESTANAS.some((p) => p.id === pestana)) return <Navigate to="/configuracion/precios" replace />
+  const id = pestana as (typeof PESTANAS)[number]['id']
+
+  return (
+    <>
+      <Typography variant="h1" component="h1">
+        Configuración de {privada}
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+        {SUBTITULO[id]?.(privada, sesion.empresa?.nombre ?? '')}
+      </Typography>
+      <Tabs value={id} aria-label="Configuración" sx={{ mb: 4, minHeight: 36, '& .MuiTab-root': { minHeight: 36, textTransform: 'none', fontSize: 15 } }}>
+        {PESTANAS.map((p) => (
+          <Tab key={p.id} value={p.id} label={p.etiqueta} component={Link} to={`/configuracion/${p.id}`} />
+        ))}
+      </Tabs>
+      <Box>
+        {id === 'precios' && <Precios />}
+        {id === 'descuentos' && <Descuentos privada={privada} />}
+        {id === 'ciclos' && <Ciclos />}
+        {id === 'cobranza' && <Cobranza />}
+        {id === 'logo' && <Logo sesion={sesion} />}
+        {id === 'usuarios' && <Usuarios sesion={sesion} />}
+      </Box>
+    </>
+  )
+}

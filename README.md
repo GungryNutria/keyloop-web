@@ -43,3 +43,20 @@ Las pantallas se construyen solo con el diseño aprobado (puerta de diseño). La
 ## nginx
 
 `nginx.conf` es una plantilla de la imagen `nginx:alpine`: se copia a `/etc/nginx/templates/default.conf.template` y la imagen sustituye `${API_INTERNA}` (por ejemplo `http://keyloop-api:3000`) al arrancar. El Dockerfile se hace en T-14.
+
+## E2E con la API real
+
+`e2e/shell.spec.ts` usa una API simulada. Las de `e2e/real/` necesitan `keyloop-api` de verdad con el escenario F1 sembrado (contraseña ficticia de F1: `demo-f1-no-real`). Desde el clon de `keyloop-api`, en la rama que se quiera probar:
+
+```bash
+docker run -d --name kl-pg -e POSTGRES_PASSWORD=pg -p 55432:5432 postgres:17
+docker exec kl-pg psql -U postgres -c "CREATE ROLE keyloop_owner LOGIN PASSWORD 'own' CREATEDB CREATEROLE" -c "CREATE DATABASE keyloop OWNER keyloop_owner"
+export APP_ENV=development PORT=3000 APP_ORIGEN=http://localhost:5173 KEYLOOP_HOY=2026-12-05 \
+  DATABASE_URL_MIGRACIONES=postgres://keyloop_owner:own@localhost:55432/keyloop \
+  DATABASE_URL=postgres://keyloop_app:app@localhost:55432/keyloop
+npm run db:migrar
+docker exec kl-pg psql -U postgres -c "ALTER ROLE keyloop_app LOGIN PASSWORD 'app'"
+npm run sembrar:f1 && npm run build && node dist/main.js
+```
+
+Con la API en `http://localhost:3000`: `npx playwright test e2e/real`. Las pruebas crean registros con nombres únicos, así que se pueden repetir; para empezar limpio, se recrea el contenedor.
