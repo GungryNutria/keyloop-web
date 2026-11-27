@@ -22,6 +22,8 @@ export const colores = {
   inputBorder: '#7A8783',
   focus: '#0F5F55',
   error: '#B3261E',
+  // DESIGN.md, "Falta dato" (UX-D6): solo texto e ícono sobre surface (7.1:1) o paper (6.6:1). Nunca fondo ni borde.
+  faltaDato: '#7A4F00',
 } as const
 
 export interface ParDeEstado {

@@ -1,0 +1,133 @@
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
+import { useEffect, useRef, useState } from 'react'
+import { ErrorDeApi } from '../../api/errores'
+import { useAviso } from '../../componentes/Avisos'
+import { VacioDeDato } from '../../componentes/FaltaDato'
+import { mensajeDe } from '../configuracion/datos'
+import { CAMPOS, textoDe, validarCampo, type CampoCompletable } from './campos'
+
+interface Props {
+  campo: CampoCompletable
+  /** Identifica el dato en la página (la ficha puede tener varios vehículos). */
+  clave: string
+  valor: string | null
+  /** true: el vacío se ve "Falta dato"; false: se ve `textoVacio` en tinta secundaria. */
+  marcar: boolean
+  textoVacio?: string
+  /** Lo ven los tres roles de caja (REQ-129), y solo mientras el dato está vacío. */
+  puedeCompletar: boolean
+  onGuardar: (valor: string) => Promise<unknown>
+  /** La API dijo que el dato ya estaba capturado (409): hay que volver a leer la ficha. */
+  onConflicto: () => void
+}
+
+// FX-10 y DESIGN.md, "Completar en línea": abre solo ese campo, en su lugar. Enter guarda, Esc cancela
+// y, al guardar, el foco pasa al siguiente Completar de la página o, si no queda, a la acción principal.
+export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Sin dato', puedeCompletar, onGuardar, onConflicto }: Props) {
+  const def = CAMPOS[campo]
+  const avisar = useAviso()
+  const [editando, setEditando] = useState(false)
+  const [crudo, setCrudo] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [conflicto, setConflicto] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+  const posicion = useRef<number | null>(null)
+  const id = `completar-${clave}`
+
+  // El foco se mueve cuando la ficha ya se pintó con el valor nuevo: el botón guardado ya no existe.
+  useEffect(() => {
+    if (valor === null || posicion.current === null) return
+    const botones = document.querySelectorAll<HTMLElement>('[data-completar]')
+    const destino = botones[posicion.current] ?? document.querySelector<HTMLElement>('[data-accion-principal]:not(:disabled)')
+    posicion.current = null
+    destino?.focus()
+  }, [valor])
+
+  const abrir = (e: { currentTarget: HTMLElement }) => {
+    posicion.current = [...document.querySelectorAll('[data-completar]')].indexOf(e.currentTarget)
+    setCrudo('')
+    setError(null)
+    setConflicto(null)
+    setEditando(true)
+  }
+  const cancelar = () => {
+    posicion.current = null
+    setEditando(false)
+    setTimeout(() => document.getElementById(id)?.focus(), 0)
+  }
+  const guardar = async () => {
+    const r = validarCampo(campo, crudo)
+    if ('error' in r) { setError(r.error); document.getElementById(`${id}-campo`)?.focus(); return }
+    setGuardando(true)
+    try {
+      await onGuardar(r.valor)
+      setEditando(false)
+      avisar(def.guardado)
+    } catch (e) {
+      if (e instanceof ErrorDeApi && e.estado === 409) {
+        posicion.current = null
+        setEditando(false)
+        setConflicto(e.message)
+        onConflicto()
+      } else {
+        setError(mensajeDe(e))
+        document.getElementById(`${id}-campo`)?.focus()
+      }
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  if (editando) {
+    const campoId = `${id}-campo`
+    return (
+      <Box
+        component="span"
+        sx={{ display: 'inline-flex', gap: 1.5, alignItems: 'flex-start', flexWrap: 'wrap' }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelar() }
+          else if (e.key === 'Enter' && (e.target as HTMLElement).closest('input, select')) { e.preventDefault(); void guardar() }
+        }}
+      >
+        <TextField
+          id={campoId}
+          size="small"
+          autoFocus
+          select={!!def.opciones}
+          value={crudo}
+          onChange={(e) => { setCrudo(e.target.value); setError(null) }}
+          error={!!error}
+          helperText={error}
+          inputMode={campo === 'celular' ? 'tel' : undefined}
+          slotProps={{
+            htmlInput: { 'aria-label': def.etiqueta },
+            ...(def.opciones ? { select: { native: true } } : {}),
+            formHelperText: { role: error ? 'alert' : undefined },
+          }}
+          sx={{ minWidth: 200 }}
+        >
+          {def.opciones && [<option key="" value="">Elige…</option>, ...def.opciones.map(([v, t]) => <option key={v} value={v}>{t}</option>)]}
+        </TextField>
+        <Button variant="contained" size="small" disabled={guardando} onClick={() => void guardar()} aria-label={`Guardar ${def.etiqueta}`}>Guardar</Button>
+        <Button variant="text" size="small" onClick={cancelar} aria-label={`Cancelar ${def.etiqueta}`}>Cancelar</Button>
+      </Box>
+    )
+  }
+
+  if (valor !== null && valor !== '') return <>{textoDe(campo, valor)}{conflicto && <Typography component="span" role="alert" color="error" sx={{ ml: 2 }}>{conflicto}</Typography>}</>
+
+  return (
+    <>
+      <VacioDeDato marcar={marcar} texto={textoVacio} />
+      {puedeCompletar && (
+        <Button id={id} data-completar variant="text" size="small" onClick={abrir} aria-label={`Completar ${def.etiqueta}`} sx={{ ml: 1, minHeight: 32 }}>
+          Completar
+        </Button>
+      )}
+      {conflicto && <Typography component="span" role="alert" color="error" sx={{ ml: 2 }}>{conflicto}</Typography>}
+    </>
+  )
+}
