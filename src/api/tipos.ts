@@ -564,6 +564,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/busqueda": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BusquedaController_buscar_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1177,6 +1193,23 @@ export interface components {
             observaciones: string | null;
             anuladoEn: string | null;
             anuladoMotivo: string | null;
+        };
+        ResultadoBusquedaDto: {
+            /** @enum {string} */
+            tipo: "ticket" | "titular" | "tag" | "vehiculo" | "unidad" | "marbete";
+            id: string;
+            titulo: string;
+            coincide: string;
+            exacta: boolean;
+            titularId: string | null;
+            titularNombre: string | null;
+            tipoTitular: string | null;
+            domicilio: string | null;
+            numeroDeTags: number;
+            tagsEnSuspender: number;
+        };
+        RespuestaBusquedaDto: {
+            resultados: components["schemas"]["ResultadoBusquedaDto"][];
         };
     };
     responses: never;
@@ -2296,6 +2329,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    BusquedaController_buscar_v1: {
+        parameters: {
+            query: {
+                q: string;
+                incluirBajas?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaBusquedaDto"];
+                };
             };
         };
     };
