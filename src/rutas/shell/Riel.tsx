@@ -15,12 +15,13 @@ interface Props {
   onAbrirSelector: () => void
   onCerrarSelector: () => void
   onSalir: () => void
+  onCambiarContrasena: () => void
 }
 
 const foco = { '&:focus-visible': { outline: `2px solid ${colores.railText}`, outlineOffset: 2 } }
 
 // Riel fijo de 232 px (DESIGN.md): privada activa arriba, navegación por rol y el usuario al pie.
-export function Riel({ sesion, selectorAbierto, onAbrirSelector, onCerrarSelector, onSalir }: Props) {
+export function Riel({ sesion, selectorAbierto, onAbrirSelector, onCerrarSelector, onSalir, onCambiarContrasena }: Props) {
   const { usuario } = sesion
   const pendientes = useContadorBandeja(sesion)
   return (
@@ -85,9 +86,14 @@ export function Riel({ sesion, selectorAbierto, onAbrirSelector, onCerrarSelecto
         <Typography sx={{ fontSize: 14 }}>
           {usuario.nombre} · {ROL_ETIQUETA[usuario.rol]}
         </Typography>
-        <Button variant="text" onClick={onSalir} sx={{ ...foco, p: 0, minWidth: 0, height: 28, color: colores.railTextMuted, fontWeight: 400 }}>
-          Salir
-        </Button>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 4 }}>
+          <Button variant="text" onClick={onCambiarContrasena} sx={{ ...foco, p: 0, minWidth: 0, height: 28, color: colores.railTextMuted, fontWeight: 400 }}>
+            Cambiar contraseña
+          </Button>
+          <Button variant="text" onClick={onSalir} sx={{ ...foco, p: 0, minWidth: 0, height: 28, color: colores.railTextMuted, fontWeight: 400 }}>
+            Salir
+          </Button>
+        </Box>
         <Typography sx={{ fontSize: 13, color: colores.railTextMuted }}>Keyloop</Typography>
       </Box>
     </Box>
