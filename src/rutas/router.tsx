@@ -10,6 +10,7 @@ import { ElegirPrivada } from './ElegirPrivada'
 import { Entrar } from './Entrar'
 import { Configuracion } from './configuracion/Configuracion'
 import { Plataforma } from './plataforma/Plataforma'
+import { Carga } from './carga/Carga'
 import { Seccion } from './Seccion'
 import { Solicitudes } from './solicitudes/Solicitudes'
 import { Tickets } from './Tickets'
@@ -119,7 +120,7 @@ export const router = createBrowserRouter([
           { path: 'cobranza', element: <Pantalla id="cobranza" /> },
           { path: 'solicitudes', element: <Pantalla id="solicitudes" pantalla={(s) => <Solicitudes sesion={s} />} /> },
           { path: 'corte', element: <Pantalla id="corte" /> },
-          { path: 'carga', element: <Pantalla id="carga" /> },
+          { path: 'carga', element: <Pantalla id="carga" pantalla={(s) => <Carga sesion={s} />} /> },
           { path: 'reportes', element: <Pantalla id="reportes" pantalla={(s) => <Tickets sesion={s} />} /> },
           { path: 'configuracion/:pestana?', element: <Pantalla id="configuracion" pantalla={(s) => <Configuracion sesion={s} />} /> },
           { path: 'plataforma', element: <Pantalla id="plataforma" pantalla={(s) => <Plataforma sesion={s} />} /> },

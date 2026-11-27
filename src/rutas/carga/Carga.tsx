@@ -1,0 +1,162 @@
+import BlockIcon from '@mui/icons-material/Block'
+import CancelIcon from '@mui/icons-material/CancelOutlined'
+import CheckIcon from '@mui/icons-material/Check'
+import LogoutIcon from '@mui/icons-material/Logout'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import LinearProgress from '@mui/material/LinearProgress'
+import Typography from '@mui/material/Typography'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { api } from '../../api/cliente'
+import type { components } from '../../api/tipos'
+import { Cargando, ErrorConReintento, SinPermiso } from '../../componentes/Estados'
+import { Panel } from '../../componentes/Panel'
+import { Tecla } from '../../componentes/Tecla'
+import { descargarArchivo } from '../../lib/descarga'
+import { formatoFechaHora } from '../../lib/formato'
+import { exigir, type SesionVista } from '../../sesion/sesion'
+import { mensajeDe } from '../configuracion/datos'
+
+type Cambio = components['schemas']['CambioCargaDto']
+type Carga = components['schemas']['CargaDto']
+
+const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
+const ESPERA_PROGRESO_MS = 2000
+
+const claveVistaPrevia = ['cargas', 'vista-previa'] as const
+const claveHistorial = ['cargas', 'historial'] as const
+
+const bajarCarga = (id: string) => descargarArchivo(`/api/v1/cargas/${id}/archivo`, 'carga-panel.xlsx')
+
+// Razón de cada salida (la API manda un código). Los motivos de SACADO y CANCELADO que escribió el supervisor
+// y los meses de gracia no vienen en la respuesta: hueco anotado en tasks.md.
+const SALEN: Record<string, { texto: string; Icono: typeof LogoutIcon }> = {
+  SACADO: { texto: 'Salen por SACADO', Icono: LogoutIcon },
+  CANCELADO: { texto: 'Salen por CANCELADO', Icono: CancelIcon },
+  SUSPENDER: { texto: 'Salen por SUSPENDER', Icono: BlockIcon },
+  PENDIENTE_ACTIVAR: { texto: 'Fuera por PENDIENTE DE ACTIVAR', Icono: LogoutIcon },
+  otro: { texto: 'Salen por otra razón', Icono: LogoutIcon },
+}
+const ORDEN_SALEN = ['SACADO', 'CANCELADO', 'SUSPENDER', 'PENDIENTE_ACTIVAR', 'otro']
+const ENTRAN: Record<string, string> = { nuevo: 'TAG nuevo', 'pagó': 'pagó' }
+
+function Grupo({ titulo, icono, cambios, razon }: { titulo: string; icono: ReactNode; cambios: Cambio[]; razon: (c: Cambio) => string }) {
+  return (
+    <Box component="section" aria-label={titulo} sx={{ mb: 2 }}>
+      <Typography component="h3" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>{icono}{titulo} ({cambios.length})</Typography>
+      {cambios.map((c) => (
+        <Typography key={c.tagId} sx={{ pl: 3 }}>
+          <span style={MONO}>{c.numero}</span> · {c.titular ?? 'Sin titular'} · {razon(c)}
+        </Typography>
+      ))}
+    </Box>
+  )
+}
+
+// Captura 13 (T-21) y FX-13: genera la carga al panel, dice qué entra y qué sale respecto a la anterior, y la descarga.
+export function Carga({ sesion }: { sesion: SesionVista }) {
+  const clientes = useQueryClient()
+  const privada = sesion.privadaActiva?.nombre ?? ''
+  const permitido = sesion.usuario.rol === 'supervisor' || sesion.usuario.rol === 'administrador'
+  const vista = useQuery({ queryKey: claveVistaPrevia, enabled: permitido, queryFn: () => exigir(api.POST('/api/v1/cargas/vista-previa')), gcTime: 0 })
+  const historial = useQuery({ queryKey: claveHistorial, enabled: permitido, queryFn: () => exigir(api.GET('/api/v1/cargas')) })
+  const [tardando, setTardando] = useState(false)
+  const [ultima, setUltima] = useState<{ tags: number; segundos: number } | null>(null)
+  const boton = useRef<HTMLButtonElement>(null)
+
+  const generar = useMutation({
+    mutationFn: async () => {
+      const inicio = Date.now()
+      const generada = await exigir(api.POST('/api/v1/cargas'))
+      await bajarCarga(generada.id)
+      return { tags: generada.tags, segundos: Math.max(1, Math.round((Date.now() - inicio) / 1000)) }
+    },
+    onSettled: () => setTardando(false),
+    onSuccess: (r) => {
+      setUltima(r)
+      void clientes.invalidateQueries({ queryKey: ['cargas'] })
+    },
+  })
+  const bajar = useMutation({ mutationFn: bajarCarga })
+
+  // Si tarda más de 2 s se ve el progreso (FX-13 paso 2). La API no da el porcentaje: la barra es indeterminada.
+  useEffect(() => {
+    if (!generar.isPending) return
+    const t = setTimeout(() => setTardando(true), ESPERA_PROGRESO_MS)
+    return () => clearTimeout(t)
+  }, [generar.isPending])
+  useEffect(() => { if (vista.isSuccess) boton.current?.focus() }, [vista.isSuccess])
+
+  if (!permitido) return <SinPermiso pantalla="Carga al panel" quien="del supervisor y el administrador" rol={sesion.usuario.rol} />
+
+  const anterior: Carga | undefined = historial.data?.find((c) => c.id === vista.data?.cargaAnteriorId)
+  const salen = (vista.data?.salen ?? []).reduce<Record<string, Cambio[]>>((g, c) => ({ ...g, [c.motivo]: [...(g[c.motivo] ?? []), c] }), {})
+  const hayCambios = !!vista.data && (vista.data.entran.length > 0 || vista.data.salen.length > 0)
+
+  return (
+    <>
+      <Typography variant="h1" component="h1">Carga al panel de {privada}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>Genera, revisa qué entra y qué sale, y descarga.</Typography>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)', gap: 4, alignItems: 'start', maxWidth: 1200 }}>
+        <Box sx={{ display: 'grid', gap: 3 }}>
+          <Panel titulo={vista.data ? (anterior ? `Resumen contra la carga anterior (${formatoFechaHora(anterior.generadaEn)} · ${anterior.generadaPor.nombre})` : 'Resumen: primera carga') : 'Resumen'}>
+            {vista.isPending && <Cargando filas={4} />}
+            {vista.isError && <ErrorConReintento error={vista.error} onReintentar={() => void vista.refetch()} />}
+            {vista.data && (
+              <>
+                {!vista.data.cargaAnteriorId && <Typography sx={{ mb: 2 }}>Es la primera carga de {privada}: todo aparece como alta.</Typography>}
+                {vista.data.cargaAnteriorId && !hayCambios && <Typography role="status" sx={{ mb: 2 }}>Sin cambios: no entra ni sale ningún TAG respecto a la carga anterior.</Typography>}
+                {vista.data.entran.length > 0 && <Grupo titulo="Entran" icono={<CheckIcon fontSize="small" aria-hidden="true" />} cambios={vista.data.entran} razon={(c) => ENTRAN[c.motivo] ?? c.motivo} />}
+                {ORDEN_SALEN.filter((k) => salen[k]).map((k) => {
+                  const { texto, Icono } = SALEN[k]!
+                  return <Grupo key={k} titulo={texto} icono={<Icono fontSize="small" aria-hidden="true" />} cambios={salen[k]!} razon={() => (k === 'otro' ? 'otra razón' : k)} />
+                })}
+                <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
+                  <Typography component="h3" sx={{ fontWeight: 700 }}>Totales</Typography>
+                  <Typography>{vista.data.filas} filas · {vista.data.tags} TAGs</Typography>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 3, mt: 3 }}>
+                  <Button ref={boton} variant="contained" disabled={generar.isPending} onClick={() => generar.mutate()} sx={{ gap: 2 }}>
+                    Descargar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
+                  </Button>
+                  {ultima && !generar.isPending && <Typography role="status" variant="body2" color="text.secondary">Carga descargada: {ultima.tags} TAGs, generada en {ultima.segundos} s.</Typography>}
+                </Box>
+                {mensajeDe(generar.error) && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(generar.error)}</Typography>}
+              </>
+            )}
+          </Panel>
+          {tardando && (
+            <Panel aria-label="Progreso de la carga">
+              <Typography role="status" sx={{ mb: 1 }}>Generando la carga…</Typography>
+              <LinearProgress aria-label="Generando la carga" />
+            </Panel>
+          )}
+        </Box>
+        <Panel titulo="Historial de cargas">
+          {historial.isPending && <Cargando filas={3} />}
+          {historial.isError && <ErrorConReintento error={historial.error} onReintentar={() => void historial.refetch()} />}
+          {historial.data && (historial.data.length === 0
+            ? <Typography color="text.secondary">Todavía no hay cargas.</Typography>
+            : (
+              <Box component="table" aria-label="Historial de cargas" sx={{ width: '100%', borderCollapse: 'collapse', '& th, & td': { textAlign: 'left', py: 1 }, '& td.num, & th.num': { textAlign: 'right' } }}>
+                <thead><tr><th scope="col">Fecha</th><th scope="col">Usuario</th><th scope="col" className="num">TAGs</th><th scope="col"><span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Descarga</span></th></tr></thead>
+                <tbody>
+                  {historial.data.map((c) => (
+                    <tr key={c.id}>
+                      <td>{formatoFechaHora(c.generadaEn)}</td>
+                      <td>{c.generadaPor.nombre}</td>
+                      <td className="num" style={MONO}>{c.tags}</td>
+                      <td><Button variant="text" size="small" aria-label={`Descargar la carga del ${formatoFechaHora(c.generadaEn)}`} onClick={() => bajar.mutate(c.id)}>Descargar</Button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Box>
+            ))}
+          {mensajeDe(bajar.error) && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(bajar.error)}</Typography>}
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Una carga anterior se descarga igual que se generó. Primera carga: todo aparece como alta.</Typography>
+        </Panel>
+      </Box>
+    </>
+  )
+}

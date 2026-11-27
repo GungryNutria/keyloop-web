@@ -9,6 +9,7 @@ import { Calles } from './Calles'
 import { Ciclos } from './Ciclos'
 import { Cobranza } from './Cobranza'
 import { Descuentos } from './Descuentos'
+import { Importacion } from './Importacion'
 import { Logo } from './Logo'
 import { Precios } from './Precios'
 import { Usuarios } from './Usuarios'
@@ -21,6 +22,7 @@ const PESTANAS = [
   { id: 'logo', etiqueta: 'Logo' },
   { id: 'calles', etiqueta: 'Calles' },
   { id: 'usuarios', etiqueta: 'Usuarios' },
+  { id: 'importar', etiqueta: 'Importar' },
 ] as const
 
 const SUBTITULO: Record<string, (privada: string, empresa: string) => string> = {
@@ -31,6 +33,7 @@ const SUBTITULO: Record<string, (privada: string, empresa: string) => string> = 
   logo: () => 'El logo de la empresa lo usan todas las privadas que no tienen uno propio.',
   calles: (p) => `Las calles son de ${p}; con ellas se arman las claves de las unidades.`,
   usuarios: (_p, e) => `Los usuarios son de la empresa ${e}; aquí se les asignan privadas.`,
+  importar: () => 'Sube calles, titulares, vehículos o TAGs de un Excel o CSV; antes de guardar ves qué pasaría.',
 }
 
 // FX-14 y FX-15: configuración de la privada activa, en pestañas. Solo el administrador (AC-56).
@@ -44,7 +47,7 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
   return (
     <>
       <Typography variant="h1" component="h1">
-        Configuración de {privada}
+        {id === 'importar' ? `Importar a ${privada}` : `Configuración de ${privada}`}
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         {SUBTITULO[id]?.(privada, sesion.empresa?.nombre ?? '')}
@@ -62,6 +65,7 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
         {id === 'logo' && <Logo sesion={sesion} />}
         {id === 'calles' && <Calles />}
         {id === 'usuarios' && <Usuarios sesion={sesion} />}
+        {id === 'importar' && <Importacion privada={privada} />}
       </Box>
     </>
   )
