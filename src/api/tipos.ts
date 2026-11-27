@@ -148,6 +148,422 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tarifas/vigente": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TarifasController_vigente_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tarifas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TarifasController_listar_v1"];
+        put?: never;
+        post: operations["TarifasController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ciclos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CiclosController_listar_v1"];
+        put?: never;
+        post: operations["CiclosController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ciclos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CiclosController_editar_v1"];
+        trace?: never;
+    };
+    "/api/v1/descuentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DescuentosController_listar_v1"];
+        put?: never;
+        post: operations["DescuentosController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/descuentos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DescuentosController_editar_v1"];
+        trace?: never;
+    };
+    "/api/v1/configuracion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ConfiguracionController_leer_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ConfiguracionController_cambiar_v1"];
+        trace?: never;
+    };
+    "/api/v1/configuracion/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ConfiguracionController_ver_v1"];
+        put: operations["ConfiguracionController_subir_v1"];
+        post?: never;
+        delete: operations["ConfiguracionController_quitar_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CallesController_listar_v1"];
+        put?: never;
+        post: operations["CallesController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CallesController_editar_v1"];
+        trace?: never;
+    };
+    "/api/v1/unidades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UnidadesController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/unidades/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["UnidadesController_ficha_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["UnidadesController_editar_v1"];
+        trace?: never;
+    };
+    "/api/v1/titulares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TitularesController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TitularesController_ficha_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["TitularesController_editar_v1"];
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/baja": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TitularesController_baja_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/vehiculos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TitularesController_crearVehiculo_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TitularesController_crearTag_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vehiculos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["VehiculosController_editar_v1"];
+        trace?: never;
+    };
+    "/api/v1/tags/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["TagsController_editar_v1"];
+        trace?: never;
+    };
+    "/api/v1/tags/{id}/estado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TagsController_estado_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tags/{id}/historial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TagsController_historial_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cobro/propuesta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CobroController_propuesta_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cobro/vista-previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CobroController_vistaPrevia_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TicketsController_listar_v1"];
+        put?: never;
+        post: operations["TicketsController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TicketsController_detalle_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TicketsController_verPdf_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -261,6 +677,506 @@ export interface components {
             modalidadCobro: string;
             /** Format: uuid */
             copiarConfiguracionDe?: string;
+        };
+        TarifaDto: {
+            id: string;
+            vigenteDesde: string;
+            mensualResidente: number;
+            mensualProveedor: number;
+            mensualPersonalEspecial: number;
+            cicloEscolar: number;
+            nuevoTag: number;
+            reposicion: number;
+            portaTag: number;
+            anualidadMesesCobrados: number;
+            ivaBp: number;
+        };
+        CrearTarifaDto: {
+            mensualResidente: number;
+            mensualProveedor: number;
+            mensualPersonalEspecial: number;
+            cicloEscolar: number;
+            nuevoTag: number;
+            reposicion: number;
+            portaTag: number;
+            anualidadMesesCobrados: number;
+            ivaBp: number;
+            vigenteDesde?: string;
+        };
+        CicloDto: {
+            id: string;
+            nombre: string;
+            inicio: string;
+            fin: string;
+        };
+        CrearCicloDto: {
+            nombre: string;
+            inicio: string;
+            fin: string;
+        };
+        EditarCicloDto: {
+            nombre?: string;
+            inicio?: string;
+            fin?: string;
+        };
+        DescuentoDto: {
+            id: string;
+            nombre: string;
+            /** @enum {string} */
+            tipo: "monto" | "porcentaje";
+            valor: number;
+            /** @enum {string} */
+            aplicaA: "reposicion" | "mensualidades" | "porta_tag" | "nuevo_tag";
+            activo: boolean;
+        };
+        CrearDescuentoDto: {
+            nombre: string;
+            /** @enum {string} */
+            tipo: "monto" | "porcentaje";
+            valor: number;
+            /** @enum {string} */
+            aplicaA: "mensualidades" | "porta_tag" | "nuevo_tag" | "reposicion";
+            activo?: boolean;
+        };
+        EditarDescuentoDto: {
+            nombre?: string;
+            /** @enum {string} */
+            tipo?: "monto" | "porcentaje";
+            valor?: number;
+            /** @enum {string} */
+            aplicaA?: "mensualidades" | "porta_tag" | "nuevo_tag" | "reposicion";
+            activo?: boolean;
+        };
+        MetodosPagoDto: {
+            activos: ("efectivo" | "tarjeta" | "transferencia")[];
+            /** @enum {string} */
+            porOmision: "efectivo" | "tarjeta" | "transferencia";
+        };
+        ConfiguracionDto: {
+            privadaId: string;
+            nombre: string;
+            mesesGracia: number;
+            diasAviso: number;
+            /** @enum {string} */
+            formatoTicket: "carta" | "80mm";
+            textoAgradecimiento: string | null;
+            textoPublicitario: string | null;
+            categoriasCarga: {
+                [key: string]: unknown;
+            };
+            topeVigenciaEscolarMeses: number;
+            metodosPago: components["schemas"]["MetodosPagoDto"];
+        };
+        CategoriasCargaDto: {
+            organizacion?: {
+                [key: string]: string;
+            };
+            nombre?: {
+                [key: string]: string;
+            };
+        };
+        EditarConfiguracionDto: {
+            mesesGracia?: number;
+            diasAviso?: number;
+            /** @enum {string} */
+            formatoTicket?: "carta" | "80mm";
+            textoAgradecimiento?: string;
+            textoPublicitario?: string;
+            categoriasCarga?: components["schemas"]["CategoriasCargaDto"];
+            topeVigenciaEscolarMeses?: number;
+            metodosPago?: components["schemas"]["MetodosPagoDto"];
+        };
+        CalleDto: {
+            id: string;
+            nombre: string;
+            claveCorta: string;
+        };
+        CrearCalleDto: {
+            nombre: string;
+            claveCorta: string;
+        };
+        EditarCalleDto: {
+            nombre?: string;
+            claveCorta?: string;
+        };
+        CrearUnidadDto: {
+            /** Format: uuid */
+            calleId: string;
+            edificio?: string;
+            interior: string;
+        };
+        UnidadCreadaDto: {
+            id: string;
+            clave: string;
+        };
+        TagVistaDto: {
+            id: string;
+            numero: string;
+            pagadoHasta: string | null;
+            /** @enum {string} */
+            estadoCobranza: "OK" | "AVISAR" | "MOROSO" | "SUSPENDER" | "SIN_PAGO";
+            mesesAtraso: number;
+            /** @enum {string} */
+            estadoAdmin: "activo" | "sacado" | "cancelado" | "pendiente_activar";
+            sinCobro: boolean;
+        };
+        TitularEnUnidadDto: {
+            id: string;
+            nombre: string;
+            tipo: string;
+            estado: string;
+            tags: components["schemas"]["TagVistaDto"][];
+        };
+        UnidadFichaDto: {
+            id: string;
+            clave: string;
+            calle: string;
+            edificio: string | null;
+            interior: string;
+            titulares: components["schemas"]["TitularEnUnidadDto"][];
+        };
+        EditarUnidadDto: {
+            /** Format: uuid */
+            calleId?: string;
+            edificio?: string;
+            interior?: string;
+        };
+        VehiculoNuevoDto: {
+            marcaModelo?: string;
+            placas?: string;
+        };
+        TagNuevoDto: {
+            numero: string;
+            vehiculoIndice?: number;
+        };
+        CrearTitularDto: {
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar" | "visita_programada" | "personal_especial";
+            nombre: string;
+            celular?: string;
+            correo?: string;
+            /** Format: uuid */
+            unidadId?: string;
+            tenencia?: string;
+            razonSocial?: string;
+            conFactura?: boolean;
+            escuela?: string;
+            puesto?: string;
+            alumno?: string;
+            nivel?: string;
+            dependenciaMotivo?: string;
+            comentarios?: string;
+            vehiculos?: components["schemas"]["VehiculoNuevoDto"][];
+            tags?: components["schemas"]["TagNuevoDto"][];
+        };
+        UnidadResumenDto: {
+            id: string;
+            clave: string;
+        };
+        VehiculoVistaDto: {
+            id: string;
+            marcaModelo: string | null;
+            placas: string;
+            marbete: string | null;
+        };
+        TicketResumenDto: {
+            id: string;
+            folio: number | null;
+            estado: string;
+            totalCentavos: number;
+            creadoEn: string;
+        };
+        DatosFiscalesVistaDto: {
+            id: string;
+            rfc: string;
+            razonSocial: string;
+        };
+        TitularFichaDto: {
+            id: string;
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar" | "visita_programada" | "personal_especial";
+            nombre: string;
+            celular: string | null;
+            correo: string | null;
+            /** @enum {string} */
+            estado: "activo" | "baja";
+            motivoBaja: string | null;
+            tenencia: string | null;
+            razonSocial: string | null;
+            conFactura: boolean;
+            escuela: string | null;
+            puesto: string | null;
+            alumno: string | null;
+            nivel: string | null;
+            dependenciaMotivo: string | null;
+            comentarios: string | null;
+            unidad: components["schemas"]["UnidadResumenDto"] | null;
+            vehiculos: components["schemas"]["VehiculoVistaDto"][];
+            tags: components["schemas"]["TagVistaDto"][];
+            ultimosTickets: components["schemas"]["TicketResumenDto"][];
+            datosFiscales: components["schemas"]["DatosFiscalesVistaDto"][];
+        };
+        EditarTitularDto: {
+            nombre?: string;
+            celular?: string;
+            correo?: string;
+            /** Format: uuid */
+            unidadId?: string;
+            tenencia?: string;
+            razonSocial?: string;
+            conFactura?: boolean;
+            escuela?: string;
+            puesto?: string;
+            alumno?: string;
+            nivel?: string;
+            dependenciaMotivo?: string;
+            comentarios?: string;
+        };
+        BajaDto: {
+            motivo?: string;
+        };
+        CrearVehiculoDto: {
+            marcaModelo?: string;
+            placas?: string;
+        };
+        CrearTagDto: {
+            numero: string;
+            /** Format: uuid */
+            vehiculoId?: string;
+        };
+        EditarVehiculoDto: {
+            marcaModelo?: string;
+            placas?: string;
+        };
+        EditarTagDto: {
+            /** Format: uuid */
+            unidadId?: string;
+            /** Format: uuid */
+            vehiculoId?: string;
+        };
+        CambiarEstadoTagDto: {
+            /** @enum {string} */
+            accion: "sacar" | "reintegrar" | "cancelar";
+            motivo?: string;
+        };
+        HistorialTagDto: {
+            en: string;
+            usuarioId: string;
+            accion: string;
+            antes: Record<string, never>;
+            despues: Record<string, never>;
+            motivo: string | null;
+        };
+        PropuestaRenglonDto: {
+            tagId: string;
+            numero: string;
+            estadoActual: string;
+            /** @enum {string} */
+            esquema: "ciclo" | "mensual";
+            desdeMes: string | null;
+            meses: number;
+            vigenteHastaSugerida: string | null;
+            rango: {
+                min: string;
+                max: string;
+            };
+            anualidad: {
+                vencidas: {
+                    desde?: string;
+                    meses?: number;
+                };
+                desde: string;
+                hasta: string;
+            };
+        };
+        AvisoPropuestaDto: {
+            tagId: string;
+            numero: string;
+            /** @enum {string} */
+            motivo: "SACADO" | "SIN_COBRO" | "CANCELADO" | "PENDIENTE_ACTIVAR";
+        };
+        PropuestaDto: {
+            titularId: string;
+            nombre: string;
+            renglones: components["schemas"]["PropuestaRenglonDto"][];
+            avisos: components["schemas"]["AvisoPropuestaDto"][];
+        };
+        AltaDto: {
+            titular?: components["schemas"]["CrearTitularDto"];
+            vehiculos?: components["schemas"]["VehiculoNuevoDto"][];
+            tags: components["schemas"]["TagNuevoDto"][];
+        };
+        RenglonBorradorDto: {
+            /** Format: uuid */
+            tagId?: string;
+            tagIndiceAlta?: number;
+            /** @enum {string} */
+            esquema: "mensual" | "anual" | "ciclo";
+            meses?: number;
+            desde?: string;
+            vigenteHasta?: string;
+            /** Format: uuid */
+            cicloId?: string;
+        };
+        ReposicionDto: {
+            /** Format: uuid */
+            tagAnteriorId: string;
+            numeroNuevo: string;
+        };
+        ExtrasDto: {
+            nuevoTag?: number;
+            reposicion?: components["schemas"]["ReposicionDto"][];
+            portaTag?: number;
+        };
+        DescuentoBorradorDto: {
+            /** Format: uuid */
+            descuentoId?: string;
+            libre?: Record<string, never>;
+        };
+        AjusteDto: {
+            montoCentavos: number;
+            motivo?: string;
+        };
+        BorradorDto: {
+            /** Format: uuid */
+            titularId?: string;
+            alta?: components["schemas"]["AltaDto"];
+            renglones: components["schemas"]["RenglonBorradorDto"][];
+            extras?: components["schemas"]["ExtrasDto"];
+            descuento?: components["schemas"]["DescuentoBorradorDto"];
+            ajuste?: components["schemas"]["AjusteDto"];
+            /** @enum {string} */
+            metodo: "efectivo" | "tarjeta" | "transferencia";
+            referencia?: string;
+            observaciones?: string;
+            requiereFactura?: boolean;
+        };
+        RenglonVistaDto: {
+            /** @enum {string} */
+            tipo: "reposicion" | "porta_tag" | "nuevo_tag" | "ciclo" | "mensual" | "anual";
+            tagId: string | null;
+            numero: string | null;
+            desdeMes: string | null;
+            hastaMes: string | null;
+            mesesCubiertos: number | null;
+            mesesCobrados: number | null;
+            vigenteHasta: string | null;
+            cantidad: number;
+            precioUnitarioCentavos: number;
+            importeCentavos: number;
+        };
+        TagResultadoDto: {
+            tagId: string | null;
+            numero: string;
+            estadoActual: string;
+            estadoNuevo: string;
+            pagadoHastaAnterior: string | null;
+            pagadoHastaNuevo: string;
+        };
+        VistaPreviaDto: {
+            renglones: components["schemas"]["RenglonVistaDto"][];
+            tags: components["schemas"]["TagResultadoDto"][];
+            subtotalCentavos: number;
+            ajusteCentavos: number;
+            descuentoCentavos: number;
+            extrasCentavos: number;
+            totalSinIvaCentavos: number;
+            ivaBp: number;
+            ivaCentavos: number;
+            totalCentavos: number;
+        };
+        CrearTicketDto: {
+            /** Format: uuid */
+            titularId?: string;
+            alta?: components["schemas"]["AltaDto"];
+            renglones: components["schemas"]["RenglonBorradorDto"][];
+            extras?: components["schemas"]["ExtrasDto"];
+            descuento?: components["schemas"]["DescuentoBorradorDto"];
+            ajuste?: components["schemas"]["AjusteDto"];
+            /** @enum {string} */
+            metodo: "efectivo" | "tarjeta" | "transferencia";
+            referencia?: string;
+            observaciones?: string;
+            requiereFactura?: boolean;
+            totalEsperadoCentavos: number;
+        };
+        ReposicionPendienteDto: {
+            tagId: string;
+            numero: string;
+            solicitudId: string;
+        };
+        TicketCreadoDto: {
+            renglones: components["schemas"]["RenglonVistaDto"][];
+            tags: components["schemas"]["TagResultadoDto"][];
+            subtotalCentavos: number;
+            ajusteCentavos: number;
+            descuentoCentavos: number;
+            extrasCentavos: number;
+            totalSinIvaCentavos: number;
+            ivaBp: number;
+            ivaCentavos: number;
+            totalCentavos: number;
+            id: string;
+            folio: number;
+            estado: string;
+            reposicionPendiente: components["schemas"]["ReposicionPendienteDto"][];
+        };
+        TicketFilaDto: {
+            id: string;
+            folio: number | null;
+            estado: string;
+            fecha: string;
+            titular: string;
+            cajeroId: string;
+            metodo: string;
+            totalCentavos: number;
+            privada: {
+                id: string;
+                nombre: string;
+            };
+        };
+        TotalPrivadaDto: {
+            privadaId: string;
+            nombre: string;
+            tickets: number;
+            totalCentavos: number;
+        };
+        PaginaTicketsDto: {
+            items: components["schemas"]["TicketFilaDto"][];
+            cantidad: number;
+            pagina: number;
+            tamano: number;
+            totalCentavos: number;
+            totalesPorPrivada: components["schemas"]["TotalPrivadaDto"][] | null;
+        };
+        TicketDetalleDto: {
+            renglones: components["schemas"]["RenglonVistaDto"][];
+            tags: components["schemas"]["TagResultadoDto"][];
+            subtotalCentavos: number;
+            ajusteCentavos: number;
+            descuentoCentavos: number;
+            extrasCentavos: number;
+            totalSinIvaCentavos: number;
+            ivaBp: number;
+            ivaCentavos: number;
+            totalCentavos: number;
+            id: string;
+            folio: number | null;
+            estado: string;
+            fecha: string;
+            titular: {
+                id: string;
+                nombre: string;
+            };
+            cajero: {
+                id: string;
+                nombre: string;
+            };
+            metodo: string;
+            referencia: string | null;
+            observaciones: string | null;
+            anuladoEn: string | null;
+            anuladoMotivo: string | null;
         };
     };
     responses: never;
@@ -567,6 +1483,819 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PrivadaSesionDto"][];
                 };
+            };
+        };
+    };
+    TarifasController_vigente_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TarifaDto"];
+                };
+            };
+        };
+    };
+    TarifasController_listar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TarifaDto"][];
+                };
+            };
+        };
+    };
+    TarifasController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearTarifaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TarifaDto"];
+                };
+            };
+        };
+    };
+    CiclosController_listar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CicloDto"][];
+                };
+            };
+        };
+    };
+    CiclosController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearCicloDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CicloDto"];
+                };
+            };
+        };
+    };
+    CiclosController_editar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditarCicloDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CicloDto"];
+                };
+            };
+        };
+    };
+    DescuentosController_listar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DescuentoDto"][];
+                };
+            };
+        };
+    };
+    DescuentosController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearDescuentoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DescuentoDto"];
+                };
+            };
+        };
+    };
+    DescuentosController_editar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditarDescuentoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DescuentoDto"];
+                };
+            };
+        };
+    };
+    ConfiguracionController_leer_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfiguracionDto"];
+                };
+            };
+        };
+    };
+    ConfiguracionController_cambiar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditarConfiguracionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfiguracionDto"];
+                };
+            };
+        };
+    };
+    ConfiguracionController_ver_v1: {
+        parameters: {
+            query: {
+                variante: "color" | "mono";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    ConfiguracionController_subir_v1: {
+        parameters: {
+            query: {
+                ambito: "empresa" | "privada";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    archivo: string;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ConfiguracionController_quitar_v1: {
+        parameters: {
+            query: {
+                ambito: "empresa" | "privada";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CallesController_listar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalleDto"][];
+                };
+            };
+        };
+    };
+    CallesController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearCalleDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalleDto"];
+                };
+            };
+        };
+    };
+    CallesController_editar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditarCalleDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalleDto"];
+                };
+            };
+        };
+    };
+    UnidadesController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearUnidadDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnidadCreadaDto"];
+                };
+            };
+        };
+    };
+    UnidadesController_ficha_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnidadFichaDto"];
+                };
+            };
+        };
+    };
+    UnidadesController_editar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditarUnidadDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnidadCreadaDto"];
+                };
+            };
+        };
+    };
+    TitularesController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearTitularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TitularesController_ficha_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TitularesController_editar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditarTitularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TitularesController_baja_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BajaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TitularesController_crearVehiculo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearVehiculoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TitularesController_crearTag_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearTagDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    VehiculosController_editar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditarVehiculoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TagsController_editar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditarTagDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TagsController_estado_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarEstadoTagDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagVistaDto"];
+                };
+            };
+        };
+    };
+    TagsController_historial_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistorialTagDto"][];
+                };
+            };
+        };
+    };
+    CobroController_propuesta_v1: {
+        parameters: {
+            query: {
+                titularId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropuestaDto"];
+                };
+            };
+        };
+    };
+    CobroController_vistaPrevia_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BorradorDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VistaPreviaDto"];
+                };
+            };
+        };
+    };
+    TicketsController_listar_v1: {
+        parameters: {
+            query?: {
+                desde?: string;
+                hasta?: string;
+                cajeroId?: string;
+                estado?: "en_espera" | "vigente" | "anulado" | "descartado";
+                privada?: "activa" | "todas";
+                pagina?: number;
+                tamano?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaTicketsDto"];
+                };
+            };
+        };
+    };
+    TicketsController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearTicketDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketCreadoDto"];
+                };
+            };
+        };
+    };
+    TicketsController_detalle_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketDetalleDto"];
+                };
+            };
+        };
+    };
+    TicketsController_verPdf_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

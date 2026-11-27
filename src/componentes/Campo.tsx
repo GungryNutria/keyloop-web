@@ -10,7 +10,7 @@ export function Campo({ etiqueta, helperText, error, slotProps, ...resto }: Prop
   const id = useId()
   return (
     <Box>
-      <Typography component="label" htmlFor={id} variant="subtitle2" sx={{ display: 'block', mb: 1, color: 'text.primary' }}>
+      <Typography component="label" id={`${id}-etiqueta`} htmlFor={id} variant="subtitle2" sx={{ display: 'block', mb: 1, color: 'text.primary' }}>
         {etiqueta}
       </Typography>
       <TextField
@@ -18,7 +18,12 @@ export function Campo({ etiqueta, helperText, error, slotProps, ...resto }: Prop
         fullWidth
         error={error}
         helperText={helperText}
-        slotProps={{ ...slotProps, formHelperText: { role: error ? 'alert' : undefined } }}
+        slotProps={{
+          ...slotProps,
+          formHelperText: { role: error ? 'alert' : undefined },
+          // El selector de MUI no es un input: se nombra con la etiqueta de arriba.
+          ...(resto.select ? { select: { labelId: `${id}-etiqueta` } } : {}),
+        }}
         {...resto}
       />
     </Box>

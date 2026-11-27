@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatoFecha, formatoFechaHora, formatoMes, formatoMoneda } from './formato'
+import { formatoFecha, formatoFechaHora, formatoMes, formatoMoneda, leerMonto } from './formato'
 
 describe('formatoMoneda (RNF-12)', () => {
   it('formatea centavos como $1,500.00', () => {
@@ -47,5 +47,20 @@ describe('formatoFechaHora (zona de la privada)', () => {
   })
   it('no confunde medianoche con 24:00', () => {
     expect(formatoFechaHora('2026-12-05T06:00:00Z')).toBe('5 dic 2026, 00:00')
+  })
+})
+
+describe('leerMonto (AC-UX-16)', () => {
+  it('50, 50.00 y $50.00 son el mismo valor', () => {
+    expect(leerMonto('50')).toBe(5000)
+    expect(leerMonto('50.00')).toBe(5000)
+    expect(leerMonto('$50.00')).toBe(5000)
+  })
+  it('lee separadores de miles y un solo decimal', () => {
+    expect(leerMonto('$1,500.5')).toBe(150050)
+    expect(leerMonto(' 0.05 ')).toBe(5)
+  })
+  it('rechaza lo que no es un monto', () => {
+    for (const malo of ['', 'abc', '-5', '1.234', '1..2', '$', '5,5,5.x']) expect(leerMonto(malo), malo).toBeNull()
   })
 })

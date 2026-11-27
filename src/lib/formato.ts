@@ -53,3 +53,14 @@ export function formatoFechaHora(instante: string | Date, zona: string = ZONA_PO
   const valor = (tipo: string) => partes.find((p) => p.type === tipo)?.value ?? ''
   return `${valor('day')} ${nombreMes(Number(valor('month')))} ${valor('year')}, ${valor('hour')}:${valor('minute')}`
 }
+
+/**
+ * Lee un monto escrito en un campo: acepta `50`, `50.00`, `$50.00` y `$1,500.5` (AC-UX-16) y devuelve
+ * centavos enteros, o `null` si no es un monto válido (letras, más de dos decimales, negativo).
+ */
+export function leerMonto(texto: string): number | null {
+  const limpio = texto.trim().replace(/^\$\s*/, '').replace(/,/g, '')
+  if (!/^\d+(\.\d{1,2})?$/.test(limpio)) return null
+  const [enteros, decimales = ''] = limpio.split('.')
+  return Number(enteros) * 100 + Number(decimales.padEnd(2, '0'))
+}
