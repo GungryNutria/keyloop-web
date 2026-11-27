@@ -22,6 +22,7 @@ import { CrearUnidad, SelectorUnidad, type UnidadElegida } from './Unidad'
 
 type Tipo = Ficha['tipo']
 const SIN_COBRO: Tipo[] = ['visita_programada', 'personal_especial']
+const CELULAR_OBLIGATORIO: Tipo[] = ['residente', 'proveedor', 'escolar']
 const PASOS = ['Titular', 'Vehículos', 'TAGs', 'Resumen']
 
 interface Errores { [campo: string]: string }
@@ -52,7 +53,7 @@ export function Alta() {
   const titular = (): CrearTitular => ({
     tipo,
     nombre: d.nombre.trim(),
-    celular: d.celular.replace(/\s/g, ''),
+    ...(d.celular.trim() ? { celular: d.celular.replace(/\s/g, '') } : {}),
     ...(d.correo.trim() ? { correo: d.correo.trim() } : {}),
     ...(tipo === 'residente' ? { tenencia: d.tenencia, unidadId: unidad!.id } : {}),
     ...(tipo === 'proveedor' && d.razonSocial.trim() ? { razonSocial: d.razonSocial.trim() } : {}),
@@ -87,7 +88,8 @@ export function Alta() {
     const nuevos: Errores = {}
     if (paso === 1) {
       if (!d.nombre.trim()) nuevos['alta-nombre'] = 'Falta el nombre.'
-      if (!/^\d{10}$/.test(d.celular.replace(/\s/g, ''))) nuevos['alta-celular'] = 'El celular tiene 10 dígitos.'
+      const celular = d.celular.replace(/\s/g, '')
+      if (celular ? !/^\d{10}$/.test(celular) : CELULAR_OBLIGATORIO.includes(tipo)) nuevos['alta-celular'] = 'El celular tiene 10 dígitos.'
       if (tipo === 'residente' && !unidad) nuevos['alta-unidad'] = 'Elige la unidad o crea una.'
     }
     if (paso === 3) {
@@ -145,7 +147,7 @@ export function Alta() {
                 </Box>
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3 }}>
                   <Campo etiqueta="Nombre" id="alta-nombre" autoFocus value={d.nombre} onChange={poner('nombre')} error={!!errores['alta-nombre']} helperText={errores['alta-nombre']} />
-                  <Campo etiqueta="Celular (10 dígitos)" id="alta-celular" inputMode="tel" value={d.celular} onChange={poner('celular')} error={!!errores['alta-celular']} helperText={errores['alta-celular']} />
+                  <Campo etiqueta={CELULAR_OBLIGATORIO.includes(tipo) ? 'Celular (10 dígitos)' : 'Celular (opcional, 10 dígitos)'} id="alta-celular" inputMode="tel" value={d.celular} onChange={poner('celular')} error={!!errores['alta-celular']} helperText={errores['alta-celular']} />
                   <Campo etiqueta="Correo (opcional)" type="email" value={d.correo} onChange={poner('correo')} placeholder="nombre@correo.example" />
                   {tipo === 'residente' && (
                     <Campo etiqueta="Tenencia" select value={d.tenencia} onChange={poner('tenencia')}>
