@@ -1,0 +1,73 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, type Page } from '@playwright/test'
+
+// Las E2E de e2e/real/ corren contra keyloop-api de verdad (Postgres 17 con F1 sembrado).
+// Ver README, "E2E con la API real". La contraseña es la de F1, ficticia.
+export const CONTRASENA_F1 = 'demo-f1-no-real'
+
+export async function entrarComo(page: Page, usuario: string, privada?: string) {
+  await page.goto('/entrar')
+  await page.getByLabel('Usuario').fill(usuario)
+  await page.getByLabel('Contraseña').fill(CONTRASENA_F1)
+  await page.keyboard.press('Enter')
+  if (privada) {
+    await expect(page.getByRole('heading', { name: 'Elegir privada' })).toBeVisible()
+    await page.getByRole('radio', { name: new RegExp(privada) }).click()
+    await page.keyboard.press('Enter')
+  }
+  await expect(page.getByRole('navigation', { name: 'Principal' })).toBeVisible()
+}
+
+export async function sinViolacionesGraves(page: Page) {
+  const r = await new AxeBuilder({ page }).analyze()
+  const graves = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+  expect(graves, JSON.stringify(graves.map((v) => ({ id: v.id, nodos: v.nodes.map((n) => [n.html.slice(0, 140), n.any[0]?.message?.slice(0, 160)]) })))).toEqual([])
+}
+
+export const unico = (base: string) => `${base} ${Date.now().toString(36)}`
+
+// Ayudas compartidas por las pruebas de T-26 y T-28.
+export const sufijo = () => Date.now().toString(36) + Math.floor(Math.random() * 36 ** 2).toString(36)
+export const numeroTag = (p: string) => p + String(Date.now() + Math.floor(Math.random() * 1000)).slice(-7)
+export const buscador = (page: Page) => page.getByRole('combobox', { name: 'Buscar' })
+
+// Alta de un residente con unidad nueva y un TAG, cobrada. Termina en la ficha del titular.
+export async function altaCobrada(page: Page) {
+  const nombre = `Bandeja ${sufijo()}`
+  const tag = numeroTag('7')
+  await page.getByRole('heading', { name: /Buscar un titular/ }).click()
+  await page.keyboard.press('Alt+KeyN')
+  await page.getByLabel('Nombre', { exact: true }).fill(nombre)
+  await page.getByLabel('Celular (10 dígitos)').fill('5555500301')
+  await page.getByLabel('Edificio o torre').fill('T26')
+  await page.getByLabel('Depto o casa').fill(sufijo())
+  await page.getByRole('button', { name: 'Crear unidad' }).click()
+  await expect(page.getByRole('status').filter({ hasText: /UNO-T26-/ })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await page.getByLabel('Marca y modelo del vehículo 1').fill('Sedán gris')
+  await page.getByLabel('Placas del vehículo 1').fill('RDM-326')
+  await page.getByRole('button', { name: /^Siguiente/ }).click() // TAGs
+  await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(tag)
+  await page.getByRole('button', { name: /^Siguiente/ }).click()
+  await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
+  await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
+  await page.getByRole('button', { name: /^Confirmar/ }).click()
+  await expect(page.getByRole('heading', { name: /^Folio \d+/ })).toBeVisible()
+  const folio = Number((await page.getByRole('heading', { name: /^Folio \d+/ }).textContent())!.replace(/\D/g, ''))
+  await page.keyboard.press('Enter') // Siguiente
+  return { nombre, tag, folio }
+}
+
+export async function abrirFicha(page: Page, nombre: string) {
+  await buscador(page).click()
+  await buscador(page).fill(nombre)
+  await expect(page.getByRole('listbox', { name: 'Resultados' }).getByRole('option').first()).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('table', { name: 'TAGs del titular' })).toBeVisible()
+}
+
+export async function cambiarA(page: Page, usuario: string) {
+  await page.getByRole('button', { name: 'Salir' }).click()
+  await entrarComo(page, usuario)
+}
+

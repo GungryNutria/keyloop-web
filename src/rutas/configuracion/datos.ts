@@ -1,0 +1,25 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../../api/cliente'
+import { ErrorDeApi } from '../../api/errores'
+import type { components } from '../../api/tipos'
+import { exigir } from '../../sesion/sesion'
+
+export type Tarifa = components['schemas']['TarifaDto']
+export type Configuracion = components['schemas']['ConfiguracionDto']
+export type MetodoPago = Configuracion['metodosPago']['activos'][number]
+export type Descuento = components['schemas']['DescuentoDto']
+export type Ciclo = components['schemas']['CicloDto']
+export type Usuario = components['schemas']['UsuarioDto']
+
+export const useTarifa = () => useQuery({ queryKey: ['tarifa'], queryFn: () => exigir(api.GET('/api/v1/tarifas/vigente')) })
+export const useConfiguracion = () => useQuery({ queryKey: ['configuracion'], queryFn: () => exigir(api.GET('/api/v1/configuracion')) })
+export const useDescuentos = () => useQuery({ queryKey: ['descuentos'], queryFn: () => exigir(api.GET('/api/v1/descuentos')) })
+export const useCiclos = () => useQuery({ queryKey: ['ciclos'], queryFn: () => exigir(api.GET('/api/v1/ciclos')) })
+export const useUsuarios = () => useQuery({ queryKey: ['usuarios'], queryFn: () => exigir(api.GET('/api/v1/usuarios')) })
+
+/** El mensaje en español de la API, o uno genérico. Los errores de campo se resumen en una frase. */
+export function mensajeDe(error: unknown): string | null {
+  if (!error) return null
+  if (error instanceof ErrorDeApi) return error.error.campos?.map((c) => c.mensaje).join(' ') || error.message
+  return 'Algo salió mal. Reintenta.'
+}

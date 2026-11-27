@@ -1,0 +1,72 @@
+import Box from '@mui/material/Box'
+import Tab from '@mui/material/Tab'
+import Tabs from '@mui/material/Tabs'
+import Typography from '@mui/material/Typography'
+import { Link, Navigate, useParams } from 'react-router-dom'
+import { SinPermiso } from '../../componentes/Estados'
+import type { SesionVista } from '../../sesion/sesion'
+import { Calles } from './Calles'
+import { Ciclos } from './Ciclos'
+import { Cobranza } from './Cobranza'
+import { Descuentos } from './Descuentos'
+import { Importacion } from './Importacion'
+import { Logo } from './Logo'
+import { Precios } from './Precios'
+import { Usuarios } from './Usuarios'
+
+const PESTANAS = [
+  { id: 'precios', etiqueta: 'Precios' },
+  { id: 'descuentos', etiqueta: 'Descuentos' },
+  { id: 'ciclos', etiqueta: 'Ciclos' },
+  { id: 'cobranza', etiqueta: 'Cobranza' },
+  { id: 'logo', etiqueta: 'Logo' },
+  { id: 'calles', etiqueta: 'Calles' },
+  { id: 'usuarios', etiqueta: 'Usuarios' },
+  { id: 'importar', etiqueta: 'Importar' },
+] as const
+
+const SUBTITULO: Record<string, (privada: string, empresa: string) => string> = {
+  precios: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
+  descuentos: (p) => `Los descuentos son de ${p}; no cambian las otras privadas.`,
+  ciclos: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
+  cobranza: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
+  logo: () => 'El logo de la empresa lo usan todas las privadas que no tienen uno propio.',
+  calles: (p) => `Las calles son de ${p}; con ellas se arman las claves de las unidades.`,
+  usuarios: (_p, e) => `Los usuarios son de la empresa ${e}; aquí se les asignan privadas.`,
+  importar: () => 'Sube calles, titulares, vehículos o TAGs de un Excel o CSV; antes de guardar ves qué pasaría.',
+}
+
+// FX-14 y FX-15: configuración de la privada activa, en pestañas. Solo el administrador (AC-56).
+export function Configuracion({ sesion }: { sesion: SesionVista }) {
+  const { pestana } = useParams()
+  if (sesion.usuario.rol !== 'administrador') return <SinPermiso pantalla="Configuración" quien="del administrador" rol={sesion.usuario.rol} />
+  const privada = sesion.privadaActiva?.nombre ?? ''
+  if (!PESTANAS.some((p) => p.id === pestana)) return <Navigate to="/configuracion/precios" replace />
+  const id = pestana as (typeof PESTANAS)[number]['id']
+
+  return (
+    <>
+      <Typography variant="h1" component="h1">
+        {id === 'importar' ? `Importar a ${privada}` : `Configuración de ${privada}`}
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+        {SUBTITULO[id]?.(privada, sesion.empresa?.nombre ?? '')}
+      </Typography>
+      <Tabs value={id} aria-label="Configuración" sx={{ mb: 4, minHeight: 36, '& .MuiTab-root': { minHeight: 36, textTransform: 'none', fontSize: 15 } }}>
+        {PESTANAS.map((p) => (
+          <Tab key={p.id} value={p.id} label={p.etiqueta} component={Link} to={`/configuracion/${p.id}`} />
+        ))}
+      </Tabs>
+      <Box>
+        {id === 'precios' && <Precios />}
+        {id === 'descuentos' && <Descuentos privada={privada} />}
+        {id === 'ciclos' && <Ciclos />}
+        {id === 'cobranza' && <Cobranza />}
+        {id === 'logo' && <Logo sesion={sesion} />}
+        {id === 'calles' && <Calles />}
+        {id === 'usuarios' && <Usuarios sesion={sesion} />}
+        {id === 'importar' && <Importacion privada={privada} />}
+      </Box>
+    </>
+  )
+}

@@ -1,0 +1,132 @@
+import Box from '@mui/material/Box'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, type ReactNode } from 'react'
+import { createBrowserRouter, Navigate, Outlet, useNavigate } from 'react-router-dom'
+import { ELEGIR_PRIVADA, eventosApi, NO_AUTENTICADO } from '../api/cliente'
+import { Cargando, ErrorConReintento, SinPrivadas } from '../componentes/Estados'
+import { claveSesion, salir, useSesion, type SesionVista } from '../sesion/sesion'
+import { Caja } from './Caja'
+import { ElegirPrivada } from './ElegirPrivada'
+import { Entrar } from './Entrar'
+import { Configuracion } from './configuracion/Configuracion'
+import { Plataforma } from './plataforma/Plataforma'
+import { Carga } from './carga/Carga'
+import { Seccion } from './Seccion'
+import { Solicitudes } from './solicitudes/Solicitudes'
+import { Tickets } from './Tickets'
+import { Alta, AgregarTag } from './alta/Alta'
+import { Cobro } from './titular/Cobro'
+import { Confirmacion } from './titular/Confirmacion'
+import { FichaTitular } from './titular/Ficha'
+import { FichaUnidad } from './titular/Unidad'
+import { Shell } from './shell/Shell'
+
+// Escucha lo que cualquier llamada a la API dispare: la sesión venció (401) o falta elegir privada (409).
+function Raiz() {
+  const navegar = useNavigate()
+  const clientes = useQueryClient()
+  useEffect(() => {
+    const vencida = () => {
+      clientes.clear()
+      clientes.setQueryData(claveSesion, null)
+      navegar('/entrar', { replace: true })
+    }
+    const elegir = () => {
+      void clientes.invalidateQueries({ queryKey: claveSesion })
+      navegar('/privada', { replace: true })
+    }
+    eventosApi.addEventListener(NO_AUTENTICADO, vencida)
+    eventosApi.addEventListener(ELEGIR_PRIVADA, elegir)
+    return () => {
+      eventosApi.removeEventListener(NO_AUTENTICADO, vencida)
+      eventosApi.removeEventListener(ELEGIR_PRIVADA, elegir)
+    }
+  }, [clientes, navegar])
+  return <Outlet />
+}
+
+function Centrado({ children }: { children: ReactNode }) {
+  return (
+    <Box component="main" sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', p: 6 }}>
+      {children}
+    </Box>
+  )
+}
+
+// Reparte la sesión a las pantallas que la necesitan y decide a dónde va cada quien (FX-27).
+function ConSesion({ requierePrivada, children }: { requierePrivada: boolean; children: (s: SesionVista) => ReactNode }) {
+  const sesion = useSesion()
+  const clientes = useQueryClient()
+  const navegar = useNavigate()
+
+  if (sesion.isPending) return <Cargando />
+  if (sesion.isError) return <Centrado><ErrorConReintento error={sesion.error} onReintentar={() => void sesion.refetch()} /></Centrado>
+  const vista = sesion.data
+  if (!vista) return <Navigate to="/entrar" replace />
+
+  if (requierePrivada && vista.usuario.rol !== 'operador') {
+    if (vista.privadas.length === 0) {
+      return (
+        <Centrado>
+          <SinPrivadas
+            onSalir={() =>
+              void salir().finally(() => {
+                clientes.clear()
+                clientes.setQueryData(claveSesion, null)
+                navegar('/entrar', { replace: true })
+              })
+            }
+          />
+        </Centrado>
+      )
+    }
+    if (vista.requiereElegirPrivada || !vista.privadaActiva) return <Navigate to="/privada" replace />
+  }
+  return children(vista)
+}
+
+function Inicio({ sesion }: { sesion: SesionVista }) {
+  return sesion.usuario.rol === 'operador' ? <Navigate to="/plataforma" replace /> : <Caja />
+}
+
+function Pantalla({ id, pantalla }: { id: string; pantalla?: (s: SesionVista) => ReactNode }) {
+  return <ConSesion requierePrivada={false}>{(s) => <Seccion id={id} sesion={s}>{pantalla?.(s)}</Seccion>}</ConSesion>
+}
+
+export const router = createBrowserRouter([
+  {
+    element: <Raiz />,
+    children: [
+      { path: '/entrar', element: <Entrar /> },
+      {
+        path: '/privada',
+        element: (
+          <ConSesion requierePrivada={false}>
+            {(s) => (s.privadas.length > 1 ? <ElegirPrivada sesion={s} /> : <Navigate to="/" replace />)}
+          </ConSesion>
+        ),
+      },
+      {
+        element: <ConSesion requierePrivada>{(s) => <Shell sesion={s} />}</ConSesion>,
+        children: [
+          { index: true, element: <ConSesion requierePrivada={false}>{(s) => <Inicio sesion={s} />}</ConSesion> },
+          { path: 'alta', element: <Alta /> },
+          { path: 'alta/cobrar', element: <Cobro /> },
+          { path: 'titular/:id/agregar-tag', element: <AgregarTag /> },
+          { path: 'titular/:id', element: <FichaTitular /> },
+          { path: 'titular/:id/cobrar', element: <Cobro /> },
+          { path: 'ticket/:id', element: <Confirmacion /> },
+          { path: 'unidad/:id', element: <FichaUnidad /> },
+          { path: 'cobranza', element: <Pantalla id="cobranza" /> },
+          { path: 'solicitudes', element: <Pantalla id="solicitudes" pantalla={(s) => <Solicitudes sesion={s} />} /> },
+          { path: 'corte', element: <Pantalla id="corte" /> },
+          { path: 'carga', element: <Pantalla id="carga" pantalla={(s) => <Carga sesion={s} />} /> },
+          { path: 'reportes', element: <Pantalla id="reportes" pantalla={(s) => <Tickets sesion={s} />} /> },
+          { path: 'configuracion/:pestana?', element: <Pantalla id="configuracion" pantalla={(s) => <Configuracion sesion={s} />} /> },
+          { path: 'plataforma', element: <Pantalla id="plataforma" pantalla={(s) => <Plataforma sesion={s} />} /> },
+          { path: '*', element: <Navigate to="/" replace /> },
+        ],
+      },
+    ],
+  },
+])

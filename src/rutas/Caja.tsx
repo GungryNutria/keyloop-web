@@ -1,0 +1,29 @@
+import Typography from '@mui/material/Typography'
+import Button from '@mui/material/Button'
+import { useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Tecla } from '../componentes/Tecla'
+import { useShell } from './shell/Shell'
+
+// Pantalla de inicio de la caja: la búsqueda vacía con el foco puesto (FX-27, AC-UX-69).
+// Los resultados y las fichas llegan con T-24.
+export function Caja() {
+  const { enfocarBusqueda } = useShell()
+  const navegar = useNavigate()
+  useEffect(enfocarBusqueda, [enfocarBusqueda])
+
+  return (
+    <>
+      <Typography variant="h1" component="h1" sx={{ mb: 2 }}>
+        Buscar un titular, un TAG o un folio
+      </Typography>
+      <Typography color="text.secondary" sx={{ maxWidth: 640 }}>
+        Escribe el nombre, el TAG (completo o sus últimos 4 dígitos), las placas, el teléfono, la unidad (como
+        UNO-B-204) o el folio. Enter abre el resultado.
+      </Typography>
+      <Button variant="text" onClick={() => navegar('/alta')} sx={{ mt: 2, gap: 2 }}>
+        Dar de alta <Tecla>Alt N</Tecla>
+      </Button>
+    </>
+  )
+}

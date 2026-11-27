@@ -1,0 +1,66 @@
+// Formatos de DESIGN.md (Tono del microcopy): moneda `$1,500.00`, fechas `5 dic 2026` y meses `dic 2026`, siempre con año.
+// Los montos llegan de la API en centavos enteros; las fechas y los meses, como texto ISO.
+
+export const ZONA_POR_OMISION = 'America/Monterrey'
+
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] as const
+
+const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
+
+export function formatoMoneda(centavos: number): string {
+  if (!Number.isSafeInteger(centavos)) throw new RangeError(`Los centavos deben ser un entero: ${centavos}`)
+  return moneda.format(centavos / 100)
+}
+
+function nombreMes(mes: number): string {
+  const nombre = MESES[mes - 1]
+  if (nombre === undefined) throw new RangeError(`Mes fuera de rango: ${mes}`)
+  return nombre
+}
+
+// Fecha sin hora ("2026-12-05"): no pasa por zona horaria, para que nunca se corra un día.
+function partesDeFecha(iso: string): { anio: number; mes: number; dia: number } {
+  const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(iso)
+  if (!m) throw new RangeError(`Fecha ISO inválida: ${iso}`)
+  return { anio: Number(m[1]), mes: Number(m[2]), dia: Number(m[3] ?? 1) }
+}
+
+/** "2026-12-05" → "5 dic 2026". */
+export function formatoFecha(iso: string): string {
+  const { anio, mes, dia } = partesDeFecha(iso)
+  return `${dia} ${nombreMes(mes)} ${anio}`
+}
+
+/** "2026-12" o "2026-12-01" → "dic 2026". */
+export function formatoMes(iso: string): string {
+  const { anio, mes } = partesDeFecha(iso)
+  return `${nombreMes(mes)} ${anio}`
+}
+
+/** Un instante con zona (p. ej. el `creadoEn` de un ticket) → "5 dic 2026, 14:30" en la zona de la privada. */
+export function formatoFechaHora(instante: string | Date, zona: string = ZONA_POR_OMISION): string {
+  const fecha = typeof instante === 'string' ? new Date(instante) : instante
+  if (Number.isNaN(fecha.getTime())) throw new RangeError(`Instante inválido: ${String(instante)}`)
+  const partes = new Intl.DateTimeFormat('en-US', {
+    timeZone: zona,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(fecha)
+  const valor = (tipo: string) => partes.find((p) => p.type === tipo)?.value ?? ''
+  return `${valor('day')} ${nombreMes(Number(valor('month')))} ${valor('year')}, ${valor('hour')}:${valor('minute')}`
+}
+
+/**
+ * Lee un monto escrito en un campo: acepta `50`, `50.00`, `$50.00` y `$1,500.5` (AC-UX-16) y devuelve
+ * centavos enteros, o `null` si no es un monto válido (letras, más de dos decimales, negativo).
+ */
+export function leerMonto(texto: string): number | null {
+  const limpio = texto.trim().replace(/^\$\s*/, '').replace(/,/g, '')
+  if (!/^\d+(\.\d{1,2})?$/.test(limpio)) return null
+  const [enteros, decimales = ''] = limpio.split('.')
+  return Number(enteros) * 100 + Number(decimales.padEnd(2, '0'))
+}
