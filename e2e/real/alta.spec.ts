@@ -107,7 +107,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     const nombre = `Oficial ${sufijo()}`
     const tag = numeroTag('7')
     await page.getByLabel('Nombre', { exact: true }).fill(nombre)
-    await page.getByLabel('Celular (10 dígitos)').fill('5555500302')
+    await page.getByLabel(/^Celular/).fill('5555500302')
     await page.getByLabel('Dependencia o motivo').fill('Seguridad')
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: /^Siguiente/ }).click()

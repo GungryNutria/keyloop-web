@@ -11,6 +11,7 @@ import { Entrar } from './Entrar'
 import { Configuracion } from './configuracion/Configuracion'
 import { Plataforma } from './plataforma/Plataforma'
 import { Seccion } from './Seccion'
+import { Solicitudes } from './solicitudes/Solicitudes'
 import { Tickets } from './Tickets'
 import { Alta, AgregarTag } from './alta/Alta'
 import { Cobro } from './titular/Cobro'
@@ -116,7 +117,7 @@ export const router = createBrowserRouter([
           { path: 'ticket/:id', element: <Confirmacion /> },
           { path: 'unidad/:id', element: <FichaUnidad /> },
           { path: 'cobranza', element: <Pantalla id="cobranza" /> },
-          { path: 'solicitudes', element: <Pantalla id="solicitudes" /> },
+          { path: 'solicitudes', element: <Pantalla id="solicitudes" pantalla={(s) => <Solicitudes sesion={s} />} /> },
           { path: 'corte', element: <Pantalla id="corte" /> },
           { path: 'carga', element: <Pantalla id="carga" /> },
           { path: 'reportes', element: <Pantalla id="reportes" pantalla={(s) => <Tickets sesion={s} />} /> },

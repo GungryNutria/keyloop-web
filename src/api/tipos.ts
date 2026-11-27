@@ -580,6 +580,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tickets/{id}/solicitar-anulacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AnulacionController_solicitar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/solicitudes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SolicitudesController_listar_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/solicitudes/{id}/aprobar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SolicitudesController_aprobar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/solicitudes/{id}/rechazar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SolicitudesController_rechazar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas/vista-previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CargaPanelController_vistaPrevia_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CargaPanelController_listar_v1"];
+        put?: never;
+        post: operations["CargaPanelController_generar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cargas/{id}/archivo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CargaPanelController_archivo_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importaciones/plantilla": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ImportacionController_plantilla_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importaciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ImportacionController_listar_v1"];
+        put?: never;
+        post: operations["ImportacionController_vistaPrevia_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importaciones/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ImportacionController_ver_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importaciones/{id}/confirmar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ImportacionController_confirmar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -768,6 +944,10 @@ export interface components {
             /** @enum {string} */
             porOmision: "efectivo" | "tarjeta" | "transferencia";
         };
+        LogoOrigenDto: {
+            /** @enum {string|null} */
+            origen: "empresa" | "privada" | null;
+        };
         ConfiguracionDto: {
             privadaId: string;
             nombre: string;
@@ -782,6 +962,9 @@ export interface components {
             };
             topeVigenciaEscolarMeses: number;
             metodosPago: components["schemas"]["MetodosPagoDto"];
+            logo: components["schemas"]["LogoOrigenDto"];
+            zonaHoraria: string;
+            hoy: string;
         };
         CategoriasCargaDto: {
             organizacion?: {
@@ -825,6 +1008,11 @@ export interface components {
             id: string;
             clave: string;
         };
+        VehiculoDeTagDto: {
+            id: string;
+            descripcion: string;
+            placas: string;
+        };
         TagVistaDto: {
             id: string;
             numero: string;
@@ -835,6 +1023,7 @@ export interface components {
             /** @enum {string} */
             estadoAdmin: "activo" | "sacado" | "cancelado" | "pendiente_activar";
             sinCobro: boolean;
+            vehiculo: components["schemas"]["VehiculoDeTagDto"] | null;
         };
         TitularEnUnidadDto: {
             id: string;
@@ -1144,6 +1333,7 @@ export interface components {
             fecha: string;
             titular: string;
             cajeroId: string;
+            cajeroNombre: string;
             metodo: string;
             totalCentavos: number;
             privada: {
@@ -1210,6 +1400,146 @@ export interface components {
         };
         RespuestaBusquedaDto: {
             resultados: components["schemas"]["ResultadoBusquedaDto"][];
+        };
+        SolicitarAnulacionDto: {
+            motivo?: string;
+        };
+        RegresoDto: {
+            tagId: string;
+            numero: string;
+            pagadoHasta: string | null;
+        };
+        SolicitudCreadaDto: {
+            solicitudId: string;
+            regresos: components["schemas"]["RegresoDto"][];
+        };
+        PersonaDto: {
+            id: string;
+            nombre: string;
+        };
+        SolicitudDto: {
+            id: string;
+            /** @enum {string} */
+            tipo: "activacion_reposicion" | "anulacion" | "descuento_libre";
+            /** @enum {string} */
+            estado: "pendiente" | "aprobada" | "rechazada";
+            ticketId: string | null;
+            ticketFolio: number | null;
+            tagId: string | null;
+            tagNumero: string | null;
+            motivo: string;
+            solicitadaPor: components["schemas"]["PersonaDto"];
+            resueltaPor: components["schemas"]["PersonaDto"] | null;
+            resueltaEn: string | null;
+            motivoRechazo: string | null;
+            creadaEn: string;
+        };
+        ListaSolicitudesDto: {
+            items: components["schemas"]["SolicitudDto"][];
+            pendientes: number;
+        };
+        AprobarDto: {
+            credenciales?: Record<string, never>;
+        };
+        RechazarDto: {
+            motivo?: string;
+            credenciales?: Record<string, never>;
+        };
+        CambioCargaDto: {
+            tagId: string;
+            numero: string;
+            titular: string | null;
+            motivo: string;
+        };
+        ResumenCargaDto: {
+            cargaAnteriorId: string | null;
+            filas: number;
+            tags: number;
+            entran: components["schemas"]["CambioCargaDto"][];
+            salen: components["schemas"]["CambioCargaDto"][];
+        };
+        CargaGeneradaDto: {
+            entran: components["schemas"]["CambioCargaDto"][];
+            salen: components["schemas"]["CambioCargaDto"][];
+            id: string;
+            generadaEn: string;
+            generadaPor: {
+                id: string;
+                nombre: string;
+            };
+            filas: number;
+            tags: number;
+        };
+        CargaDto: {
+            id: string;
+            generadaEn: string;
+            generadaPor: {
+                id: string;
+                nombre: string;
+            };
+            filas: number;
+            tags: number;
+        };
+        ConteosDto: {
+            nuevas: number;
+            actualizadas: number;
+            sinCambios: number;
+            conError: number;
+        };
+        ErrorFilaDto: {
+            hoja: string;
+            fila: number;
+            columna: string;
+            motivo: string;
+        };
+        NoNormalizadaDto: {
+            fila: number;
+            direccion: string;
+            motivo: string;
+        };
+        TagImportadoDto: {
+            numero: string;
+            titular: string;
+            pagadoHasta: string | null;
+            estadoKeyloop: string;
+            estatusExcel: string | null;
+            diferencia: boolean;
+            estadoAdmin: string;
+            /** @enum {string} */
+            accion: "nueva" | "actualizada" | "sinCambios";
+        };
+        ResumenImportacionDto: {
+            id: string;
+            conteos: components["schemas"]["ConteosDto"];
+            errores: components["schemas"]["ErrorFilaDto"][];
+            unidadesNuevas: string[];
+            noNormalizadas: components["schemas"]["NoNormalizadaDto"][];
+            tags: components["schemas"]["TagImportadoDto"][];
+            titularesNuevos: number;
+            diferenciasEstatus: {
+                porTag: number;
+                totales: {
+                    excel?: {
+                        [key: string]: number;
+                    };
+                    keyloop?: {
+                        [key: string]: number;
+                    };
+                };
+            };
+        };
+        ImportacionFilaDto: {
+            id: string;
+            estado: string;
+            archivoNombre: string;
+            creadaEn: string;
+            creadaPor: string;
+            conteos: components["schemas"]["ConteosDto"];
+        };
+        ConfirmadaDto: {
+            id: string;
+            estado: string;
+            conteos: components["schemas"]["ConteosDto"];
         };
     };
     responses: never;
@@ -2350,6 +2680,287 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RespuestaBusquedaDto"];
+                };
+            };
+        };
+    };
+    AnulacionController_solicitar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SolicitarAnulacionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolicitudCreadaDto"];
+                };
+            };
+        };
+    };
+    SolicitudesController_listar_v1: {
+        parameters: {
+            query?: {
+                estado?: "pendiente" | "aprobada" | "rechazada";
+                mias?: "true" | "false";
+                pagina?: number;
+                tamano?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaSolicitudesDto"];
+                };
+            };
+        };
+    };
+    SolicitudesController_aprobar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AprobarDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolicitudDto"];
+                };
+            };
+        };
+    };
+    SolicitudesController_rechazar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RechazarDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SolicitudDto"];
+                };
+            };
+        };
+    };
+    CargaPanelController_vistaPrevia_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumenCargaDto"];
+                };
+            };
+        };
+    };
+    CargaPanelController_listar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CargaDto"][];
+                };
+            };
+        };
+    };
+    CargaPanelController_generar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CargaGeneradaDto"];
+                };
+            };
+        };
+    };
+    CargaPanelController_archivo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ImportacionController_plantilla_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ImportacionController_listar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportacionFilaDto"][];
+                };
+            };
+        };
+    };
+    ImportacionController_vistaPrevia_v1: {
+        parameters: {
+            query?: {
+                hoja?: "Calles" | "Titulares" | "Vehiculos" | "Tags";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    archivo: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumenImportacionDto"];
+                };
+            };
+        };
+    };
+    ImportacionController_ver_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumenImportacionDto"];
+                };
+            };
+        };
+    };
+    ImportacionController_confirmar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmadaDto"];
                 };
             };
         };

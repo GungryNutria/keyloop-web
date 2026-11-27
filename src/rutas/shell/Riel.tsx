@@ -6,6 +6,7 @@ import { atajoPorId } from '../../lib/atajos'
 import { seccionesDe } from '../../sesion/navegacion'
 import { ROL_ETIQUETA, type SesionVista } from '../../sesion/sesion'
 import { alturas, colores } from '../../tema/tokens'
+import { useContadorBandeja } from '../solicitudes/datos'
 import { SelectorPrivada } from './SelectorPrivada'
 
 interface Props {
@@ -21,6 +22,7 @@ const foco = { '&:focus-visible': { outline: `2px solid ${colores.railText}`, ou
 // Riel fijo de 232 px (DESIGN.md): privada activa arriba, navegación por rol y el usuario al pie.
 export function Riel({ sesion, selectorAbierto, onAbrirSelector, onCerrarSelector, onSalir }: Props) {
   const { usuario } = sesion
+  const pendientes = useContadorBandeja(sesion)
   return (
     <Box
       component="nav"
@@ -68,7 +70,10 @@ export function Riel({ sesion, selectorAbierto, onAbrirSelector, onCerrarSelecto
                   '&.active': { bgcolor: colores.railActive },
                 }}
               >
-                {s.etiqueta}
+                <span>
+                  {s.etiqueta}
+                  {s.id === 'solicitudes' && pendientes > 0 && (<Box component="span" sx={{ ml: 2, px: 1.5, borderRadius: 3, bgcolor: colores.railText, color: colores.rail, fontSize: 13, fontWeight: 700 }}>{pendientes}<Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}> por autorizar</Box></Box>)}
+                </span>
                 {tecla && <Typography component="span" sx={{ fontSize: 13, color: colores.railTextMuted }}>{tecla}</Typography>}
               </Box>
             </li>

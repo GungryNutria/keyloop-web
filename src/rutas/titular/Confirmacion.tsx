@@ -3,12 +3,18 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { useEffect, useRef, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { api } from '../../api/cliente'
+import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoCobranza } from '../../componentes/Indicadores'
 import { Tecla } from '../../componentes/Tecla'
 import { formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { imprimirTicket } from '../../lib/impresion'
+import { exigir } from '../../sesion/sesion'
+import { mensajeDe } from '../configuracion/datos'
+import { claveSolicitudes, useSolicitudes } from '../solicitudes/datos'
 import { useAtajo } from '../shell/Shell'
 import { useTicket } from './datos'
 
@@ -21,7 +27,18 @@ export function Confirmacion() {
   const navegar = useNavigate()
   const ticket = useTicket(id)
   const { state } = useLocation() as { state: { reposicionPendiente?: { numero: string }[] } | null }
+  // Con `state` el ticket acaba de cobrarse (imprime solo); sin él es "Ver ticket" desde la ficha.
+  const nuevo = state !== null
   const pendientes = state?.reposicionPendiente ?? []
+  const clientes = useQueryClient()
+  const pendiente = useSolicitudes({ estado: 'pendiente' }).data?.items.find((x) => x.ticketId === id && x.tipo === 'anulacion')
+  const aprobada = useSolicitudes({ estado: 'aprobada' }).data?.items.find((x) => x.ticketId === id && x.tipo === 'anulacion')
+  const [anulando, setAnulando] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const solicitar = useMutation({
+    mutationFn: () => exigir(api.POST('/api/v1/tickets/{id}/solicitar-anulacion', { params: { path: { id } }, body: { motivo: motivo.trim() } })),
+    onSuccess: () => { void clientes.invalidateQueries({ queryKey: claveSolicitudes }); setAnulando(false); setMotivo('') },
+  })
   const [impresion, setImpresion] = useState<Impresion>('enviando')
   const pedida = useRef(false)
 
@@ -30,7 +47,7 @@ export function Confirmacion() {
     imprimirTicket(id).then(() => setImpresion('enviado'), () => setImpresion('fallo'))
   }
   useEffect(() => {
-    if (pedida.current) return
+    if (pedida.current || !nuevo) return
     pedida.current = true
     imprimir()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al llegar
@@ -48,7 +65,18 @@ export function Confirmacion() {
       <Box component="section" aria-label={`Ticket ${t.folio}`} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, overflow: 'hidden' }}>
         <Box aria-hidden="true" sx={{ height: 8, bgcolor: 'rgba(14, 59, 54, 0.12)', backgroundImage: 'repeating-linear-gradient(45deg, rgba(14,59,54,0.25) 0 1px, transparent 1px 4px)' }} />
         <Box sx={{ p: 4 }}>
-          <Typography variant="body2" color="primary">Ticket guardado</Typography>
+          {t.estado === 'anulado' && (
+            <Box role="note" sx={{ border: 2, borderColor: 'error.main', borderRadius: 1, p: 2, mb: 2, display: 'inline-block' }}>
+              <Typography variant="h2" component="p" color="error" sx={{ fontSize: 20, fontWeight: 700 }}>ANULADO</Typography>
+              <Typography variant="body2">
+                {aprobada && <>Solicitó {aprobada.solicitadaPor.nombre} · autorizó {aprobada.resueltaPor?.nombre} · </>}
+                {t.anuladoEn ? formatoFechaHora(t.anuladoEn) : ''}
+              </Typography>
+              <Typography variant="body2">Motivo: {t.anuladoMotivo}</Typography>
+            </Box>
+          )}
+          {pendiente && <Typography role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, p: 2, mb: 2 }}>Anulación pendiente: la pidió {pendiente.solicitadaPor.nombre} ({pendiente.motivo}). El ticket sigue vigente y cuenta mientras no se autorice.</Typography>}
+          <Typography variant="body2" color="primary">{nuevo ? 'Ticket guardado' : 'Ticket'}</Typography>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 3 }}>
             <Typography variant="cifra" component="h1" sx={{ fontSize: 40 }}>Folio {t.folio}</Typography>
             <Typography variant="body2" color="text.secondary">{formatoFechaHora(t.fecha)}</Typography>
@@ -88,18 +116,35 @@ export function Confirmacion() {
       </Box>
 
       <Box sx={{ display: 'grid', gap: 3 }}>
-        <Box role="status" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, display: 'flex', gap: 2, alignItems: 'center' }}>
+        {nuevo && <Box role="status" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, display: 'flex', gap: 2, alignItems: 'center' }}>
           {impresion === 'enviado' && <><CheckIcon fontSize="small" aria-hidden="true" /> Enviado a la impresora</>}
           {impresion === 'enviando' && 'Preparando la impresión…'}
           {impresion === 'fallo' && 'La impresión no salió.'}
-        </Box>
+        </Box>}
         {/* Foco inicial en "Siguiente" (FX-8 paso 8, AC-UX-23): Enter y listo. */}
-        <Button variant="contained" autoFocus onClick={() => navegar('/')} sx={{ gap: 2, height: 40 }}>
-          Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
+        <Button variant="contained" autoFocus onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ gap: 2, height: 40 }}>
+          {nuevo ? 'Siguiente' : 'Volver'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
         </Button>
         <Button variant="outlined" onClick={imprimir} sx={{ gap: 2 }}>
           Reimprimir <Tecla>Alt R</Tecla>
         </Button>
+        {t.estado === 'vigente' && !pendiente && !anulando && (
+          <Button variant="outlined" onClick={() => setAnulando(true)}>Solicitar anulación</Button>
+        )}
+        {anulando && (
+          <Box component="section" aria-label={`Solicitar anulación del ticket ${t.folio}`} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, boxShadow: 8 }}>
+            <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 1 }}>Solicitar anulación del ticket {t.folio}</Typography>
+            <Typography>Si se autoriza, cada TAG regresa a:</Typography>
+            {t.tags.map((x) => <Typography key={x.numero} sx={MONO}>{x.numero} pagado hasta {x.pagadoHastaAnterior ? formatoMes(x.pagadoHastaAnterior) : 'sin pago'}</Typography>)}
+            <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>Mientras esté pendiente, el ticket sigue vigente y cuenta.</Typography>
+            <Campo etiqueta="Motivo (obligatorio)" autoFocus multiline minRows={2} placeholder="Por qué se anula" value={motivo} onChange={(e) => setMotivo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setAnulando(false) }} />
+            {mensajeDe(solicitar.error) && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(solicitar.error)}</Typography>}
+            <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', mt: 2 }}>
+              <Button variant="outlined" onClick={() => setAnulando(false)}>Volver</Button>
+              <Button variant="contained" disabled={!motivo.trim() || solicitar.isPending} onClick={() => solicitar.mutate()}>Solicitar anulación</Button>
+            </Box>
+          </Box>
+        )}
         {impresion === 'fallo' && (
           <Box role="alert" sx={{ border: 1, borderColor: 'error.main', borderRadius: 1.5, p: 3 }}>
             <Typography variant="subtitle2" color="error">Si la impresión falla</Typography>

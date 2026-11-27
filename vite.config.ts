@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     // En desarrollo, /api llega a la API local como lo hará nginx en producción.
-    proxy: { '/api': 'http://localhost:3000' },
+    proxy: { '/api': process.env.KEYLOOP_API ?? 'http://localhost:3000' },
   },
   test: { include: ['src/**/*.test.{ts,tsx}'] },
 })

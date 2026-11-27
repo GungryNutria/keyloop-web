@@ -137,6 +137,12 @@ export function FichaTitular() {
         )}
       </Panel>
 
+      {f.tags.some((t) => t.estadoAdmin === 'pendiente_activar') && (
+        <Typography role="note" variant="body2" color="text.secondary">
+          {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} queda pendiente de activar hasta que un supervisor lo apruebe (Solicitudes). Si lo aprueba, queda activo y el TAG anterior pasa a CANCELADO con motivo "reposición"; si lo rechaza con motivo, no se activa y el anterior sigue como estaba. Hasta entonces queda fuera de la carga al panel.
+        </Typography>
+      )}
+
       <Panel titulo="Últimos tickets">
         {f.ultimosTickets.length === 0 ? (
           <Typography color="text.secondary">Todavía no hay tickets.</Typography>
@@ -148,6 +154,7 @@ export function FichaTitular() {
                 <TableCell>Fecha</TableCell>
                 <TableCell align="right">Total</TableCell>
                 <TableCell>Estado</TableCell>
+                <TableCell>Ticket</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -156,7 +163,8 @@ export function FichaTitular() {
                   <TableCell sx={MONO}>{t.folio ?? 'En espera'}</TableCell>
                   <TableCell>{formatoFechaHora(t.creadoEn)}</TableCell>
                   <TableCell align="right" sx={MONO}>{formatoMoneda(t.totalCentavos)}</TableCell>
-                  <TableCell>{t.estado === 'vigente' ? 'Vigente' : t.estado === 'anulado' ? 'Anulado' : t.estado}</TableCell>
+                  <TableCell>{t.estado === 'vigente' ? 'Vigente' : t.estado === 'anulado' ? 'ANULADO' : t.estado}</TableCell>
+                  <TableCell>{t.folio !== null && <Button variant="text" size="small" aria-label={`Ver ticket ${t.folio}`} onClick={() => navegar(`/ticket/${t.id}`)}>Ver ticket</Button>}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
