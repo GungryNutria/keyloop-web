@@ -8,6 +8,7 @@ import { atajoDe } from '../../lib/atajos'
 import { seccionesDe } from '../../sesion/navegacion'
 import { claveSesion, salir, type SesionVista } from '../../sesion/sesion'
 import { DialogoAtajos } from './DialogoAtajos'
+import { DialogoContrasena } from './DialogoContrasena'
 import { Encabezado } from './Encabezado'
 import { Riel } from './Riel'
 
@@ -44,6 +45,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
   const busqueda = useRef<HTMLInputElement>(null)
   const [selectorAbierto, setSelectorAbierto] = useState(false)
   const [atajosAbierto, setAtajosAbierto] = useState(false)
+  const [contrasenaAbierta, setContrasenaAbierta] = useState(false)
   const { rol } = sesion.usuario
   const visibles = useMemo(() => new Set(seccionesDe(rol).map((s) => s.ruta)), [rol])
   const variasPrivadas = sesion.privadas.length > 1
@@ -106,6 +108,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
           onAbrirSelector={() => setSelectorAbierto(true)}
           onCerrarSelector={() => setSelectorAbierto(false)}
           onSalir={() => saliendo.mutate()}
+          onCambiarContrasena={() => setContrasenaAbierta(true)}
         />
         <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           {/* La clave por privada vacía la búsqueda y todo lo de la privada anterior al cambiar (FX-27). */}
@@ -116,6 +119,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
         </Box>
       </Box>
       <DialogoAtajos abierto={atajosAbierto} onCerrar={() => setAtajosAbierto(false)} />
+      {contrasenaAbierta && <DialogoContrasena onCerrar={() => setContrasenaAbierta(false)} />}
     </Shell_.Provider>
   )
 }

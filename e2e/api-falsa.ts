@@ -37,6 +37,11 @@ export class ApiFalsa {
   exigirElegir = false
   /** Si es true, toda llamada autenticada responde 401 (la sesión venció). */
   vencida = false
+  /** Contraseña vigente; la cambia PUT /sesion/contrasena. */
+  contrasena = CONTRASENA
+  /** Cuerpos recibidos por PUT /sesion/contrasena y su cabecera Origin, en orden. */
+  cambiosContrasena: { actual: string; nueva: string; origin: string | undefined }[] = []
+  private fallidos = 0
 
   private vista() {
     const p = this.persona!
@@ -70,7 +75,7 @@ export class ApiFalsa {
       if (url.pathname === '/api/v1/sesion' && metodo === 'POST') {
         const { usuario, contrasena } = req.postDataJSON() as { usuario: string; contrasena: string }
         const p = PERSONAS[usuario]
-        if (!p || contrasena !== CONTRASENA) {
+        if (!p || contrasena !== this.contrasena) {
           return this.json(ruta, 401, { codigo: 'NO_AUTENTICADO', mensaje: 'Usuario o contraseña incorrectos.' })
         }
         this.persona = p
@@ -91,6 +96,19 @@ export class ApiFalsa {
         this.persona = null
         this.activa = null
         return this.json(ruta, 204)
+      }
+      if (url.pathname === '/api/v1/sesion/contrasena' && metodo === 'PUT') {
+        // Misma lógica que keyloop-api: 429 tras 5 fallos, 422 si la actual no coincide, 400 si no cambia.
+        const { actual, nueva } = req.postDataJSON() as { actual: string; nueva: string }
+        this.cambiosContrasena.push({ actual, nueva, origin: req.headers()['origin'] })
+        if (this.fallidos >= 5) return this.json(ruta, 429, { codigo: 'DEMASIADOS_INTENTOS', mensaje: 'Demasiados intentos fallidos; espera 15 minutos.' })
+        if (actual !== this.contrasena) {
+          this.fallidos++
+          return this.json(ruta, 422, { codigo: 'CONTRASENA_INCORRECTA', mensaje: 'La contraseña actual no es correcta.' })
+        }
+        this.fallidos = 0
+        this.contrasena = nueva
+        return this.json(ruta, 200, { sesionesCerradas: 1 })
       }
       if (url.pathname === '/api/v1/sesion/privada' && metodo === 'PUT') {
         const { privadaId } = req.postDataJSON() as { privadaId: string }
