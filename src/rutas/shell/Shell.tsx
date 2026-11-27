@@ -14,9 +14,21 @@ import { Riel } from './Riel'
 interface ContextoShell {
   /** Pone el foco en la búsqueda (Ctrl K, /, o al volver a la caja). */
   enfocarBusqueda: () => void
+  /** Una pantalla atiende un atajo suyo (F2, Alt A...) mientras está montada. Devuelve cómo soltarlo. */
+  registrarAtajo: (id: string, accion: () => void) => () => void
 }
-const Shell_ = createContext<ContextoShell>({ enfocarBusqueda: () => undefined })
+const Shell_ = createContext<ContextoShell>({ enfocarBusqueda: () => undefined, registrarAtajo: () => () => undefined })
 export const useShell = () => useContext(Shell_)
+
+/** Atiende `id` (ver lib/atajos.ts) mientras la pantalla esté montada. `accion` siempre es la última. */
+export function useAtajo(id: string, accion: () => void) {
+  const { registrarAtajo } = useShell()
+  const ultima = useRef(accion)
+  useEffect(() => {
+    ultima.current = accion
+  })
+  useEffect(() => registrarAtajo(id, () => ultima.current()), [id, registrarAtajo])
+}
 
 // Navegación entre pantallas por atajo; los de una pantalla concreta (cobrar, alta, en espera) los
 // registra esa pantalla cuando exista (T-24 en adelante).
@@ -37,6 +49,11 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
   const variasPrivadas = sesion.privadas.length > 1
 
   const enfocarBusqueda = useCallback(() => busqueda.current?.focus(), [])
+  const deLaPantalla = useRef(new Map<string, () => void>())
+  const registrarAtajo = useCallback((id: string, accion: () => void) => {
+    deLaPantalla.current.set(id, accion)
+    return () => void deLaPantalla.current.delete(id)
+  }, [])
 
   const saliendo = useMutation({
     mutationFn: salir,
@@ -55,8 +72,10 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
       // Con un diálogo abierto, el teclado es del diálogo.
       if (document.querySelector('[role="dialog"]')) return
 
+      const propio = deLaPantalla.current.get(id)
       let hecho = true
-      if (id === 'buscar') {
+      if (propio) propio()
+      else if (id === 'buscar') {
         if (!visibles.has('/')) hecho = false
         else if (window.location.pathname === '/') enfocarBusqueda() // la URL real, no la del último render
         else navegar('/') // la caja enfoca la búsqueda al montarse
@@ -74,7 +93,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
     return () => window.removeEventListener('keydown', alTeclear)
   }, [enfocarBusqueda, navegar, variasPrivadas, visibles])
 
-  const contexto = useMemo(() => ({ enfocarBusqueda }), [enfocarBusqueda])
+  const contexto = useMemo(() => ({ enfocarBusqueda, registrarAtajo }), [enfocarBusqueda, registrarAtajo])
   const privadaId = sesion.privadaActiva?.id ?? 'sin-privada'
 
   return (

@@ -21,7 +21,7 @@ export async function entrarComo(page: Page, usuario: string, privada?: string) 
 export async function sinViolacionesGraves(page: Page) {
   const r = await new AxeBuilder({ page }).analyze()
   const graves = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
-  expect(graves, JSON.stringify(graves.map((v) => ({ id: v.id, nodos: v.nodes.map((n) => n.target) })))).toEqual([])
+  expect(graves, JSON.stringify(graves.map((v) => ({ id: v.id, nodos: v.nodes.map((n) => [n.html.slice(0, 140), n.any[0]?.message?.slice(0, 160)]) })))).toEqual([])
 }
 
 export const unico = (base: string) => `${base} ${Date.now().toString(36)}`

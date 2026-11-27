@@ -82,6 +82,7 @@ export const tema = createTheme({
       styleOverrides: {
         body: { backgroundColor: colores.paper, WebkitFontSmoothing: 'antialiased' },
         ':focus-visible': { outline: anilloFoco, outlineOffset: 2 },
+        a: { color: colores.primary },
       },
     },
     MuiPaper: {

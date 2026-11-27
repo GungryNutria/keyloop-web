@@ -12,6 +12,10 @@ import { Configuracion } from './configuracion/Configuracion'
 import { Plataforma } from './plataforma/Plataforma'
 import { Seccion } from './Seccion'
 import { Tickets } from './Tickets'
+import { Cobro } from './titular/Cobro'
+import { Confirmacion } from './titular/Confirmacion'
+import { FichaTitular } from './titular/Ficha'
+import { FichaUnidad } from './titular/Unidad'
 import { Shell } from './shell/Shell'
 
 // Escucha lo que cualquier llamada a la API dispare: la sesión venció (401) o falta elegir privada (409).
@@ -103,6 +107,10 @@ export const router = createBrowserRouter([
         element: <ConSesion requierePrivada>{(s) => <Shell sesion={s} />}</ConSesion>,
         children: [
           { index: true, element: <ConSesion requierePrivada={false}>{(s) => <Inicio sesion={s} />}</ConSesion> },
+          { path: 'titular/:id', element: <FichaTitular /> },
+          { path: 'titular/:id/cobrar', element: <Cobro /> },
+          { path: 'ticket/:id', element: <Confirmacion /> },
+          { path: 'unidad/:id', element: <FichaUnidad /> },
           { path: 'cobranza', element: <Pantalla id="cobranza" /> },
           { path: 'solicitudes', element: <Pantalla id="solicitudes" /> },
           { path: 'corte', element: <Pantalla id="corte" /> },

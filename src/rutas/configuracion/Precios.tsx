@@ -91,7 +91,7 @@ function FormPrecios({ tarifa }: { tarifa: Tarifa }) {
           etiqueta="Aplica desde (opcional)"
           type="date"
           value={desde}
-          helperText="Vacío: desde ahora."
+          helperText="Vacío: desde ahora. Si ya hay tickets con los precios actuales, elige una fecha posterior."
           onChange={(e) => setDesde(e.target.value)}
           slotProps={{ inputLabel: { shrink: true } }}
         />

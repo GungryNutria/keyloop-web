@@ -97,7 +97,7 @@ export function Entrar() {
             sx={{ mt: 5, gap: 2 }}
           >
             {entrando.isPending ? <CircularProgress size={18} color="inherit" aria-label="Entrando" /> : 'Entrar'}
-            <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor', opacity: 0.8 }}>Enter</Tecla>
+            <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
           </Button>
 
           <Typography variant="body2" color="text.secondary" sx={{ mt: 4 }}>

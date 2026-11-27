@@ -9,7 +9,7 @@ test.describe('T-27: administración con la API real', () => {
     await expect(page.getByText('Configuración es del administrador')).toBeVisible()
   })
 
-  test('AC-UX-45/56: precios con confirmación antes y después, y el cambio persiste', async ({ page }) => {
+  test('AC-UX-45/56: precios con confirmación antes y después; con tickets emitidos la API pide fecha posterior', async ({ page }) => {
     await entrarComo(page, 'admin.demo', 'Demo Norte')
     await page.getByRole('link', { name: 'Configuración' }).click()
     await expect(page.getByRole('heading', { name: 'Configuración de Demo Norte' })).toBeVisible()
@@ -24,10 +24,15 @@ test.describe('T-27: administración con la API real', () => {
     await expect(confirmar).toContainText(`${antes} → $${nuevo}.00`)
     await expect(confirmar).toContainText('Los tickets ya emitidos no cambian')
     await sinViolacionesGraves(page)
+    // Con tickets emitidos (la E2E de cobro los crea), "desde ahora" no se permite: se ve el mensaje de la API.
     await confirmar.getByRole('button', { name: /Guardar/ }).click()
+    await expect(confirmar.getByRole('alert')).toContainText('elige una fecha posterior')
+    // Con una fecha posterior sí guarda; esa versión queda programada y el precio vigente no cambia.
+    await confirmar.getByRole('button', { name: 'Volver' }).click()
+    await page.getByLabel('Aplica desde (opcional)').fill(`${2040 + (Date.now() % 50)}-01-01`)
+    await page.getByRole('button', { name: 'Revisar cambio' }).click()
+    await page.getByRole('region', { name: /Confirmar cambio/ }).getByRole('button', { name: /Guardar/ }).click()
     await expect(page.getByText('Precios guardados')).toBeVisible()
-    await page.reload()
-    await expect(page.getByLabel('Proveedor · mensualidad')).toHaveValue(`$${nuevo}.00`)
   })
 
   test('Precios: una anualidad de 13 meses se rechaza antes de enviar', async ({ page }) => {

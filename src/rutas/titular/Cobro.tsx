@@ -1,0 +1,338 @@
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Checkbox from '@mui/material/Checkbox'
+import CircularProgress from '@mui/material/CircularProgress'
+import FormControlLabel from '@mui/material/FormControlLabel'
+import MenuItem from '@mui/material/MenuItem'
+import ToggleButton from '@mui/material/ToggleButton'
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
+import Typography from '@mui/material/Typography'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { api } from '../../api/cliente'
+import { ErrorDeApi } from '../../api/errores'
+import { Campo } from '../../componentes/Campo'
+import { CampoMonto } from '../../componentes/CampoMonto'
+import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
+import { Cargando, ErrorConReintento } from '../../componentes/Estados'
+import { EstadoCobranza } from '../../componentes/Indicadores'
+import { Tecla } from '../../componentes/Tecla'
+import { TiraDeMeses } from '../../componentes/TiraDeMeses'
+import { formatoMes, formatoMoneda } from '../../lib/formato'
+import { mesDeHoy, rangoDeMeses, sumarMeses } from '../../lib/meses'
+import { exigir } from '../../sesion/sesion'
+import { mensajeDe, useConfiguracion, useDescuentos, useTarifa, type MetodoPago } from '../configuracion/datos'
+import { useAtajo } from '../shell/Shell'
+import { type Borrador, type Propuesta, type VistaPrevia } from './datos'
+
+const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
+const METODO: Record<MetodoPago, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }
+
+interface Fila {
+  tagId: string
+  numero: string
+  estadoActual: string
+  original: 'mensual' | 'ciclo'
+  esquema: 'mensual' | 'ciclo' | 'anual'
+  desdeMes: string | null
+  meses: number
+  vigenteHasta: string
+  anualidad: { desde: string; hasta: string }
+}
+
+const filaDe = (r: Propuesta['renglones'][number]): Fila => ({
+  tagId: r.tagId,
+  numero: r.numero,
+  estadoActual: r.estadoActual,
+  original: r.esquema,
+  esquema: r.esquema,
+  desdeMes: r.desdeMes,
+  meses: r.meses,
+  vigenteHasta: r.vigenteHastaSugerida ?? '',
+  anualidad: r.anualidad as { desde: string; hasta: string },
+})
+
+// Talón del cobro (DESIGN.md): banda con guilloché solo en pantalla, renglones por TAG y el total como la cifra más grande.
+function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar }: {
+  vista: VistaPrevia | undefined; cargando: boolean; error: string | null; metodo: string; onConfirmar: () => void
+  confirmando: boolean; onCancelar: () => void; errorConfirmar: ErrorDeApi | null
+}) {
+  return (
+    <Box component="section" aria-label="Vista previa del cobro" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, overflow: 'hidden', position: 'sticky', top: 0 }}>
+      <Box aria-hidden="true" sx={{ height: 8, bgcolor: 'rgba(14, 59, 54, 0.12)', backgroundImage: 'repeating-linear-gradient(45deg, rgba(14,59,54,0.25) 0 1px, transparent 1px 4px)' }} />
+      <Box sx={{ p: 4 }} aria-busy={cargando}>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Vista previa del cobro</Typography>
+        {error && <Typography role="alert" color="error" sx={{ mb: 2 }}>{error}</Typography>}
+        {vista?.renglones.map((r, i) => (
+          <Box key={i} sx={{ mb: 2 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>
+                {r.numero ?? ({ nuevo_tag: 'Nuevo TAG', porta_tag: 'Porta tag', reposicion: 'Reposición' } as Record<string, string>)[r.tipo]}
+                {r.desdeMes && r.hastaMes && <> · {r.desdeMes === r.hastaMes ? formatoMes(r.desdeMes) : `${formatoMes(r.desdeMes)} a ${formatoMes(r.hastaMes)}`}</>}
+              </span>
+              <span style={MONO}>{formatoMoneda(r.importeCentavos)}</span>
+            </Box>
+            {r.tagId && (() => {
+              const t = vista.tags.find((x) => x.tagId === r.tagId)
+              return t ? <Typography variant="body2" color="text.secondary">Pagado hasta {formatoMes(t.pagadoHastaNuevo)} · {t.estadoNuevo}</Typography> : null
+            })()}
+          </Box>
+        ))}
+        {vista && (vista.descuentoCentavos > 0 || vista.ajusteCentavos > 0 || vista.ivaCentavos > 0) && (
+          <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
+            {vista.descuentoCentavos > 0 && <Linea k="Descuento" v={`-${formatoMoneda(vista.descuentoCentavos)}`} />}
+            {vista.ajusteCentavos > 0 && <Linea k="Ajuste" v={formatoMoneda(vista.ajusteCentavos)} />}
+            {vista.ivaCentavos > 0 && <Linea k="Subtotal sin IVA" v={formatoMoneda(vista.totalSinIvaCentavos)} />}
+            {vista.ivaCentavos > 0 && <Linea k={`IVA ${vista.ivaBp / 100} %`} v={formatoMoneda(vista.ivaCentavos)} />}
+          </Box>
+        )}
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
+          <Typography>Total</Typography>
+          <Typography variant="cifra" component="span" role="status" aria-live="polite" aria-label={vista ? `Total ${formatoMoneda(vista.totalCentavos)}` : 'Calculando total'}>
+            {vista ? formatoMoneda(vista.totalCentavos) : '—'}
+          </Typography>
+        </Box>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 3 }}>{METODO[metodo as MetodoPago] ?? metodo} · sin factura</Typography>
+        {errorConfirmar && (
+          <Box role="alert" sx={{ border: 1, borderColor: 'error.main', borderRadius: 1.5, p: 3, mb: 3 }}>
+            <Typography variant="subtitle2" color="error">Error</Typography>
+            <Typography>
+              {errorConfirmar.estado === 0 ? 'No se registró el ticket. Falló la conexión y no se creó folio. Tus TAGs, meses y extras siguen en pantalla.' : errorConfirmar.message}
+            </Typography>
+          </Box>
+        )}
+        <Button variant="contained" fullWidth disabled={!vista || cargando || confirmando || !!error} onClick={onConfirmar} sx={{ gap: 2, height: 40 }}>
+          {confirmando ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : errorConfirmar?.estado === 0 ? 'Reintentar' : 'Confirmar'}
+          <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
+        </Button>
+        <Button variant="text" fullWidth onClick={onCancelar} sx={{ mt: 1, gap: 2 }}>
+          Cancelar <Tecla>Esc</Tecla>
+        </Button>
+      </Box>
+    </Box>
+  )
+}
+
+const Linea = ({ k, v }: { k: string; v: string }) => (
+  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}><span>{k}</span><span style={MONO}>{v}</span></Box>
+)
+
+function FormCobro({ titularId, propuesta }: { titularId: string; propuesta: Propuesta }) {
+  const navegar = useNavigate()
+  const clientes = useQueryClient()
+  const hoy = mesDeHoy()
+  const tarifa = useTarifa()
+  const descuentos = useDescuentos()
+  const config = useConfiguracion()
+  const [filas, setFilas] = useState(() => propuesta.renglones.map(filaDe))
+  const [nuevoTag, setNuevoTag] = useState(false)
+  const [portaTag, setPortaTag] = useState(false)
+  const [descuentoId, setDescuentoId] = useState('')
+  const [ajuste, setAjuste] = useState<number | null>(null)
+  const [motivo, setMotivo] = useState('')
+  const [metodoElegido, setMetodoElegido] = useState<MetodoPago | null>(null)
+  const contenedor = useRef<HTMLDivElement>(null)
+  const selectorDescuento = useRef<HTMLInputElement>(null)
+
+  const metodos = config.data?.metodosPago.activos ?? []
+  const metodo: MetodoPago = metodoElegido && metodos.includes(metodoElegido) ? metodoElegido : config.data?.metodosPago.porOmision ?? 'efectivo'
+
+  const borrador = useMemo<Borrador>(() => ({
+    titularId,
+    metodo,
+    renglones: filas.map((f) => ({
+      tagId: f.tagId,
+      esquema: f.esquema,
+      ...(f.esquema === 'mensual' ? { meses: f.meses } : {}),
+      ...(f.esquema === 'ciclo' && f.vigenteHasta ? { vigenteHasta: f.vigenteHasta } : {}),
+    })),
+    ...(nuevoTag || portaTag ? { extras: { ...(nuevoTag ? { nuevoTag: 1 } : {}), ...(portaTag ? { portaTag: 1 } : {}) } } : {}),
+    ...(descuentoId ? { descuento: { descuentoId } } : {}),
+    ...(ajuste ? { ajuste: { montoCentavos: ajuste, ...(motivo.trim() ? { motivo: motivo.trim() } : {}) } } : {}),
+  }), [titularId, metodo, filas, nuevoTag, portaTag, descuentoId, ajuste, motivo])
+
+  // La cuenta la hace siempre el servidor; se pide 150 ms después del último cambio.
+  const [pedido, setPedido] = useState(borrador)
+  useEffect(() => {
+    const t = setTimeout(() => setPedido(borrador), 150)
+    return () => clearTimeout(t)
+  }, [borrador])
+  const actual = JSON.stringify(borrador)
+  const vistaPrevia = useQuery({
+    queryKey: ['vista-previa', JSON.stringify(pedido)],
+    queryFn: () => exigir(api.POST('/api/v1/cobro/vista-previa', { body: pedido })),
+    placeholderData: keepPreviousData,
+    enabled: filas.length > 0 || nuevoTag || portaTag,
+    retry: false,
+  })
+  const calculando = JSON.stringify(pedido) !== actual || vistaPrevia.isFetching
+
+  // Una llave de idempotencia por ticket: si se pierde la respuesta, el reintento no duplica (AC-UX-7).
+  const llave = useRef<{ cuerpo: string; clave: string } | null>(null)
+  const confirmar = useMutation({
+    mutationFn: () => {
+      const cuerpo = JSON.stringify({ ...borrador, total: vistaPrevia.data?.totalCentavos })
+      if (llave.current?.cuerpo !== cuerpo) llave.current = { cuerpo, clave: crypto.randomUUID() }
+      return exigir(api.POST('/api/v1/tickets', {
+        body: { ...borrador, totalEsperadoCentavos: vistaPrevia.data!.totalCentavos },
+        headers: { 'Idempotency-Key': llave.current.clave },
+      }))
+    },
+    onSuccess: (t) => {
+      void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
+      void clientes.invalidateQueries({ queryKey: ['busqueda'] })
+      navegar(`/ticket/${t.id}`, { replace: true })
+    },
+    onError: (e) => {
+      // El total cambió mientras se armaba (precio nuevo): se vuelve a calcular y el cajero lo ve antes de confirmar.
+      if (e instanceof ErrorDeApi && e.error.codigo === 'TOTAL_CAMBIO') void vistaPrevia.refetch()
+    },
+  })
+  const errorConfirmar = confirmar.error instanceof ErrorDeApi ? confirmar.error : null
+
+  const total = vistaPrevia.data?.totalCentavos
+  useDeclararSinGuardar(`El cobro en curso se descarta: ${propuesta.nombre}, ${filas.length} ${filas.length === 1 ? 'TAG' : 'TAGs'}${total !== undefined ? `, ${formatoMoneda(total)}` : ''} sin confirmar.`)
+
+  const intentarConfirmar = () => { if (vistaPrevia.data && !calculando && !vistaPrevia.isError && !confirmar.isPending) confirmar.mutate() }
+  const cancelar = () => navegar(`/titular/${titularId}`)
+
+  // Enter confirma y Esc cancela, salvo que el foco esté en un campo o un botón que ya hace lo suyo.
+  const teclas = useRef({ intentarConfirmar, cancelar })
+  useEffect(() => { teclas.current = { intentarConfirmar, cancelar } })
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => {
+      const destino = e.target as HTMLElement
+      if (e.defaultPrevented || document.querySelector('[role="dialog"], [role="listbox"]')) return
+      if (e.key === 'Enter' && !destino.closest('input, textarea, select, button, a, [role=combobox]')) { e.preventDefault(); teclas.current.intentarConfirmar() }
+      else if (e.key === 'Escape' && !destino.closest('input, textarea, select')) { e.preventDefault(); teclas.current.cancelar() }
+    }
+    window.addEventListener('keydown', alTeclear)
+    return () => window.removeEventListener('keydown', alTeclear)
+  }, [])
+  useEffect(() => contenedor.current?.focus(), [])
+
+  const todasAnuales = filas.length > 0 && filas.every((f) => f.esquema === 'anual')
+  const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((fs) => fs.map((f, k) => (k === i ? { ...f, ...cambio } : f)))
+  useAtajo('cobro-anualidad', () => setFilas((fs) => fs.map((f) => ({ ...f, esquema: todasAnuales ? f.original : 'anual' }))))
+  useAtajo('cobro-metodo', () => { if (metodos.length > 1) setMetodoElegido(metodos[(metodos.indexOf(metodo) + 1) % metodos.length]!) })
+  useAtajo('cobro-descuento', () => selectorDescuento.current?.focus())
+
+  const porTag = (tagId: string) => ({
+    renglon: vistaPrevia.data?.renglones.find((r) => r.tagId === tagId),
+    tag: vistaPrevia.data?.tags.find((t) => t.tagId === tagId),
+  })
+  const aplicables = (descuentos.data ?? []).filter((d) => d.activo)
+
+  return (
+    <Box ref={contenedor} tabIndex={-1} sx={{ outline: 'none', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 420px', gap: 4, alignItems: 'start' }}>
+      <Box>
+        <Typography variant="h1" component="h1">Cobrar a {propuesta.nombre}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+          Un ticket es de un solo titular. Ya trae {filas.length === 1 ? 'su TAG' : `sus ${filas.length} TAGs`} que {filas.length === 1 ? 'debe' : 'deben'}, con los meses propuestos.
+        </Typography>
+        {propuesta.avisos.map((a) => (
+          <Typography key={a.tagId} role="note" variant="body2" color="text.secondary">
+            El TAG {a.numero} no se cobra: {{ SACADO: 'está SACADO', SIN_COBRO: 'es sin cobro', CANCELADO: 'está CANCELADO', PENDIENTE_ACTIVAR: 'está pendiente de activar' }[a.motivo]}.
+          </Typography>
+        ))}
+
+        <Box sx={{ display: 'grid', gap: 3, mt: 2 }}>
+          {filas.length === 0 && <Typography color="text.secondary">No hay TAGs por cobrar en este ticket.</Typography>}
+          {filas.map((f, i) => {
+            const { renglon, tag } = porTag(f.tagId)
+            const hasta = f.esquema === 'mensual' && f.desdeMes ? sumarMeses(f.desdeMes, f.meses - 1) : null
+            return (
+              <Box
+                key={f.tagId}
+                role="group"
+                aria-label={`TAG ${f.numero}`}
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (f.esquema !== 'mensual') return
+                  if (e.key === 'ArrowUp' && f.meses < 12) { e.preventDefault(); cambiar(i, { meses: f.meses + 1 }) }
+                  else if (e.key === 'ArrowDown' && f.meses > 1) { e.preventDefault(); cambiar(i, { meses: f.meses - 1 }) }
+                }}
+                sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3 }}
+              >
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span style={MONO}>{f.numero}</span>
+                    <EstadoCobranza estado={f.estadoActual as 'OK'} />
+                    {tag && <><span aria-hidden="true">›</span><EstadoCobranza estado={tag.estadoNuevo as 'OK'} /></>}
+                  </Box>
+                  <span style={MONO}>{renglon ? formatoMoneda(renglon.importeCentavos) : '—'}</span>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 2, flexWrap: 'wrap' }}>
+                  <TiraDeMeses pagadoHasta={tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={f.estadoActual as 'OK'} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? f.anualidad : null} />
+                  {f.esquema === 'mensual' && f.desdeMes && hasta && (
+                    <>
+                      <Typography variant="body2">Meses: {rangoDeMeses(f.desdeMes, hasta).map(formatoMes).join(', ')}</Typography>
+                      <Button variant="outlined" size="small" sx={{ minWidth: 32, height: 28 }} aria-label={`Un mes menos para ${f.numero}`} disabled={f.meses <= 1} onClick={() => cambiar(i, { meses: f.meses - 1 })}>−</Button>
+                      <Button variant="outlined" size="small" sx={{ minWidth: 32, height: 28 }} aria-label={`Un mes más para ${f.numero}`} disabled={f.meses >= 12} onClick={() => cambiar(i, { meses: f.meses + 1 })}>+</Button>
+                      <Typography variant="body2" color="text.secondary">↑ ↓ meses</Typography>
+                    </>
+                  )}
+                  {f.esquema === 'anual' && <Typography variant="body2">Anualidad: 12 meses, {formatoMes(f.anualidad.desde)} a {formatoMes(f.anualidad.hasta)}</Typography>}
+                  {f.esquema === 'ciclo' && (
+                    <Box sx={{ width: 200 }}>
+                      <Campo etiqueta="Vigente hasta" type="date" value={f.vigenteHasta} onChange={(e) => cambiar(i, { vigenteHasta: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+                    </Box>
+                  )}
+                  <Button variant="text" size="small" onClick={() => setFilas((fs) => fs.filter((_, k) => k !== i))} aria-label={`Quitar el TAG ${f.numero} del ticket`}>Quitar</Button>
+                </Box>
+              </Box>
+            )
+          })}
+        </Box>
+
+        <Box sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, mt: 3, display: 'grid', gap: 3 }}>
+          <Box sx={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }} role="group" aria-label="Extras">
+            <Typography variant="body2" color="text.secondary">Extras</Typography>
+            <FormControlLabel label={`Nuevo TAG ${tarifa.data ? formatoMoneda(tarifa.data.nuevoTag) : ''}`} control={<Checkbox checked={nuevoTag} onChange={(e) => setNuevoTag(e.target.checked)} />} />
+            <FormControlLabel label={`Porta tag ${tarifa.data ? formatoMoneda(tarifa.data.portaTag) : ''}`} control={<Checkbox checked={portaTag} onChange={(e) => setPortaTag(e.target.checked)} />} />
+          </Box>
+          <Box sx={{ display: 'grid', gridTemplateColumns: '220px 180px 1fr', gap: 3 }}>
+            <Campo etiqueta="Descuento (Alt S)" select slotProps={{ select: { displayEmpty: true } }} value={descuentoId} onChange={(e) => setDescuentoId(e.target.value)} inputRef={selectorDescuento}>
+              <MenuItem value="">Sin descuento</MenuItem>
+              {aplicables.map((d) => <MenuItem key={d.id} value={d.id}>{d.nombre}</MenuItem>)}
+            </Campo>
+            <CampoMonto etiqueta="Ajuste (solo positivo)" valor={ajuste} onCambio={setAjuste} />
+            <Campo etiqueta="Motivo del ajuste" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Obligatorio si hay ajuste" error={!!ajuste && !motivo.trim()} helperText={ajuste && !motivo.trim() ? 'Escribe el motivo del ajuste.' : undefined} />
+          </Box>
+          <Box sx={{ display: 'flex', gap: 3, alignItems: 'center' }}>
+            <Typography variant="body2" color="text.secondary" id="metodo-etiqueta">Método (Alt M)</Typography>
+            <ToggleButtonGroup exclusive size="small" color="primary" value={metodo} aria-labelledby="metodo-etiqueta" onChange={(_, v: MetodoPago | null) => v && setMetodoElegido(v)}>
+              {metodos.map((m) => <ToggleButton key={m} value={m} sx={{ textTransform: 'none', height: 36, px: 4 }}>{METODO[m]}</ToggleButton>)}
+            </ToggleButtonGroup>
+          </Box>
+        </Box>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+          Alt A anualidad para todos los TAGs. {todasAnuales ? 'Activada.' : ''}
+        </Typography>
+      </Box>
+
+      <Talon
+        vista={vistaPrevia.data}
+        cargando={calculando}
+        error={vistaPrevia.isError ? mensajeDe(vistaPrevia.error) : null}
+        metodo={metodo}
+        onConfirmar={intentarConfirmar}
+        confirmando={confirmar.isPending}
+        onCancelar={cancelar}
+        errorConfirmar={errorConfirmar}
+      />
+    </Box>
+  )
+}
+
+// FX-8 y capturas 13 a 15: un ticket es de un solo titular; ya trae sus TAGs que deben con los meses propuestos.
+export function Cobro() {
+  const { id = '' } = useParams()
+  const propuesta = useQuery({ queryKey: ['propuesta', id], queryFn: () => exigir(api.GET('/api/v1/cobro/propuesta', { params: { query: { titularId: id } } })), gcTime: 0 })
+  const config = useConfiguracion()
+  if (propuesta.isPending || config.isPending) return <Cargando />
+  if (propuesta.isError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
+  if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
+  return <FormCobro key={propuesta.dataUpdatedAt} titularId={id} propuesta={propuesta.data} />
+}

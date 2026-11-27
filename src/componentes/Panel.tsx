@@ -75,7 +75,7 @@ export function PanelConfirmar({
         {/* El foco inicial no va en la acción que confirma (patrón de confirmaciones, AC-UX-10). */}
         <Button variant="contained" onClick={onConfirmar} disabled={cargando} sx={{ gap: 2 }}>
           {cargando ? <CircularProgress size={18} color="inherit" aria-label="Guardando" /> : textoConfirmar}
-          <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor', opacity: 0.8 }}>Enter</Tecla>
+          <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
         </Button>
       </Box>
     </Panel>

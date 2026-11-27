@@ -22,7 +22,7 @@ export function Campo({ etiqueta, helperText, error, slotProps, ...resto }: Prop
           ...slotProps,
           formHelperText: { role: error ? 'alert' : undefined },
           // El selector de MUI no es un input: se nombra con la etiqueta de arriba.
-          ...(resto.select ? { select: { labelId: `${id}-etiqueta` } } : {}),
+          ...(resto.select ? { select: { ...(slotProps as { select?: object } | undefined)?.select, labelId: `${id}-etiqueta` } } : {}),
         }}
         {...resto}
       />

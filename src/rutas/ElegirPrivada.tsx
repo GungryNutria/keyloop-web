@@ -133,7 +133,7 @@ export function ElegirPrivada({ sesion }: { sesion: SesionVista }) {
           ) : (
             `Entrar a ${elegida?.nombre ?? ''}`
           )}
-          <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor', opacity: 0.8 }}>Enter</Tecla>
+          <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
         </Button>
         <Button variant="text" onClick={() => otroUsuario.mutate()} sx={{ mt: 2, px: 0 }}>
           Usar otro usuario
