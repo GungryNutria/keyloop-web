@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sesion/contrasena": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["AuthController_cambiarContrasena_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bitacora": {
         parameters: {
             query?: never;
@@ -793,6 +809,13 @@ export interface components {
         ElegirPrivadaDto: {
             /** Format: uuid */
             privadaId: string;
+        };
+        CambiarContrasenaDto: {
+            actual: string;
+            nueva: string;
+        };
+        ContrasenaCambiadaDto: {
+            sesionesCerradas: number;
         };
         EntradaBitacoraDto: {
             id: number;
@@ -1645,6 +1668,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SesionVistaDto"];
+                };
+            };
+        };
+    };
+    AuthController_cambiarContrasena_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarContrasenaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContrasenaCambiadaDto"];
                 };
             };
         };

@@ -52,6 +52,9 @@ export const entrar = (usuario: string, contrasena: string) =>
 export const elegirPrivada = (privadaId: string) =>
   exigir(api.PUT('/api/v1/sesion/privada', { body: { privadaId } }))
 
+export const cambiarContrasena = (actual: string, nueva: string) =>
+  exigir(api.PUT('/api/v1/sesion/contrasena', { body: { actual, nueva } }))
+
 export const salir = () => exigir(api.DELETE('/api/v1/sesion'))
 
 export function useSesion() {
