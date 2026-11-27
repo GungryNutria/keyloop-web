@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { SinPermiso } from '../../componentes/Estados'
 import type { SesionVista } from '../../sesion/sesion'
+import { Calles } from './Calles'
 import { Ciclos } from './Ciclos'
 import { Cobranza } from './Cobranza'
 import { Descuentos } from './Descuentos'
@@ -18,6 +19,7 @@ const PESTANAS = [
   { id: 'ciclos', etiqueta: 'Ciclos' },
   { id: 'cobranza', etiqueta: 'Cobranza' },
   { id: 'logo', etiqueta: 'Logo' },
+  { id: 'calles', etiqueta: 'Calles' },
   { id: 'usuarios', etiqueta: 'Usuarios' },
 ] as const
 
@@ -27,6 +29,7 @@ const SUBTITULO: Record<string, (privada: string, empresa: string) => string> = 
   ciclos: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
   cobranza: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
   logo: () => 'El logo de la empresa lo usan todas las privadas que no tienen uno propio.',
+  calles: (p) => `Las calles son de ${p}; con ellas se arman las claves de las unidades.`,
   usuarios: (_p, e) => `Los usuarios son de la empresa ${e}; aquí se les asignan privadas.`,
 }
 
@@ -57,6 +60,7 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
         {id === 'ciclos' && <Ciclos />}
         {id === 'cobranza' && <Cobranza />}
         {id === 'logo' && <Logo sesion={sesion} />}
+        {id === 'calles' && <Calles />}
         {id === 'usuarios' && <Usuarios sesion={sesion} />}
       </Box>
     </>

@@ -12,6 +12,7 @@ import { Configuracion } from './configuracion/Configuracion'
 import { Plataforma } from './plataforma/Plataforma'
 import { Seccion } from './Seccion'
 import { Tickets } from './Tickets'
+import { Alta, AgregarTag } from './alta/Alta'
 import { Cobro } from './titular/Cobro'
 import { Confirmacion } from './titular/Confirmacion'
 import { FichaTitular } from './titular/Ficha'
@@ -107,6 +108,9 @@ export const router = createBrowserRouter([
         element: <ConSesion requierePrivada>{(s) => <Shell sesion={s} />}</ConSesion>,
         children: [
           { index: true, element: <ConSesion requierePrivada={false}>{(s) => <Inicio sesion={s} />}</ConSesion> },
+          { path: 'alta', element: <Alta /> },
+          { path: 'alta/cobrar', element: <Cobro /> },
+          { path: 'titular/:id/agregar-tag', element: <AgregarTag /> },
           { path: 'titular/:id', element: <FichaTitular /> },
           { path: 'titular/:id/cobrar', element: <Cobro /> },
           { path: 'ticket/:id', element: <Confirmacion /> },

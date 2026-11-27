@@ -83,7 +83,8 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
       else if (id === 'privada') {
         if (variasPrivadas) setSelectorAbierto(true)
         else hecho = false
-      } else if (RUTA_DE_ATAJO[id] && visibles.has(RUTA_DE_ATAJO[id])) navegar(RUTA_DE_ATAJO[id])
+      } else if (id === 'alta' && visibles.has('/')) navegar('/alta')
+      else if (RUTA_DE_ATAJO[id] && visibles.has(RUTA_DE_ATAJO[id])) navegar(RUTA_DE_ATAJO[id])
       else hecho = false
 
       // Se bloquea la acción del navegador (F-teclas, Alt + letra) solo si la atendimos.

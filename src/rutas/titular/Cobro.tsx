@@ -9,7 +9,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
 import { Campo } from '../../componentes/Campo'
@@ -24,13 +24,17 @@ import { mesDeHoy, rangoDeMeses, sumarMeses } from '../../lib/meses'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe, useConfiguracion, useDescuentos, useTarifa, type MetodoPago } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
+import type { AltaPayload } from '../alta/datos'
 import { type Borrador, type Propuesta, type VistaPrevia } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const METODO: Record<MetodoPago, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }
 
 interface Fila {
-  tagId: string
+  /** Clave estable de la fila: el id del TAG, o `alta-N` si el TAG es nuevo. */
+  clave: string
+  tagId: string | null
+  altaIndice: number | null
   numero: string
   estadoActual: string
   original: 'mensual' | 'ciclo'
@@ -42,7 +46,9 @@ interface Fila {
 }
 
 const filaDe = (r: Propuesta['renglones'][number]): Fila => ({
+  clave: r.tagId,
   tagId: r.tagId,
+  altaIndice: null,
   numero: r.numero,
   estadoActual: r.estadoActual,
   original: r.esquema,
@@ -73,8 +79,8 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
               </span>
               <span style={MONO}>{formatoMoneda(r.importeCentavos)}</span>
             </Box>
-            {r.tagId && (() => {
-              const t = vista.tags.find((x) => x.tagId === r.tagId)
+            {r.numero && (() => {
+              const t = vista.tags.find((x) => x.numero === r.numero)
               return t ? <Typography variant="body2" color="text.secondary">Pagado hasta {formatoMes(t.pagadoHastaNuevo)} · {t.estadoNuevo}</Typography> : null
             })()}
           </Box>
@@ -118,15 +124,30 @@ const Linea = ({ k, v }: { k: string; v: string }) => (
   <Box sx={{ display: 'flex', justifyContent: 'space-between' }}><span>{k}</span><span style={MONO}>{v}</span></Box>
 )
 
-function FormCobro({ titularId, propuesta }: { titularId: string; propuesta: Propuesta }) {
+interface EntradaCobro {
+  titularId?: string
+  nombre: string
+  filas: Fila[]
+  avisos: Propuesta['avisos']
+  alta?: AltaPayload
+  /** TAG existente cuya reposición se abre desde la ficha. */
+  reponerInicial?: string
+}
+
+const NUMERO = /^\d{8}$/
+
+function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial }: EntradaCobro) {
   const navegar = useNavigate()
   const clientes = useQueryClient()
   const hoy = mesDeHoy()
   const tarifa = useTarifa()
   const descuentos = useDescuentos()
   const config = useConfiguracion()
-  const [filas, setFilas] = useState(() => propuesta.renglones.map(filaDe))
-  const [nuevoTag, setNuevoTag] = useState(false)
+  const [filas, setFilas] = useState(filasIniciales)
+  // El alta cobra el TAG nuevo por omisión (P2-11); el cajero lo puede quitar.
+  const [nuevoTag, setNuevoTag] = useState(!!alta)
+  // Reposiciones: id del TAG que se repone -> número del TAG nuevo que se está escribiendo.
+  const [reponiendo, setReponiendo] = useState<Record<string, string>>(() => (reponerInicial ? { [reponerInicial]: '' } : {}))
   const [portaTag, setPortaTag] = useState(false)
   const [descuentoId, setDescuentoId] = useState('')
   const [ajuste, setAjuste] = useState<number | null>(null)
@@ -139,18 +160,29 @@ function FormCobro({ titularId, propuesta }: { titularId: string; propuesta: Pro
   const metodo: MetodoPago = metodoElegido && metodos.includes(metodoElegido) ? metodoElegido : config.data?.metodosPago.porOmision ?? 'efectivo'
 
   const borrador = useMemo<Borrador>(() => ({
-    titularId,
+    ...(titularId ? { titularId } : {}),
+    ...(alta ? { alta: { ...(alta.titular ? { titular: alta.titular } : {}), ...(alta.vehiculos?.length ? { vehiculos: alta.vehiculos } : {}), tags: alta.tags } } : {}),
     metodo,
     renglones: filas.map((f) => ({
-      tagId: f.tagId,
+      ...(f.tagId ? { tagId: f.tagId } : { tagIndiceAlta: f.altaIndice! }),
       esquema: f.esquema,
       ...(f.esquema === 'mensual' ? { meses: f.meses } : {}),
       ...(f.esquema === 'ciclo' && f.vigenteHasta ? { vigenteHasta: f.vigenteHasta } : {}),
     })),
-    ...(nuevoTag || portaTag ? { extras: { ...(nuevoTag ? { nuevoTag: 1 } : {}), ...(portaTag ? { portaTag: 1 } : {}) } } : {}),
+    ...(nuevoTag || portaTag || Object.keys(reponiendo).length > 0
+      ? {
+          extras: {
+            ...(nuevoTag ? { nuevoTag: alta ? alta.tags.length : 1 } : {}),
+            ...(portaTag ? { portaTag: 1 } : {}),
+            ...(Object.keys(reponiendo).length > 0
+              ? { reposicion: Object.entries(reponiendo).map(([tagAnteriorId, numeroNuevo]) => ({ tagAnteriorId, numeroNuevo })) }
+              : {}),
+          },
+        }
+      : {}),
     ...(descuentoId ? { descuento: { descuentoId } } : {}),
     ...(ajuste ? { ajuste: { montoCentavos: ajuste, ...(motivo.trim() ? { motivo: motivo.trim() } : {}) } } : {}),
-  }), [titularId, metodo, filas, nuevoTag, portaTag, descuentoId, ajuste, motivo])
+  }), [titularId, alta, metodo, filas, nuevoTag, portaTag, reponiendo, descuentoId, ajuste, motivo])
 
   // La cuenta la hace siempre el servidor; se pide 150 ms después del último cambio.
   const [pedido, setPedido] = useState(borrador)
@@ -163,7 +195,7 @@ function FormCobro({ titularId, propuesta }: { titularId: string; propuesta: Pro
     queryKey: ['vista-previa', JSON.stringify(pedido)],
     queryFn: () => exigir(api.POST('/api/v1/cobro/vista-previa', { body: pedido })),
     placeholderData: keepPreviousData,
-    enabled: filas.length > 0 || nuevoTag || portaTag,
+    enabled: (filas.length > 0 || nuevoTag || portaTag || Object.keys(reponiendo).length > 0) && Object.values(reponiendo).every((n) => NUMERO.test(n)),
     retry: false,
   })
   const calculando = JSON.stringify(pedido) !== actual || vistaPrevia.isFetching
@@ -180,9 +212,9 @@ function FormCobro({ titularId, propuesta }: { titularId: string; propuesta: Pro
       }))
     },
     onSuccess: (t) => {
-      void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
+      if (titularId) void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
       void clientes.invalidateQueries({ queryKey: ['busqueda'] })
-      navegar(`/ticket/${t.id}`, { replace: true })
+      navegar(`/ticket/${t.id}`, { replace: true, state: { reposicionPendiente: t.reposicionPendiente } })
     },
     onError: (e) => {
       // El total cambió mientras se armaba (precio nuevo): se vuelve a calcular y el cajero lo ve antes de confirmar.
@@ -192,10 +224,10 @@ function FormCobro({ titularId, propuesta }: { titularId: string; propuesta: Pro
   const errorConfirmar = confirmar.error instanceof ErrorDeApi ? confirmar.error : null
 
   const total = vistaPrevia.data?.totalCentavos
-  useDeclararSinGuardar(`El cobro en curso se descarta: ${propuesta.nombre}, ${filas.length} ${filas.length === 1 ? 'TAG' : 'TAGs'}${total !== undefined ? `, ${formatoMoneda(total)}` : ''} sin confirmar.`)
+  useDeclararSinGuardar(`${alta ? 'El alta en curso' : 'El cobro en curso'} se descarta: ${nombre}, ${filas.length} ${filas.length === 1 ? 'TAG' : 'TAGs'}${total !== undefined ? `, ${formatoMoneda(total)}` : ''} sin confirmar.`)
 
   const intentarConfirmar = () => { if (vistaPrevia.data && !calculando && !vistaPrevia.isError && !confirmar.isPending) confirmar.mutate() }
-  const cancelar = () => navegar(`/titular/${titularId}`)
+  const cancelar = () => navegar(titularId ? `/titular/${titularId}` : '/')
 
   // Enter confirma y Esc cancela, salvo que el foco esté en un campo o un botón que ya hace lo suyo.
   const teclas = useRef({ intentarConfirmar, cancelar })
@@ -218,20 +250,20 @@ function FormCobro({ titularId, propuesta }: { titularId: string; propuesta: Pro
   useAtajo('cobro-metodo', () => { if (metodos.length > 1) setMetodoElegido(metodos[(metodos.indexOf(metodo) + 1) % metodos.length]!) })
   useAtajo('cobro-descuento', () => selectorDescuento.current?.focus())
 
-  const porTag = (tagId: string) => ({
-    renglon: vistaPrevia.data?.renglones.find((r) => r.tagId === tagId),
-    tag: vistaPrevia.data?.tags.find((t) => t.tagId === tagId),
+  const porTag = (numero: string) => ({
+    renglon: vistaPrevia.data?.renglones.find((r) => r.numero === numero),
+    tag: vistaPrevia.data?.tags.find((t) => t.numero === numero),
   })
   const aplicables = (descuentos.data ?? []).filter((d) => d.activo)
 
   return (
     <Box ref={contenedor} tabIndex={-1} sx={{ outline: 'none', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 420px', gap: 4, alignItems: 'start' }}>
       <Box>
-        <Typography variant="h1" component="h1">Cobrar a {propuesta.nombre}</Typography>
+        <Typography variant="h1" component="h1">{alta ? `Alta y cobro de ${nombre}` : `Cobrar a ${nombre}`}</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
           Un ticket es de un solo titular. Ya trae {filas.length === 1 ? 'su TAG' : `sus ${filas.length} TAGs`} que {filas.length === 1 ? 'debe' : 'deben'}, con los meses propuestos.
         </Typography>
-        {propuesta.avisos.map((a) => (
+        {avisos.map((a) => (
           <Typography key={a.tagId} role="note" variant="body2" color="text.secondary">
             El TAG {a.numero} no se cobra: {{ SACADO: 'está SACADO', SIN_COBRO: 'es sin cobro', CANCELADO: 'está CANCELADO', PENDIENTE_ACTIVAR: 'está pendiente de activar' }[a.motivo]}.
           </Typography>
@@ -240,11 +272,11 @@ function FormCobro({ titularId, propuesta }: { titularId: string; propuesta: Pro
         <Box sx={{ display: 'grid', gap: 3, mt: 2 }}>
           {filas.length === 0 && <Typography color="text.secondary">No hay TAGs por cobrar en este ticket.</Typography>}
           {filas.map((f, i) => {
-            const { renglon, tag } = porTag(f.tagId)
+            const { renglon, tag } = porTag(f.numero)
             const hasta = f.esquema === 'mensual' && f.desdeMes ? sumarMeses(f.desdeMes, f.meses - 1) : null
             return (
               <Box
-                key={f.tagId}
+                key={f.clave}
                 role="group"
                 aria-label={`TAG ${f.numero}`}
                 tabIndex={0}
@@ -279,7 +311,21 @@ function FormCobro({ titularId, propuesta }: { titularId: string; propuesta: Pro
                       <Campo etiqueta="Vigente hasta" type="date" value={f.vigenteHasta} onChange={(e) => cambiar(i, { vigenteHasta: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
                     </Box>
                   )}
+                  {f.tagId && (
+                    <Button variant="text" size="small" aria-pressed={f.tagId in reponiendo}
+                      onClick={() => setReponiendo((r) => (f.tagId! in r ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== f.tagId)) : { ...r, [f.tagId!]: '' }))}>
+                      {f.tagId in reponiendo ? 'No reponer' : 'Reponer'}
+                    </Button>
+                  )}
                   <Button variant="text" size="small" onClick={() => setFilas((fs) => fs.filter((_, k) => k !== i))} aria-label={`Quitar el TAG ${f.numero} del ticket`}>Quitar</Button>
+                  {f.tagId && f.tagId in reponiendo && (
+                    <Box sx={{ width: '100%' }}>
+                      <Campo etiqueta={`Número del TAG nuevo que repone al ${f.numero} (8 dígitos)`} value={reponiendo[f.tagId]} inputMode="numeric"
+                        error={reponiendo[f.tagId] !== '' && !NUMERO.test(reponiendo[f.tagId]!)}
+                        helperText={reponiendo[f.tagId] !== '' && !NUMERO.test(reponiendo[f.tagId]!) ? 'Faltan dígitos: un TAG tiene 8.' : 'El TAG nuevo queda pendiente de activar hasta que un supervisor lo apruebe.'}
+                        onChange={(e) => setReponiendo((r) => ({ ...r, [f.tagId!]: e.target.value.replace(/\D/g, '').slice(0, 8) }))} />
+                    </Box>
+                  )}
                 </Box>
               </Box>
             )
@@ -327,12 +373,32 @@ function FormCobro({ titularId, propuesta }: { titularId: string; propuesta: Pro
 }
 
 // FX-8 y capturas 13 a 15: un ticket es de un solo titular; ya trae sus TAGs que deben con los meses propuestos.
+// También cobra el alta (REQ-54): llega con `state.alta` desde el alta guiada o desde "Agregar TAG".
 export function Cobro() {
-  const { id = '' } = useParams()
-  const propuesta = useQuery({ queryKey: ['propuesta', id], queryFn: () => exigir(api.GET('/api/v1/cobro/propuesta', { params: { query: { titularId: id } } })), gcTime: 0 })
+  const { id } = useParams()
+  const { state } = useLocation() as { state: { alta?: AltaPayload; reponer?: string } | null }
+  const alta = state?.alta
+  const propuesta = useQuery({
+    queryKey: ['propuesta', id],
+    queryFn: () => exigir(api.GET('/api/v1/cobro/propuesta', { params: { query: { titularId: id! } } })),
+    gcTime: 0,
+    enabled: !!id && !alta,
+  })
   const config = useConfiguracion()
+  const hoy = mesDeHoy()
+
+  if (alta) {
+    if (config.isPending) return <Cargando />
+    const filas: Fila[] = alta.tags.map((t, i) => ({
+      clave: `alta-${i}`, tagId: null, altaIndice: i, numero: t.numero, estadoActual: 'SIN_PAGO', original: 'mensual', esquema: 'mensual',
+      desdeMes: hoy, meses: 1, vigenteHasta: '', anualidad: { desde: hoy, hasta: sumarMeses(hoy, 11) },
+    }))
+    return <FormCobro titularId={alta.titularId} nombre={alta.nombre} filas={filas} avisos={[]} alta={alta} />
+  }
+  if (!id) return <Navigate to="/" replace />
   if (propuesta.isPending || config.isPending) return <Cargando />
   if (propuesta.isError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
-  return <FormCobro key={propuesta.dataUpdatedAt} titularId={id} propuesta={propuesta.data} />
+  const p = propuesta.data
+  return <FormCobro key={propuesta.dataUpdatedAt} titularId={id} nombre={p.nombre} filas={p.renglones.map(filaDe)} avisos={p.avisos} reponerInicial={state?.reponer} />
 }

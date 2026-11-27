@@ -3,7 +3,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoCobranza } from '../../componentes/Indicadores'
 import { Tecla } from '../../componentes/Tecla'
@@ -20,6 +20,8 @@ export function Confirmacion() {
   const { id = '' } = useParams()
   const navegar = useNavigate()
   const ticket = useTicket(id)
+  const { state } = useLocation() as { state: { reposicionPendiente?: { numero: string }[] } | null }
+  const pendientes = state?.reposicionPendiente ?? []
   const [impresion, setImpresion] = useState<Impresion>('enviando')
   const pedida = useRef(false)
 
@@ -52,6 +54,11 @@ export function Confirmacion() {
             <Typography variant="body2" color="text.secondary">{formatoFechaHora(t.fecha)}</Typography>
           </Box>
           <Typography sx={{ my: 2 }}>{titular.nombre}</Typography>
+          {pendientes.length > 0 && (
+            <Typography role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, p: 2, mb: 2 }}>
+              Reposición cobrada: folio {t.folio}. {pendientes.length === 1 ? `El TAG ${pendientes[0]!.numero} queda` : `Los TAGs ${pendientes.map((p) => p.numero).join(', ')} quedan`} pendiente de activar hasta que un supervisor lo apruebe; el anterior sigue activo como estaba.
+            </Typography>
+          )}
           {t.renglones.map((r, i) => {
             const tag = t.tags.find((x) => x.tagId === r.tagId)
             return (

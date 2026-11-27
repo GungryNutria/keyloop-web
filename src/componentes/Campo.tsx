@@ -3,11 +3,12 @@ import TextField, { type TextFieldProps } from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { useId } from 'react'
 
-type Props = Omit<TextFieldProps, 'label' | 'variant' | 'id'> & { etiqueta: string }
+type Props = Omit<TextFieldProps, 'label' | 'variant'> & { etiqueta: string }
 
 // Campo con la etiqueta fija arriba (DESIGN.md, Inputs): se lee de un vistazo, no flota.
-export function Campo({ etiqueta, helperText, error, slotProps, ...resto }: Props) {
-  const id = useId()
+export function Campo({ etiqueta, helperText, error, slotProps, id: idPropio, ...resto }: Props) {
+  const generado = useId()
+  const id = idPropio ?? generado
   return (
     <Box>
       <Typography component="label" id={`${id}-etiqueta`} htmlFor={id} variant="subtitle2" sx={{ display: 'block', mb: 1, color: 'text.primary' }}>
