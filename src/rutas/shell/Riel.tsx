@@ -38,7 +38,7 @@ export function Riel({ sesion, selectorAbierto, onAbrirSelector, onCerrarSelecto
     >
       {sesion.privadaActiva && (
         <>
-          <Typography id="privada-activa-etiqueta" sx={{ fontSize: 13, opacity: 0.8, mb: 1 }}>
+          <Typography id="privada-activa-etiqueta" sx={{ fontSize: 13, color: colores.railTextMuted, mb: 1 }}>
             Privada activa
           </Typography>
           <SelectorPrivada sesion={sesion} abierto={selectorAbierto} onAbrir={onAbrirSelector} onCerrar={onCerrarSelector} />
@@ -69,7 +69,7 @@ export function Riel({ sesion, selectorAbierto, onAbrirSelector, onCerrarSelecto
                 }}
               >
                 {s.etiqueta}
-                {tecla && <Typography component="span" sx={{ fontSize: 13, opacity: 0.8 }}>{tecla}</Typography>}
+                {tecla && <Typography component="span" sx={{ fontSize: 13, color: colores.railTextMuted }}>{tecla}</Typography>}
               </Box>
             </li>
           )
@@ -80,10 +80,10 @@ export function Riel({ sesion, selectorAbierto, onAbrirSelector, onCerrarSelecto
         <Typography sx={{ fontSize: 14 }}>
           {usuario.nombre} · {ROL_ETIQUETA[usuario.rol]}
         </Typography>
-        <Button variant="text" onClick={onSalir} sx={{ ...foco, p: 0, minWidth: 0, height: 28, color: 'inherit', opacity: 0.85, fontWeight: 400 }}>
+        <Button variant="text" onClick={onSalir} sx={{ ...foco, p: 0, minWidth: 0, height: 28, color: colores.railTextMuted, fontWeight: 400 }}>
           Salir
         </Button>
-        <Typography sx={{ fontSize: 13, opacity: 0.7 }}>Keyloop</Typography>
+        <Typography sx={{ fontSize: 13, color: colores.railTextMuted }}>Keyloop</Typography>
       </Box>
     </Box>
   )

@@ -8,6 +8,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { ErrorDeApi } from '../api/errores'
 import { Campo } from '../componentes/Campo'
 import { Tecla } from '../componentes/Tecla'
+import { colores } from '../tema/tokens'
 import { claveSesion, entrar, useSesion } from '../sesion/sesion'
 
 interface Datos {
@@ -54,7 +55,7 @@ export function Entrar() {
         <Typography component="p" sx={{ fontSize: 22, lineHeight: 1.35, maxWidth: 360 }}>
           Caja, TAGs y vigencia de accesos para privadas.
         </Typography>
-        <Typography variant="body2" sx={{ opacity: 0.75 }}>
+        <Typography variant="body2" sx={{ color: colores.railTextMuted }}>
           MEJ Software
         </Typography>
       </Box>

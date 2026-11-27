@@ -5,6 +5,8 @@ export const colores = {
   rail: '#0E3B36',
   railText: '#E6F0ED',
   // Del handoff del lote A (aún no están en DESIGN.md): fila activa, bloque de privada y su borde, esqueletos.
+  // Texto secundario del riel: color sólido (no opacidad) con 7.4:1 sobre el riel y 4.95:1 sobre la fila activa.
+  railTextMuted: '#BBCCC8',
   railActive: '#21574F',
   railBlock: '#15463F',
   railBlockBorder: '#4F7A73',

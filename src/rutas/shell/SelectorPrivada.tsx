@@ -69,7 +69,7 @@ export function SelectorPrivada({ sesion, abierto, onAbrir, onCerrar }: Props) {
           {privadaActiva.nombre}
         </Typography>
         {empresa && (
-          <Typography sx={{ fontSize: 13, opacity: 0.8 }} noWrap>
+          <Typography sx={{ fontSize: 13, color: colores.railTextMuted }} noWrap>
             {empresa.nombre}
           </Typography>
         )}
