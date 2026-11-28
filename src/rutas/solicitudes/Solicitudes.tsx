@@ -35,7 +35,7 @@ export function Solicitudes({ sesion }: { sesion: SesionVista }) {
     <>
       <Typography variant="h1" component="h1" sx={{ mb: 2 }}>{vista === 'autorizar' ? 'Solicitudes por autorizar' : 'Mis solicitudes'} · {privada}</Typography>
       {supervisa && (
-        <Tabs value={vista} onChange={(_, v: 'autorizar' | 'mias') => setVista(v)} aria-label="Solicitudes" sx={{ mb: 3, minHeight: 36, '& .MuiTab-root': { minHeight: 36, textTransform: 'none', fontSize: 15 } }}>
+        <Tabs value={vista} onChange={(_, v: 'autorizar' | 'mias') => setVista(v)} aria-label="Solicitudes" sx={{ mb: 3, minHeight: 36, '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, textTransform: 'none', fontSize: 15 } }}>
           <Tab value="autorizar" label="Por autorizar" />
           <Tab value="mias" label="Mis solicitudes" />
         </Tabs>
@@ -61,12 +61,13 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   if (lista.isError) return <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} />
   if (!hay) return <Typography role="status" color="text.secondary">No hay solicitudes por autorizar en {sesion.privadaActiva?.nombre}.</Typography>
 
-  const noAutoriza = (s: Solicitud) => s.solicitadaPor.id === sesion.usuario.id || tickets.get(s.ticketId ?? '')?.cajero.id === sesion.usuario.id
+  // La API dice si este usuario la puede autorizar (AC-UX-37): ni lo que pidió ni lo que cobró.
+  const noAutoriza = (s: Solicitud) => !s.autorizable
   const i = actual ? orden.indexOf(actual) : 0
   const mover = (d: number) => setElegida(orden[Math.min(orden.length - 1, Math.max(0, i + d))]!.id)
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 4, alignItems: 'start', maxWidth: 1200 }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start', maxWidth: 1200 }}>
       <Box component="section" aria-label="Solicitudes pendientes" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3 }}>
         <Typography variant="body2" color="text.secondary" id="bandeja-ayuda" sx={{ mb: 1 }}>Las más antiguas primero. Flechas mueven, Enter aprueba, R rechaza.</Typography>
         <Box

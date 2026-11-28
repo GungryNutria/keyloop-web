@@ -98,7 +98,7 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
     <>
       <Typography variant="h1" component="h1">Carga al panel de {privada}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>Genera, revisa qué entra y qué sale, y descarga.</Typography>
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)', gap: 4, alignItems: 'start', maxWidth: 1200 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start', maxWidth: 1200 }}>
         <Box sx={{ display: 'grid', gap: 3 }}>
           <Panel titulo={vista.data ? (anterior ? `Resumen contra la carga anterior (${formatoFechaHora(anterior.generadaEn)} · ${anterior.generadaPor.nombre})` : 'Resumen: primera carga') : 'Resumen'}>
             {vista.isPending && <Cargando filas={4} />}
@@ -115,6 +115,15 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
                 <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
                   <Typography component="h3" sx={{ fontWeight: 700 }}>Totales</Typography>
                   <Typography>{vista.data.filas} filas · {vista.data.tags} TAGs</Typography>
+                  {vista.data.porOrganizacion.length > 0 && (
+                    <Box component="ul" aria-label="Totales por organización" sx={{ listStyle: 'none', m: 0, mt: 1, p: 0 }}>
+                      {vista.data.porOrganizacion.map((o) => (
+                        <Typography key={`${o.tipo}-${o.organizacion}`} component="li" variant="body2">
+                          {o.organizacion} · {o.filas} {o.filas === 1 ? 'fila' : 'filas'} · {o.tags} TAGs
+                        </Typography>
+                      ))}
+                    </Box>
+                  )}
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 3, mt: 3 }}>
                   <Button ref={boton} variant="contained" disabled={generar.isPending} onClick={() => generar.mutate()} sx={{ gap: 2 }}>

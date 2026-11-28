@@ -18,14 +18,11 @@ export const useSolicitudes = (filtro: { estado?: EstadoSolicitud; mias?: boolea
       exigir(api.GET('/api/v1/solicitudes', { params: { query: { estado: filtro.estado, mias: filtro.mias ? 'true' : undefined, tamano: 200 } } })),
   })
 
-/**
- * Contador del riel: pendientes que no pidió el propio usuario. La API cuenta también las suyas y no dice
- * cuáles puede autorizar (hueco: falta un indicador `autorizable`), así que esto es una aproximación.
- */
+/** Contador del riel: las pendientes que este usuario puede autorizar (`autorizable`). */
 export function useContadorBandeja(sesion: SesionVista): number {
   const supervisa = sesion.usuario.rol === 'supervisor' || sesion.usuario.rol === 'administrador'
   const lista = useSolicitudes({ estado: 'pendiente' }, { activa: supervisa && !!sesion.privadaActiva, cada: 30_000 })
-  return lista.data ? lista.data.items.filter((s) => s.solicitadaPor.id !== sesion.usuario.id).length : 0
+  return lista.data ? lista.data.items.filter((s) => s.autorizable).length : 0
 }
 
 /** Detalle del ticket de cada solicitud (total, titular y quién cobró). */

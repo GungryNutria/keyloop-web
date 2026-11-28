@@ -28,6 +28,44 @@ export const PERSONAS: Record<string, Persona> = {
 
 export const CONTRASENA = 'Clave-demo-1'
 
+// Campos opcionales (REQ-129): los datos que /completar acepta y su validación, como en keyloop-api.
+const OPCIONALES_TITULAR = ['celular', 'correo', 'tenencia', 'razonSocial', 'escuela', 'alumno', 'nivel'] as const
+const OPCIONALES_VEHICULO = ['marcaModelo', 'placas'] as const
+type Ficha = Record<string, unknown> & { id: string; vehiculos: { id: string; marcaModelo: string | null; placas: string | null; marbete: null }[] }
+
+/** Titular residente sin datos opcionales, sin TAGs y con un vehículo sin placas (Rosa Pendiente, AC-120). */
+export function fichaDeRosa(): Ficha {
+  return {
+    id: 'rosa', tipo: 'residente', nombre: 'Rosa Pendiente', celular: null, correo: null, estado: 'activo', motivoBaja: null,
+    tenencia: null, razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
+    dependenciaMotivo: null, comentarios: null, unidad: { id: 'u102', clave: 'UNO-A-102' },
+    vehiculos: [{ id: 'v1', marcaModelo: 'Auto Demo', placas: null, marbete: null }],
+    tags: [], ultimosTickets: [], datosFiscales: [],
+  }
+}
+
+/** María Ejemplo (escenario F1): residente con 2 TAGs que deben, celular sin capturar y 2 vehículos. */
+export function fichaDeMaria(): Ficha {
+  const tag = (id: string, numero: string, pagadoHasta: string, estadoCobranza: string, mesesAtraso: number) => ({
+    id, numero, pagadoHasta, estadoCobranza, mesesAtraso, estadoAdmin: 'activo', sinCobro: false, vehiculo: null,
+  })
+  return {
+    id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', celular: null, correo: 'maria@ejemplo.test', estado: 'activo', motivoBaja: null,
+    tenencia: 'propietario', razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
+    dependenciaMotivo: null, comentarios: null, unidad: { id: 'u101', clave: 'UNO-A-101' },
+    vehiculos: [
+      { id: 'vm1', marcaModelo: 'Versa gris', placas: 'ABC-123', marbete: null },
+      { id: 'vm2', marcaModelo: 'Aveo rojo', placas: 'XYZ-456', marbete: null },
+    ],
+    tags: [tag('tm1', '10000001', '2026-10', 'MOROSO', 1), tag('tm2', '10000002', '2026-08', 'SUSPENDER', 3)],
+    ultimosTickets: [{ id: 't0', folio: 100, estado: 'vigente', totalCentavos: 9000, creadoEn: '2026-10-05T16:00:00.000Z' }],
+    datosFiscales: [],
+  }
+}
+
+const IVA_BP = 1600
+const PRECIO_MES = 9000
+
 export class ApiFalsa {
   persona: Persona | null = null
   activa: keyof typeof PRIVADAS | null = null
@@ -41,6 +79,25 @@ export class ApiFalsa {
   contrasena = CONTRASENA
   /** Cuerpos recibidos por PUT /sesion/contrasena y su cabecera Origin, en orden. */
   cambiosContrasena: { actual: string; nueva: string; origin: string | undefined }[] = []
+  /** Fichas de titular que responde GET /titulares/:id. */
+  titulares = new Map<string, Ficha>([['maria', fichaDeMaria()]])
+  /** Cuerpos recibidos por POST /titulares y por los /completar, en orden. */
+  altas: unknown[] = []
+  completados: { ruta: string; cuerpo: unknown }[] = []
+  /** Lo que responde POST /importaciones (la vista previa). */
+  importacion: unknown = null
+  /** Cada petición a la API, como "GET /api/v1/...", para comprobar que una pantalla no pidió nada. */
+  peticiones: string[] = []
+  /** Cuerpos recibidos por POST /tickets. */
+  tickets: unknown[] = []
+  /** Si es true, POST /tickets falla como una red caída. */
+  redCaida = false
+  /** Solicitudes pendientes que ve la bandeja. */
+  solicitudesPendientes = 1
+  /** `autorizable` de cada solicitud pendiente (la API lo decide por usuario). */
+  autorizable = true
+  /** Ticket 't0' anulado, con quién lo pidió y quién lo autorizó. */
+  t0Anulado = false
   private fallidos = 0
 
   private vista() {
@@ -71,6 +128,7 @@ export class ApiFalsa {
       const req = ruta.request()
       const url = new URL(req.url())
       const metodo = req.method()
+      this.peticiones.push(`${metodo} ${url.pathname}`)
 
       if (url.pathname === '/api/v1/sesion' && metodo === 'POST') {
         const { usuario, contrasena } = req.postDataJSON() as { usuario: string; contrasena: string }
@@ -119,7 +177,164 @@ export class ApiFalsa {
         this.cambios.push(PRIVADAS[clave].nombre)
         return this.json(ruta, 200, this.vista())
       }
+      const titulares = this.titularesApi(ruta, url.pathname, metodo)
+      if (titulares) return titulares
+      const caja = this.cajaApi(ruta, url, metodo)
+      if (caja) return caja
+      if (url.pathname === '/api/v1/importaciones' && metodo === 'POST' && this.importacion) return this.json(ruta, 200, this.importacion)
       return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
     })
   }
+
+  private error400(ruta: Route, campo: string, mensaje: string) {
+    return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje, campos: [{ campo, codigo: 'INVALIDO', mensaje }] })
+  }
+
+  /** Titulares y su "completar" (REQ-129): solo escribe lo vacío; un dato ya capturado da 409 y no se escribe nada. */
+  private titularesApi(ruta: Route, ruta_: string, metodo: string): Promise<void> | undefined {
+    const req = ruta.request()
+    if (ruta_ === '/api/v1/calles' && metodo === 'GET') return this.json(ruta, 200, [{ id: 'c1', nombre: 'Calle Uno', claveCorta: 'UNO' }])
+    if (ruta_ === '/api/v1/busqueda' && metodo === 'GET') {
+      // Solo la unidad del escenario: lo que el alta necesita para elegir el domicilio del residente.
+      const q = (new URL(req.url()).searchParams.get('q') ?? '').toLowerCase()
+      const titulares = [
+        { tipo: 'tag', id: 'tm1', titulo: '10000001', coincide: 'número de TAG', exacta: false, titularId: 'maria', titularNombre: 'María Ejemplo', tipoTitular: 'residente', domicilio: 'Calle Uno · Torre A · 101', numeroDeTags: 2, tagsEnSuspender: 0 },
+        { tipo: 'titular', id: 'maria', titulo: 'María Ejemplo', coincide: 'nombre', exacta: false, titularId: 'maria', titularNombre: 'María Ejemplo', tipoTitular: 'residente', domicilio: 'Calle Uno · Torre A · 101', numeroDeTags: 2, tagsEnSuspender: 1 },
+      ]
+      const unidad = { tipo: 'unidad', id: 'u102', titulo: 'UNO-A-102', coincide: 'clave', exacta: false, titularId: null, titularNombre: null, tipoTitular: null, domicilio: 'Calle Uno · Torre A · 102', numeroDeTags: 0, tagsEnSuspender: 0 }
+      return this.json(ruta, 200, { resultados: [...(q.includes('ejemplo') || q.includes('1000000') ? titulares : []), ...(q.includes('uno') ? [unidad] : [])] })
+    }
+    const cuerpo = () => (req.postDataJSON() ?? {}) as Record<string, unknown>
+    if (ruta_ === '/api/v1/titulares' && metodo === 'POST') {
+      const b = cuerpo()
+      this.altas.push(b)
+      const vehiculos = (b.vehiculos ?? []) as { marcaModelo?: string; placas?: string }[]
+      const malo = vehiculos.findIndex((v) => !v.marcaModelo && !v.placas)
+      if (malo >= 0) return this.error400(ruta, `vehiculos.${malo}`, 'Escriba la marca o las placas, o quite este vehículo.')
+      const f: Ficha = {
+        ...fichaDeRosa(), id: `nuevo-${this.altas.length}`, nombre: String(b.nombre), tipo: String(b.tipo), celular: (b.celular as string) ?? null,
+        correo: (b.correo as string) ?? null, tenencia: (b.tenencia as string) ?? null, unidad: { id: String(b.unidadId ?? 'u102'), clave: 'UNO-A-102' },
+        vehiculos: vehiculos.map((v, i) => ({ id: `nv${i}`, marcaModelo: v.marcaModelo ?? null, placas: v.placas ?? null, marbete: null })),
+      }
+      this.titulares.set(f.id, f)
+      return this.json(ruta, 201, f)
+    }
+    const titular = /^\/api\/v1\/titulares\/([^/]+)(\/completar)?$/.exec(ruta_)
+    if (titular && metodo === 'GET' && !titular[2]) {
+      const f = this.titulares.get(titular[1]!)
+      return f ? this.json(ruta, 200, f) : this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+    }
+    const vehiculo = /^\/api\/v1\/vehiculos\/([^/]+)\/completar$/.exec(ruta_)
+    if ((titular?.[2] || vehiculo) && metodo === 'POST') {
+      const b = cuerpo()
+      this.completados.push({ ruta: ruta_, cuerpo: b })
+      const f = titular ? this.titulares.get(titular[1]!) : [...this.titulares.values()].find((t) => t.vehiculos.some((v) => v.id === vehiculo![1]))
+      if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      const destino: Record<string, unknown> = titular ? f : f.vehiculos.find((v) => v.id === vehiculo![1])!
+      const campos = Object.keys(b).filter((k) => (titular ? OPCIONALES_TITULAR : OPCIONALES_VEHICULO).includes(k as never))
+      const ocupados = campos.filter((k) => destino[k] !== null && destino[k] !== '')
+      if (ocupados.length) return this.json(ruta, 409, { codigo: 'DATO_YA_CAPTURADO', mensaje: 'Ese dato ya está capturado: cambiarlo lo hace un supervisor.', detalles: { campos: ocupados } })
+      for (const k of campos) {
+        if (k === 'celular' && !/^\d{10}$/.test(String(b[k]))) return this.error400(ruta, k, 'El celular tiene 10 dígitos.')
+        if (k === 'correo' && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(String(b[k]))) return this.error400(ruta, k, 'El correo no tiene formato válido.')
+      }
+      for (const k of campos) destino[k] = b[k]
+      return this.json(ruta, 200, f)
+    }
+    return undefined
+  }
+
+  /** Caja: configuración, propuesta y vista previa del cobro, tickets, solicitudes y unidad (lo que usa el responsivo). */
+  private cajaApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
+    const req = ruta.request()
+    const camino = url.pathname
+    if (camino === '/api/v1/configuracion' && metodo === 'GET') {
+      return this.json(ruta, 200, {
+        privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', mesesGracia: 1, diasAviso: 5, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: null,
+        categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' },
+        logo: { origen: 'ninguno' }, zonaHoraria: 'America/Monterrey', hoy: '2026-11-28',
+      })
+    }
+    if (camino === '/api/v1/tarifas/vigente') {
+      return this.json(ruta, 200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: PRECIO_MES, mensualProveedor: PRECIO_MES, mensualPersonalEspecial: 0, cicloEscolar: 0, nuevoTag: 20000, reposicion: 15000, portaTag: 3000, anualidadMesesCobrados: 11, ivaBp: IVA_BP })
+    }
+    if (camino === '/api/v1/descuentos') return this.json(ruta, 200, [])
+    if (camino === '/api/v1/solicitudes') {
+      const pendientes = url.searchParams.get('estado') === 'pendiente' ? this.solicitudesPendientes : 0
+      const items = Array.from({ length: pendientes }, (_, i) => ({
+        id: `s${i}`, tipo: 'anulacion', estado: 'pendiente', ticketId: 't0', ticketFolio: 100, tagId: null, tagNumero: null, motivo: 'Cobro duplicado',
+        solicitadaPor: { id: 'u1', nombre: 'caja.norte' }, autorizable: this.autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-11-28T15:00:00.000Z',
+      }))
+      return this.json(ruta, 200, { items, pendientes })
+    }
+    if (camino === '/api/v1/tickets' && metodo === 'GET') {
+      const fila = (id: string, folio: number, total: number) => ({ id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z', titular: 'María Ejemplo', cajeroId: 'u1', cajeroNombre: 'caja.norte', metodo: 'efectivo', totalCentavos: total, privada: PRIVADAS.norte })
+      return this.json(ruta, 200, { items: [fila('t0', 100, 9000), fila('t1', 101, 18000)], cantidad: 2, pagina: 1, tamano: 50, totalCentavos: 27000, totalesPorPrivada: null })
+    }
+    if (camino === '/api/v1/tickets' && metodo === 'POST') {
+      if (this.redCaida) return ruta.abort('failed')
+      this.tickets.push(req.postDataJSON())
+      return this.json(ruta, 201, this.detalleDeTicket('t1', 101))
+    }
+    if (camino === '/api/v1/cargas/vista-previa' && metodo === 'POST') {
+      return this.json(ruta, 200, {
+        cargaAnteriorId: null, filas: 3, tags: 5,
+        porOrganizacion: [{ tipo: 'residente', organizacion: 'Residentes Norte', filas: 2, tags: 3 }, { tipo: 'proveedor', organizacion: 'Proveedores Norte', filas: 1, tags: 2 }],
+        entran: [], salen: [],
+      })
+    }
+    if (camino === '/api/v1/cargas' && metodo === 'GET') return this.json(ruta, 200, [])
+    const ticket = /^\/api\/v1\/tickets\/([^/]+)(\/pdf)?$/.exec(camino)
+    if (ticket && metodo === 'GET') {
+      if (ticket[2]) return ruta.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' })
+      const detalle = this.detalleDeTicket(ticket[1]!, ticket[1] === 't0' ? 100 : 101)
+      if (ticket[1] === 't0' && this.t0Anulado) {
+        return this.json(ruta, 200, { ...detalle, estado: 'anulado', anuladoEn: '2026-11-28T17:00:00.000Z', anuladoMotivo: 'Cobro duplicado', anuladoPor: { id: 'u1', nombre: 'caja.norte' }, anuladoAutorizoPor: { id: 'u3', nombre: 'super.norte' } })
+      }
+      return this.json(ruta, 200, detalle)
+    }
+    const unidad = /^\/api\/v1\/unidades\/([^/]+)$/.exec(camino)
+    if (unidad && metodo === 'GET') {
+      const maria = fichaDeMaria()
+      return this.json(ruta, 200, { id: unidad[1], clave: 'UNO-A-101', calle: 'Calle Uno', edificio: 'Torre A', interior: '101', titulares: [{ id: 'maria', nombre: 'María Ejemplo', tipo: 'residente', estado: 'activo', tags: maria.tags }] })
+    }
+    if (camino === '/api/v1/cobro/propuesta') {
+      const renglon = (tagId: string, numero: string, estadoActual: string, desdeMes: string, meses: number) => ({
+        tagId, numero, estadoActual, esquema: 'mensual', desdeMes, meses, vigenteHastaSugerida: null, rango: { min: desdeMes, max: '2027-11' },
+        anualidad: { vencidas: {}, desde: desdeMes, hasta: '2027-10' },
+      })
+      return this.json(ruta, 200, { titularId: 'maria', nombre: 'María Ejemplo', renglones: [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)], avisos: [] })
+    }
+    if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') return this.json(ruta, 200, this.vistaPrevia(req.postDataJSON() as CuerpoCobro))
+    return undefined
+  }
+
+  private vistaPrevia(b: CuerpoCobro) {
+    const numeros: Record<string, string> = { tm1: '10000001', tm2: '10000002' }
+    const renglones = (b.renglones ?? []).map((r) => ({
+      tipo: 'mensual', tagId: r.tagId ?? null, numero: numeros[r.tagId ?? ''] ?? null, desdeMes: '2026-11', hastaMes: '2026-11', mesesCubiertos: r.meses ?? 1, mesesCobrados: r.meses ?? 1,
+      vigenteHasta: null, cantidad: r.meses ?? 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: (r.meses ?? 1) * PRECIO_MES,
+    }))
+    const extras = (b.extras?.nuevoTag ?? 0) * 20000 + (b.extras?.portaTag ?? 0) * 3000
+    const sinIva = renglones.reduce((a, r) => a + r.importeCentavos, 0) + extras
+    // El IVA solo aplica con factura (REQ-102); estos cobros son sin factura.
+    const iva = 0
+    return {
+      renglones,
+      tags: renglones.filter((r) => r.numero).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: '2026-11' })),
+      subtotalCentavos: sinIva, ajusteCentavos: 0, descuentoCentavos: 0, extrasCentavos: extras, totalSinIvaCentavos: sinIva, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva + iva,
+    }
+  }
+
+  private detalleDeTicket(id: string, folio: number) {
+    return {
+      ...this.vistaPrevia({ renglones: [{ tagId: 'tm1', meses: 1 }] }), id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z',
+      titular: { id: 'maria', nombre: 'María Ejemplo' }, cajero: { id: 'u1', nombre: 'caja.norte' }, metodo: 'efectivo', referencia: null, observaciones: null, anuladoEn: null, anuladoMotivo: null,
+    }
+  }
+}
+
+interface CuerpoCobro {
+  renglones?: { tagId?: string; meses?: number }[]
+  extras?: { nuevoTag?: number; portaTag?: number }
 }

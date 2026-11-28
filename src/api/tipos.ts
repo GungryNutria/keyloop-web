@@ -388,6 +388,22 @@ export interface paths {
         patch: operations["TitularesController_editar_v1"];
         trace?: never;
     };
+    "/api/v1/titulares/{id}/completar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TitularesController_completar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titulares/{id}/baja": {
         parameters: {
             query?: never;
@@ -450,6 +466,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["VehiculosController_editar_v1"];
+        trace?: never;
+    };
+    "/api/v1/vehiculos/{id}/completar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VehiculosController_completar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/tags/{id}": {
@@ -1024,7 +1056,7 @@ export interface components {
         CrearUnidadDto: {
             /** Format: uuid */
             calleId: string;
-            edificio?: string;
+            edificio: string;
             interior: string;
         };
         UnidadCreadaDto: {
@@ -1034,7 +1066,7 @@ export interface components {
         VehiculoDeTagDto: {
             id: string;
             descripcion: string;
-            placas: string;
+            placas: string | null;
         };
         TagVistaDto: {
             id: string;
@@ -1104,7 +1136,7 @@ export interface components {
         VehiculoVistaDto: {
             id: string;
             marcaModelo: string | null;
-            placas: string;
+            placas: string | null;
             marbete: string | null;
         };
         TicketResumenDto: {
@@ -1146,19 +1178,28 @@ export interface components {
         };
         EditarTitularDto: {
             nombre?: string;
-            celular?: string;
-            correo?: string;
+            celular?: string | null;
+            correo?: string | null;
             /** Format: uuid */
             unidadId?: string;
-            tenencia?: string;
-            razonSocial?: string;
+            tenencia?: string | null;
+            razonSocial?: string | null;
             conFactura?: boolean;
-            escuela?: string;
-            puesto?: string;
-            alumno?: string;
-            nivel?: string;
-            dependenciaMotivo?: string;
-            comentarios?: string;
+            escuela?: string | null;
+            puesto?: string | null;
+            alumno?: string | null;
+            nivel?: string | null;
+            dependenciaMotivo?: string | null;
+            comentarios?: string | null;
+        };
+        CompletarTitularDto: {
+            celular?: string | null;
+            correo?: string | null;
+            tenencia?: string | null;
+            razonSocial?: string | null;
+            escuela?: string | null;
+            alumno?: string | null;
+            nivel?: string | null;
         };
         BajaDto: {
             motivo?: string;
@@ -1173,8 +1214,12 @@ export interface components {
             vehiculoId?: string;
         };
         EditarVehiculoDto: {
-            marcaModelo?: string;
-            placas?: string;
+            marcaModelo?: string | null;
+            placas?: string | null;
+        };
+        CompletarVehiculoDto: {
+            marcaModelo?: string | null;
+            placas?: string | null;
         };
         EditarTagDto: {
             /** Format: uuid */
@@ -1406,6 +1451,14 @@ export interface components {
             observaciones: string | null;
             anuladoEn: string | null;
             anuladoMotivo: string | null;
+            anuladoPor: {
+                id: string;
+                nombre: string;
+            };
+            anuladoAutorizoPor: {
+                id: string;
+                nombre: string;
+            };
         };
         ResultadoBusquedaDto: {
             /** @enum {string} */
@@ -1456,6 +1509,7 @@ export interface components {
             resueltaEn: string | null;
             motivoRechazo: string | null;
             creadaEn: string;
+            autorizable: boolean;
         };
         ListaSolicitudesDto: {
             items: components["schemas"]["SolicitudDto"][];
@@ -1468,6 +1522,13 @@ export interface components {
             motivo?: string;
             credenciales?: Record<string, never>;
         };
+        TotalOrganizacionDto: {
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar" | "visita_programada" | "personal_especial";
+            organizacion: string;
+            filas: number;
+            tags: number;
+        };
         CambioCargaDto: {
             tagId: string;
             numero: string;
@@ -1478,6 +1539,7 @@ export interface components {
             cargaAnteriorId: string | null;
             filas: number;
             tags: number;
+            porOrganizacion: components["schemas"]["TotalOrganizacionDto"][];
             entran: components["schemas"]["CambioCargaDto"][];
             salen: components["schemas"]["CambioCargaDto"][];
         };
@@ -1508,8 +1570,16 @@ export interface components {
             actualizadas: number;
             sinCambios: number;
             conError: number;
+            conAdvertencia: number;
+            conservados: number;
         };
         ErrorFilaDto: {
+            hoja: string;
+            fila: number;
+            columna: string;
+            motivo: string;
+        };
+        AdvertenciaFilaDto: {
             hoja: string;
             fila: number;
             columna: string;
@@ -1529,12 +1599,13 @@ export interface components {
             diferencia: boolean;
             estadoAdmin: string;
             /** @enum {string} */
-            accion: "nueva" | "actualizada" | "sinCambios";
+            accion: "nueva" | "actualizada" | "sinCambios" | "conservado";
         };
         ResumenImportacionDto: {
             id: string;
             conteos: components["schemas"]["ConteosDto"];
             errores: components["schemas"]["ErrorFilaDto"][];
+            advertencias: components["schemas"]["AdvertenciaFilaDto"][];
             unidadesNuevas: string[];
             noNormalizadas: components["schemas"]["NoNormalizadaDto"][];
             tags: components["schemas"]["TagImportadoDto"][];
@@ -2403,6 +2474,31 @@ export interface operations {
             };
         };
     };
+    TitularesController_completar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompletarTitularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
     TitularesController_baja_v1: {
         parameters: {
             query?: never;
@@ -2490,6 +2586,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EditarVehiculoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    VehiculosController_completar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompletarVehiculoDto"];
             };
         };
         responses: {

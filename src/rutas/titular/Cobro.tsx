@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
+import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { CampoMonto } from '../../componentes/CampoMonto'
 import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
@@ -20,6 +21,7 @@ import { EstadoCobranza } from '../../componentes/Indicadores'
 import { Tecla } from '../../componentes/Tecla'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import { formatoMes, formatoMoneda } from '../../lib/formato'
+import { useBajoMd } from '../../lib/medidas'
 import { mesDeHoy, rangoDeMeses, sumarMeses } from '../../lib/meses'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe, useConfiguracion, useDescuentos, useTarifa, type MetodoPago } from '../configuracion/datos'
@@ -60,12 +62,14 @@ const filaDe = (r: Propuesta['renglones'][number]): Fila => ({
 })
 
 // Talón del cobro (DESIGN.md): banda con guilloché solo en pantalla, renglones por TAG y el total como la cifra más grande.
-function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar }: {
+function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar, compacto }: {
   vista: VistaPrevia | undefined; cargando: boolean; error: string | null; metodo: string; onConfirmar: () => void
   confirmando: boolean; onCancelar: () => void; errorConfirmar: ErrorDeApi | null
+  /** Por debajo de 1024 px: sin Confirmar ni Cancelar (van en la barra de abajo) y sin región viva (la barra anuncia el total). */
+  compacto: boolean
 }) {
   return (
-    <Box component="section" aria-label="Vista previa del cobro" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, overflow: 'hidden', position: 'sticky', top: 0 }}>
+    <Box component="section" aria-label="Vista previa del cobro" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, overflow: 'hidden', position: compacto ? 'static' : 'sticky', top: 0 }}>
       <Box aria-hidden="true" sx={{ height: 8, bgcolor: 'rgba(14, 59, 54, 0.12)', backgroundImage: 'repeating-linear-gradient(45deg, rgba(14,59,54,0.25) 0 1px, transparent 1px 4px)' }} />
       <Box sx={{ p: 4 }} aria-busy={cargando}>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Vista previa del cobro</Typography>
@@ -95,12 +99,12 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
         )}
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
           <Typography>Total</Typography>
-          <Typography variant="cifra" component="span" role="status" aria-live="polite" aria-label={vista ? `Total ${formatoMoneda(vista.totalCentavos)}` : 'Calculando total'}>
+          <Typography variant="cifra" component="span" {...(compacto ? {} : { role: 'status', 'aria-live': 'polite' as const, 'aria-label': vista ? `Total ${formatoMoneda(vista.totalCentavos)}` : 'Calculando total' })}>
             {vista ? formatoMoneda(vista.totalCentavos) : '—'}
           </Typography>
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 3 }}>{METODO[metodo as MetodoPago] ?? metodo} · sin factura</Typography>
-        {errorConfirmar && (
+        {errorConfirmar && !compacto && (
           <Box role="alert" sx={{ border: 1, borderColor: 'error.main', borderRadius: 1.5, p: 3, mb: 3 }}>
             <Typography variant="subtitle2" color="error">Error</Typography>
             <Typography>
@@ -108,13 +112,17 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
             </Typography>
           </Box>
         )}
-        <Button variant="contained" fullWidth disabled={!vista || cargando || confirmando || !!error} onClick={onConfirmar} sx={{ gap: 2, height: 40 }}>
-          {confirmando ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : errorConfirmar?.estado === 0 ? 'Reintentar' : 'Confirmar'}
-          <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
-        </Button>
-        <Button variant="text" fullWidth onClick={onCancelar} sx={{ mt: 1, gap: 2 }}>
-          Cancelar <Tecla>Esc</Tecla>
-        </Button>
+        {!compacto && (
+          <>
+            <Button variant="contained" fullWidth disabled={!vista || cargando || confirmando || !!error} onClick={onConfirmar} sx={{ gap: 2, height: 40 }}>
+              {confirmando ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : errorConfirmar?.estado === 0 ? 'Reintentar' : 'Confirmar'}
+              <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
+            </Button>
+            <Button variant="text" fullWidth onClick={onCancelar} sx={{ mt: 1, gap: 2 }}>
+              Cancelar <Tecla>Esc</Tecla>
+            </Button>
+          </>
+        )}
       </Box>
     </Box>
   )
@@ -138,6 +146,7 @@ const NUMERO = /^\d{8}$/
 
 function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial }: EntradaCobro) {
   const navegar = useNavigate()
+  const bajoMd = useBajoMd()
   const clientes = useQueryClient()
   const hoy = mesDeHoy()
   const tarifa = useTarifa()
@@ -256,10 +265,16 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   })
   const aplicables = (descuentos.data ?? []).filter((d) => d.activo)
 
+  const sinFactura = `${METODO[metodo] ?? metodo} · sin factura`
+  const errorDeRed = errorConfirmar?.estado === 0
   return (
-    <Box ref={contenedor} tabIndex={-1} sx={{ outline: 'none', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 420px', gap: 4, alignItems: 'start' }}>
-      <Box>
-        <Typography variant="h1" component="h1">{alta ? `Alta y cobro de ${nombre}` : `Cobrar a ${nombre}`}</Typography>
+    <>
+    <Box ref={contenedor} tabIndex={-1} sx={{ outline: 'none', display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 360px', lg: 'minmax(0, 1fr) 420px' }, gap: 4, alignItems: 'start' }}>
+      <Box sx={{ minWidth: 0 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
+          <Typography variant="h1" component="h1">{alta ? `Alta y cobro de ${nombre}` : `Cobrar a ${nombre}`}</Typography>
+          {bajoMd && <Button variant="text" onClick={cancelar}>Cancelar</Button>}
+        </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
           Un ticket es de un solo titular. Ya trae {filas.length === 1 ? 'su TAG' : `sus ${filas.length} TAGs`} que {filas.length === 1 ? 'debe' : 'deben'}, con los meses propuestos.
         </Typography>
@@ -287,27 +302,27 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                 }}
                 sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3 }}
               >
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, gap: 2 }}>
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
                     <span style={MONO}>{f.numero}</span>
                     <EstadoCobranza estado={f.estadoActual as 'OK'} />
                     {tag && <><span aria-hidden="true">›</span><EstadoCobranza estado={tag.estadoNuevo as 'OK'} /></>}
                   </Box>
-                  <span style={MONO}>{renglon ? formatoMoneda(renglon.importeCentavos) : '—'}</span>
+                  <span style={{ ...MONO, whiteSpace: 'nowrap' }}>{renglon ? formatoMoneda(renglon.importeCentavos) : '—'}</span>
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 2, flexWrap: 'wrap' }}>
                   <TiraDeMeses pagadoHasta={tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={f.estadoActual as 'OK'} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? f.anualidad : null} />
                   {f.esquema === 'mensual' && f.desdeMes && hasta && (
                     <>
-                      <Typography variant="body2">Meses: {rangoDeMeses(f.desdeMes, hasta).map(formatoMes).join(', ')}</Typography>
-                      <Button variant="outlined" size="small" sx={{ minWidth: 32, height: 28 }} aria-label={`Un mes menos para ${f.numero}`} disabled={f.meses <= 1} onClick={() => cambiar(i, { meses: f.meses - 1 })}>−</Button>
-                      <Button variant="outlined" size="small" sx={{ minWidth: 32, height: 28 }} aria-label={`Un mes más para ${f.numero}`} disabled={f.meses >= 12} onClick={() => cambiar(i, { meses: f.meses + 1 })}>+</Button>
-                      <Typography variant="body2" color="text.secondary">↑ ↓ meses</Typography>
+                      <Typography variant="body2" sx={{ flex: { xs: '1 1 100%', md: '0 1 auto' } }}>Meses: {rangoDeMeses(f.desdeMes, hasta).map(formatoMes).join(', ')}</Typography>
+                      <Button variant="outlined" size="small" sx={{ minWidth: { xs: 44, md: 32 }, height: { xs: 44, md: 28 } }} aria-label={`Un mes menos para ${f.numero}`} disabled={f.meses <= 1} onClick={() => cambiar(i, { meses: f.meses - 1 })}>−</Button>
+                      <Button variant="outlined" size="small" sx={{ minWidth: { xs: 44, md: 32 }, height: { xs: 44, md: 28 } }} aria-label={`Un mes más para ${f.numero}`} disabled={f.meses >= 12} onClick={() => cambiar(i, { meses: f.meses + 1 })}>+</Button>
+                      <Typography variant="body2" color="text.secondary" sx={{ display: { xs: "none", md: "block" } }}>↑ ↓ meses</Typography>
                     </>
                   )}
                   {f.esquema === 'anual' && <Typography variant="body2">Anualidad: 12 meses, {formatoMes(f.anualidad.desde)} a {formatoMes(f.anualidad.hasta)}</Typography>}
                   {f.esquema === 'ciclo' && (
-                    <Box sx={{ width: 200 }}>
+                    <Box sx={{ width: { xs: '100%', md: 200 } }}>
                       <Campo etiqueta="Vigente hasta" type="date" value={f.vigenteHasta} onChange={(e) => cambiar(i, { vigenteHasta: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
                     </Box>
                   )}
@@ -338,18 +353,18 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             <FormControlLabel label={`Nuevo TAG ${tarifa.data ? formatoMoneda(tarifa.data.nuevoTag) : ''}`} control={<Checkbox checked={nuevoTag} onChange={(e) => setNuevoTag(e.target.checked)} />} />
             <FormControlLabel label={`Porta tag ${tarifa.data ? formatoMoneda(tarifa.data.portaTag) : ''}`} control={<Checkbox checked={portaTag} onChange={(e) => setPortaTag(e.target.checked)} />} />
           </Box>
-          <Box sx={{ display: 'grid', gridTemplateColumns: '220px 180px 1fr', gap: 3 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)', lg: '220px 180px 1fr' }, gap: 3 }}>
             <Campo etiqueta="Descuento (Alt S)" select slotProps={{ select: { displayEmpty: true } }} value={descuentoId} onChange={(e) => setDescuentoId(e.target.value)} inputRef={selectorDescuento}>
               <MenuItem value="">Sin descuento</MenuItem>
               {aplicables.map((d) => <MenuItem key={d.id} value={d.id}>{d.nombre}</MenuItem>)}
             </Campo>
             <CampoMonto etiqueta="Ajuste (solo positivo)" valor={ajuste} onCambio={setAjuste} />
-            <Campo etiqueta="Motivo del ajuste" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Obligatorio si hay ajuste" error={!!ajuste && !motivo.trim()} helperText={ajuste && !motivo.trim() ? 'Escribe el motivo del ajuste.' : undefined} />
+            <Box sx={{ gridColumn: { md: '1 / -1', lg: 'auto' } }}><Campo etiqueta="Motivo del ajuste" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Obligatorio si hay ajuste" error={!!ajuste && !motivo.trim()} helperText={ajuste && !motivo.trim() ? 'Escribe el motivo del ajuste.' : undefined} /></Box>
           </Box>
-          <Box sx={{ display: 'flex', gap: 3, alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', gap: 3, alignItems: { xs: 'stretch', md: 'center' }, flexDirection: { xs: 'column', md: 'row' } }}>
             <Typography variant="body2" color="text.secondary" id="metodo-etiqueta">Método (Alt M)</Typography>
-            <ToggleButtonGroup exclusive size="small" color="primary" value={metodo} aria-labelledby="metodo-etiqueta" onChange={(_, v: MetodoPago | null) => v && setMetodoElegido(v)}>
-              {metodos.map((m) => <ToggleButton key={m} value={m} sx={{ textTransform: 'none', height: 36, px: 4 }}>{METODO[m]}</ToggleButton>)}
+            <ToggleButtonGroup exclusive size="small" color="primary" fullWidth={bajoMd} value={metodo} aria-labelledby="metodo-etiqueta" onChange={(_, v: MetodoPago | null) => v && setMetodoElegido(v)}>
+              {metodos.map((m) => <ToggleButton key={m} value={m} sx={{ textTransform: 'none', height: { xs: 44, md: 36 }, px: 4 }}>{METODO[m]}</ToggleButton>)}
             </ToggleButtonGroup>
           </Box>
         </Box>
@@ -367,8 +382,31 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         confirmando={confirmar.isPending}
         onCancelar={cancelar}
         errorConfirmar={errorConfirmar}
+        compacto={bajoMd}
       />
     </Box>
+    {bajoMd && (
+      <BarraDeAccion aria-label="Total y confirmar">
+        {errorConfirmar && (
+          <Typography role="alert" color="error" variant="body2" sx={{ mb: 2 }}>
+            {errorDeRed ? 'No se registró el ticket. Falló la conexión y no se creó folio. Tus TAGs, meses y extras siguen en pantalla.' : errorConfirmar.message}
+          </Typography>
+        )}
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="subtitle2" component="span" sx={{ display: 'block' }}>Total</Typography>
+            <Typography variant="cifra" component="span" role="status" aria-live="polite" aria-label={total !== undefined ? `Total ${formatoMoneda(total)}` : 'Calculando total'} sx={{ fontSize: 24, display: 'block' }}>
+              {total !== undefined ? formatoMoneda(total) : '—'}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ '@media (max-height: 359.95px)': { display: 'none' } }}>{sinFactura}</Typography>
+          </Box>
+          <Button variant="contained" disabled={!vistaPrevia.data || calculando || confirmar.isPending || vistaPrevia.isError} onClick={intentarConfirmar} sx={{ minHeight: 48, minWidth: 140, flexShrink: 0 }}>
+            {confirmar.isPending ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : errorDeRed ? 'Reintentar' : 'Confirmar'}
+          </Button>
+        </Box>
+      </BarraDeAccion>
+    )}
+    </>
   )
 }
 

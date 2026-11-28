@@ -57,7 +57,7 @@ export function Usuarios({ sesion }: { sesion: SesionVista }) {
   const visibles = lista.data.filter((u) => filtro === 'todas' || u.privadaIds.includes(filtro))
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)', gap: 4, alignItems: 'start' }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
       <Panel titulo={`Usuarios de ${sesion.empresa?.nombre ?? ''}`}>
         <Box sx={{ maxWidth: 260, mb: 3 }}>
           <Campo etiqueta="Privada" select value={filtro} onChange={(e) => setFiltro(e.target.value)}>

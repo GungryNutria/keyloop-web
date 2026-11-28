@@ -4,6 +4,7 @@ import Tabs from '@mui/material/Tabs'
 import Typography from '@mui/material/Typography'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { SinPermiso } from '../../componentes/Estados'
+import { SoloEscritorio } from '../../componentes/SoloEscritorio'
 import type { SesionVista } from '../../sesion/sesion'
 import { Calles } from './Calles'
 import { Ciclos } from './Ciclos'
@@ -52,7 +53,7 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         {SUBTITULO[id]?.(privada, sesion.empresa?.nombre ?? '')}
       </Typography>
-      <Tabs value={id} aria-label="Configuración" sx={{ mb: 4, minHeight: 36, '& .MuiTab-root': { minHeight: 36, textTransform: 'none', fontSize: 15 } }}>
+      <Tabs value={id} aria-label="Configuración" variant="scrollable" scrollButtons={false} sx={{ mb: 4, minHeight: 36, '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, textTransform: 'none', fontSize: 15 } }}>
         {PESTANAS.map((p) => (
           <Tab key={p.id} value={p.id} label={p.etiqueta} component={Link} to={`/configuracion/${p.id}`} />
         ))}
@@ -65,7 +66,7 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
         {id === 'logo' && <Logo sesion={sesion} />}
         {id === 'calles' && <Calles />}
         {id === 'usuarios' && <Usuarios sesion={sesion} />}
-        {id === 'importar' && <Importacion privada={privada} />}
+        {id === 'importar' && <SoloEscritorio minimo={1024} pantalla="La importación" encabezado={2}><Importacion privada={privada} /></SoloEscritorio>}
       </Box>
     </>
   )

@@ -33,11 +33,11 @@ function FormCobranza({ gracia, aviso }: { gracia: number; aviso: number }) {
     <Box sx={{ display: 'grid', gap: 4, maxWidth: 640 }}>
       <Panel titulo="Cobranza">
         <Box sx={{ display: 'flex', gap: 3 }}>
-          <Box sx={{ width: 160 }}>
+          <Box sx={{ width: { xs: '100%', md: 160 } }}>
             <Campo etiqueta="Meses de gracia" type="number" value={g} error={gn === null} helperText={gn === null ? 'Escribe un entero, 0 o más.' : undefined}
               onChange={(e) => { setG(e.target.value); setRevisando(false)}} slotProps={{ htmlInput: { style: { textAlign: 'right' } } }} />
           </Box>
-          <Box sx={{ width: 160 }}>
+          <Box sx={{ width: { xs: '100%', md: 160 } }}>
             <Campo etiqueta="Días de aviso" type="number" value={a} error={an === null} helperText={an === null ? 'Escribe un entero, 0 o más.' : undefined}
               onChange={(e) => { setA(e.target.value); setRevisando(false)}} slotProps={{ htmlInput: { style: { textAlign: 'right' } } }} />
           </Box>

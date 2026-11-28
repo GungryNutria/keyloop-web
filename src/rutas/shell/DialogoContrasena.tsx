@@ -2,9 +2,9 @@ import Visibility from '@mui/icons-material/Visibility'
 import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
+import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
-import DialogTitle from '@mui/material/DialogTitle'
 import IconButton from '@mui/material/IconButton'
 import InputAdornment from '@mui/material/InputAdornment'
 import Typography from '@mui/material/Typography'
@@ -103,10 +103,11 @@ export function DialogoContrasena({ onCerrar }: { onCerrar: () => void }) {
     else guardando.mutate()
   }
 
+  const completo = useDialogoCompleto()
   return (
-    <Dialog open onClose={onCerrar} maxWidth="xs" fullWidth aria-labelledby="dialogo-contrasena-titulo">
-      <form id="dialogo-contrasena" onSubmit={enviar} noValidate>
-        <DialogTitle id="dialogo-contrasena-titulo" sx={{ fontWeight: 700 }}>Cambiar contraseña</DialogTitle>
+    <Dialog open onClose={onCerrar} maxWidth="xs" fullWidth fullScreen={completo} aria-labelledby="dialogo-contrasena-titulo">
+      <form id="dialogo-contrasena" onSubmit={enviar} noValidate style={completo ? { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 } : undefined}>
+        <TituloDeDialogo id="dialogo-contrasena-titulo" onCerrar={onCerrar}>Cambiar contraseña</TituloDeDialogo>
         <DialogContent sx={{ display: 'grid', gap: 3 }}>
           <Typography>Al guardar se cierran tus otras sesiones abiertas; esta sigue activa.</Typography>
           <CampoClave etiqueta="Contraseña actual" autoFocus autoComplete="current-password" value={actual} error={errores.actual} name="actual" onChange={(e) => setActual(e.target.value)} />
@@ -114,7 +115,7 @@ export function DialogoContrasena({ onCerrar }: { onCerrar: () => void }) {
           <CampoClave etiqueta="Confirmar contraseña nueva" autoComplete="new-password" value={confirmar} error={errores.confirmar} name="confirmar" onChange={(e) => setConfirmar(e.target.value)} />
           {general && <Typography role="alert" color="error">{general}</Typography>}
         </DialogContent>
-        <DialogActions sx={{ p: 4, pt: 0 }}>
+        <DialogActions sx={pieDeFormulario}>
           <Button variant="outlined" onClick={onCerrar}>Cancelar</Button>
           <Button type="submit" variant="contained" disabled={guardando.isPending}>{guardando.isPending ? 'Guardando…' : 'Guardar contraseña'}</Button>
         </DialogActions>

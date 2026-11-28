@@ -26,9 +26,9 @@ export function FichaUnidad() {
       {u.titulares.length === 0 && <Typography color="text.secondary">Esta unidad todavía no tiene titulares.</Typography>}
       {u.titulares.map((t) => (
         <Panel key={t.id} titulo={`${t.nombre} · ${TIPO_TITULAR[t.tipo as Ficha['tipo']] ?? t.tipo}${t.estado === 'baja' ? ' · dado de baja' : ''}`}>
-          <Typography component={Link} to={`/titular/${t.id}`} sx={{ display: 'inline-block', mb: 2 }}>Abrir ficha del titular</Typography>
+          <Typography component={Link} to={`/titular/${t.id}`} sx={{ display: 'inline-flex', alignItems: 'center', minHeight: { xs: 44, md: 0 }, mb: 2 }}>Abrir ficha del titular</Typography>
           {t.tags.map((g) => (
-            <Box key={g.id} sx={{ display: 'flex', gap: 3, alignItems: 'center', py: 1 }}>
+            <Box key={g.id} sx={{ display: 'flex', gap: 3, alignItems: 'center', py: 1, flexWrap: 'wrap' }}>
               <span style={{ fontFamily: "'Atkinson Hyperlegible Mono', monospace" }}>{g.numero}</span>
               <EstadoCobranza estado={g.estadoCobranza} />
               <EstadoAdministrativo estado={g.estadoAdmin} />
