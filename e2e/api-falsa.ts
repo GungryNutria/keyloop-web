@@ -301,11 +301,12 @@ export class ApiFalsa {
     }))
     const extras = (b.extras?.nuevoTag ?? 0) * 20000 + (b.extras?.portaTag ?? 0) * 3000
     const sinIva = renglones.reduce((a, r) => a + r.importeCentavos, 0) + extras
-    const iva = Math.round((sinIva * IVA_BP) / 10000)
+    // El IVA solo aplica con factura (REQ-102); estos cobros son sin factura.
+    const iva = 0
     return {
       renglones,
       tags: renglones.filter((r) => r.numero).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: '2026-11' })),
-      subtotalCentavos: sinIva, ajusteCentavos: 0, descuentoCentavos: 0, extrasCentavos: extras, totalSinIvaCentavos: sinIva, ivaBp: IVA_BP, ivaCentavos: iva, totalCentavos: sinIva + iva,
+      subtotalCentavos: sinIva, ajusteCentavos: 0, descuentoCentavos: 0, extrasCentavos: extras, totalSinIvaCentavos: sinIva, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva + iva,
     }
   }
 

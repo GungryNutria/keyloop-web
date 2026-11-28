@@ -12,7 +12,8 @@ export function BarraDeAccion({ children, ...resto }: { children: ReactNode; 'ar
       {...resto}
       sx={{
         position: 'sticky',
-        bottom: 0,
+        // `sticky` cuenta el relleno de `main`: el negativo lleva la barra al borde de la ventana.
+        bottom: { xs: -16, sm: -24 },
         zIndex: 5,
         mt: 'auto',
         mx: { xs: -4, sm: -6 },

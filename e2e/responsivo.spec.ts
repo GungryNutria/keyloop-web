@@ -306,6 +306,9 @@ test.describe('Cobro (AC-UX-86)', () => {
     await dentro()
     await page.getByRole('main').evaluate((m) => (m.scrollTop = m.scrollHeight))
     await dentro()
+    // La barra llega al borde inferior de la ventana, sin contenido debajo.
+    const pie = (await barra.boundingBox())!
+    expect(Math.abs(pie.y + pie.height - page.viewportSize()!.height)).toBeLessThanOrEqual(1)
     // (2) el único Confirmar visible.
     await expect(page.getByRole('button', { name: 'Confirmar' })).toHaveCount(1)
     // (3) el total cambia con "+" y se anuncia una sola vez.
