@@ -1451,6 +1451,14 @@ export interface components {
             observaciones: string | null;
             anuladoEn: string | null;
             anuladoMotivo: string | null;
+            anuladoPor: {
+                id: string;
+                nombre: string;
+            };
+            anuladoAutorizoPor: {
+                id: string;
+                nombre: string;
+            };
         };
         ResultadoBusquedaDto: {
             /** @enum {string} */
@@ -1501,6 +1509,7 @@ export interface components {
             resueltaEn: string | null;
             motivoRechazo: string | null;
             creadaEn: string;
+            autorizable: boolean;
         };
         ListaSolicitudesDto: {
             items: components["schemas"]["SolicitudDto"][];
@@ -1513,6 +1522,13 @@ export interface components {
             motivo?: string;
             credenciales?: Record<string, never>;
         };
+        TotalOrganizacionDto: {
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar" | "visita_programada" | "personal_especial";
+            organizacion: string;
+            filas: number;
+            tags: number;
+        };
         CambioCargaDto: {
             tagId: string;
             numero: string;
@@ -1523,6 +1539,7 @@ export interface components {
             cargaAnteriorId: string | null;
             filas: number;
             tags: number;
+            porOrganizacion: components["schemas"]["TotalOrganizacionDto"][];
             entran: components["schemas"]["CambioCargaDto"][];
             salen: components["schemas"]["CambioCargaDto"][];
         };

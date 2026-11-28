@@ -94,6 +94,10 @@ export class ApiFalsa {
   redCaida = false
   /** Solicitudes pendientes que ve la bandeja. */
   solicitudesPendientes = 1
+  /** `autorizable` de cada solicitud pendiente (la API lo decide por usuario). */
+  autorizable = true
+  /** Ticket 't0' anulado, con quién lo pidió y quién lo autorizó. */
+  t0Anulado = false
   private fallidos = 0
 
   private vista() {
@@ -259,7 +263,7 @@ export class ApiFalsa {
       const pendientes = url.searchParams.get('estado') === 'pendiente' ? this.solicitudesPendientes : 0
       const items = Array.from({ length: pendientes }, (_, i) => ({
         id: `s${i}`, tipo: 'anulacion', estado: 'pendiente', ticketId: 't0', ticketFolio: 100, tagId: null, tagNumero: null, motivo: 'Cobro duplicado',
-        solicitadaPor: { id: 'u1', nombre: 'caja.norte' }, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-11-28T15:00:00.000Z',
+        solicitadaPor: { id: 'u1', nombre: 'caja.norte' }, autorizable: this.autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-11-28T15:00:00.000Z',
       }))
       return this.json(ruta, 200, { items, pendientes })
     }
@@ -272,10 +276,22 @@ export class ApiFalsa {
       this.tickets.push(req.postDataJSON())
       return this.json(ruta, 201, this.detalleDeTicket('t1', 101))
     }
+    if (camino === '/api/v1/cargas/vista-previa' && metodo === 'POST') {
+      return this.json(ruta, 200, {
+        cargaAnteriorId: null, filas: 3, tags: 5,
+        porOrganizacion: [{ tipo: 'residente', organizacion: 'Residentes Norte', filas: 2, tags: 3 }, { tipo: 'proveedor', organizacion: 'Proveedores Norte', filas: 1, tags: 2 }],
+        entran: [], salen: [],
+      })
+    }
+    if (camino === '/api/v1/cargas' && metodo === 'GET') return this.json(ruta, 200, [])
     const ticket = /^\/api\/v1\/tickets\/([^/]+)(\/pdf)?$/.exec(camino)
     if (ticket && metodo === 'GET') {
       if (ticket[2]) return ruta.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' })
-      return this.json(ruta, 200, this.detalleDeTicket(ticket[1]!, ticket[1] === 't0' ? 100 : 101))
+      const detalle = this.detalleDeTicket(ticket[1]!, ticket[1] === 't0' ? 100 : 101)
+      if (ticket[1] === 't0' && this.t0Anulado) {
+        return this.json(ruta, 200, { ...detalle, estado: 'anulado', anuladoEn: '2026-11-28T17:00:00.000Z', anuladoMotivo: 'Cobro duplicado', anuladoPor: { id: 'u1', nombre: 'caja.norte' }, anuladoAutorizoPor: { id: 'u3', nombre: 'super.norte' } })
+      }
+      return this.json(ruta, 200, detalle)
     }
     const unidad = /^\/api\/v1\/unidades\/([^/]+)$/.exec(camino)
     if (unidad && metodo === 'GET') {

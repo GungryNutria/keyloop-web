@@ -61,7 +61,8 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   if (lista.isError) return <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} />
   if (!hay) return <Typography role="status" color="text.secondary">No hay solicitudes por autorizar en {sesion.privadaActiva?.nombre}.</Typography>
 
-  const noAutoriza = (s: Solicitud) => s.solicitadaPor.id === sesion.usuario.id || tickets.get(s.ticketId ?? '')?.cajero.id === sesion.usuario.id
+  // La API dice si este usuario la puede autorizar (AC-UX-37): ni lo que pidió ni lo que cobró.
+  const noAutoriza = (s: Solicitud) => !s.autorizable
   const i = actual ? orden.indexOf(actual) : 0
   const mover = (d: number) => setElegida(orden[Math.min(orden.length - 1, Math.max(0, i + d))]!.id)
 

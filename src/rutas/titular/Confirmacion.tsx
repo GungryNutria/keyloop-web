@@ -36,7 +36,6 @@ export function Confirmacion() {
   const pendientes = state?.reposicionPendiente ?? []
   const clientes = useQueryClient()
   const pendiente = useSolicitudes({ estado: 'pendiente' }).data?.items.find((x) => x.ticketId === id && x.tipo === 'anulacion')
-  const aprobada = useSolicitudes({ estado: 'aprobada' }).data?.items.find((x) => x.ticketId === id && x.tipo === 'anulacion')
   const [anulando, setAnulando] = useState(false)
   const [motivo, setMotivo] = useState('')
   const solicitar = useMutation({
@@ -80,7 +79,8 @@ export function Confirmacion() {
             <Box role="note" sx={{ border: 2, borderColor: 'error.main', borderRadius: 1, p: 2, mb: 2, display: 'inline-block' }}>
               <Typography variant="h2" component="p" color="error" sx={{ fontSize: 20, fontWeight: 700 }}>ANULADO</Typography>
               <Typography variant="body2">
-                {aprobada && <>Solicitó {aprobada.solicitadaPor.nombre} · autorizó {aprobada.resueltaPor?.nombre} · </>}
+                {t.anuladoPor && <>Solicitó {t.anuladoPor.nombre} · </>}
+                {t.anuladoAutorizoPor && <>autorizó {t.anuladoAutorizoPor.nombre} · </>}
                 {t.anuladoEn ? formatoFechaHora(t.anuladoEn) : ''}
               </Typography>
               <Typography variant="body2">Motivo: {t.anuladoMotivo}</Typography>
