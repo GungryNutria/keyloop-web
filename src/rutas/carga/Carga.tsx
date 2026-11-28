@@ -115,6 +115,15 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
                 <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
                   <Typography component="h3" sx={{ fontWeight: 700 }}>Totales</Typography>
                   <Typography>{vista.data.filas} filas · {vista.data.tags} TAGs</Typography>
+                  {vista.data.porOrganizacion.length > 0 && (
+                    <Box component="ul" aria-label="Totales por organización" sx={{ listStyle: 'none', m: 0, mt: 1, p: 0 }}>
+                      {vista.data.porOrganizacion.map((o) => (
+                        <Typography key={`${o.tipo}-${o.organizacion}`} component="li" variant="body2">
+                          {o.organizacion} · {o.filas} {o.filas === 1 ? 'fila' : 'filas'} · {o.tags} TAGs
+                        </Typography>
+                      ))}
+                    </Box>
+                  )}
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 3, mt: 3 }}>
                   <Button ref={boton} variant="contained" disabled={generar.isPending} onClick={() => generar.mutate()} sx={{ gap: 2 }}>
