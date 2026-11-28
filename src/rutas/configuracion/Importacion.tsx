@@ -1,3 +1,6 @@
+import ErrorIcon from '@mui/icons-material/Error'
+import LockIcon from '@mui/icons-material/LockOutlined'
+import ReportIcon from '@mui/icons-material/Report'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
@@ -13,6 +16,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/cliente'
 import type { components } from '../../api/tipos'
 import { Panel } from '../../componentes/Panel'
+import { colores } from '../../tema/tokens'
 import { Tecla } from '../../componentes/Tecla'
 import { descargarArchivo } from '../../lib/descarga'
 import { formatoMes } from '../../lib/formato'
@@ -27,6 +31,30 @@ const ADMIN: Record<string, string> = { activo: '—', sacado: 'SACADO', cancela
 
 const porEstado = (t?: Record<string, number>) =>
   Object.entries(t ?? {}).map(([k, n]) => `${k} ${n}`).join(', ') || 'sin TAGs'
+
+/** Título de sección con ícono: el error y la advertencia se distinguen por título, ícono y texto, no solo por color (FX-16). */
+function TituloDeSeccion({ icono, color, children }: { icono: 'error' | 'advertencia'; color: string; children: string }) {
+  const Icono = icono === 'error' ? ReportIcon : ErrorIcon
+  return (
+    <Typography variant="h2" component="h2" sx={{ fontSize: 15, fontWeight: 700, mb: 3, display: 'flex', alignItems: 'center', gap: 1, color }}>
+      <Icono aria-hidden="true" sx={{ fontSize: 20 }} />
+      {children}
+    </Typography>
+  )
+}
+
+/** REQ-128: el TAG tiene cobros en Keyloop y la reimportación no cambia su pagado hasta. Etiqueta neutra, nunca un color de cobranza. */
+function Conservado() {
+  return (
+    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+      <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, px: 1, border: 1, borderColor: 'text.secondary', borderRadius: 0.5, color: 'text.secondary', fontWeight: 600, fontSize: 13 }}>
+        <LockIcon aria-hidden="true" sx={{ fontSize: 14 }} />
+        Conservado
+      </Box>
+      <Typography component="span" variant="body2" color="text.secondary">tiene cobros en Keyloop: no cambia su pagado hasta</Typography>
+    </Box>
+  )
+}
 
 function Conteo({ n, texto, error }: { n: number; texto: string; error?: boolean }) {
   return (
@@ -81,7 +109,7 @@ export function Importacion({ privada }: { privada: string }) {
   if (hecho) {
     return (
       <Panel titulo="Importación guardada" destacado>
-        <Typography role="status">Se guardaron {hecho.conteos.nuevas} filas nuevas y {hecho.conteos.actualizadas} actualizadas en {privada}. {hecho.conteos.sinCambios} no cambiaron y {resumen?.conteos.conError ?? hecho.conteos.conError} con error no entraron.</Typography>
+        <Typography role="status">Se guardaron {hecho.conteos.nuevas} filas nuevas y {hecho.conteos.actualizadas} actualizadas en {privada}. {hecho.conteos.sinCambios} no cambiaron y {resumen?.conteos.conError ?? hecho.conteos.conError} con error no entraron.{hecho.conteos.conservados > 0 && ` ${hecho.conteos.conservados} se conservaron porque tienen cobros en Keyloop.`}</Typography>
         {resumen && resumen.unidadesNuevas.length > 0 && <Typography>Unidades creadas: {resumen.unidadesNuevas.join(', ')}.</Typography>}
         {resumen && resumen.diferenciasEstatus.porTag > 0 && <Typography>Diferencias de ESTATUS: {resumen.diferenciasEstatus.porTag}. Se importó el estado calculado por Keyloop.</Typography>}
         <Button variant="contained" onClick={reiniciar} sx={{ mt: 3 }}>Importar otro archivo</Button>
@@ -135,27 +163,43 @@ export function Importacion({ privada }: { privada: string }) {
         <Conteo n={c.nuevas} texto="filas nuevas" />
         <Conteo n={c.actualizadas} texto="actualizadas" />
         <Conteo n={c.sinCambios} texto="sin cambios" />
+        <Conteo n={c.conAdvertencia} texto="con advertencia (sí entran)" />
+        <Conteo n={c.conservados} texto="conservados" />
         <Conteo n={c.conError} texto="con error (no entran)" error />
       </Box>
       <Box sx={{ display: 'grid', gridTemplateColumns: resumen.tags.length ? 'minmax(0, 1fr) minmax(0, 1.2fr)' : 'minmax(0, 1fr)', gap: 4, alignItems: 'start', maxWidth: 1300 }}>
-        <Panel titulo={`Errores (${resumen.errores.length})`}>
-          {resumen.errores.length === 0 && <Typography role="status">Ninguna fila trae errores.</Typography>}
-          {resumen.errores.map((e, i) => (
-            <Box key={i} sx={{ mb: 2 }}>
-              <Typography sx={{ fontWeight: 700 }}>Hoja {e.hoja} · fila {e.fila} · columna {e.columna}</Typography>
-              <Typography>{e.motivo}</Typography>
-            </Box>
-          ))}
-          <Typography component="h3" sx={{ fontWeight: 700, mt: 3 }}>Unidades</Typography>
-          <Typography>{resumen.unidadesNuevas.length === 0 ? 'No se crea ninguna unidad.' : `${resumen.unidadesNuevas.length} ${resumen.unidadesNuevas.length === 1 ? 'unidad nueva' : 'unidades nuevas'}: ${resumen.unidadesNuevas.join(', ')}.`}</Typography>
-          {resumen.noNormalizadas.length > 0 && (
-            <>
-              <Typography component="h3" sx={{ fontWeight: 700, mt: 2, color: 'error.main' }}>Direcciones que no se pudieron normalizar ({resumen.noNormalizadas.length})</Typography>
-              {resumen.noNormalizadas.map((d, i) => <Typography key={i}>Fila {d.fila} · "{d.direccion}" · {d.motivo}</Typography>)}
-            </>
-          )}
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>La columna REVISIÓN del archivo, si la trae, se ignora.</Typography>
-        </Panel>
+        <Box sx={{ display: 'grid', gap: 4 }}>
+          <Panel aria-label={`Errores (${resumen.errores.length})`}>
+            <TituloDeSeccion icono="error" color={colores.error}>{`Errores (${resumen.errores.length}): estas filas no se importan`}</TituloDeSeccion>
+            {resumen.errores.length === 0 && <Typography role="status">Ninguna fila trae errores.</Typography>}
+            {resumen.errores.map((e, i) => (
+              <Box key={i} sx={{ mb: 2 }}>
+                <Typography sx={{ fontWeight: 700 }}>Hoja {e.hoja} · fila {e.fila} · columna {e.columna}</Typography>
+                <Typography>{e.motivo}</Typography>
+              </Box>
+            ))}
+            {resumen.noNormalizadas.length > 0 && (
+              <>
+                <Typography component="h3" sx={{ fontWeight: 700, mt: 2, color: 'error.main' }}>Direcciones que no se pudieron normalizar ({resumen.noNormalizadas.length})</Typography>
+                {resumen.noNormalizadas.map((d, i) => <Typography key={i}>Fila {d.fila} · "{d.direccion}" · {d.motivo}</Typography>)}
+              </>
+            )}
+          </Panel>
+          <Panel aria-label={`Advertencias (${resumen.advertencias.length})`}>
+            <TituloDeSeccion icono="advertencia" color={colores.faltaDato}>{`Advertencias (${resumen.advertencias.length}): estas filas sí se importan, con el ajuste que dice cada una`}</TituloDeSeccion>
+            {resumen.advertencias.length === 0 && <Typography role="status">Ninguna fila trae advertencias.</Typography>}
+            {resumen.advertencias.map((w, i) => (
+              <Box key={i} sx={{ mb: 2 }}>
+                <Typography sx={{ fontWeight: 700 }}>Hoja {w.hoja} · fila {w.fila} · columna {w.columna}</Typography>
+                <Typography>{w.motivo}</Typography>
+              </Box>
+            ))}
+          </Panel>
+          <Panel titulo="Unidades">
+            <Typography>{resumen.unidadesNuevas.length === 0 ? 'No se crea ninguna unidad.' : `${resumen.unidadesNuevas.length} ${resumen.unidadesNuevas.length === 1 ? 'unidad nueva' : 'unidades nuevas'}: ${resumen.unidadesNuevas.join(', ')}.`}</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>La columna REVISIÓN del archivo, si la trae, se ignora.</Typography>
+          </Panel>
+        </Box>
 
         {resumen.tags.length > 0 && (
           <Panel titulo="TAGs: pagado hasta y estado, Excel contra Keyloop">
@@ -166,7 +210,10 @@ export function Importacion({ privada }: { privada: string }) {
                 {tags.map((t) => (
                   <tr key={t.numero}>
                     <td style={MONO}>{t.numero}</td>
-                    <td>{t.pagadoHasta ? formatoMes(t.pagadoHasta) : 'Sin pagos'}</td>
+                    <td>
+                      {t.pagadoHasta ? formatoMes(t.pagadoHasta) : 'Sin pagos'}
+                      {t.accion === 'conservado' && <Conservado />}
+                    </td>
                     <td>{ADMIN[t.estadoAdmin] ?? t.estadoAdmin}</td>
                     <td>{t.estatusExcel ?? '—'}</td>
                     <td>{t.estadoKeyloop}</td>
@@ -184,7 +231,7 @@ export function Importacion({ privada }: { privada: string }) {
       <Box sx={{ display: 'flex', gap: 3, justifyContent: 'flex-end', mt: 4, maxWidth: 1300 }}>
         <Button variant="outlined" onClick={cancelar} sx={{ gap: 2 }}>Cancelar <Tecla>Esc</Tecla></Button>
         <Button variant="contained" disabled={validas === 0} onClick={() => setConfirmando(true)} sx={{ gap: 2 }}>
-          Importar {validas} {validas === 1 ? 'fila válida' : 'filas válidas'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
+          Importar {validas} {validas === 1 ? 'fila válida' : 'filas válidas'}{c.conAdvertencia > 0 && ` (${c.conAdvertencia} con ${c.conAdvertencia === 1 ? 'advertencia' : 'advertencias'})`} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
         </Button>
       </Box>
       {validas === 0 && <Typography role="status" color="text.secondary" sx={{ textAlign: 'right', mt: 1 }}>No hay filas válidas: corrige el archivo y súbelo de nuevo.</Typography>}
@@ -193,7 +240,7 @@ export function Importacion({ privada }: { privada: string }) {
         <Dialog open onClose={() => setConfirmando(false)} maxWidth="xs" fullWidth aria-labelledby="importar-titulo">
           <DialogTitle id="importar-titulo" sx={{ fontWeight: 700 }}>Importar {validas} {validas === 1 ? 'fila válida' : 'filas válidas'} a {privada}</DialogTitle>
           <DialogContent>
-            <Typography>Se guardan todas juntas o no se guarda ninguna. {c.conError > 0 ? `Las ${c.conError} filas con error no entran.` : 'Ninguna fila trae errores.'} Desde Keyloop no se deshace.</Typography>
+            <Typography>Se guardan todas juntas o no se guarda ninguna. {c.conError > 0 ? `Las ${c.conError} filas con error no entran.` : 'Ninguna fila trae errores.'}{c.conAdvertencia > 0 && ` Las ${c.conAdvertencia} con advertencia entran con el ajuste indicado.`} Desde Keyloop no se deshace.</Typography>
             {confirmar.isError && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(confirmar.error)} No se guardó nada: puedes reintentar.</Typography>}
           </DialogContent>
           <DialogActions sx={{ p: 4, pt: 0 }}>

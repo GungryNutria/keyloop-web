@@ -28,6 +28,22 @@ export const PERSONAS: Record<string, Persona> = {
 
 export const CONTRASENA = 'Clave-demo-1'
 
+// Campos opcionales (REQ-129): los datos que /completar acepta y su validación, como en keyloop-api.
+const OPCIONALES_TITULAR = ['celular', 'correo', 'tenencia', 'razonSocial', 'escuela', 'alumno', 'nivel'] as const
+const OPCIONALES_VEHICULO = ['marcaModelo', 'placas'] as const
+type Ficha = Record<string, unknown> & { id: string; vehiculos: { id: string; marcaModelo: string | null; placas: string | null; marbete: null }[] }
+
+/** Titular residente sin datos opcionales, sin TAGs y con un vehículo sin placas (Rosa Pendiente, AC-120). */
+export function fichaDeRosa(): Ficha {
+  return {
+    id: 'rosa', tipo: 'residente', nombre: 'Rosa Pendiente', celular: null, correo: null, estado: 'activo', motivoBaja: null,
+    tenencia: null, razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
+    dependenciaMotivo: null, comentarios: null, unidad: { id: 'u102', clave: 'UNO-A-102' },
+    vehiculos: [{ id: 'v1', marcaModelo: 'Auto Demo', placas: null, marbete: null }],
+    tags: [], ultimosTickets: [], datosFiscales: [],
+  }
+}
+
 export class ApiFalsa {
   persona: Persona | null = null
   activa: keyof typeof PRIVADAS | null = null
@@ -41,6 +57,13 @@ export class ApiFalsa {
   contrasena = CONTRASENA
   /** Cuerpos recibidos por PUT /sesion/contrasena y su cabecera Origin, en orden. */
   cambiosContrasena: { actual: string; nueva: string; origin: string | undefined }[] = []
+  /** Fichas de titular que responde GET /titulares/:id. */
+  titulares = new Map<string, Ficha>()
+  /** Cuerpos recibidos por POST /titulares y por los /completar, en orden. */
+  altas: unknown[] = []
+  completados: { ruta: string; cuerpo: unknown }[] = []
+  /** Lo que responde POST /importaciones (la vista previa). */
+  importacion: unknown = null
   private fallidos = 0
 
   private vista() {
@@ -119,7 +142,64 @@ export class ApiFalsa {
         this.cambios.push(PRIVADAS[clave].nombre)
         return this.json(ruta, 200, this.vista())
       }
+      const titulares = this.titularesApi(ruta, url.pathname, metodo)
+      if (titulares) return titulares
+      if (url.pathname === '/api/v1/importaciones' && metodo === 'POST' && this.importacion) return this.json(ruta, 200, this.importacion)
       return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
     })
+  }
+
+  private error400(ruta: Route, campo: string, mensaje: string) {
+    return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje, campos: [{ campo, codigo: 'INVALIDO', mensaje }] })
+  }
+
+  /** Titulares y su "completar" (REQ-129): solo escribe lo vacío; un dato ya capturado da 409 y no se escribe nada. */
+  private titularesApi(ruta: Route, ruta_: string, metodo: string): Promise<void> | undefined {
+    const req = ruta.request()
+    if (ruta_ === '/api/v1/calles' && metodo === 'GET') return this.json(ruta, 200, [{ id: 'c1', nombre: 'Calle Uno', claveCorta: 'UNO' }])
+    if (ruta_ === '/api/v1/busqueda' && metodo === 'GET') {
+      // Solo la unidad del escenario: lo que el alta necesita para elegir el domicilio del residente.
+      const q = (new URL(req.url()).searchParams.get('q') ?? '').toLowerCase()
+      const unidad = { tipo: 'unidad', id: 'u102', titulo: 'UNO-A-102', coincide: 'clave', exacta: false, titularId: null, titularNombre: null, tipoTitular: null, domicilio: 'Calle Uno · Torre A · 102', numeroDeTags: 0, tagsEnSuspender: 0 }
+      return this.json(ruta, 200, { resultados: q.includes('uno') ? [unidad] : [] })
+    }
+    const cuerpo = () => (req.postDataJSON() ?? {}) as Record<string, unknown>
+    if (ruta_ === '/api/v1/titulares' && metodo === 'POST') {
+      const b = cuerpo()
+      this.altas.push(b)
+      const vehiculos = (b.vehiculos ?? []) as { marcaModelo?: string; placas?: string }[]
+      const malo = vehiculos.findIndex((v) => !v.marcaModelo && !v.placas)
+      if (malo >= 0) return this.error400(ruta, `vehiculos.${malo}`, 'Escriba la marca o las placas, o quite este vehículo.')
+      const f: Ficha = {
+        ...fichaDeRosa(), id: `nuevo-${this.altas.length}`, nombre: String(b.nombre), tipo: String(b.tipo), celular: (b.celular as string) ?? null,
+        correo: (b.correo as string) ?? null, tenencia: (b.tenencia as string) ?? null, unidad: { id: String(b.unidadId ?? 'u102'), clave: 'UNO-A-102' },
+        vehiculos: vehiculos.map((v, i) => ({ id: `nv${i}`, marcaModelo: v.marcaModelo ?? null, placas: v.placas ?? null, marbete: null })),
+      }
+      this.titulares.set(f.id, f)
+      return this.json(ruta, 201, f)
+    }
+    const titular = /^\/api\/v1\/titulares\/([^/]+)(\/completar)?$/.exec(ruta_)
+    if (titular && metodo === 'GET' && !titular[2]) {
+      const f = this.titulares.get(titular[1]!)
+      return f ? this.json(ruta, 200, f) : this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+    }
+    const vehiculo = /^\/api\/v1\/vehiculos\/([^/]+)\/completar$/.exec(ruta_)
+    if ((titular?.[2] || vehiculo) && metodo === 'POST') {
+      const b = cuerpo()
+      this.completados.push({ ruta: ruta_, cuerpo: b })
+      const f = titular ? this.titulares.get(titular[1]!) : [...this.titulares.values()].find((t) => t.vehiculos.some((v) => v.id === vehiculo![1]))
+      if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      const destino: Record<string, unknown> = titular ? f : f.vehiculos.find((v) => v.id === vehiculo![1])!
+      const campos = Object.keys(b).filter((k) => (titular ? OPCIONALES_TITULAR : OPCIONALES_VEHICULO).includes(k as never))
+      const ocupados = campos.filter((k) => destino[k] !== null && destino[k] !== '')
+      if (ocupados.length) return this.json(ruta, 409, { codigo: 'DATO_YA_CAPTURADO', mensaje: 'Ese dato ya está capturado: cambiarlo lo hace un supervisor.', detalles: { campos: ocupados } })
+      for (const k of campos) {
+        if (k === 'celular' && !/^\d{10}$/.test(String(b[k]))) return this.error400(ruta, k, 'El celular tiene 10 dígitos.')
+        if (k === 'correo' && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(String(b[k]))) return this.error400(ruta, k, 'El correo no tiene formato válido.')
+      }
+      for (const k of campos) destino[k] = b[k]
+      return this.json(ruta, 200, f)
+    }
+    return undefined
   }
 }

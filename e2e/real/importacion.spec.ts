@@ -56,6 +56,24 @@ test.describe('T-28: importación (API real)', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Se guardaron 2 filas nuevas' })).toBeVisible()
   })
 
+  test('AC-UX-79: un celular mal escrito entra vacío con advertencia, en su sección y sin bloquear el botón', async ({ page }) => {
+    await entrarComo(page, 'admin.demo', 'Demo Norte')
+    const s = sufijo()
+    await page.goto('/configuracion/importar')
+    await page.getByTestId('archivo-importacion').setInputFiles(
+      csv('titulares.csv', `clave_externa,tipo,nombre,celular,razon_social\nW${s}A,proveedor,Proveedor Aviso ${s},87100000,Aviso SA\n`),
+    )
+    await expect(page.getByRole('heading', { name: 'Errores (0): estas filas no se importan' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^Advertencias \(1\): estas filas sí se importan/ })).toBeVisible()
+    await expect(page.getByText('Hoja Titulares · fila 2 · columna celular')).toBeVisible()
+    await expect(page.getByText(/no tiene 10 dígitos: se importa vacío/)).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Importar 1 fila válida \(1 con advertencia\)/ })).toBeEnabled()
+    await sinViolacionesGraves(page)
+    await page.getByRole('button', { name: /^Importar 1 fila válida/ }).click()
+    await page.getByRole('button', { name: 'Importar', exact: true }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Se guardaron 1 filas nuevas' })).toBeVisible()
+  })
+
   test('Sin filas válidas no se puede confirmar; Cancelar no deja rastro; un archivo que no es Excel ni CSV se rechaza', async ({ page }) => {
     await entrarComo(page, 'admin.demo', 'Demo Norte')
     await page.goto('/configuracion/importar')

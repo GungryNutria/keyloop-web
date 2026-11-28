@@ -69,9 +69,10 @@ export function CrearUnidad({ onCreada }: { onCreada: (u: UnidadElegida) => void
   const [calleId, setCalleId] = useState('')
   const [edificio, setEdificio] = useState('')
   const [interior, setInterior] = useState('')
+  const [errorEdificio, setErrorEdificio] = useState<string | null>(null)
   const calle = calleId || calles.data?.[0]?.id || ''
   const crear = useMutation({
-    mutationFn: () => exigir(api.POST('/api/v1/unidades', { body: { calleId: calle, interior: interior.trim(), ...(edificio.trim() ? { edificio: edificio.trim() } : {}) } })),
+    mutationFn: () => exigir(api.POST('/api/v1/unidades', { body: { calleId: calle, interior: interior.trim(), edificio: edificio.trim() } })),
     onSuccess: (u) => onCreada({ id: u.id, clave: u.clave }),
   })
   const existente = crear.error instanceof ErrorDeApi && crear.error.error.codigo === 'UNIDAD_DUPLICADA' ? (crear.error.error.detalles?.existente as UnidadElegida | undefined) : undefined
@@ -83,7 +84,7 @@ export function CrearUnidad({ onCreada }: { onCreada: (u: UnidadElegida) => void
         <Campo etiqueta="Calle (catálogo)" select value={calle} onChange={(e) => setCalleId(e.target.value)}>
           {(calles.data ?? []).map((c) => <MenuItem key={c.id} value={c.id}>{c.nombre}</MenuItem>)}
         </Campo>
-        <Campo etiqueta="Edificio o torre" value={edificio} onChange={(e) => setEdificio(e.target.value)} />
+        <Campo etiqueta="Edificio o torre" id="crear-edificio" value={edificio} onChange={(e) => { setEdificio(e.target.value); setErrorEdificio(null) }} error={!!errorEdificio} helperText={errorEdificio} />
         <Campo etiqueta="Depto o casa" value={interior} onChange={(e) => setInterior(e.target.value)} />
         {existente ? (
           <Box role="alert" sx={{ border: 1, borderColor: 'primary.main', borderRadius: 1.5, p: 3 }}>
@@ -93,7 +94,11 @@ export function CrearUnidad({ onCreada }: { onCreada: (u: UnidadElegida) => void
         ) : (
           mensajeDe(crear.error) && <Typography role="alert" color="error">{mensajeDe(crear.error)}</Typography>
         )}
-        <Button variant="outlined" disabled={!interior.trim() || crear.isPending || !calle} onClick={() => crear.mutate()}>
+        <Button variant="outlined" disabled={!interior.trim() || crear.isPending || !calle} onClick={() => {
+          // Q-43: el edificio es obligatorio en el alta manual.
+          if (!edificio.trim()) { setErrorEdificio('Escribe el edificio o torre.'); document.getElementById('crear-edificio')?.focus(); return }
+          crear.mutate()
+        }}>
           Crear unidad
         </Button>
       </Box>
