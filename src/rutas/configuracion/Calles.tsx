@@ -24,7 +24,7 @@ export function Calles() {
   if (lista.isPending) return <Cargando />
   if (lista.isError) return <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} />
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1fr)', gap: 4, alignItems: 'start' }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.2fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
       <Panel titulo="Calles">
         {lista.data.length === 0 && <Typography color="text.secondary">Todavía no hay calles. Agrega la primera para poder crear unidades.</Typography>}
         <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none' }}>

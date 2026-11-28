@@ -57,7 +57,7 @@ export function Descuentos({ privada }: { privada: string }) {
   if (lista.isError) return <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} />
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)', gap: 4, alignItems: 'start' }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
       <Box sx={{ display: 'grid', gap: 4 }}>
         <Panel titulo="Descuentos de catálogo">
           {lista.data.length === 0 ? (

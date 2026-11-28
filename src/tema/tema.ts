@@ -1,4 +1,4 @@
-import { createTheme, type Shadows } from '@mui/material/styles'
+import { createTheme, type Shadows, type Theme } from '@mui/material/styles'
 import type { CSSProperties } from 'react'
 import { administrativo, alturas, cobranza, colores, espaciado, fuentes, radios, type ParDeEstado } from './tokens'
 
@@ -48,7 +48,13 @@ const sombras = [
 
 const anilloFoco = `2px solid ${colores.focus}`
 
+// UX-D7: por debajo de `md` (1024) todo lo interactivo mide 44 px o más y el texto de campo, 16 px
+// (sin zoom automático de iOS). Se usa `min-height`: gana a las alturas fijas de 36 px de escritorio,
+// que no cambian por encima de `md`.
+const tactil = (t: Theme) => t.breakpoints.down('md')
+
 export const tema = createTheme({
+  breakpoints: { values: { xs: 0, sm: 600, md: 1024, lg: 1280, xl: 1536 } },
   spacing: espaciado.xs,
   shape: { borderRadius: radios.control },
   shadows: sombras,
@@ -81,6 +87,8 @@ export const tema = createTheme({
     MuiCssBaseline: {
       styleOverrides: {
         body: { backgroundColor: colores.paper, WebkitFontSmoothing: 'antialiased' },
+        // Los textos largos sin espacios (correo, razón social, archivo) cortan en vez de ensanchar la página.
+        '@media (max-width: 1023.95px)': { body: { overflowWrap: 'anywhere' } },
         ':focus-visible': { outline: anilloFoco, outlineOffset: 2 },
         a: { color: colores.primary },
       },
@@ -91,17 +99,29 @@ export const tema = createTheme({
     },
     MuiButton: {
       defaultProps: { disableElevation: true },
-      styleOverrides: { root: { height: alturas.control, padding: '0 16px' } },
+      styleOverrides: {
+        root: ({ theme }) => ({ height: alturas.control, padding: '0 16px', [tactil(theme)]: { minHeight: 44, minWidth: 44 } }),
+      },
     },
+    MuiIconButton: {
+      styleOverrides: { root: ({ theme }) => ({ [tactil(theme)]: { minHeight: 44, minWidth: 44 } }) },
+    },
+    MuiCheckbox: { styleOverrides: { root: ({ theme }) => ({ [tactil(theme)]: { padding: 10 } }) } },
+    MuiRadio: { styleOverrides: { root: ({ theme }) => ({ [tactil(theme)]: { padding: 10 } }) } },
+    MuiFormControlLabel: { styleOverrides: { root: ({ theme }) => ({ [tactil(theme)]: { minHeight: 44 } }) } },
+    MuiTab: { styleOverrides: { root: ({ theme }) => ({ [tactil(theme)]: { minHeight: 44, minWidth: 44 } }) } },
+    MuiToggleButton: { styleOverrides: { root: ({ theme }) => ({ [tactil(theme)]: { minHeight: 44, minWidth: 44 } }) } },
+    MuiMenuItem: { styleOverrides: { root: ({ theme }) => ({ [tactil(theme)]: { minHeight: 44 } }) } },
     MuiTextField: { defaultProps: { size: 'small', variant: 'outlined' } },
     MuiOutlinedInput: {
       styleOverrides: {
-        root: {
+        root: ({ theme }) => ({
           backgroundColor: colores.surface,
           minHeight: alturas.control,
           '& .MuiOutlinedInput-notchedOutline': { borderColor: colores.inputBorder },
           '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: colores.focus, borderWidth: 2 },
-        },
+          [tactil(theme)]: { minHeight: 44, fontSize: 16 },
+        }),
         input: { padding: '6px 12px' }, // la altura de 36 px la fija minHeight del root
       },
     },
@@ -118,6 +138,27 @@ export const tema = createTheme({
         root: { height: alturas.chip, fontSize: 13, fontWeight: 600, borderRadius: radios.pill },
       },
     },
-    MuiDialog: { defaultProps: { maxWidth: 'sm', fullWidth: true } },
+    MuiDialog: {
+      defaultProps: { maxWidth: 'sm', fullWidth: true },
+      // Confirmaciones por debajo de `sm`: a todo el ancho menos 16 px por lado. Las de formulario van a pantalla completa.
+      styleOverrides: {
+        paper: ({ theme }) => ({ [theme.breakpoints.down('sm')]: { margin: 16, width: 'calc(100% - 32px)', maxWidth: 'calc(100% - 32px)' } }),
+        paperFullScreen: ({ theme }) => ({ [theme.breakpoints.down('sm')]: { margin: 0, width: '100%', maxWidth: '100%' } }),
+      },
+    },
+    MuiDialogActions: {
+      styleOverrides: {
+        // Botones apilados a todo el ancho si no caben; la acción principal va abajo (último en el DOM).
+        root: ({ theme }) => ({
+          [theme.breakpoints.down('sm')]: {
+            flexDirection: 'column',
+            alignItems: 'stretch',
+            gap: 8,
+            '& > :not(style) ~ :not(style)': { marginLeft: 0 },
+            '& .MuiButton-root': { minHeight: 48 },
+          },
+        }),
+      },
+    },
   },
 })

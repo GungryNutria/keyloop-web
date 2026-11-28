@@ -26,7 +26,7 @@ function TopeEscolar({ meses }: { meses: number }) {
   return (
     <Panel titulo="Tope de vigencia escolar">
       <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); if (valido) guardar.mutate() }} sx={{ display: 'flex', gap: 3, alignItems: 'flex-start' }}>
-        <Box sx={{ width: 220 }}>
+        <Box sx={{ width: { xs: '100%', md: 220 } }}>
           <Campo
             etiqueta="Meses (por omisión 12)"
             type="number"

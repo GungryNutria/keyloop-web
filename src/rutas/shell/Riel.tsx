@@ -2,6 +2,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { NavLink } from 'react-router-dom'
+import { useBajoSm } from '../../lib/medidas'
 import { atajoPorId } from '../../lib/atajos'
 import { seccionesDe } from '../../sesion/navegacion'
 import { ROL_ETIQUETA, type SesionVista } from '../../sesion/sesion'
@@ -9,7 +10,7 @@ import { alturas, colores } from '../../tema/tokens'
 import { useContadorBandeja } from '../solicitudes/datos'
 import { SelectorPrivada } from './SelectorPrivada'
 
-interface Props {
+export interface PropsRiel {
   sesion: SesionVista
   selectorAbierto: boolean
   onAbrirSelector: () => void
@@ -18,12 +19,91 @@ interface Props {
   onCambiarContrasena: () => void
 }
 
+interface PropsContenido extends PropsRiel {
+  /** En el cajón de móvil y tableta: filas táctiles, sin teclas y con "Solo escritorio". */
+  cajon?: boolean
+  /** El cajón se cierra al elegir una sección. */
+  onElegir?: () => void
+}
+
 const foco = { '&:focus-visible': { outline: `2px solid ${colores.railText}`, outlineOffset: 2 } }
 
-// Riel fijo de 232 px (DESIGN.md): privada activa arriba, navegación por rol y el usuario al pie.
-export function Riel({ sesion, selectorAbierto, onAbrirSelector, onCerrarSelector, onSalir, onCambiarContrasena }: Props) {
+/** Lo que lleva el riel y también el cajón (UX-D7: el mismo componente, solo cambia el contenedor). */
+export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerrarSelector, onSalir, onCambiarContrasena, cajon, onElegir }: PropsContenido) {
   const { usuario } = sesion
   const pendientes = useContadorBandeja(sesion)
+  const movil = useBajoSm()
+  const accion = (f: () => void) => () => { onElegir?.(); f() }
+  return (
+    <>
+      {sesion.privadaActiva && (
+        <>
+          <Typography id="privada-activa-etiqueta" sx={{ fontSize: 13, color: colores.railTextMuted, mb: 1 }}>
+            Privada activa
+          </Typography>
+          <SelectorPrivada sesion={sesion} abierto={selectorAbierto} onAbrir={onAbrirSelector} onCerrar={onCerrarSelector} />
+        </>
+      )}
+
+      <Box component="ul" sx={{ listStyle: 'none', m: 0, mt: 3, p: 0, display: 'grid', gap: 0.5 }}>
+        {seccionesDe(usuario.rol).map((s) => {
+          const tecla = !cajon && s.atajo ? atajoPorId(s.atajo)?.teclas[0] : undefined
+          const soloEscritorio = cajon && movil && s.soloEscritorioBajo !== undefined
+          return (
+            <li key={s.id}>
+              <Box
+                component={NavLink}
+                to={s.ruta}
+                end={s.ruta === '/'}
+                onClick={onElegir}
+                sx={{
+                  ...foco,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  minHeight: cajon ? 48 : 40,
+                  height: cajon ? undefined : 40,
+                  py: cajon ? 1 : 0,
+                  px: 3,
+                  borderRadius: 1.5,
+                  color: 'inherit',
+                  textDecoration: 'none',
+                  '&:hover': { bgcolor: colores.railBlock },
+                  '&.active': { bgcolor: colores.railActive },
+                }}
+              >
+                <span>
+                  {s.etiqueta}
+                  {soloEscritorio && <Typography component="span" sx={{ display: 'block', fontSize: 13, color: colores.railTextMuted }}>Solo escritorio</Typography>}
+                  {s.id === 'solicitudes' && pendientes > 0 && (<Box component="span" sx={{ position: 'relative', ml: 2, px: 1.5, borderRadius: 3, bgcolor: colores.railText, color: colores.rail, fontSize: 13, fontWeight: 700 }}>{pendientes}<Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}> por autorizar</Box></Box>)}
+                </span>
+                {tecla && <Typography component="span" sx={{ fontSize: 13, color: colores.railTextMuted }}>{tecla}</Typography>}
+              </Box>
+            </li>
+          )
+        })}
+      </Box>
+
+      <Box sx={{ mt: 'auto', px: 3, fontSize: 14, ...(cajon ? { pt: 3, borderTop: 1, borderColor: colores.railBlockBorder } : {}) }}>
+        <Typography sx={{ fontSize: 14 }}>
+          {usuario.nombre} · {ROL_ETIQUETA[usuario.rol]}
+        </Typography>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 4, ...(cajon ? { flexDirection: 'column', alignItems: 'flex-start' } : {}) }}>
+          <Button variant="text" onClick={accion(onCambiarContrasena)} sx={{ ...foco, p: 0, minWidth: 0, height: cajon ? 44 : 28, justifyContent: 'flex-start', color: colores.railTextMuted, fontWeight: 400 }}>
+            Cambiar contraseña
+          </Button>
+          <Button variant="text" onClick={accion(onSalir)} sx={{ ...foco, p: 0, minWidth: 0, height: cajon ? 44 : 28, justifyContent: 'flex-start', color: colores.railTextMuted, fontWeight: 400 }}>
+            Salir
+          </Button>
+        </Box>
+        <Typography sx={{ fontSize: 13, color: colores.railTextMuted }}>Keyloop</Typography>
+      </Box>
+    </>
+  )
+}
+
+// Riel fijo de 232 px (DESIGN.md), de 1024 px en adelante: privada activa arriba, navegación por rol y el usuario al pie.
+export function Riel(props: PropsRiel) {
   return (
     <Box
       component="nav"
@@ -39,63 +119,7 @@ export function Riel({ sesion, selectorAbierto, onAbrirSelector, onCerrarSelecto
         py: 3,
       }}
     >
-      {sesion.privadaActiva && (
-        <>
-          <Typography id="privada-activa-etiqueta" sx={{ fontSize: 13, color: colores.railTextMuted, mb: 1 }}>
-            Privada activa
-          </Typography>
-          <SelectorPrivada sesion={sesion} abierto={selectorAbierto} onAbrir={onAbrirSelector} onCerrar={onCerrarSelector} />
-        </>
-      )}
-
-      <Box component="ul" sx={{ listStyle: 'none', m: 0, mt: 3, p: 0, display: 'grid', gap: 0.5 }}>
-        {seccionesDe(usuario.rol).map((s) => {
-          const tecla = s.atajo ? atajoPorId(s.atajo)?.teclas[0] : undefined
-          return (
-            <li key={s.id}>
-              <Box
-                component={NavLink}
-                to={s.ruta}
-                end={s.ruta === '/'}
-                sx={{
-                  ...foco,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  height: 40,
-                  px: 3,
-                  borderRadius: 1.5,
-                  color: 'inherit',
-                  textDecoration: 'none',
-                  '&:hover': { bgcolor: colores.railBlock },
-                  '&.active': { bgcolor: colores.railActive },
-                }}
-              >
-                <span>
-                  {s.etiqueta}
-                  {s.id === 'solicitudes' && pendientes > 0 && (<Box component="span" sx={{ ml: 2, px: 1.5, borderRadius: 3, bgcolor: colores.railText, color: colores.rail, fontSize: 13, fontWeight: 700 }}>{pendientes}<Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}> por autorizar</Box></Box>)}
-                </span>
-                {tecla && <Typography component="span" sx={{ fontSize: 13, color: colores.railTextMuted }}>{tecla}</Typography>}
-              </Box>
-            </li>
-          )
-        })}
-      </Box>
-
-      <Box sx={{ mt: 'auto', px: 3, fontSize: 14 }}>
-        <Typography sx={{ fontSize: 14 }}>
-          {usuario.nombre} · {ROL_ETIQUETA[usuario.rol]}
-        </Typography>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 4 }}>
-          <Button variant="text" onClick={onCambiarContrasena} sx={{ ...foco, p: 0, minWidth: 0, height: 28, color: colores.railTextMuted, fontWeight: 400 }}>
-            Cambiar contraseña
-          </Button>
-          <Button variant="text" onClick={onSalir} sx={{ ...foco, p: 0, minWidth: 0, height: 28, color: colores.railTextMuted, fontWeight: 400 }}>
-            Salir
-          </Button>
-        </Box>
-        <Typography sx={{ fontSize: 13, color: colores.railTextMuted }}>Keyloop</Typography>
-      </Box>
+      <ContenidoRiel {...props} />
     </Box>
   )
 }

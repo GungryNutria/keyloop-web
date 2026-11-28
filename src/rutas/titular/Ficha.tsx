@@ -3,7 +3,6 @@ import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
-import DialogTitle from '@mui/material/DialogTitle'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
@@ -15,6 +14,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import type { components } from '../../api/tipos'
+import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { DialogoMotivo } from '../../componentes/DialogoMotivo'
 import { exigir, useSesion } from '../../sesion/sesion'
@@ -23,9 +23,12 @@ import { celularValido, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorre
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoAdministrativo, EstadoCobranza } from '../../componentes/Indicadores'
 import { Panel } from '../../componentes/Panel'
+import { ListaDeTarjetas, TarjetaDeLista, type AccionDeTarjeta } from '../../componentes/Tarjetas'
+import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { Tecla } from '../../componentes/Tecla'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import { formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
+import { useAnchoMinimo, useBajoMd, useBajoSm } from '../../lib/medidas'
 import { mesDeHoy } from '../../lib/meses'
 import { useAtajo } from '../shell/Shell'
 import { ValorCompletable } from './Completar'
@@ -62,6 +65,10 @@ export function FichaTitular() {
     onSuccess: (nueva) => clientes.setQueryData(['titular', id], nueva),
   })
   const hoy = mesDeHoy()
+  const bajoMd = useBajoMd()
+  const bajoSm = useBajoSm()
+  // La tabla de TAGs (6 columnas) no cabe por debajo de 1280 px: hasta ahí, tarjetas (UX-D7).
+  const tagsEnTarjetas = !useAnchoMinimo(1280)
   const sinTagGuardado = !!(useLocation().state as { sinTag?: boolean } | null)?.sinTag
   const puedeCobrar = !!ficha.data && ficha.data.estado === 'activo' && ficha.data.tags.some((t) => t.estadoAdmin === 'activo' && !t.sinCobro)
   // Sin esperar a que cargue la ficha: la pantalla de cobro trae su propia propuesta y avisa si no hay nada que cobrar.
@@ -87,7 +94,7 @@ export function FichaTitular() {
   const celularMarcado = f.tipo !== 'visita_programada' && f.tipo !== 'personal_especial'
   type Par = [etiqueta: string, clave: string, valor: ReactNode]
   const datos: Par[] = [
-    ...(f.unidad ? [['Unidad', 'unidad', <Link to={`/unidad/${f.unidad.id}`}>{f.unidad.clave}</Link>] as Par] : []),
+    ...(f.unidad && !bajoMd ? [['Unidad', 'unidad', <Link to={`/unidad/${f.unidad.id}`}>{f.unidad.clave}</Link>] as Par] : []),
     ['Celular', 'celular', dato('celular', f.celular, { marcar: celularMarcado, textoVacio: 'Sin celular', completar: celularMarcado })],
     ...(f.tipo === 'residente' ? [['Tenencia', 'tenencia', dato('tenencia', f.tenencia, { marcar: true })] as Par] : []),
     ...(f.tipo === 'proveedor' ? [['Razón social', 'razonSocial', dato('razonSocial', f.razonSocial, { marcar: true })] as Par] : []),
@@ -99,21 +106,36 @@ export function FichaTitular() {
     ['Correo', 'correo', dato('correo', f.correo, { marcar: false, textoVacio: 'Sin correo' })],
   ]
 
+  const cobrar = !sinTags && (
+    <Button variant="contained" data-accion-principal disabled={!puedeCobrar} onClick={() => navegar(`/titular/${id}/cobrar`)} fullWidth={bajoMd} sx={{ gap: 2, ...(bajoMd ? { minHeight: 48 } : {}) }}>
+      Cobrar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>F2</Tecla>
+    </Button>
+  )
+  // Acciones del TAG: las mismas en la tabla y en la tarjeta.
+  const accionesDe = (t: TagVista): AccionDeTarjeta[] => [
+    ...(t.estadoAdmin === 'activo' && !t.sinCobro ? [{ etiqueta: 'Reponer', nombre: `Reponer el TAG ${t.numero}`, onClick: () => navegar(`/titular/${id}/cobrar`, { state: { reponer: t.id } }) }] : []),
+    ...(supervisa && t.estadoAdmin === 'activo' ? [{ etiqueta: 'Sacar', nombre: `Sacar el TAG ${t.numero}`, onClick: () => setAccion({ tag: t, tipo: 'sacar' }) }] : []),
+    ...(supervisa && t.estadoAdmin === 'sacado' ? [{ etiqueta: 'Reintegrar', nombre: `Reintegrar el TAG ${t.numero}`, onClick: () => setAccion({ tag: t, tipo: 'reintegrar' }) }] : []),
+    ...(supervisa && (t.estadoAdmin === 'activo' || t.estadoAdmin === 'sacado') ? [{ etiqueta: 'Cancelar', nombre: `Cancelar el TAG ${t.numero}`, onClick: () => setAccion({ tag: t, tipo: 'cancelar' }), peligro: true }] : []),
+  ]
+
   return (
-    <Box sx={{ display: 'grid', gap: 4, maxWidth: 1100 }}>
+    <>
+    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4, maxWidth: 1100 }}>
       {sinTagGuardado && <Typography role="status" sx={{ fontWeight: 700 }}>Titular guardado sin TAG</Typography>}
       <Panel>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 4, flexDirection: { xs: 'column', md: 'row' } }}>
           <Box>
             <Typography variant="h1" component="h1">{f.nombre}</Typography>
             <Typography color="text.secondary">
               {TIPO_TITULAR[f.tipo]}
+              {bajoMd && f.unidad && <> · Unidad {f.unidad.clave}</>}
               {f.estado === 'baja' && <> · <strong>Dado de baja{f.motivoBaja ? `: ${f.motivoBaja}` : ''}</strong></>}
             </Typography>
-            <Box component="dl" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 5, rowGap: 1, m: 0, mt: 1 }}>
+            <Box component="dl" sx={{ display: 'flex', flexWrap: 'wrap', flexDirection: { xs: 'column', md: 'row' }, columnGap: 5, rowGap: 1, m: 0, mt: 1 }}>
               {datos.map(([etiqueta, clave, valor]) => (
-                <Box key={clave} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minHeight: 32 }}>
-                  <Typography component="dt" color="text.secondary">{etiqueta}</Typography>
+                <Box key={clave} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minHeight: { xs: 44, md: 32 } }}>
+                  <Typography component="dt" color="text.secondary" sx={{ minWidth: { xs: 96, md: 0 } }}>{etiqueta}</Typography>
                   <Box component="dd" sx={{ m: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', ...(clave === 'celular' && f.celular ? MONO : {}) }}>{valor}</Box>
                 </Box>
               ))}
@@ -138,16 +160,13 @@ export function FichaTitular() {
               </Box>
             )}
           </Box>
-          <Box sx={{ display: 'flex', gap: 3, alignItems: 'flex-start' }}>
+          <Box sx={{ display: 'flex', gap: 3, alignItems: 'flex-start', flexWrap: 'wrap' }}>
             {supervisa && f.estado === 'activo' && <Button variant="outlined" onClick={() => setAccion('editar')}>Editar</Button>}
             {supervisa && f.estado === 'activo' && <Button variant="outlined" color="error" onClick={() => setAccion('baja')}>Dar de baja</Button>}
             {f.estado === 'activo' && !sinTags && <Button variant="outlined" onClick={() => navegar(`/titular/${id}/agregar-tag`)}>Agregar TAG</Button>}
+            {bajoMd && f.unidad && <Button variant="outlined" component={Link} to={`/unidad/${f.unidad.id}`}>Ver unidad</Button>}
             {/* Sin TAGs no hay nada que cobrar: Cobrar no aparece y Agregar TAG, la acción principal, vive en el panel de TAGs. */}
-            {!sinTags && (
-              <Button variant="contained" data-accion-principal disabled={!puedeCobrar} onClick={() => navegar(`/titular/${id}/cobrar`)} sx={{ gap: 2 }}>
-                Cobrar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>F2</Tecla>
-              </Button>
-            )}
+            {!bajoMd && cobrar}
           </Box>
         </Box>
       </Panel>
@@ -159,6 +178,28 @@ export function FichaTitular() {
             {f.estado === 'activo' && <Button variant="contained" data-accion-principal onClick={() => navegar(`/titular/${id}/agregar-tag`)}>Agregar TAG</Button>}
           </Box>
         ) : (
+          tagsEnTarjetas ? (
+            <ListaDeTarjetas etiqueta="TAGs del titular">
+              {f.tags.map((t) => (
+                <TarjetaDeLista
+                  key={t.id}
+                  titulo={t.numero}
+                  indicadores={<><EstadoCobranza estado={t.estadoCobranza} /><EstadoAdministrativo estado={t.estadoAdmin} /></>}
+                  extra={
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                      <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} />
+                      <span>{t.pagadoHasta ? `Pagado hasta ${formatoMes(t.pagadoHasta)}` : 'Sin pagos'}</span>
+                    </Box>
+                  }
+                  pares={[
+                    ['Atraso', t.mesesAtraso > 0 ? `${t.mesesAtraso} ${t.mesesAtraso === 1 ? 'mes' : 'meses'} de atraso` : 'Al corriente'],
+                    ['Próxima carga', entraEnLaCarga(t) ? 'Entra en la carga' : 'Sale de la carga'],
+                  ]}
+                  acciones={accionesDe(t)}
+                />
+              ))}
+            </ListaDeTarjetas>
+          ) : (
           <Table aria-label="TAGs del titular">
             <TableHead>
               <TableRow>
@@ -202,6 +243,7 @@ export function FichaTitular() {
               ))}
             </TableBody>
           </Table>
+          )
         )}
       </Panel>
 
@@ -215,6 +257,22 @@ export function FichaTitular() {
         {f.ultimosTickets.length === 0 ? (
           <Typography color="text.secondary">Todavía no hay tickets.</Typography>
         ) : (
+          bajoSm ? (
+            <ListaDeTarjetas etiqueta="Últimos tickets">
+              {f.ultimosTickets.map((t) => (
+                <TarjetaDeLista
+                  key={t.id}
+                  titulo={String(t.folio ?? 'En espera')}
+                  pares={[
+                    ['Fecha', formatoFechaHora(t.creadoEn)],
+                    ['Total', formatoMoneda(t.totalCentavos), true],
+                    ['Estado', t.estado === 'vigente' ? 'Vigente' : t.estado === 'anulado' ? 'ANULADO' : t.estado],
+                  ]}
+                  acciones={t.folio !== null ? [{ etiqueta: 'Ver ticket', nombre: `Ver ticket ${t.folio}`, onClick: () => navegar(`/ticket/${t.id}`) }] : []}
+                />
+              ))}
+            </ListaDeTarjetas>
+          ) : (
           <Table aria-label="Últimos tickets">
             <TableHead>
               <TableRow>
@@ -237,6 +295,7 @@ export function FichaTitular() {
               ))}
             </TableBody>
           </Table>
+          )
         )}
       </Panel>
       {accion && accion !== 'baja' && accion !== 'editar' && (
@@ -261,6 +320,8 @@ export function FichaTitular() {
       )}
       {accion === 'editar' && <EditarTitular ficha={f} onCerrar={() => setAccion(null)} onGuardado={refrescar} />}
     </Box>
+    {bajoMd && cobrar && <BarraDeAccion>{cobrar}</BarraDeAccion>}
+    </>
   )
 }
 
@@ -281,16 +342,17 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
     setErrores(e)
     if (!e.celular && !e.correo) guardar.mutate()
   }
+  const completo = useDialogoCompleto()
   return (
-    <Dialog open onClose={onCerrar} maxWidth="xs" fullWidth aria-labelledby="editar-titular">
-      <DialogTitle id="editar-titular" sx={{ fontWeight: 700 }}>Editar a {ficha.nombre}</DialogTitle>
-      <DialogContent sx={{ display: 'grid', gap: 3, pt: 1 }}>
+    <Dialog open onClose={onCerrar} maxWidth="xs" fullWidth fullScreen={completo} aria-labelledby="editar-titular">
+      <TituloDeDialogo id="editar-titular" onCerrar={onCerrar}>Editar a {ficha.nombre}</TituloDeDialogo>
+      <DialogContent sx={{ display: 'grid', gap: 3, pt: 1, alignContent: 'start' }}>
         <Campo etiqueta="Nombre" autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} />
-        <Campo etiqueta="Celular (opcional, 10 dígitos)" inputMode="tel" value={celular} onChange={(e) => setCelular(e.target.value)} error={!!errores.celular} helperText={errores.celular} />
+        <Campo etiqueta="Celular (opcional, 10 dígitos)" inputMode="numeric" value={celular} onChange={(e) => setCelular(e.target.value)} error={!!errores.celular} helperText={errores.celular} />
         <Campo etiqueta="Correo (opcional)" value={correo} onChange={(e) => setCorreo(e.target.value)} error={!!errores.correo} helperText={errores.correo} />
         {mensajeDe(guardar.error) && <Typography role="alert" color="error">{mensajeDe(guardar.error)}</Typography>}
       </DialogContent>
-      <DialogActions sx={{ p: 4, pt: 0 }}>
+      <DialogActions sx={pieDeFormulario}>
         <Button variant="outlined" onClick={onCerrar}>Cancelar</Button>
         <Button variant="contained" disabled={!nombre.trim() || guardar.isPending} onClick={enviar}>Guardar</Button>
       </DialogActions>

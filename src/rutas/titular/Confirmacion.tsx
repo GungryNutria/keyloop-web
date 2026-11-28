@@ -6,12 +6,15 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
+import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoCobranza } from '../../componentes/Indicadores'
 import { Tecla } from '../../componentes/Tecla'
+import { descargarArchivo } from '../../lib/descarga'
 import { formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { imprimirTicket } from '../../lib/impresion'
+import { useBajoMd } from '../../lib/medidas'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { claveSolicitudes, useSolicitudes } from '../solicitudes/datos'
@@ -19,12 +22,13 @@ import { useAtajo } from '../shell/Shell'
 import { useTicket } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
-type Impresion = 'enviando' | 'enviado' | 'fallo'
+type Impresion = 'inactivo' | 'enviando' | 'enviado' | 'fallo'
 
 // Captura 16 y D-5: el ticket ya está registrado; la impresión sale sola y nunca bloquea "Siguiente".
 export function Confirmacion() {
   const { id = '' } = useParams()
   const navegar = useNavigate()
+  const bajoMd = useBajoMd()
   const ticket = useTicket(id)
   const { state } = useLocation() as { state: { reposicionPendiente?: { numero: string }[] } | null }
   // Con `state` el ticket acaba de cobrarse (imprime solo); sin él es "Ver ticket" desde la ficha.
@@ -39,15 +43,21 @@ export function Confirmacion() {
     mutationFn: () => exigir(api.POST('/api/v1/tickets/{id}/solicitar-anulacion', { params: { path: { id } }, body: { motivo: motivo.trim() } })),
     onSuccess: () => { void clientes.invalidateQueries({ queryKey: claveSolicitudes }); setAnulando(false); setMotivo('') },
   })
-  const [impresion, setImpresion] = useState<Impresion>('enviando')
+  // UX-Q27: por debajo de 1024 px el ticket no se imprime solo; la confirmación ofrece Imprimir y Descargar PDF.
+  const [impresion, setImpresion] = useState<Impresion>(bajoMd ? 'inactivo' : 'enviando')
+  const [falloPdf, setFalloPdf] = useState(false)
   const pedida = useRef(false)
 
   const imprimir = () => {
     setImpresion('enviando')
     imprimirTicket(id).then(() => setImpresion('enviado'), () => setImpresion('fallo'))
   }
+  const descargarPdf = () => {
+    setFalloPdf(false)
+    descargarArchivo(`/api/v1/tickets/${encodeURIComponent(id)}/pdf`, `ticket-${ticket.data?.folio ?? id}.pdf`).catch(() => setFalloPdf(true))
+  }
   useEffect(() => {
-    if (pedida.current || !nuevo) return
+    if (pedida.current || !nuevo || bajoMd) return
     pedida.current = true
     imprimir()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al llegar
@@ -61,7 +71,8 @@ export function Confirmacion() {
   const titular = t.titular as { nombre?: string }
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 440px', gap: 4, alignItems: 'start', maxWidth: 1100 }}>
+    <>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 380px', lg: 'minmax(0, 1fr) 440px' }, gap: 4, alignItems: 'start', maxWidth: 1100 }}>
       <Box component="section" aria-label={`Ticket ${t.folio}`} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, overflow: 'hidden' }}>
         <Box aria-hidden="true" sx={{ height: 8, bgcolor: 'rgba(14, 59, 54, 0.12)', backgroundImage: 'repeating-linear-gradient(45deg, rgba(14,59,54,0.25) 0 1px, transparent 1px 4px)' }} />
         <Box sx={{ p: 4 }}>
@@ -116,18 +127,22 @@ export function Confirmacion() {
       </Box>
 
       <Box sx={{ display: 'grid', gap: 3 }}>
-        {nuevo && <Box role="status" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, display: 'flex', gap: 2, alignItems: 'center' }}>
+        {nuevo && impresion !== 'inactivo' && <Box role="status" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, display: 'flex', gap: 2, alignItems: 'center' }}>
           {impresion === 'enviado' && <><CheckIcon fontSize="small" aria-hidden="true" /> Enviado a la impresora</>}
           {impresion === 'enviando' && 'Preparando la impresión…'}
           {impresion === 'fallo' && 'La impresión no salió.'}
         </Box>}
         {/* Foco inicial en "Siguiente" (FX-8 paso 8, AC-UX-23): Enter y listo. */}
-        <Button variant="contained" autoFocus onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ gap: 2, height: 40 }}>
-          {nuevo ? 'Siguiente' : 'Volver'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
-        </Button>
-        <Button variant="outlined" onClick={imprimir} sx={{ gap: 2 }}>
-          Reimprimir <Tecla>Alt R</Tecla>
-        </Button>
+        {!bajoMd && (
+          <>
+            <Button variant="contained" autoFocus onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ gap: 2, height: 40 }}>
+              {nuevo ? 'Siguiente' : 'Volver'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
+            </Button>
+            <Button variant="outlined" onClick={imprimir} sx={{ gap: 2 }}>
+              Reimprimir <Tecla>Alt R</Tecla>
+            </Button>
+          </>
+        )}
         {t.estado === 'vigente' && !pendiente && !anulando && (
           <Button variant="outlined" onClick={() => setAnulando(true)}>Solicitar anulación</Button>
         )}
@@ -149,10 +164,24 @@ export function Confirmacion() {
           <Box role="alert" sx={{ border: 1, borderColor: 'error.main', borderRadius: 1.5, p: 3 }}>
             <Typography variant="subtitle2" color="error">Si la impresión falla</Typography>
             <Typography>No se pudo imprimir, pero el ticket {t.folio} sí quedó registrado.</Typography>
-            <Typography variant="body2" color="text.secondary">Pulsa Reimprimir. Siguiente sigue disponible.</Typography>
+            <Typography variant="body2" color="text.secondary">Pulsa {bajoMd ? 'Imprimir' : 'Reimprimir'}. Siguiente sigue disponible.</Typography>
           </Box>
         )}
+        {falloPdf && <Typography role="alert" color="error">No se pudo descargar el PDF. Revisa la conexión y vuelve a intentarlo.</Typography>}
       </Box>
     </Box>
+    {bajoMd && (
+      <BarraDeAccion aria-label="Acciones del ticket">
+        <Box sx={{ display: 'grid', gap: 2 }}>
+          {/* Foco inicial en "Siguiente" (FX-8 paso 8, AC-UX-23). */}
+          <Button variant="contained" autoFocus fullWidth onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ minHeight: 48 }}>{nuevo ? 'Siguiente' : 'Volver'}</Button>
+          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+            <Button variant="outlined" onClick={imprimir}>Imprimir</Button>
+            <Button variant="outlined" onClick={descargarPdf}>Descargar PDF</Button>
+          </Box>
+        </Box>
+      </BarraDeAccion>
+    )}
+    </>
   )
 }

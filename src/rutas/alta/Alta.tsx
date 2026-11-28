@@ -9,12 +9,14 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
+import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
 import { Cargando, ErrorConReintento, SinPermiso } from '../../componentes/Estados'
 import { VacioDeDato } from '../../componentes/FaltaDato'
 import { Panel } from '../../componentes/Panel'
 import { Tecla } from '../../componentes/Tecla'
+import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { celularValido, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
@@ -38,6 +40,8 @@ const enfocarPrimero = (e: Errores) => {
 export function Alta() {
   const navegar = useNavigate()
   const sesion = useSesion().data
+  const bajoMd = useBajoMd()
+  const bajoSm = useBajoSm()
   const rol = sesion?.usuario.rol
   const [paso, setPaso] = useState(1)
   const [tipo, setTipo] = useState<Tipo>('residente')
@@ -185,35 +189,50 @@ export function Alta() {
   if (!sesion || (rol !== 'cajero' && rol !== 'supervisor' && rol !== 'administrador')) return <SinPermiso pantalla="Dar de alta" rol={rol ?? 'operador'} />
   const aCobro = () => navegar('/alta/cobrar', { state: { alta: alta() } })
   const error = mensajeDe(guardar.error)
+  // En móvil y tableta, Atrás y Siguiente van en la barra fija de abajo (UX-D7); `form` liga Siguiente a su formulario.
+  const botones = (
+    <Box sx={bajoMd ? { display: 'flex', flexDirection: 'row-reverse', gap: 3 } : { display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
+      {paso < 4 ? (
+        <Button id="alta-siguiente" type="submit" form="alta-form" variant="contained" sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+      ) : cobrable ? (
+        <Button variant="contained" onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Cobrar el alta <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+      ) : (
+        <Button variant="contained" disabled={guardar.isPending} onClick={() => guardar.mutate()} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+      )}
+      <Button variant="outlined" onClick={() => (paso === 1 ? navegar('/') : setPaso(paso - 1))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{paso === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
+    </Box>
+  )
 
   return (
+    <>
     <Box sx={{ maxWidth: 1000 }}>
-      <Box role="list" aria-label="Pasos del alta" sx={{ display: 'flex', gap: 2, mb: 3 }}>
+      {bajoMd && <Typography role="status" variant="subtitle2" sx={{ mb: 2 }}>Paso {paso} de {PASOS.length} · {PASOS[paso - 1]}</Typography>}
+      {!bajoMd && <Box role="list" aria-label="Pasos del alta" sx={{ display: 'flex', gap: 2, mb: 3 }}>
         {PASOS.map((p, i) => (
           <Box key={p} role="listitem" aria-current={paso === i + 1 ? 'step' : undefined}
             sx={{ px: 3, py: 1.5, borderRadius: 1.5, border: 1, borderColor: paso === i + 1 ? 'primary.main' : 'hairline', bgcolor: paso === i + 1 ? 'primary.main' : 'background.paper', color: paso === i + 1 ? 'primary.contrastText' : 'text.primary', fontWeight: 600 }}>
             {i + 1} {p}
           </Box>
         ))}
-      </Box>
+      </Box>}
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: paso === 1 && tipo === 'residente' ? 'minmax(0, 1.5fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: 4, alignItems: 'start' }}
+      <Box sx={{ display: 'grid', gridTemplateColumns: paso === 1 && tipo === 'residente' ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' } : 'minmax(0, 1fr)', gap: 4, alignItems: 'start' }}
         onKeyDown={(e) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[role=listbox]')) navegar('/') }}>
         <Panel>
-          <Box component="form" noValidate onSubmit={(e) => void siguiente(e)} sx={{ display: 'grid', gap: 3 }}>
+          <Box component="form" id="alta-form" noValidate onSubmit={(e) => void siguiente(e)} sx={{ display: 'grid', gap: 3 }}>
             <Typography variant="h1" component="h1">{paso === 1 ? 'Alta de titular, paso 1 de 4' : paso === 2 ? `Vehículos de ${d.nombre}` : paso === 3 ? `TAGs de ${d.nombre}` : 'Resumen antes de guardar'}</Typography>
 
             {paso === 1 && (
               <>
                 <Box>
                   <Typography variant="subtitle2" id="alta-tipo" sx={{ mb: 1 }}>Tipo de titular</Typography>
-                  <ToggleButtonGroup exclusive size="small" color="primary" value={tipo} aria-labelledby="alta-tipo" onChange={(_, v: Tipo | null) => v && setTipo(v)}>
-                    {tipos.map((t) => <ToggleButton key={t} value={t} sx={{ textTransform: 'none', height: 36, px: 3 }}>{TIPO_TITULAR[t]}</ToggleButton>)}
+                  <ToggleButtonGroup exclusive size="small" color="primary" value={tipo} aria-labelledby="alta-tipo" orientation={bajoSm ? 'vertical' : 'horizontal'} fullWidth={bajoSm} onChange={(_, v: Tipo | null) => v && setTipo(v)}>
+                    {tipos.map((t) => <ToggleButton key={t} value={t} sx={{ textTransform: 'none', height: { xs: 44, md: 36 }, px: 3 }}>{TIPO_TITULAR[t]}</ToggleButton>)}
                   </ToggleButtonGroup>
                 </Box>
-                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3 }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
                   <Campo etiqueta="Nombre" id="alta-nombre" autoFocus value={d.nombre} onChange={poner('nombre')} error={!!errores['alta-nombre']} helperText={errores['alta-nombre']} />
-                  <Campo etiqueta="Celular (opcional, 10 dígitos)" id="alta-celular" inputMode="tel" value={d.celular} onChange={poner('celular')} error={!!errores['alta-celular']} helperText={errores['alta-celular']} />
+                  <Campo etiqueta="Celular (opcional, 10 dígitos)" id="alta-celular" inputMode="numeric" value={d.celular} onChange={poner('celular')} error={!!errores['alta-celular']} helperText={errores['alta-celular']} />
                   <Campo etiqueta="Correo (opcional)" id="alta-correo" value={d.correo} onChange={poner('correo')} placeholder="nombre@correo.example" error={!!errores['alta-correo']} helperText={errores['alta-correo']} />
                   {tipo === 'residente' && (
                     <Campo etiqueta="Tenencia (opcional)" select value={d.tenencia} onChange={poner('tenencia')} slotProps={{ select: { displayEmpty: true } }}>
@@ -244,11 +263,11 @@ export function Alta() {
               <>
                 <Typography color="text.secondary">Opcional: marca o placas de cada vehículo. Se pueden ligar a un TAG en el siguiente paso.</Typography>
                 {vehiculos.map((v, i) => (
-                  <Box key={i} sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 3, alignItems: 'start' }}>
+                  <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr auto' }, gap: 3, alignItems: 'start' }}>
                     <Campo etiqueta={`Marca y modelo del vehículo ${i + 1} (opcional)`} id={`alta-veh-${i}`} value={v.marcaModelo} onChange={(e) => setVehiculos(vehiculos.map((x, k) => (k === i ? { ...x, marcaModelo: e.target.value } : x)))}
                       error={!!errores[`alta-veh-${i}`]} helperText={errores[`alta-veh-${i}`]} />
                     <Campo etiqueta={`Placas del vehículo ${i + 1} (opcional)`} value={v.placas} onChange={(e) => setVehiculos(vehiculos.map((x, k) => (k === i ? { ...x, placas: e.target.value } : x)))} error={!!errores[`alta-veh-${i}`]} />
-                    <Button variant="text" onClick={() => quitarVehiculo(i)} aria-label={`Quitar vehículo ${i + 1}`} sx={{ mt: 6 }}>Quitar</Button>
+                    <Button variant="text" onClick={() => quitarVehiculo(i)} aria-label={`Quitar vehículo ${i + 1}`} sx={{ mt: { xs: 0, md: 6 }, justifySelf: 'start' }}>Quitar</Button>
                   </Box>
                 ))}
                 <Box><Button id="alta-agregar-vehiculo" autoFocus variant="outlined" onClick={agregarVehiculo}>Agregar vehículo</Button></Box>
@@ -259,7 +278,7 @@ export function Alta() {
               <>
                 <Typography color="text.secondary">Opcional: uno o varios números de 8 dígitos y, si quieres, el vehículo de cada uno. Sin TAG el titular se guarda sin cobro.</Typography>
                 {tags.map((t, i) => (
-                  <Box key={i} sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 3, alignItems: 'start' }}>
+                  <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr auto' }, gap: 3, alignItems: 'start' }}>
                     <Campo etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`alta-tag-${i}`} inputMode="numeric" value={t.numero}
                       onChange={(e) => setTags(tags.map((x, k) => (k === i ? { ...x, numero: e.target.value.replace(/\D/g, '').slice(0, 8) } : x)))}
                       error={!!errores[`alta-tag-${i}`]} helperText={errores[`alta-tag-${i}`]} />
@@ -267,7 +286,7 @@ export function Alta() {
                       <MenuItem value="">Sin vehículo</MenuItem>
                       {vehiculos.map((v, k) => <MenuItem key={k} value={String(k)}>{[v.marcaModelo, v.placas].filter(Boolean).join(' · ')}</MenuItem>)}
                     </Campo>
-                    <Button variant="text" onClick={() => quitarTag(i)} aria-label={`Quitar TAG ${i + 1}`} sx={{ mt: 6 }}>Quitar</Button>
+                    <Button variant="text" onClick={() => quitarTag(i)} aria-label={`Quitar TAG ${i + 1}`} sx={{ mt: { xs: 0, md: 6 }, justifySelf: 'start' }}>Quitar</Button>
                   </Box>
                 ))}
                 <Box><Button id="alta-agregar-tag" autoFocus variant="outlined" onClick={agregarTag}>Agregar TAG</Button></Box>
@@ -291,22 +310,14 @@ export function Alta() {
               </>
             )}
 
-            {/* En el DOM, la acción que avanza va antes que Volver: desde "Agregar…", Tab llega a Siguiente (AC-UX-78). */}
-            <Box sx={{ display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
-              {paso < 4 ? (
-                <Button id="alta-siguiente" type="submit" variant="contained" sx={{ gap: 2 }}>Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
-              ) : cobrable ? (
-                <Button variant="contained" onClick={aCobro} sx={{ gap: 2 }}>Cobrar el alta <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
-              ) : (
-                <Button variant="contained" disabled={guardar.isPending} onClick={() => guardar.mutate()} sx={{ gap: 2 }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
-              )}
-              <Button variant="outlined" onClick={() => (paso === 1 ? navegar('/') : setPaso(paso - 1))} sx={{ gap: 2 }}>{paso === 1 ? 'Cancelar' : 'Volver'} <Tecla>Esc</Tecla></Button>
-            </Box>
+            {!bajoMd && botones}
           </Box>
         </Panel>
         {paso === 1 && tipo === 'residente' && <CrearUnidad onCreada={elegirUnidad} />}
       </Box>
     </Box>
+    {bajoMd && <BarraDeAccion aria-label="Atrás y Siguiente">{botones}</BarraDeAccion>}
+    </>
   )
 }
 

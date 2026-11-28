@@ -98,7 +98,7 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
     <>
       <Typography variant="h1" component="h1">Carga al panel de {privada}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>Genera, revisa qué entra y qué sale, y descarga.</Typography>
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)', gap: 4, alignItems: 'start', maxWidth: 1200 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start', maxWidth: 1200 }}>
         <Box sx={{ display: 'grid', gap: 3 }}>
           <Panel titulo={vista.data ? (anterior ? `Resumen contra la carga anterior (${formatoFechaHora(anterior.generadaEn)} · ${anterior.generadaPor.nombre})` : 'Resumen: primera carga') : 'Resumen'}>
             {vista.isPending && <Cargando filas={4} />}

@@ -36,7 +36,7 @@ export function Entrar() {
   const error = entrando.error instanceof ErrorDeApi ? entrando.error : null
 
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh' }}>
+    <Box sx={{ display: 'flex', minHeight: '100dvh' }}>
       <Box
         sx={{
           display: { xs: 'none', md: 'flex' },
@@ -60,12 +60,12 @@ export function Entrar() {
         </Typography>
       </Box>
 
-      <Box component="main" sx={{ flex: 1, display: 'grid', placeItems: 'center', p: 6 }}>
+      <Box component="main" sx={{ flex: 1, display: 'grid', placeItems: 'center', p: { xs: 4, sm: 6 } }}>
         <Box
           component="form"
           onSubmit={handleSubmit((d) => entrando.mutate(d))}
           noValidate
-          sx={{ width: '100%', maxWidth: 400, p: 8, bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5 }}
+          sx={{ width: '100%', maxWidth: 400, p: { xs: 5, md: 8 }, bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5 }}
         >
           <Typography variant="h1" component="h1" sx={{ mb: 2 }}>
             Entrar
