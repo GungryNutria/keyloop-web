@@ -14,6 +14,7 @@ import { Tecla } from '../../componentes/Tecla'
 import { descargarArchivo } from '../../lib/descarga'
 import { formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { imprimirTicket } from '../../lib/impresion'
+import { textoDeRenglon } from '../../lib/renglones'
 import { useBajoMd } from '../../lib/medidas'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
@@ -103,10 +104,7 @@ export function Confirmacion() {
             return (
               <Box key={i} sx={{ mb: 2 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>
-                    <span style={MONO}>{r.numero ?? ''}</span>{r.numero ? ' · ' : ''}
-                    {r.desdeMes && r.hastaMes ? (r.desdeMes === r.hastaMes ? formatoMes(r.desdeMes) : `${formatoMes(r.desdeMes)} a ${formatoMes(r.hastaMes)}`) : ({ nuevo_tag: 'Nuevo TAG', porta_tag: 'Porta tag', reposicion: 'Reposición' } as Record<string, string>)[r.tipo]}
-                  </span>
+                  <span>{textoDeRenglon(r)}</span>
                   <span style={MONO}>{formatoMoneda(r.importeCentavos)}</span>
                 </Box>
                 {tag && (
