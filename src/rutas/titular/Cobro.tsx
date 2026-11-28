@@ -21,6 +21,7 @@ import { EstadoCobranza } from '../../componentes/Indicadores'
 import { Tecla } from '../../componentes/Tecla'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import { formatoMes, formatoMoneda } from '../../lib/formato'
+import { textoDeRenglon } from '../../lib/renglones'
 import { useBajoMd } from '../../lib/medidas'
 import { mesDeHoy, rangoDeMeses, sumarMeses } from '../../lib/meses'
 import { exigir } from '../../sesion/sesion'
@@ -62,12 +63,17 @@ const filaDe = (r: Propuesta['renglones'][number]): Fila => ({
 })
 
 // Talón del cobro (DESIGN.md): banda con guilloché solo en pantalla, renglones por TAG y el total como la cifra más grande.
-function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar, compacto }: {
+function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar, compacto, numeroNuevoTag, numerosReposicion }: {
   vista: VistaPrevia | undefined; cargando: boolean; error: string | null; metodo: string; onConfirmar: () => void
   confirmando: boolean; onCancelar: () => void; errorConfirmar: ErrorDeApi | null
+  /** Número del TAG nuevo que se cobra (el alta), cuando el renglón no lo trae. */
+  numeroNuevoTag?: string
+  /** Números de los TAGs que se reponen, en el orden de los renglones de reposición. */
+  numerosReposicion?: string[]
   /** Por debajo de 1024 px: sin Confirmar ni Cancelar (van en la barra de abajo) y sin región viva (la barra anuncia el total). */
   compacto: boolean
 }) {
+  let reposicion = 0
   return (
     <Box component="section" aria-label="Vista previa del cobro" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, overflow: 'hidden', position: compacto ? 'static' : 'sticky', top: 0 }}>
       <Box aria-hidden="true" sx={{ height: 8, bgcolor: 'rgba(14, 59, 54, 0.12)', backgroundImage: 'repeating-linear-gradient(45deg, rgba(14,59,54,0.25) 0 1px, transparent 1px 4px)' }} />
@@ -77,10 +83,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
         {vista?.renglones.map((r, i) => (
           <Box key={i} sx={{ mb: 2 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>
-                {r.numero ?? ({ nuevo_tag: 'Nuevo TAG', porta_tag: 'Porta tag', reposicion: 'Reposición' } as Record<string, string>)[r.tipo]}
-                {r.desdeMes && r.hastaMes && <> · {r.desdeMes === r.hastaMes ? formatoMes(r.desdeMes) : `${formatoMes(r.desdeMes)} a ${formatoMes(r.hastaMes)}`}</>}
-              </span>
+              <span>{textoDeRenglon(r, r.tipo === 'nuevo_tag' ? numeroNuevoTag : r.tipo === 'reposicion' ? numerosReposicion?.[reposicion++] : undefined)}</span>
               <span style={MONO}>{formatoMoneda(r.importeCentavos)}</span>
             </Box>
             {r.numero && (() => {
@@ -273,7 +276,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       <Box sx={{ minWidth: 0 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
           <Typography variant="h1" component="h1">{alta ? `Alta y cobro de ${nombre}` : `Cobrar a ${nombre}`}</Typography>
-          {bajoMd && <Button variant="text" onClick={cancelar}>Cancelar</Button>}
+          {bajoMd && <Button variant="text" onClick={cancelar} sx={{ whiteSpace: 'nowrap', flexShrink: 0, alignSelf: 'flex-start' }}>Cancelar</Button>}
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
           Un ticket es de un solo titular. Ya trae {filas.length === 1 ? 'su TAG' : `sus ${filas.length} TAGs`} que {filas.length === 1 ? 'debe' : 'deben'}, con los meses propuestos.
@@ -315,6 +318,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                   {f.esquema === 'mensual' && f.desdeMes && hasta && (
                     <>
                       <Typography variant="body2" sx={{ flex: { xs: '1 1 100%', md: '0 1 auto' } }}>Meses: {rangoDeMeses(f.desdeMes, hasta).map(formatoMes).join(', ')}</Typography>
+                      {bajoMd && renglon && <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 100%' }}>Mensualidad {formatoMoneda(renglon.importeCentavos)}</Typography>}
                       <Button variant="outlined" size="small" sx={{ minWidth: { xs: 44, md: 32 }, height: { xs: 44, md: 28 } }} aria-label={`Un mes menos para ${f.numero}`} disabled={f.meses <= 1} onClick={() => cambiar(i, { meses: f.meses - 1 })}>−</Button>
                       <Button variant="outlined" size="small" sx={{ minWidth: { xs: 44, md: 32 }, height: { xs: 44, md: 28 } }} aria-label={`Un mes más para ${f.numero}`} disabled={f.meses >= 12} onClick={() => cambiar(i, { meses: f.meses + 1 })}>+</Button>
                       <Typography variant="body2" color="text.secondary" sx={{ display: { xs: "none", md: "block" } }}>↑ ↓ meses</Typography>
@@ -348,13 +352,13 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         </Box>
 
         <Box sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, mt: 3, display: 'grid', gap: 3 }}>
-          <Box sx={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }} role="group" aria-label="Extras">
-            <Typography variant="body2" color="text.secondary">Extras</Typography>
+          <Box sx={{ display: 'flex', gap: { xs: 0, md: 4 }, alignItems: { xs: 'flex-start', md: 'center' }, flexDirection: { xs: 'column', md: 'row' }, flexWrap: 'wrap' }} role="group" aria-label="Extras">
+            <Typography variant="body2" color="text.secondary" sx={{ mb: { xs: 1, md: 0 } }}>Extras</Typography>
             <FormControlLabel label={`Nuevo TAG ${tarifa.data ? formatoMoneda(tarifa.data.nuevoTag) : ''}`} control={<Checkbox checked={nuevoTag} onChange={(e) => setNuevoTag(e.target.checked)} />} />
             <FormControlLabel label={`Porta tag ${tarifa.data ? formatoMoneda(tarifa.data.portaTag) : ''}`} control={<Checkbox checked={portaTag} onChange={(e) => setPortaTag(e.target.checked)} />} />
           </Box>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)', lg: '220px 180px 1fr' }, gap: 3 }}>
-            <Campo etiqueta="Descuento (Alt S)" select slotProps={{ select: { displayEmpty: true } }} value={descuentoId} onChange={(e) => setDescuentoId(e.target.value)} inputRef={selectorDescuento}>
+            <Campo etiqueta={bajoMd ? 'Descuento' : 'Descuento (Alt S)'} select slotProps={{ select: { displayEmpty: true } }} value={descuentoId} onChange={(e) => setDescuentoId(e.target.value)} inputRef={selectorDescuento}>
               <MenuItem value="">Sin descuento</MenuItem>
               {aplicables.map((d) => <MenuItem key={d.id} value={d.id}>{d.nombre}</MenuItem>)}
             </Campo>
@@ -362,15 +366,17 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             <Box sx={{ gridColumn: { md: '1 / -1', lg: 'auto' } }}><Campo etiqueta="Motivo del ajuste" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Obligatorio si hay ajuste" error={!!ajuste && !motivo.trim()} helperText={ajuste && !motivo.trim() ? 'Escribe el motivo del ajuste.' : undefined} /></Box>
           </Box>
           <Box sx={{ display: 'flex', gap: 3, alignItems: { xs: 'stretch', md: 'center' }, flexDirection: { xs: 'column', md: 'row' } }}>
-            <Typography variant="body2" color="text.secondary" id="metodo-etiqueta">Método (Alt M)</Typography>
+            <Typography variant="body2" color="text.secondary" id="metodo-etiqueta">{bajoMd ? 'Método' : 'Método (Alt M)'}</Typography>
             <ToggleButtonGroup exclusive size="small" color="primary" fullWidth={bajoMd} value={metodo} aria-labelledby="metodo-etiqueta" onChange={(_, v: MetodoPago | null) => v && setMetodoElegido(v)}>
               {metodos.map((m) => <ToggleButton key={m} value={m} sx={{ textTransform: 'none', height: { xs: 44, md: 36 }, px: 4 }}>{METODO[m]}</ToggleButton>)}
             </ToggleButtonGroup>
           </Box>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-          Alt A anualidad para todos los TAGs. {todasAnuales ? 'Activada.' : ''}
-        </Typography>
+        {!bajoMd && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+            Alt A anualidad para todos los TAGs. {todasAnuales ? 'Activada.' : ''}
+          </Typography>
+        )}
       </Box>
 
       <Talon
@@ -383,6 +389,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         onCancelar={cancelar}
         errorConfirmar={errorConfirmar}
         compacto={bajoMd}
+        numeroNuevoTag={alta?.tags.map((t) => t.numero).join(', ')}
+        numerosReposicion={Object.keys(reponiendo).map((id) => filas.find((f) => f.tagId === id)?.numero ?? '')}
       />
     </Box>
     {bajoMd && (

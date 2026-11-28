@@ -96,6 +96,8 @@ export class ApiFalsa {
   solicitudesPendientes = 1
   /** `autorizable` de cada solicitud pendiente (la API lo decide por usuario). */
   autorizable = true
+  /** Nombre del titular en la propuesta de cobro; `null` es María Ejemplo. */
+  nombreDeCobro: string | null = null
   /** Ticket 't0' anulado, con quién lo pidió y quién lo autorizó. */
   t0Anulado = false
   private fallidos = 0
@@ -303,7 +305,7 @@ export class ApiFalsa {
         tagId, numero, estadoActual, esquema: 'mensual', desdeMes, meses, vigenteHastaSugerida: null, rango: { min: desdeMes, max: '2027-11' },
         anualidad: { vencidas: {}, desde: desdeMes, hasta: '2027-10' },
       })
-      return this.json(ruta, 200, { titularId: 'maria', nombre: 'María Ejemplo', renglones: [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)], avisos: [] })
+      return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones: [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)], avisos: [] })
     }
     if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') return this.json(ruta, 200, this.vistaPrevia(req.postDataJSON() as CuerpoCobro))
     return undefined
@@ -311,17 +313,28 @@ export class ApiFalsa {
 
   private vistaPrevia(b: CuerpoCobro) {
     const numeros: Record<string, string> = { tm1: '10000001', tm2: '10000002' }
-    const renglones = (b.renglones ?? []).map((r) => ({
-      tipo: 'mensual', tagId: r.tagId ?? null, numero: numeros[r.tagId ?? ''] ?? null, desdeMes: '2026-11', hastaMes: '2026-11', mesesCubiertos: r.meses ?? 1, mesesCobrados: r.meses ?? 1,
-      vigenteHasta: null, cantidad: r.meses ?? 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: (r.meses ?? 1) * PRECIO_MES,
-    }))
+    const desdes: Record<string, string> = { tm1: '2026-11', tm2: '2026-09' }
+    const sumar = (mes: string, n: number) => {
+      const [a, m] = mes.split('-').map(Number) as [number, number]
+      const i = a * 12 + (m - 1) + n
+      return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
+    }
+    const mensuales = (b.renglones ?? []).map((r) => {
+      const desde = desdes[r.tagId ?? ''] ?? '2026-11'
+      return {
+        tipo: 'mensual', tagId: r.tagId ?? null, numero: numeros[r.tagId ?? ''] ?? null, desdeMes: desde, hastaMes: sumar(desde, (r.meses ?? 1) - 1), mesesCubiertos: r.meses ?? 1, mesesCobrados: r.meses ?? 1,
+        vigenteHasta: null, cantidad: r.meses ?? 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: (r.meses ?? 1) * PRECIO_MES,
+      }
+    })
+    const extra = (tipo: string, unitario: number) => ({ tipo, tagId: null, numero: null, desdeMes: null, hastaMes: null, mesesCubiertos: null, mesesCobrados: null, vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: unitario, importeCentavos: unitario })
+    const renglones = [...mensuales, ...(b.extras?.nuevoTag ? [extra('nuevo_tag', 20000)] : []), ...(b.extras?.portaTag ? [extra('porta_tag', 3000)] : [])]
     const extras = (b.extras?.nuevoTag ?? 0) * 20000 + (b.extras?.portaTag ?? 0) * 3000
-    const sinIva = renglones.reduce((a, r) => a + r.importeCentavos, 0) + extras
+    const sinIva = renglones.reduce((a, r) => a + r.importeCentavos, 0)
     // El IVA solo aplica con factura (REQ-102); estos cobros son sin factura.
     const iva = 0
     return {
       renglones,
-      tags: renglones.filter((r) => r.numero).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: '2026-11' })),
+      tags: mensuales.filter((r) => r.numero).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: '2026-11' })),
       subtotalCentavos: sinIva, ajusteCentavos: 0, descuentoCentavos: 0, extrasCentavos: extras, totalSinIvaCentavos: sinIva, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva + iva,
     }
   }
