@@ -22,11 +22,13 @@ interface Props {
   onGuardar: (valor: string) => Promise<unknown>
   /** La API dijo que el dato ya estaba capturado (409): hay que volver a leer la ficha. */
   onConflicto: () => void
+  /** A quién pertenece el dato, para el nombre del botón: "Completar placas del Auto Demo". */
+  de?: string
 }
 
 // FX-10 y DESIGN.md, "Completar en línea": abre solo ese campo, en su lugar. Enter guarda, Esc cancela
 // y, al guardar, el foco pasa al siguiente Completar de la página o, si no queda, a la acción principal.
-export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Sin dato', puedeCompletar, onGuardar, onConflicto }: Props) {
+export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Sin dato', puedeCompletar, onGuardar, onConflicto, de }: Props) {
   const def = CAMPOS[campo]
   const avisar = useAviso()
   const [editando, setEditando] = useState(false)
@@ -123,7 +125,7 @@ export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Si
     <>
       <VacioDeDato marcar={marcar} texto={textoVacio} />
       {puedeCompletar && (
-        <Button id={id} data-completar variant="text" size="small" onClick={abrir} aria-label={`Completar ${def.etiqueta}`} sx={{ ml: 1, minHeight: { xs: 44, md: 32 } }}>
+        <Button id={id} data-completar variant="text" size="small" onClick={abrir} aria-label={`Completar ${def.etiqueta}${de ? ` del ${de}` : ''}`} sx={{ ml: 1, minHeight: { xs: 44, md: 32 } }}>
           Completar
         </Button>
       )}
