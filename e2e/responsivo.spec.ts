@@ -338,6 +338,78 @@ test.describe('Cobro (AC-UX-86)', () => {
     expect(api.tickets).toHaveLength(1)
   })
 
+  test('cobro en móvil: sin atajos a la vista, Extras apilados y renglones que dicen qué se cobra', async ({ page }) => {
+    soloEn('movil')
+    const api = await arrancar(page)
+    await entrarComo(page, 'caja.norte')
+    await page.goto('/titular/maria/cobrar')
+    // Con un nombre largo el título envuelve y "Cancelar" nunca se parte.
+    api.nombreDeCobro = 'María de los Ángeles Fernández-Villarreal de la Garza'
+    await page.goto('/titular/maria/cobrar')
+    const cancelar = page.getByRole('button', { name: 'Cancelar', exact: true })
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Fernández-Villarreal')
+    const lineas = await cancelar.evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))
+    expect(lineas).toBeLessThanOrEqual(2) // alto de una línea más el relleno del botón
+    expect((await cancelar.boundingBox())!.width).toBeGreaterThanOrEqual(60)
+    expect(await cancelar.evaluate((e) => getComputedStyle(e).whiteSpace)).toBe('nowrap')
+    expect(await page.getByRole('heading', { level: 1 }).evaluate((e) => e.getBoundingClientRect().height)).toBeGreaterThan(40) // el título envolvió
+    api.nombreDeCobro = null
+    await page.goto('/titular/maria/cobrar')
+    const barra = barraDeAccion(page, 'Total y confirmar')
+    await expect(barra).toContainText('$')
+    // (1) ningún atajo visible.
+    // innerText no incluye lo que está oculto: ningún atajo ("Alt S", "Alt M", "Alt A") a la vista.
+    expect(await page.evaluate(() => /\bAlt\b/.test(document.body.innerText))).toBe(false)
+    await expect(page.getByLabel('Descuento', { exact: true })).toBeVisible()
+    // (2) "Extras" arriba y las casillas apiladas en filas de 44 px.
+    const extras = page.getByRole('group', { name: 'Extras' })
+    const titulo = (await extras.getByText('Extras', { exact: true }).boundingBox())!
+    const nuevo = (await extras.getByRole('checkbox', { name: /Nuevo TAG/ }).locator('xpath=ancestor::label').boundingBox())!
+    const porta = (await extras.getByRole('checkbox', { name: /Porta tag/ }).locator('xpath=ancestor::label').boundingBox())!
+    expect(nuevo.y).toBeGreaterThanOrEqual(titulo.y + titulo.height)
+    expect(porta.y).toBeGreaterThanOrEqual(nuevo.y + nuevo.height - 1)
+    expect(porta.y - (nuevo.y + nuevo.height)).toBeLessThan(12)
+    expect(nuevo.height).toBeGreaterThanOrEqual(44)
+    // (3) renglones de la vista previa y (4) la mensualidad en la tarjeta del TAG.
+    await extras.getByRole('checkbox', { name: /Nuevo TAG/ }).check()
+    await extras.getByRole('checkbox', { name: /Porta tag/ }).check()
+    const talon = page.getByRole('region', { name: 'Vista previa del cobro' })
+    await expect(talon).toContainText('TAG 10000001 · Mensualidad nov 2026')
+    await expect(talon).toContainText('TAG 10000002 · Mensualidades sep–nov 2026 (3)')
+    await expect(talon).toContainText('Nuevo TAG (tarjeta)')
+    await expect(talon).toContainText('Porta tag')
+    await expect(page.getByRole('group', { name: 'TAG 10000001' })).toContainText('Mensualidad $90.00')
+  })
+
+  test('reponer en móvil: los meses empiezan en 0, no hay total sin el número nuevo y el resumen dice a qué TAG va cada cosa', async ({ page }) => {
+    soloEn('movil')
+    await arrancar(page)
+    await entrarComo(page, 'caja.norte')
+    await page.goto('/titular/maria/cobrar')
+    const tarjeta = page.getByRole('group', { name: 'TAG 10000001' })
+    const barra = barraDeAccion(page, 'Total y confirmar')
+    await expect(barra).toContainText('$')
+    await tarjeta.getByRole('button', { name: 'Reponer', exact: true }).click()
+    await expect(tarjeta).toContainText('Sin mensualidades: solo se cobra la reposición.')
+    // Sin el número nuevo: total en "—", Confirmar inactivo y la ayuda.
+    await expect(barra).toContainText('Escribe el número del TAG nuevo para ver el total')
+    await expect(barra.getByRole('status')).toHaveText('—')
+    await expect(barra.getByRole('button', { name: 'Confirmar' })).toBeDisabled()
+    await tarjeta.getByLabel(/Número del TAG nuevo/).fill('24060085')
+    const talon = page.getByRole('region', { name: 'Vista previa del cobro' })
+    await expect(talon).toContainText('Reposición de TAG 10000001 → 24060085')
+    await expect(talon).not.toContainText('TAG 10000001 · Mensualidad')
+    await expect(barra.getByRole('button', { name: 'Confirmar' })).toBeEnabled()
+    await expect(barra).not.toContainText('Escribe el número')
+    // Si el cajero sube los meses, el resumen y la tarjeta dicen a qué TAG van.
+    await tarjeta.getByRole('button', { name: 'Un mes más para 10000001' }).click()
+    await expect(tarjeta).toContainText('Los meses se aplican al TAG anterior 10000001')
+    await expect(talon).toContainText('TAG 10000001 · Mensualidad nov 2026 · se aplica al TAG anterior')
+    // Quitar la reposición devuelve los meses propuestos.
+    await tarjeta.getByRole('button', { name: 'No reponer' }).click()
+    await expect(tarjeta).toContainText('Meses: nov 2026')
+  })
+
   test('UX-Q27: por debajo de 1024 la confirmación no imprime sola y ofrece Imprimir y Descargar PDF', async ({ page }) => {
     soloEn('movil', 'tableta')
     const api = await arrancar(page)

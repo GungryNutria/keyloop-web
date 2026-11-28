@@ -75,6 +75,7 @@ test.describe('Entrar y privada activa', () => {
   test('FX-27: Esc en Elegir privada regresa a Entrar', async ({ page }) => {
     await arrancar(page)
     await entrarComo(page, 'caja.ambas')
+    await expect(page.getByRole('heading', { name: 'Elegir privada' })).toBeVisible() // el teclado vale cuando la pantalla ya montó
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/\/entrar$/)
   })
