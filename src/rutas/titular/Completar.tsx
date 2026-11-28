@@ -101,7 +101,7 @@ export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Si
           onChange={(e) => { setCrudo(e.target.value); setError(null) }}
           error={!!error}
           helperText={error}
-          inputMode={campo === 'celular' ? 'tel' : undefined}
+          inputMode={campo === 'celular' ? 'numeric' : undefined}
           slotProps={{
             htmlInput: { 'aria-label': def.etiqueta },
             ...(def.opciones ? { select: { native: true } } : {}),
@@ -123,7 +123,7 @@ export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Si
     <>
       <VacioDeDato marcar={marcar} texto={textoVacio} />
       {puedeCompletar && (
-        <Button id={id} data-completar variant="text" size="small" onClick={abrir} aria-label={`Completar ${def.etiqueta}`} sx={{ ml: 1, minHeight: 32 }}>
+        <Button id={id} data-completar variant="text" size="small" onClick={abrir} aria-label={`Completar ${def.etiqueta}`} sx={{ ml: 1, minHeight: { xs: 44, md: 32 } }}>
           Completar
         </Button>
       )}

@@ -9,7 +9,7 @@ export function Tecla({ children, sx }: { children: string; sx?: SxProps<Theme> 
       aria-hidden="true"
       sx={[
         {
-          display: 'inline-block',
+          display: { xs: 'none', md: 'inline-block' }, // sin atajos a la vista por debajo de md (UX-D7)
           font: 'inherit',
           fontSize: 13,
           lineHeight: 1.3,

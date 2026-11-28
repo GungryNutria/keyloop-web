@@ -12,6 +12,8 @@ import { api } from '../api/cliente'
 import { Campo } from '../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../componentes/Estados'
 import { Panel } from '../componentes/Panel'
+import { ListaDeTarjetas, TarjetaDeLista } from '../componentes/Tarjetas'
+import { useBajoSm } from '../lib/medidas'
 import { formatoFechaHora, formatoMoneda } from '../lib/formato'
 import { exigir, type SesionVista } from '../sesion/sesion'
 
@@ -28,22 +30,44 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
       exigir(api.GET('/api/v1/tickets', { params: { query: { privada, ...(dia ? { desde: dia, hasta: dia } : {}) } } })),
   })
   const todas = privada === 'todas'
+  const movil = useBajoSm()
+
+  const datos = consulta.data
+  const totalesPorPrivada = (arriba: number) =>
+    todas && datos?.totalesPorPrivada && (
+      <Box sx={{ mt: arriba }}>
+        <Panel titulo="Totales por privada y total general" destacado>
+          {datos.totalesPorPrivada.map((t) => (
+            <Typography key={t.privadaId} sx={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+              <Box component="span" sx={{ minWidth: 140 }}>{t.nombre}</Box>
+              <span>{t.tickets} {t.tickets === 1 ? 'ticket' : 'tickets'}</span>
+              <span>Total {formatoMoneda(t.totalCentavos)}</span>
+            </Typography>
+          ))}
+          <Typography sx={{ display: 'flex', gap: 4, fontWeight: 700, mt: 1, flexWrap: 'wrap' }}>
+            <Box component="span" sx={{ minWidth: 140 }}>Total general</Box>
+            <span>{datos.cantidad} tickets</span>
+            <span>Total {formatoMoneda(datos.totalCentavos)}</span>
+          </Typography>
+        </Panel>
+      </Box>
+    )
 
   return (
     <>
       <Typography variant="h1" component="h1" sx={{ mb: 3 }}>
         {todas ? `Todas las privadas de ${sesion.empresa?.nombre ?? ''}` : `Tickets de ${sesion.privadaActiva?.nombre ?? ''}`}
       </Typography>
-      <Box sx={{ display: 'flex', gap: 3, mb: 3 }}>
+      <Box sx={{ display: 'flex', gap: 3, mb: 3, flexWrap: 'wrap' }}>
         {esAdmin && (
-          <Box sx={{ width: 280 }}>
+          <Box sx={{ width: { xs: '100%', md: 280 } }}>
             <Campo etiqueta="Privada" select value={privada} onChange={(e) => setPrivada(e.target.value as 'activa' | 'todas')}>
               <MenuItem value="activa">{sesion.privadaActiva?.nombre} (activa)</MenuItem>
               <MenuItem value="todas">Todas las privadas</MenuItem>
             </Campo>
           </Box>
         )}
-        <Box sx={{ width: 200 }}>
+        <Box sx={{ width: { xs: '100%', md: 200 } }}>
           <Campo etiqueta="Fecha" type="date" value={dia} onChange={(e) => setDia(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
         </Box>
       </Box>
@@ -52,56 +76,67 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
       {consulta.isError && <ErrorConReintento error={consulta.error} onReintentar={() => void consulta.refetch()} />}
       {consulta.data && (
         <>
-          <Panel>
-            {consulta.data.items.length === 0 ? (
-              <Typography color="text.secondary">No hay tickets con estos filtros.</Typography>
-            ) : (
-              <Table aria-label="Tickets">
-                <TableHead>
-                  <TableRow>
-                    {todas && <TableCell>Privada</TableCell>}
-                    <TableCell>Folio</TableCell>
-                    <TableCell>Fecha</TableCell>
-                    <TableCell>Titular</TableCell>
-                    <TableCell>Método</TableCell>
-                    <TableCell align="right">Total</TableCell>
-                    <TableCell>Estado</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {consulta.data.items.map((t) => (
-                    <TableRow key={t.id}>
-                      {todas && <TableCell>{t.privada.nombre}</TableCell>}
-                      <TableCell sx={{ fontFamily: "'Atkinson Hyperlegible Mono', monospace" }}>{t.folio ?? 'En espera'}</TableCell>
-                      <TableCell>{formatoFechaHora(t.fecha)}</TableCell>
-                      <TableCell>{t.titular}</TableCell>
-                      <TableCell>{t.metodo}</TableCell>
-                      <TableCell align="right" sx={{ fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' }}>{formatoMoneda(t.totalCentavos)}</TableCell>
-                      <TableCell>{ESTADO[t.estado] ?? t.estado}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </Panel>
-          {todas && consulta.data.totalesPorPrivada && (
-            <Box sx={{ mt: 4 }}>
-              <Panel titulo="Totales por privada y total general" destacado>
-                {consulta.data.totalesPorPrivada.map((t) => (
-                  <Typography key={t.privadaId} sx={{ display: 'flex', gap: 4 }}>
-                    <Box component="span" sx={{ minWidth: 140 }}>{t.nombre}</Box>
-                    <span>{t.tickets} {t.tickets === 1 ? 'ticket' : 'tickets'}</span>
-                    <span>Total {formatoMoneda(t.totalCentavos)}</span>
-                  </Typography>
-                ))}
-                <Typography sx={{ display: 'flex', gap: 4, fontWeight: 700, mt: 1 }}>
-                  <Box component="span" sx={{ minWidth: 140 }}>Total general</Box>
-                  <span>{consulta.data.cantidad} tickets</span>
-                  <span>Total {formatoMoneda(consulta.data.totalCentavos)}</span>
-                </Typography>
-              </Panel>
+          {/* En móvil los totales van arriba de la lista: el pie de una lista larga queda lejos (UX-D7). */}
+          {movil && (
+            <Box sx={{ mb: 3 }}>
+              <Typography role="status" sx={{ fontWeight: 700, mb: 2 }}>
+                {consulta.data.cantidad} {consulta.data.cantidad === 1 ? 'ticket' : 'tickets'} · Total {formatoMoneda(consulta.data.totalCentavos)}
+              </Typography>
+              {totalesPorPrivada(0)}
             </Box>
           )}
+          {movil && consulta.data.items.length > 0 ? (
+            <ListaDeTarjetas etiqueta="Tickets">
+              {consulta.data.items.map((t) => (
+                <TarjetaDeLista
+                  key={t.id}
+                  titulo={String(t.folio ?? 'En espera')}
+                  pares={[
+                    ...(todas ? ([['Privada', t.privada.nombre]] as [string, string][]) : []),
+                    ['Fecha', formatoFechaHora(t.fecha)],
+                    ['Titular', t.titular],
+                    ['Método', t.metodo],
+                    ['Total', formatoMoneda(t.totalCentavos), true],
+                    ['Estado', ESTADO[t.estado] ?? t.estado],
+                  ]}
+                />
+              ))}
+            </ListaDeTarjetas>
+          ) : (
+            <Panel>
+              {consulta.data.items.length === 0 ? (
+                <Typography color="text.secondary">No hay tickets con estos filtros.</Typography>
+              ) : (
+                <Table aria-label="Tickets">
+                  <TableHead>
+                    <TableRow>
+                      {todas && <TableCell>Privada</TableCell>}
+                      <TableCell>Folio</TableCell>
+                      <TableCell>Fecha</TableCell>
+                      <TableCell>Titular</TableCell>
+                      <TableCell>Método</TableCell>
+                      <TableCell align="right">Total</TableCell>
+                      <TableCell>Estado</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {consulta.data.items.map((t) => (
+                      <TableRow key={t.id}>
+                        {todas && <TableCell>{t.privada.nombre}</TableCell>}
+                        <TableCell sx={{ fontFamily: "'Atkinson Hyperlegible Mono', monospace" }}>{t.folio ?? 'En espera'}</TableCell>
+                        <TableCell>{formatoFechaHora(t.fecha)}</TableCell>
+                        <TableCell>{t.titular}</TableCell>
+                        <TableCell>{t.metodo}</TableCell>
+                        <TableCell align="right" sx={{ fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' }}>{formatoMoneda(t.totalCentavos)}</TableCell>
+                        <TableCell>{ESTADO[t.estado] ?? t.estado}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </Panel>
+          )}
+          {!movil && totalesPorPrivada(4)}
           <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>
             El supervisor y el cajero no ven el filtro de privada.
           </Typography>

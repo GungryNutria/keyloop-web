@@ -82,7 +82,7 @@ export function Logo({ sesion }: { sesion: SesionVista }) {
   const mono = useLogo('mono', true, version, sesion.privadaActiva?.id)
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 4, alignItems: 'start' }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
       <Box sx={{ display: 'grid', gap: 4 }}>
         <input ref={entrada} type="file" accept={TIPOS.join(',')} hidden aria-label="Archivo del logo" onChange={(e) => { void elegido(e.target.files?.[0]); e.target.value = '' }} />
         <Panel titulo={`Logo de la empresa (${empresa})`}>

@@ -23,7 +23,8 @@ const destino = (r: Resultado) => (r.tipo === 'unidad' ? `/unidad/${r.id}` : `/t
 
 // FX-8 y capturas 09 y 10: la búsqueda siempre visible. Mientras se escribe, lo escrito nunca se
 // bloquea y los resultados de una consulta vieja no se mezclan con los de la nueva.
-export function Buscador({ campo }: { campo: RefObject<HTMLInputElement | null> }) {
+// `movil` (UX-D7): los resultados ocupan la pantalla debajo de la barra, de 56 px o más cada uno, y Esc la cierra.
+export function Buscador({ campo, movil = false, onCerrar, topResultados = 56 }: { campo: RefObject<HTMLInputElement | null>; movil?: boolean; onCerrar?: () => void; topResultados?: number }) {
   const navegar = useNavigate()
   const [texto, setTexto] = useState('')
   const [consulta, setConsulta] = useState('')
@@ -55,10 +56,10 @@ export function Buscador({ campo }: { campo: RefObject<HTMLInputElement | null> 
   }
 
   return (
-    <Box sx={{ position: 'relative', flex: 1, maxWidth: 640 }} role="search">
+    <Box sx={{ position: 'relative', flex: 1, maxWidth: 640, color: 'text.primary' }} role="search">
       <Box
         sx={{
-          height: 36, display: 'flex', alignItems: 'center', gap: 2, px: 3, border: 1, borderColor: 'inputBorder', borderRadius: 1.5, bgcolor: 'background.paper',
+          height: { xs: 44, md: 36 }, display: 'flex', alignItems: 'center', gap: 2, px: 3, border: 1, borderColor: 'inputBorder', borderRadius: 1.5, bgcolor: 'background.paper',
           '&:focus-within': { outline: `2px solid ${colores.focus}`, borderColor: colores.focus },
         }}
       >
@@ -72,21 +73,24 @@ export function Buscador({ campo }: { campo: RefObject<HTMLInputElement | null> 
             if (e.key === 'ArrowDown') { e.preventDefault(); setIndice((i) => Math.min(i + 1, resultados.length - 1)) }
             else if (e.key === 'ArrowUp') { e.preventDefault(); setIndice((i) => Math.max(i - 1, 0)) }
             else if (e.key === 'Enter') { e.preventDefault(); abrir(resultados[indice]) }
-            else if (e.key === 'Escape') { setTexto(''); setConsulta('') }
+            else if (e.key === 'Escape') { setTexto(''); setConsulta(''); onCerrar?.() }
           }}
           placeholder="Buscar por nombre, TAG, placas, teléfono, unidad o folio"
           inputProps={{
             'aria-label': 'Buscar', spellCheck: false, autoComplete: 'off', role: 'combobox', 'aria-expanded': abierto, 'aria-controls': idLista,
             'aria-activedescendant': resultados[indice] ? `${idLista}-${indice}` : undefined, 'aria-autocomplete': 'list',
+            enterKeyHint: 'search',
           }}
-          sx={{ flex: 1, fontSize: 15 }}
+          sx={{ flex: 1, alignSelf: 'stretch', fontSize: { xs: 16, md: 15 } }}
         />
         <Tecla>Ctrl K</Tecla>
       </Box>
 
       {abierto && (
         <Box
-          sx={{ position: 'absolute', top: 40, left: 0, right: 0, zIndex: 10, bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, boxShadow: 8, p: 1.5 }}
+          sx={movil
+            ? { position: 'fixed', top: `calc(${topResultados}px + env(safe-area-inset-top))`, left: 0, right: 0, bottom: 0, zIndex: 10, bgcolor: 'background.default', overflow: 'auto', p: 0 }
+            : { position: 'absolute', top: 40, left: 0, right: 0, zIndex: 10, bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, boxShadow: 8, p: 1.5 }}
         >
           <Typography variant="body2" color="text.secondary" role="status" sx={{ px: 2, py: 1 }}>
             {esperando || busqueda.isPending
@@ -107,8 +111,9 @@ export function Buscador({ campo }: { campo: RefObject<HTMLInputElement | null> 
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => abrir(r)}
                 sx={{
-                  display: 'flex', justifyContent: 'space-between', gap: 3, alignItems: 'center', px: 2.5, py: 2, cursor: 'pointer', borderRadius: 1,
-                  borderLeft: 3, borderColor: i === indice ? 'primary.main' : 'transparent', bgcolor: i === indice ? 'rgba(15, 95, 85, 0.10)' : 'transparent',
+                  display: 'flex', justifyContent: 'space-between', gap: 3, alignItems: 'center', px: 2.5, py: 2, cursor: 'pointer', borderRadius: 1, minHeight: { xs: movil ? 56 : 44, md: 'auto' },
+                  ...(movil ? { bgcolor: 'background.paper', borderRadius: 0, borderBottom: 1, borderBottomColor: 'hairline' } : {}),
+                  borderLeft: 3, borderLeftColor: i === indice ? 'primary.main' : 'transparent', bgcolor: i === indice ? 'rgba(15, 95, 85, 0.10)' : movil ? 'background.paper' : 'transparent',
                 }}
               >
                 <Box sx={{ minWidth: 0 }}>
@@ -128,8 +133,8 @@ export function Buscador({ campo }: { campo: RefObject<HTMLInputElement | null> 
           {!esperando && busqueda.data && resultados.length === 0 && (
             <FormControlLabel sx={{ px: 1 }} label="Incluir bajas" control={<Checkbox checked={bajas} onChange={(e) => setBajas(e.target.checked)} />} />
           )}
-          <Typography variant="body2" color="text.secondary" sx={{ px: 2, pt: 1 }}>
-            ↑ ↓ mueven la selección · Enter abre la ficha · Esc limpia
+          <Typography variant="body2" color="text.secondary" sx={{ px: 2, pt: 1, display: { xs: movil ? 'block' : 'none', md: 'block' } }}>
+            {movil ? 'Toca un resultado para abrir su ficha.' : '↑ ↓ mueven la selección · Enter abre la ficha · Esc limpia'}
           </Typography>
         </Box>
       )}

@@ -68,12 +68,12 @@ export function ElegirPrivada({ sesion }: { sesion: SesionVista }) {
   const error = elegir.error instanceof ErrorDeApi ? elegir.error : null
 
   return (
-    <Box sx={{ minHeight: '100vh', p: 8 }}>
+    <Box sx={{ minHeight: '100dvh', p: { xs: 4, sm: 8 } }}>
       <Typography component="p" sx={{ fontSize: 22, color: 'primary.main' }}>
         keyloop
       </Typography>
 
-      <Box component="main" sx={{ maxWidth: 520, mx: 'auto', mt: 16, p: 8, bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5 }}>
+      <Box component="main" sx={{ maxWidth: 520, mx: 'auto', mt: { xs: 6, sm: 16 }, p: { xs: 5, md: 8 }, bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5 }}>
         <Typography variant="h1" component="h1" sx={{ mb: 2 }}>
           Elegir privada
         </Typography>

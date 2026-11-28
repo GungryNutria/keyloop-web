@@ -69,7 +69,7 @@ function FormPrecios({ tarifa }: { tarifa: Tarifa }) {
 
   return (
     <Panel titulo="Precios por tipo de titular y esquema">
-      <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, maxWidth: 640 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 4, maxWidth: 640 }}>
         {MONTOS.map((m) => (
           <CampoMonto key={m.campo} etiqueta={m.etiqueta} valor={vals[m.campo]} onCambio={(c) => { setVals({ ...vals, [m.campo]: c }); setRevisando(false) }} />
         ))}
@@ -199,7 +199,7 @@ export function Precios() {
   if (tarifa.isError) return <ErrorConReintento error={tarifa.error} onReintentar={() => void tarifa.refetch()} />
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)', gap: 4, alignItems: 'start' }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.4fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
       <FormPrecios key={tarifa.data.id} tarifa={tarifa.data} />
       <MetodosDePago key={config.dataUpdatedAt} {...config.data.metodosPago} />
     </Box>

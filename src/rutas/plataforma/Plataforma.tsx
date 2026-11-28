@@ -51,9 +51,9 @@ function AltaPrivada({ empresa, onListo }: { empresa: Empresa; onListo: () => vo
   })
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)', gap: 4, alignItems: 'start' }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.4fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
       <Panel titulo={`Dar de alta privada en ${empresa.nombre}`}>
-        <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); if (valido) setResumen(true) }} onKeyDown={(e) => { if (e.key === 'Escape') onListo() }} sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3 }}>
+        <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); if (valido) setResumen(true) }} onKeyDown={(e) => { if (e.key === 'Escape') onListo() }} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
           <Campo etiqueta="Nombre de la privada" autoFocus value={nombre} onChange={(e) => { setNombre(e.target.value); setResumen(false) }} />
           <Campo etiqueta="Organización para la carga al panel" value={organizacion} onChange={(e) => { setOrganizacion(e.target.value); setResumen(false) }} />
           <Campo etiqueta="Folio inicial (propio, nunca se copia)" value={folio} error={!SOLO_ENTEROS.test(folio) || Number(folio) < 1} helperText="Entero, 1 o más." onChange={(e) => { setFolio(e.target.value); setResumen(false) }} />
@@ -122,9 +122,9 @@ function AltaEmpresa({ onListo }: { onListo: () => void }) {
   )
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)', gap: 4, alignItems: 'start' }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.4fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
       <Panel titulo="Dar de alta empresa">
-        <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); if (valido) setResumen(true) }} onKeyDown={(e) => { if (e.key === 'Escape') onListo() }} sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 3 }}>
+        <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); if (valido) setResumen(true) }} onKeyDown={(e) => { if (e.key === 'Escape') onListo() }} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
           <Typography variant="subtitle2" color="primary" sx={{ gridColumn: '1 / -1' }}>Empresa</Typography>
           <Box sx={{ gridColumn: '1 / -1' }}><Campo etiqueta="Nombre de la empresa" autoFocus value={v.empresa} onChange={poner('empresa')} /></Box>
           <Typography variant="subtitle2" color="primary" sx={{ gridColumn: '1 / -1' }}>Primer administrador</Typography>

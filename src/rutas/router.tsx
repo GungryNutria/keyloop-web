@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate, Outlet, useNavigate } from 'react-router-dom'
 import { ELEGIR_PRIVADA, eventosApi, NO_AUTENTICADO } from '../api/cliente'
 import { Cargando, ErrorConReintento, SinPrivadas } from '../componentes/Estados'
+import { SoloEscritorio } from '../componentes/SoloEscritorio'
 import { claveSesion, salir, useSesion, type SesionVista } from '../sesion/sesion'
 import { Caja } from './Caja'
 import { ElegirPrivada } from './ElegirPrivada'
@@ -47,7 +48,7 @@ function Raiz() {
 
 function Centrado({ children }: { children: ReactNode }) {
   return (
-    <Box component="main" sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', p: 6 }}>
+    <Box component="main" sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', p: { xs: 4, sm: 6 } }}>
       {children}
     </Box>
   )
@@ -120,10 +121,10 @@ export const router = createBrowserRouter([
           { path: 'cobranza', element: <Pantalla id="cobranza" /> },
           { path: 'solicitudes', element: <Pantalla id="solicitudes" pantalla={(s) => <Solicitudes sesion={s} />} /> },
           { path: 'corte', element: <Pantalla id="corte" /> },
-          { path: 'carga', element: <Pantalla id="carga" pantalla={(s) => <Carga sesion={s} />} /> },
+          { path: 'carga', element: <Pantalla id="carga" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La carga al panel"><Carga sesion={s} /></SoloEscritorio>} /> },
           { path: 'reportes', element: <Pantalla id="reportes" pantalla={(s) => <Tickets sesion={s} />} /> },
-          { path: 'configuracion/:pestana?', element: <Pantalla id="configuracion" pantalla={(s) => <Configuracion sesion={s} />} /> },
-          { path: 'plataforma', element: <Pantalla id="plataforma" pantalla={(s) => <Plataforma sesion={s} />} /> },
+          { path: 'configuracion/:pestana?', element: <Pantalla id="configuracion" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La configuración"><Configuracion sesion={s} /></SoloEscritorio>} /> },
+          { path: 'plataforma', element: <Pantalla id="plataforma" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La plataforma"><Plataforma sesion={s} /></SoloEscritorio>} /> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
       },
