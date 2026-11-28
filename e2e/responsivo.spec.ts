@@ -381,6 +381,35 @@ test.describe('Cobro (AC-UX-86)', () => {
     await expect(page.getByRole('group', { name: 'TAG 10000001' })).toContainText('Mensualidad $90.00')
   })
 
+  test('reponer en móvil: los meses empiezan en 0, no hay total sin el número nuevo y el resumen dice a qué TAG va cada cosa', async ({ page }) => {
+    soloEn('movil')
+    await arrancar(page)
+    await entrarComo(page, 'caja.norte')
+    await page.goto('/titular/maria/cobrar')
+    const tarjeta = page.getByRole('group', { name: 'TAG 10000001' })
+    const barra = barraDeAccion(page, 'Total y confirmar')
+    await expect(barra).toContainText('$')
+    await tarjeta.getByRole('button', { name: 'Reponer', exact: true }).click()
+    await expect(tarjeta).toContainText('Sin mensualidades: solo se cobra la reposición.')
+    // Sin el número nuevo: total en "—", Confirmar inactivo y la ayuda.
+    await expect(barra).toContainText('Escribe el número del TAG nuevo para ver el total')
+    await expect(barra.getByRole('status')).toHaveText('—')
+    await expect(barra.getByRole('button', { name: 'Confirmar' })).toBeDisabled()
+    await tarjeta.getByLabel(/Número del TAG nuevo/).fill('24060085')
+    const talon = page.getByRole('region', { name: 'Vista previa del cobro' })
+    await expect(talon).toContainText('Reposición de TAG 10000001 → 24060085')
+    await expect(talon).not.toContainText('TAG 10000001 · Mensualidad')
+    await expect(barra.getByRole('button', { name: 'Confirmar' })).toBeEnabled()
+    await expect(barra).not.toContainText('Escribe el número')
+    // Si el cajero sube los meses, el resumen y la tarjeta dicen a qué TAG van.
+    await tarjeta.getByRole('button', { name: 'Un mes más para 10000001' }).click()
+    await expect(tarjeta).toContainText('Los meses se aplican al TAG anterior 10000001')
+    await expect(talon).toContainText('TAG 10000001 · Mensualidad nov 2026 · se aplica al TAG anterior')
+    // Quitar la reposición devuelve los meses propuestos.
+    await tarjeta.getByRole('button', { name: 'No reponer' }).click()
+    await expect(tarjeta).toContainText('Meses: nov 2026')
+  })
+
   test('UX-Q27: por debajo de 1024 la confirmación no imprime sola y ofrece Imprimir y Descargar PDF', async ({ page }) => {
     soloEn('movil', 'tableta')
     const api = await arrancar(page)

@@ -34,6 +34,7 @@ export function textoDeRenglon(r: Renglon, numeroDeExtra?: string): string {
     case 'porta_tag':
       return 'Porta tag'
     case 'reposicion':
-      return conNumero('Reposición de TAG')
+      // El renglón trae el número del TAG nuevo; el del TAG que se repone lo pone quien llama.
+      return numeroDeExtra && r.numero ? `Reposición de TAG ${numeroDeExtra} → ${r.numero}` : r.numero ? `Reposición · TAG nuevo ${r.numero}` : 'Reposición de TAG'
   }
 }

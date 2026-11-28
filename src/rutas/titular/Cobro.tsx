@@ -31,6 +31,7 @@ import type { AltaPayload } from '../alta/datos'
 import { type Borrador, type Propuesta, type VistaPrevia } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
+const AYUDA_NUMERO = 'Escribe el número del TAG nuevo para ver el total'
 const METODO: Record<MetodoPago, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }
 
 interface Fila {
@@ -44,6 +45,8 @@ interface Fila {
   esquema: 'mensual' | 'ciclo' | 'anual'
   desdeMes: string | null
   meses: number
+  /** Los meses con que llegó la fila: a ellos vuelve si se quita la reposición. */
+  mesesPropuestos: number
   vigenteHasta: string
   anualidad: { desde: string; hasta: string }
 }
@@ -58,16 +61,19 @@ const filaDe = (r: Propuesta['renglones'][number]): Fila => ({
   esquema: r.esquema,
   desdeMes: r.desdeMes,
   meses: r.meses,
+  mesesPropuestos: r.meses,
   vigenteHasta: r.vigenteHastaSugerida ?? '',
   anualidad: r.anualidad as { desde: string; hasta: string },
 })
 
 // Talón del cobro (DESIGN.md): banda con guilloché solo en pantalla, renglones por TAG y el total como la cifra más grande.
-function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar, compacto, numeroNuevoTag, numerosReposicion }: {
+function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar, compacto, numeroNuevoTag, numerosReposicion, ayudaNumero }: {
   vista: VistaPrevia | undefined; cargando: boolean; error: string | null; metodo: string; onConfirmar: () => void
   confirmando: boolean; onCancelar: () => void; errorConfirmar: ErrorDeApi | null
   /** Número del TAG nuevo que se cobra (el alta), cuando el renglón no lo trae. */
   numeroNuevoTag?: string
+  /** Falta el número del TAG nuevo de una reposición: no hay total todavía. */
+  ayudaNumero?: boolean
   /** Números de los TAGs que se reponen, en el orden de los renglones de reposición. */
   numerosReposicion?: string[]
   /** Por debajo de 1024 px: sin Confirmar ni Cancelar (van en la barra de abajo) y sin región viva (la barra anuncia el total). */
@@ -83,7 +89,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
         {vista?.renglones.map((r, i) => (
           <Box key={i} sx={{ mb: 2 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>{textoDeRenglon(r, r.tipo === 'nuevo_tag' ? numeroNuevoTag : r.tipo === 'reposicion' ? numerosReposicion?.[reposicion++] : undefined)}</span>
+              <span>{textoDeRenglon(r, r.tipo === 'nuevo_tag' ? numeroNuevoTag : r.tipo === 'reposicion' ? numerosReposicion?.[reposicion++] : undefined)}{r.tipo === 'mensual' && r.numero && numerosReposicion?.includes(r.numero) ? ' · se aplica al TAG anterior' : ''}</span>
               <span style={MONO}>{formatoMoneda(r.importeCentavos)}</span>
             </Box>
             {r.numero && (() => {
@@ -106,6 +112,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
             {vista ? formatoMoneda(vista.totalCentavos) : '—'}
           </Typography>
         </Box>
+        {ayudaNumero && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{AYUDA_NUMERO}</Typography>}
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 3 }}>{METODO[metodo as MetodoPago] ?? metodo} · sin factura</Typography>
         {errorConfirmar && !compacto && (
           <Box role="alert" sx={{ border: 1, borderColor: 'error.main', borderRadius: 1.5, p: 3, mb: 3 }}>
@@ -175,7 +182,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     ...(titularId ? { titularId } : {}),
     ...(alta ? { alta: { ...(alta.titular ? { titular: alta.titular } : {}), ...(alta.vehiculos?.length ? { vehiculos: alta.vehiculos } : {}), tags: alta.tags } } : {}),
     metodo,
-    renglones: filas.map((f) => ({
+    // Con reposición los meses empiezan en 0: sin meses no hay renglón de mensualidad.
+    renglones: filas.filter((f) => f.esquema !== 'mensual' || f.meses > 0).map((f) => ({
       ...(f.tagId ? { tagId: f.tagId } : { tagIndiceAlta: f.altaIndice! }),
       esquema: f.esquema,
       ...(f.esquema === 'mensual' ? { meses: f.meses } : {}),
@@ -203,6 +211,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     return () => clearTimeout(t)
   }, [borrador])
   const actual = JSON.stringify(borrador)
+  // Hasta que el número del TAG nuevo esté completo no hay total (la consulta no sale y no se muestra el anterior).
+  const incompleto = Object.values(reponiendo).some((n) => !NUMERO.test(n))
   const vistaPrevia = useQuery({
     queryKey: ['vista-previa', JSON.stringify(pedido)],
     queryFn: () => exigir(api.POST('/api/v1/cobro/vista-previa', { body: pedido })),
@@ -211,15 +221,16 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     retry: false,
   })
   const calculando = JSON.stringify(pedido) !== actual || vistaPrevia.isFetching
+  const vista = incompleto ? undefined : vistaPrevia.data
 
   // Una llave de idempotencia por ticket: si se pierde la respuesta, el reintento no duplica (AC-UX-7).
   const llave = useRef<{ cuerpo: string; clave: string } | null>(null)
   const confirmar = useMutation({
     mutationFn: () => {
-      const cuerpo = JSON.stringify({ ...borrador, total: vistaPrevia.data?.totalCentavos })
+      const cuerpo = JSON.stringify({ ...borrador, total: vista?.totalCentavos })
       if (llave.current?.cuerpo !== cuerpo) llave.current = { cuerpo, clave: crypto.randomUUID() }
       return exigir(api.POST('/api/v1/tickets', {
-        body: { ...borrador, totalEsperadoCentavos: vistaPrevia.data!.totalCentavos },
+        body: { ...borrador, totalEsperadoCentavos: vista!.totalCentavos },
         headers: { 'Idempotency-Key': llave.current.clave },
       }))
     },
@@ -235,10 +246,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   })
   const errorConfirmar = confirmar.error instanceof ErrorDeApi ? confirmar.error : null
 
-  const total = vistaPrevia.data?.totalCentavos
+  const total = vista?.totalCentavos
   useDeclararSinGuardar(`${alta ? 'El alta en curso' : 'El cobro en curso'} se descarta: ${nombre}, ${filas.length} ${filas.length === 1 ? 'TAG' : 'TAGs'}${total !== undefined ? `, ${formatoMoneda(total)}` : ''} sin confirmar.`)
 
-  const intentarConfirmar = () => { if (vistaPrevia.data && !calculando && !vistaPrevia.isError && !confirmar.isPending) confirmar.mutate() }
+  const intentarConfirmar = () => { if (vista && !calculando && !vistaPrevia.isError && !confirmar.isPending) confirmar.mutate() }
   const cancelar = () => navegar(titularId ? `/titular/${titularId}` : '/')
 
   // Enter confirma y Esc cancela, salvo que el foco esté en un campo o un botón que ya hace lo suyo.
@@ -263,8 +274,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   useAtajo('cobro-descuento', () => selectorDescuento.current?.focus())
 
   const porTag = (numero: string) => ({
-    renglon: vistaPrevia.data?.renglones.find((r) => r.numero === numero),
-    tag: vistaPrevia.data?.tags.find((t) => t.numero === numero),
+    renglon: vista?.renglones.find((r) => r.numero === numero && r.tipo !== 'reposicion'),
+    tag: vista?.tags.find((t) => t.numero === numero),
   })
   const aplicables = (descuentos.data ?? []).filter((d) => d.activo)
 
@@ -291,7 +302,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
           {filas.length === 0 && <Typography color="text.secondary">No hay TAGs por cobrar en este ticket.</Typography>}
           {filas.map((f, i) => {
             const { renglon, tag } = porTag(f.numero)
-            const hasta = f.esquema === 'mensual' && f.desdeMes ? sumarMeses(f.desdeMes, f.meses - 1) : null
+            const repone = !!f.tagId && f.tagId in reponiendo
+            const hasta = f.esquema === 'mensual' && f.desdeMes && f.meses > 0 ? sumarMeses(f.desdeMes, f.meses - 1) : null
             return (
               <Box
                 key={f.clave}
@@ -301,7 +313,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                 onKeyDown={(e) => {
                   if (f.esquema !== 'mensual') return
                   if (e.key === 'ArrowUp' && f.meses < 12) { e.preventDefault(); cambiar(i, { meses: f.meses + 1 }) }
-                  else if (e.key === 'ArrowDown' && f.meses > 1) { e.preventDefault(); cambiar(i, { meses: f.meses - 1 }) }
+                  else if (e.key === 'ArrowDown' && f.meses > (f.tagId && f.tagId in reponiendo ? 0 : 1)) { e.preventDefault(); cambiar(i, { meses: f.meses - 1 }) }
                 }}
                 sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3 }}
               >
@@ -315,11 +327,19 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 2, flexWrap: 'wrap' }}>
                   <TiraDeMeses pagadoHasta={tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={f.estadoActual as 'OK'} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? f.anualidad : null} />
+                  {f.esquema === 'mensual' && f.desdeMes && !hasta && repone && (
+                    <>
+                      <Typography variant="body2" sx={{ flex: { xs: '1 1 100%', md: '0 1 auto' } }}>Sin mensualidades: solo se cobra la reposición.</Typography>
+                      <Button variant="outlined" size="small" sx={{ minWidth: { xs: 44, md: 32 }, height: { xs: 44, md: 28 } }} aria-label={`Un mes menos para ${f.numero}`} disabled>−</Button>
+                      <Button variant="outlined" size="small" sx={{ minWidth: { xs: 44, md: 32 }, height: { xs: 44, md: 28 } }} aria-label={`Un mes más para ${f.numero}`} onClick={() => cambiar(i, { meses: 1 })}>+</Button>
+                    </>
+                  )}
                   {f.esquema === 'mensual' && f.desdeMes && hasta && (
                     <>
                       <Typography variant="body2" sx={{ flex: { xs: '1 1 100%', md: '0 1 auto' } }}>Meses: {rangoDeMeses(f.desdeMes, hasta).map(formatoMes).join(', ')}</Typography>
                       {bajoMd && renglon && <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 100%' }}>Mensualidad {formatoMoneda(renglon.importeCentavos)}</Typography>}
-                      <Button variant="outlined" size="small" sx={{ minWidth: { xs: 44, md: 32 }, height: { xs: 44, md: 28 } }} aria-label={`Un mes menos para ${f.numero}`} disabled={f.meses <= 1} onClick={() => cambiar(i, { meses: f.meses - 1 })}>−</Button>
+                      {repone && <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 100%' }}>Los meses se aplican al TAG anterior {f.numero}, que se cancela al activar el nuevo.</Typography>}
+                      <Button variant="outlined" size="small" sx={{ minWidth: { xs: 44, md: 32 }, height: { xs: 44, md: 28 } }} aria-label={`Un mes menos para ${f.numero}`} disabled={f.meses <= (repone ? 0 : 1)} onClick={() => cambiar(i, { meses: f.meses - 1 })}>−</Button>
                       <Button variant="outlined" size="small" sx={{ minWidth: { xs: 44, md: 32 }, height: { xs: 44, md: 28 } }} aria-label={`Un mes más para ${f.numero}`} disabled={f.meses >= 12} onClick={() => cambiar(i, { meses: f.meses + 1 })}>+</Button>
                       <Typography variant="body2" color="text.secondary" sx={{ display: { xs: "none", md: "block" } }}>↑ ↓ meses</Typography>
                     </>
@@ -332,7 +352,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                   )}
                   {f.tagId && (
                     <Button variant="text" size="small" aria-pressed={f.tagId in reponiendo}
-                      onClick={() => setReponiendo((r) => (f.tagId! in r ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== f.tagId)) : { ...r, [f.tagId!]: '' }))}>
+                      onClick={() => {
+                        // Al reponer, los meses de ese TAG empiezan en 0: solo se cobra la reposición.
+                        if (f.esquema === 'mensual') cambiar(i, { meses: repone ? f.mesesPropuestos : 0 })
+                        setReponiendo((r) => (f.tagId! in r ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== f.tagId)) : { ...r, [f.tagId!]: '' }))
+                      }}>
                       {f.tagId in reponiendo ? 'No reponer' : 'Reponer'}
                     </Button>
                   )}
@@ -380,7 +404,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       </Box>
 
       <Talon
-        vista={vistaPrevia.data}
+        vista={vista}
+        ayudaNumero={incompleto}
         cargando={calculando}
         error={vistaPrevia.isError ? mensajeDe(vistaPrevia.error) : null}
         metodo={metodo}
@@ -400,6 +425,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             {errorDeRed ? 'No se registró el ticket. Falló la conexión y no se creó folio. Tus TAGs, meses y extras siguen en pantalla.' : errorConfirmar.message}
           </Typography>
         )}
+        {incompleto && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{AYUDA_NUMERO}</Typography>}
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="subtitle2" component="span" sx={{ display: 'block' }}>Total</Typography>
@@ -408,7 +434,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ '@media (max-height: 359.95px)': { display: 'none' } }}>{sinFactura}</Typography>
           </Box>
-          <Button variant="contained" disabled={!vistaPrevia.data || calculando || confirmar.isPending || vistaPrevia.isError} onClick={intentarConfirmar} sx={{ minHeight: 48, minWidth: 140, flexShrink: 0 }}>
+          <Button variant="contained" disabled={!vista || calculando || confirmar.isPending || vistaPrevia.isError} onClick={intentarConfirmar} sx={{ minHeight: 48, minWidth: 140, flexShrink: 0 }}>
             {confirmar.isPending ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : errorDeRed ? 'Reintentar' : 'Confirmar'}
           </Button>
         </Box>
@@ -437,7 +463,7 @@ export function Cobro() {
     if (config.isPending) return <Cargando />
     const filas: Fila[] = alta.tags.map((t, i) => ({
       clave: `alta-${i}`, tagId: null, altaIndice: i, numero: t.numero, estadoActual: 'SIN_PAGO', original: 'mensual', esquema: 'mensual',
-      desdeMes: hoy, meses: 1, vigenteHasta: '', anualidad: { desde: hoy, hasta: sumarMeses(hoy, 11) },
+      desdeMes: hoy, meses: 1, mesesPropuestos: 1, vigenteHasta: '', anualidad: { desde: hoy, hasta: sumarMeses(hoy, 11) },
     }))
     return <FormCobro titularId={alta.titularId} nombre={alta.nombre} filas={filas} avisos={[]} alta={alta} />
   }

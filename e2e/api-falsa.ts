@@ -327,7 +327,7 @@ export class ApiFalsa {
       }
     })
     const extra = (tipo: string, unitario: number) => ({ tipo, tagId: null, numero: null, desdeMes: null, hastaMes: null, mesesCubiertos: null, mesesCobrados: null, vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: unitario, importeCentavos: unitario })
-    const renglones = [...mensuales, ...(b.extras?.nuevoTag ? [extra('nuevo_tag', 20000)] : []), ...(b.extras?.portaTag ? [extra('porta_tag', 3000)] : [])]
+    const renglones = [...mensuales, ...(b.extras?.nuevoTag ? [extra('nuevo_tag', 20000)] : []), ...(b.extras?.portaTag ? [extra('porta_tag', 3000)] : []), ...(b.extras?.reposicion ?? []).map((r) => ({ ...extra('reposicion', 15000), numero: r.numeroNuevo }))]
     const extras = (b.extras?.nuevoTag ?? 0) * 20000 + (b.extras?.portaTag ?? 0) * 3000
     const sinIva = renglones.reduce((a, r) => a + r.importeCentavos, 0)
     // El IVA solo aplica con factura (REQ-102); estos cobros son sin factura.
@@ -349,5 +349,5 @@ export class ApiFalsa {
 
 interface CuerpoCobro {
   renglones?: { tagId?: string; meses?: number }[]
-  extras?: { nuevoTag?: number; portaTag?: number }
+  extras?: { nuevoTag?: number; portaTag?: number; reposicion?: { tagAnteriorId: string; numeroNuevo: string }[] }
 }
