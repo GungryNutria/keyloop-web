@@ -16,7 +16,7 @@ import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { CampoMonto } from '../../componentes/CampoMonto'
 import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
-import { Cargando, ErrorConReintento } from '../../componentes/Estados'
+import { Cargando, ErrorConReintento, SinPrecios } from '../../componentes/Estados'
 import { EstadoCobranza } from '../../componentes/Indicadores'
 import { Tecla } from '../../componentes/Tecla'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
@@ -25,7 +25,7 @@ import { textoDeRenglon } from '../../lib/renglones'
 import { useBajoMd } from '../../lib/medidas'
 import { mesDeHoy, rangoDeMeses, sumarMeses } from '../../lib/meses'
 import { exigir } from '../../sesion/sesion'
-import { mensajeDe, useConfiguracion, useDescuentos, useTarifa, type MetodoPago } from '../configuracion/datos'
+import { esSinTarifa, mensajeDe, useConfiguracion, useDescuentos, useTarifa, type MetodoPago } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
 import type { AltaPayload } from '../alta/datos'
 import { type Borrador, type Propuesta, type VistaPrevia } from './datos'
@@ -457,8 +457,10 @@ export function Cobro() {
     enabled: !!id && !alta,
   })
   const config = useConfiguracion()
+  const tarifa = useTarifa()
   const hoy = mesDeHoy()
 
+  if (esSinTarifa(tarifa.error)) return <SinPrecios />
   if (alta) {
     if (config.isPending) return <Cargando />
     const filas: Fila[] = alta.tags.map((t, i) => ({

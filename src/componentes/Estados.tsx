@@ -61,6 +61,20 @@ export function ErrorConReintento({ error, onReintentar }: { error: unknown; onR
   )
 }
 
+/** La privada no tiene tarifa: la caja no puede cobrar hasta que el administrador capture los precios. */
+export function SinPrecios() {
+  return (
+    <Tarjeta etiqueta="Sin precios">
+      <Typography role="alert" gutterBottom>
+        Falta configurar los precios de esta privada; pide al administrador que los capture.
+      </Typography>
+      <Button variant="outlined" component={EnlaceRuta} to="/" sx={{ mt: 2 }}>
+        Volver a la caja
+      </Button>
+    </Tarjeta>
+  )
+}
+
 /** Sin permiso: se llega solo por enlace directo, porque el riel no muestra lo que el rol no usa. */
 export function SinPermiso({ pantalla, rol, quien }: { pantalla: string; rol: Rol; quien?: string }) {
   return (

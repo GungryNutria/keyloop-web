@@ -17,6 +17,10 @@ export const useDescuentos = () => useQuery({ queryKey: ['descuentos'], queryFn:
 export const useCiclos = () => useQuery({ queryKey: ['ciclos'], queryFn: () => exigir(api.GET('/api/v1/ciclos')) })
 export const useUsuarios = () => useQuery({ queryKey: ['usuarios'], queryFn: () => exigir(api.GET('/api/v1/usuarios')) })
 
+/** La privada aún no tiene ninguna tarifa: GET /tarifas/vigente responde 404 NO_ENCONTRADO. */
+export const esSinTarifa = (error: unknown): boolean =>
+  error instanceof ErrorDeApi && error.estado === 404 && error.error.codigo === 'NO_ENCONTRADO'
+
 /** El mensaje en español de la API, o uno genérico. Los errores de campo se resumen en una frase. */
 export function mensajeDe(error: unknown): string | null {
   if (!error) return null
