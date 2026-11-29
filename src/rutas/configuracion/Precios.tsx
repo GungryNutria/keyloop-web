@@ -15,7 +15,7 @@ import { Panel, PanelConfirmar } from '../../componentes/Panel'
 import { formatoMoneda } from '../../lib/formato'
 import { useAviso } from '../../componentes/Avisos'
 import { exigir } from '../../sesion/sesion'
-import { mensajeDe, useConfiguracion, useTarifa, type MetodoPago, type Tarifa } from './datos'
+import { esSinTarifa, mensajeDe, useConfiguracion, useTarifa, type MetodoPago, type Tarifa } from './datos'
 
 type Precios = Omit<Tarifa, 'id' | 'vigenteDesde'>
 
@@ -41,16 +41,17 @@ const comoTexto = (campo: keyof Precios, v: number) =>
   campo === 'ivaBp' ? `${v / 100} %` : campo === 'anualidadMesesCobrados' ? `${v} de 12` : formatoMoneda(v)
 
 // Captura B5. Un cambio pide revisar el antes y el después, y desde cuándo aplica (REQ-94).
-function FormPrecios({ tarifa }: { tarifa: Tarifa }) {
+// Con `tarifa` nula la privada aún no tiene precios: se capturan los primeros, sin "antes".
+function FormPrecios({ tarifa }: { tarifa: Tarifa | null }) {
   const clientes = useQueryClient()
   const [vals, setVals] = useState<Record<keyof Precios, number | null>>(() =>
-    Object.fromEntries(TODOS.map((c) => [c, tarifa[c]])) as Record<keyof Precios, number | null>,
+    Object.fromEntries(TODOS.map((c) => [c, tarifa?.[c] ?? null])) as Record<keyof Precios, number | null>,
   )
   const [desde, setDesde] = useState('')
   const [revisando, setRevisando] = useState(false)
   const avisar = useAviso()
 
-  const cambios = TODOS.filter((c) => vals[c] !== null && vals[c] !== tarifa[c])
+  const cambios = TODOS.filter((c) => vals[c] !== null && vals[c] !== tarifa?.[c])
   const invalidos = TODOS.some((c) => vals[c] === null)
   const meses = vals.anualidadMesesCobrados
   const mesesMal = meses !== null && (!Number.isInteger(meses) || meses < 1 || meses > 12)
@@ -69,6 +70,11 @@ function FormPrecios({ tarifa }: { tarifa: Tarifa }) {
 
   return (
     <Panel titulo="Precios por tipo de titular y esquema">
+      {!tarifa && (
+        <Typography role="status" sx={{ mb: 3 }}>
+          Esta privada aún no tiene precios. Captúralos para poder cobrar.
+        </Typography>
+      )}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 4, maxWidth: 640 }}>
         {MONTOS.map((m) => (
           <CampoMonto key={m.campo} etiqueta={m.etiqueta} valor={vals[m.campo]} onCambio={(c) => { setVals({ ...vals, [m.campo]: c }); setRevisando(false) }} />
@@ -97,7 +103,7 @@ function FormPrecios({ tarifa }: { tarifa: Tarifa }) {
         />
       </Box>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>
-        Editar un valor pide revisar antes y después. Cada precio tiene su historial.
+        {tarifa ? 'Editar un valor pide revisar antes y después. Cada precio tiene su historial.' : 'Todos los campos son obligatorios.'}
       </Typography>
       <Button
         variant="contained"
@@ -105,13 +111,13 @@ function FormPrecios({ tarifa }: { tarifa: Tarifa }) {
         disabled={invalidos || mesesMal || cambios.length === 0}
         onClick={() => setRevisando(true)}
       >
-        Revisar cambio
+        {tarifa ? 'Revisar cambio' : 'Revisar precios'}
       </Button>
       {revisando && (
         <Box sx={{ mt: 4, maxWidth: 520 }}>
           <PanelConfirmar
-            titulo={`Confirmar cambio: ${cambios.map((c) => ETIQUETA[c]!.toLowerCase()).join(', ')}`}
-            filas={cambios.map((c) => [ETIQUETA[c]!, `${comoTexto(c, tarifa[c])} → ${comoTexto(c, vals[c]!)}`])}
+            titulo={tarifa ? `Confirmar cambio: ${cambios.map((c) => ETIQUETA[c]!.toLowerCase()).join(', ')}` : 'Confirmar los primeros precios'}
+            filas={cambios.map((c) => [ETIQUETA[c]!, tarifa ? `${comoTexto(c, tarifa[c])} → ${comoTexto(c, vals[c]!)}` : comoTexto(c, vals[c]!)])}
             nota={`Aplica ${desde ? `desde el ${desde}` : 'desde ahora'}. Los tickets ya emitidos no cambian. El cambio es solo de esta privada.`}
             cargando={guardar.isPending}
             error={mensajeDe(guardar.error)}
@@ -196,11 +202,13 @@ export function Precios() {
   const tarifa = useTarifa()
   const config = useConfiguracion()
   if (tarifa.isPending || config.isPending) return <Cargando />
-  if (tarifa.isError) return <ErrorConReintento error={tarifa.error} onReintentar={() => void tarifa.refetch()} />
+  // Una privada nueva no tiene tarifa (404): se capturan los primeros precios. Otros errores sí son errores.
+  const sinTarifa = esSinTarifa(tarifa.error)
+  if (tarifa.isError && !sinTarifa) return <ErrorConReintento error={tarifa.error} onReintentar={() => void tarifa.refetch()} />
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.4fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
-      <FormPrecios key={tarifa.data.id} tarifa={tarifa.data} />
+      <FormPrecios key={tarifa.data?.id ?? 'nueva'} tarifa={tarifa.data ?? null} />
       <MetodosDePago key={config.dataUpdatedAt} {...config.data.metodosPago} />
     </Box>
   )
