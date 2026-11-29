@@ -1,8 +1,12 @@
+import MoreVertIcon from '@mui/icons-material/MoreVert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
+import IconButton from '@mui/material/IconButton'
+import Menu from '@mui/material/Menu'
+import MenuItem from '@mui/material/MenuItem'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
@@ -22,7 +26,6 @@ import { mensajeDe } from '../configuracion/datos'
 import { celularValido, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoAdministrativo, EstadoCobranza } from '../../componentes/Indicadores'
-import { Panel } from '../../componentes/Panel'
 import { ListaDeTarjetas, TarjetaDeLista, type AccionDeTarjeta } from '../../componentes/Tarjetas'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { Tecla } from '../../componentes/Tecla'
@@ -30,12 +33,50 @@ import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import { formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { useAnchoMinimo, useBajoMd, useBajoSm } from '../../lib/medidas'
 import { mesDeHoy } from '../../lib/meses'
+import { colores } from '../../tema/tokens'
 import { useAtajo } from '../shell/Shell'
 import { ValorCompletable } from './Completar'
 import type { CampoCompletable } from './campos'
 import { entraEnLaCarga, TIPO_TITULAR, useFicha, type TagVista } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
+
+// UX-D8: cada sección lleva su `h2` y su superficie con filete; todas con el mismo espacio entre sí.
+const SUPERFICIE = { bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5 } as const
+// Renglón de Datos y de Vehículos: altura pareja, filete arriba y el Completar fijo a la derecha.
+const FILA = {
+  position: 'relative', display: 'flex', alignItems: 'center', gap: 3, boxSizing: 'border-box', px: 4, minHeight: { xs: 48, md: 44 },
+  borderTop: 1, borderColor: 'hairline',
+  '& [data-completar]': { position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', m: 0 },
+} as const
+
+function Seccion({ id, titulo, accion, superficie = true, children }: { id: string; titulo: string; accion?: ReactNode; superficie?: boolean; children: ReactNode }) {
+  return (
+    <Box component="section" aria-labelledby={id} sx={{ minWidth: 0, ...(superficie ? SUPERFICIE : { border: '1px solid transparent' }) }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, px: superficie ? 4 : 0, minHeight: { xs: 44, md: 36 } }}>
+        <Typography id={id} component="h2" sx={{ m: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.25, display: 'flex', alignItems: 'center', minHeight: { xs: 44, md: 36 } }}>{titulo}</Typography>
+        {accion}
+      </Box>
+      {children}
+    </Box>
+  )
+}
+
+/** "Más acciones del titular": 44 × 44. "Dar de baja" va al final, en color de error. */
+function MenuDelTitular({ onBaja }: { onBaja: () => void }) {
+  const [ancla, setAncla] = useState<HTMLElement | null>(null)
+  return (
+    <>
+      <IconButton aria-label="Más acciones del titular" aria-haspopup="menu" aria-expanded={!!ancla} onClick={(e) => setAncla(e.currentTarget)}
+        sx={{ width: 44, height: 44, border: 1, borderColor: 'primary.main', borderRadius: 1.5, color: 'primary.main' }}>
+        <MoreVertIcon aria-hidden="true" />
+      </IconButton>
+      <Menu anchorEl={ancla} open={!!ancla} onClose={() => setAncla(null)}>
+        <MenuItem onClick={() => { setAncla(null); onBaja() }} sx={{ color: 'error.main' }}>Dar de baja</MenuItem>
+      </Menu>
+    </>
+  )
+}
 
 // Captura 11 (T-18, con la tira de meses de T-19). El cajero no ve Editar, Sacar ni Reintegrar (T-25).
 export function FichaTitular() {
@@ -92,90 +133,124 @@ export function FichaTitular() {
   )
   // Visita programada y personal especial: el celular vacío se lee "Sin celular", sin ícono ni acción (REQ-126).
   const celularMarcado = f.tipo !== 'visita_programada' && f.tipo !== 'personal_especial'
-  type Par = [etiqueta: string, clave: string, valor: ReactNode]
+  // `reserva`: la fila tiene un Completar a la derecha; se le deja su lugar para que no tape el valor.
+  type Par = { etiqueta: string; clave: string; nodo: ReactNode; reserva: boolean }
+  const par = (etiqueta: string, clave: CampoCompletable, valor: string | null, opciones: { marcar: boolean; textoVacio?: string; completar?: boolean }): Par => ({
+    etiqueta, clave, nodo: dato(clave, valor, opciones), reserva: !valor && puedeCompletar && (opciones.completar ?? true),
+  })
   const datos: Par[] = [
-    ...(f.unidad && !bajoMd ? [['Unidad', 'unidad', <Link to={`/unidad/${f.unidad.id}`}>{f.unidad.clave}</Link>] as Par] : []),
-    ['Celular', 'celular', dato('celular', f.celular, { marcar: celularMarcado, textoVacio: 'Sin celular', completar: celularMarcado })],
-    ...(f.tipo === 'residente' ? [['Tenencia', 'tenencia', dato('tenencia', f.tenencia, { marcar: true })] as Par] : []),
-    ...(f.tipo === 'proveedor' ? [['Razón social', 'razonSocial', dato('razonSocial', f.razonSocial, { marcar: true })] as Par] : []),
-    ...(f.tipo === 'escolar' ? ([
-      ['Escuela', 'escuela', dato('escuela', f.escuela, { marcar: true })],
-      ['Alumno', 'alumno', dato('alumno', f.alumno, { marcar: true })],
-      ['Nivel', 'nivel', dato('nivel', f.nivel, { marcar: true })],
-    ] as Par[]) : []),
-    ['Correo', 'correo', dato('correo', f.correo, { marcar: false, textoVacio: 'Sin correo' })],
+    par('Celular', 'celular', f.celular, { marcar: celularMarcado, textoVacio: 'Sin celular', completar: celularMarcado }),
+    ...(f.tipo === 'residente' ? [par('Tenencia', 'tenencia', f.tenencia, { marcar: true })] : []),
+    ...(f.tipo === 'proveedor' ? [par('Razón social', 'razonSocial', f.razonSocial, { marcar: true })] : []),
+    ...(f.tipo === 'escolar' ? [
+      par('Escuela', 'escuela', f.escuela, { marcar: true }),
+      par('Alumno', 'alumno', f.alumno, { marcar: true }),
+      par('Nivel', 'nivel', f.nivel, { marcar: true }),
+    ] : []),
+    par('Correo', 'correo', f.correo, { marcar: false, textoVacio: 'Sin correo' }),
   ]
 
-  const cobrar = !sinTags && (
+  // Un titular dado de baja es de solo consulta (UX-Q28): sin Cobrar, Editar, Agregar TAG ni acciones de TAG.
+  const activo = f.estado === 'activo'
+  const cobrar = !sinTags && activo && (
     <Button variant="contained" data-accion-principal disabled={!puedeCobrar} onClick={() => navegar(`/titular/${id}/cobrar`)} fullWidth={bajoMd} sx={{ gap: 2, ...(bajoMd ? { minHeight: 48 } : {}) }}>
       Cobrar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>F2</Tecla>
     </Button>
   )
   // Acciones del TAG: las mismas en la tabla y en la tarjeta.
-  const accionesDe = (t: TagVista): AccionDeTarjeta[] => [
+  const accionesDe = (t: TagVista): AccionDeTarjeta[] => !activo ? [] : [
     ...(t.estadoAdmin === 'activo' && !t.sinCobro ? [{ etiqueta: 'Reponer', nombre: `Reponer el TAG ${t.numero}`, onClick: () => navegar(`/titular/${id}/cobrar`, { state: { reponer: t.id } }) }] : []),
     ...(supervisa && t.estadoAdmin === 'activo' ? [{ etiqueta: 'Sacar', nombre: `Sacar el TAG ${t.numero}`, onClick: () => setAccion({ tag: t, tipo: 'sacar' }) }] : []),
     ...(supervisa && t.estadoAdmin === 'sacado' ? [{ etiqueta: 'Reintegrar', nombre: `Reintegrar el TAG ${t.numero}`, onClick: () => setAccion({ tag: t, tipo: 'reintegrar' }) }] : []),
     ...(supervisa && (t.estadoAdmin === 'activo' || t.estadoAdmin === 'sacado') ? [{ etiqueta: 'Cancelar', nombre: `Cancelar el TAG ${t.numero}`, onClick: () => setAccion({ tag: t, tipo: 'cancelar' }), peligro: true }] : []),
   ]
+  // Hoy "Dar de baja" es la única opción del menú; "Cambiar unidad" no existe en esta ficha todavía.
+  const hayMenu = supervisa && activo
 
   return (
     <>
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4, maxWidth: 1100 }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: { xs: 4, md: 3 }, maxWidth: 1100 }}>
       {sinTagGuardado && <Typography role="status" sx={{ fontWeight: 700 }}>Titular guardado sin TAG</Typography>}
-      <Panel>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 4, flexDirection: { xs: 'column', md: 'row' } }}>
-          <Box>
-            <Typography variant="h1" component="h1">{f.nombre}</Typography>
-            <Typography color="text.secondary">
-              {TIPO_TITULAR[f.tipo]}
-              {bajoMd && f.unidad && <> · Unidad {f.unidad.clave}</>}
-              {f.estado === 'baja' && <> · <strong>Dado de baja{f.motivoBaja ? `: ${f.motivoBaja}` : ''}</strong></>}
-            </Typography>
-            <Box component="dl" sx={{ display: 'flex', flexWrap: 'wrap', flexDirection: { xs: 'column', md: 'row' }, columnGap: 5, rowGap: 1, m: 0, mt: 1 }}>
-              {datos.map(([etiqueta, clave, valor]) => (
-                <Box key={clave} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minHeight: { xs: 44, md: 32 } }}>
-                  <Typography component="dt" color="text.secondary" sx={{ minWidth: { xs: 96, md: 0 } }}>{etiqueta}</Typography>
-                  <Box component="dd" sx={{ m: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', ...(clave === 'celular' && f.celular ? MONO : {}) }}>{valor}</Box>
+      {f.estado === 'baja' && (
+        <Box sx={{ bgcolor: colores.skeleton, border: 1, borderColor: 'hairline', borderRadius: 1.5, px: 4, py: 2 }}>
+          <Typography sx={{ fontWeight: 700 }}>Dado de baja{f.motivoBaja ? ` · ${f.motivoBaja}` : ''}</Typography>
+        </Box>
+      )}
+      <Box sx={{ ...SUPERFICIE, p: 4, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'stretch', md: 'center' }, gap: { xs: 2, md: 4 } }}>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="h1" component="h1" sx={{ overflowWrap: 'break-word' }}>{f.nombre}</Typography>
+          <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'flex-start', md: 'center' }, columnGap: 1.5 }}>
+            <Typography sx={{ color: 'text.secondary' }}>{TIPO_TITULAR[f.tipo]}</Typography>
+            {f.unidad && (
+              <>
+                <Box component="span" aria-hidden="true" sx={{ display: { xs: 'none', md: 'inline' }, color: 'text.secondary' }}>·</Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.5, minHeight: 44, maxWidth: '100%' }}>
+                  <Typography component="span" sx={{ color: 'text.secondary' }}>Unidad</Typography>
+                  <Link to={`/unidad/${f.unidad.id}`} style={{ ...MONO, fontSize: 14, fontWeight: 600, display: 'inline-flex', alignItems: 'center', minHeight: 44, color: colores.primary, minWidth: 0 }}>
+                    {f.unidad.clave}<span aria-hidden="true" style={{ whiteSpace: 'nowrap' }}>&nbsp;›</span>
+                  </Link>
                 </Box>
-              ))}
-            </Box>
-            {f.vehiculos.length > 0 && (
-              <Box component="ul" aria-label="Vehículos" sx={{ m: 0, mt: 1, p: 0, listStyle: 'none' }}>
-                {f.vehiculos.map((v) => {
-                  const parte = (campo: 'marcaModelo' | 'placas', valor: string | null) => (
-                    <ValorCompletable campo={campo} clave={`${campo}-${v.id}`} valor={valor} marcar puedeCompletar={puedeCompletar}
-                      onGuardar={(x) => completarVehiculo.mutateAsync({ vid: v.id, d: { [campo]: x } })} onConflicto={releer} />
-                  )
-                  return (
-                    <Box key={v.id} component="li" sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minHeight: 32 }}>
-                      <Typography component="span" color="text.secondary">Vehículo:</Typography>
-                      {/* El mismo elemento antes y después de guardar: así el foco puede pasar al siguiente dato. */}
-                      <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>{!v.marcaModelo && 'Marca: '}{parte('marcaModelo', v.marcaModelo)}</Box>
-                      <span aria-hidden="true">·</span>
-                      <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', ...(v.placas ? MONO : {}) }}>{!v.placas && 'Placas: '}{parte('placas', v.placas)}</Box>
-                    </Box>
-                  )
-                })}
-              </Box>
+              </>
             )}
           </Box>
-          <Box sx={{ display: 'flex', gap: 3, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            {supervisa && f.estado === 'activo' && <Button variant="outlined" onClick={() => setAccion('editar')}>Editar</Button>}
-            {supervisa && f.estado === 'activo' && <Button variant="outlined" color="error" onClick={() => setAccion('baja')}>Dar de baja</Button>}
-            {f.estado === 'activo' && !sinTags && <Button variant="outlined" onClick={() => navegar(`/titular/${id}/agregar-tag`)}>Agregar TAG</Button>}
-            {bajoMd && f.unidad && <Button variant="outlined" component={Link} to={`/unidad/${f.unidad.id}`}>Ver unidad</Button>}
-            {/* Sin TAGs no hay nada que cobrar: Cobrar no aparece y Agregar TAG, la acción principal, vive en el panel de TAGs. */}
-            {!bajoMd && cobrar}
-          </Box>
         </Box>
-      </Panel>
+        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+          {supervisa && activo && <Button variant="outlined" onClick={() => setAccion('editar')} sx={{ minHeight: 44 }}>Editar</Button>}
+          {hayMenu && <MenuDelTitular onBaja={() => setAccion('baja')} />}
+          {/* Sin TAGs no hay nada que cobrar: Cobrar no aparece y Agregar TAG, la acción principal, vive en la sección de TAGs. */}
+          {!bajoMd && cobrar}
+        </Box>
+      </Box>
 
-      <Panel titulo={`Sus TAGs (${f.tags.length}) · cada TAG se cobra y cambia de estado por separado`}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: 'inherit', alignItems: 'start' }}>
+        <Seccion id="sec-datos" titulo="Datos">
+          <Box component="dl" sx={{ m: 0 }}>
+            {datos.map((d) => (
+              <Box key={d.clave} sx={{ ...FILA, ...(d.reserva ? { pr: 28 } : {}) }}>
+                <Typography component="dt" sx={{ color: 'text.secondary', width: { xs: 96, md: 112 }, flexShrink: 0 }}>{d.etiqueta}</Typography>
+                <Box component="dd" sx={{ m: 0, minWidth: 0, flex: 1, overflowWrap: 'anywhere', ...(d.clave === 'celular' && f.celular ? MONO : {}) }}>{d.nodo}</Box>
+              </Box>
+            ))}
+          </Box>
+        </Seccion>
+
+        <Seccion id="sec-vehiculos" titulo={`Vehículos (${f.vehiculos.length})`}>
+          {f.vehiculos.length === 0 ? (
+            <Box sx={{ ...FILA, minHeight: { xs: 48, md: 44 } }}><Typography sx={{ color: 'text.secondary' }}>Sin vehículos registrados</Typography></Box>
+          ) : (
+            <Box component="ul" aria-label="Vehículos del titular" sx={{ m: 0, p: 0, listStyle: 'none' }}>
+              {f.vehiculos.map((v) => {
+                const parte = (campo: 'marcaModelo' | 'placas', valor: string | null) => (
+                  <ValorCompletable campo={campo} clave={`${campo}-${v.id}`} valor={valor} marcar puedeCompletar={puedeCompletar}
+                    de={campo === 'placas' ? v.marcaModelo ?? undefined : undefined}
+                    onGuardar={(x) => completarVehiculo.mutateAsync({ vid: v.id, d: { [campo]: x } })} onConflicto={releer} />
+                )
+                const reserva = puedeCompletar && (!v.marcaModelo || !v.placas)
+                return (
+                  <Box key={v.id} component="li" sx={{ ...FILA, minHeight: { xs: 64, md: 44 }, py: { xs: 1, md: 0 }, ...(reserva ? { pr: 28 } : {}) }}>
+                    <Box sx={{ minWidth: 0 }}>
+                      {/* El mismo elemento antes y después de guardar: así el foco puede pasar al siguiente dato. */}
+                      <Box component="span" sx={{ display: 'block', fontWeight: 600, lineHeight: '20px', overflowWrap: 'anywhere' }}>{!v.marcaModelo && <Box component="span" sx={{ fontWeight: 400, color: 'text.secondary' }}>Marca: </Box>}{parte('marcaModelo', v.marcaModelo)}</Box>
+                      <Box component="span" sx={{ display: 'block', fontSize: 14, lineHeight: '18px', ...(v.placas ? MONO : {}) }}>
+                        {!v.placas && <Box component="span" sx={{ color: 'text.secondary' }}>Placas: </Box>}
+                        {parte('placas', v.placas)}
+                        {v.placas && v.marbete && <> · Marbete {v.marbete}</>}
+                      </Box>
+                    </Box>
+                  </Box>
+                )
+              })}
+            </Box>
+          )}
+        </Seccion>
+      </Box>
+
+      <Seccion id="sec-tags" titulo={`TAGs (${f.tags.length})`} superficie={!tagsEnTarjetas || sinTags}
+        accion={!sinTags && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} onClick={() => navegar(`/titular/${id}/agregar-tag`)} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar TAG</Button> : undefined}>
         {sinTags ? (
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
-            <Typography color="text.secondary">Sin TAG: no se cobra hasta que tenga uno.</Typography>
-            {f.estado === 'activo' && <Button variant="contained" data-accion-principal onClick={() => navegar(`/titular/${id}/agregar-tag`)}>Agregar TAG</Button>}
+          <Box sx={{ ...FILA, justifyContent: 'space-between', py: 2 }}>
+            <Typography sx={{ color: 'text.secondary' }}>Sin TAG: no se cobra hasta que tenga uno.</Typography>
+            {activo && <Button variant="contained" data-accion-principal onClick={() => navegar(`/titular/${id}/agregar-tag`)}>Agregar TAG</Button>}
           </Box>
         ) : (
           tagsEnTarjetas ? (
@@ -192,6 +267,7 @@ export function FichaTitular() {
                     </Box>
                   }
                   pares={[
+                    ...(t.vehiculo ? [['Vehículo', t.vehiculo.descripcion] as [string, string]] : []),
                     ['Atraso', t.mesesAtraso > 0 ? `${t.mesesAtraso} ${t.mesesAtraso === 1 ? 'mes' : 'meses'} de atraso` : 'Al corriente'],
                     ['Próxima carga', entraEnLaCarga(t) ? 'Entra en la carga' : 'Sale de la carga'],
                   ]}
@@ -200,11 +276,12 @@ export function FichaTitular() {
               ))}
             </ListaDeTarjetas>
           ) : (
-          <Table aria-label="TAGs del titular">
+          <Table aria-label="TAGs del titular" sx={{ '& .MuiTableCell-root': { px: 2 }, '& .MuiTableCell-root:not(:nth-of-type(2)):not(:nth-of-type(3))': { whiteSpace: 'nowrap' } }}>
             <TableHead>
               <TableRow>
                 <TableCell>TAG</TableCell>
-                <TableCell>Estado de cobranza y administrativo</TableCell>
+                <TableCell>Vehículo</TableCell>
+                <TableCell>Estado</TableCell>
                 <TableCell>Pagado hasta</TableCell>
                 <TableCell>Atraso</TableCell>
                 <TableCell>Próxima carga</TableCell>
@@ -215,6 +292,7 @@ export function FichaTitular() {
               {f.tags.map((t) => (
                 <TableRow key={t.id} sx={{ height: 48 }}>
                   <TableCell sx={MONO}>{t.numero}</TableCell>
+                  <TableCell>{t.vehiculo?.descripcion}</TableCell>
                   <TableCell>
                     <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
                       <EstadoCobranza estado={t.estadoCobranza} />
@@ -227,16 +305,13 @@ export function FichaTitular() {
                       <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} />
                     </Box>
                   </TableCell>
-                  <TableCell>{t.mesesAtraso > 0 ? `${t.mesesAtraso} ${t.mesesAtraso === 1 ? 'mes' : 'meses'} de atraso` : 'Al corriente'}</TableCell>
+                  <TableCell>{t.mesesAtraso > 0 ? `${t.mesesAtraso} ${t.mesesAtraso === 1 ? 'mes' : 'meses'}` : 'Sin atraso'}</TableCell>
                   <TableCell>{entraEnLaCarga(t) ? 'Entra en la carga' : 'Sale de la carga'}</TableCell>
                   <TableCell>
-                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                      {t.estadoAdmin === 'activo' && !t.sinCobro && (
-                        <Button variant="text" size="small" aria-label={`Reponer el TAG ${t.numero}`} onClick={() => navegar(`/titular/${id}/cobrar`, { state: { reponer: t.id } })}>Reponer</Button>
-                      )}
-                      {supervisa && t.estadoAdmin === 'activo' && <Button variant="text" size="small" aria-label={`Sacar el TAG ${t.numero}`} onClick={() => setAccion({ tag: t, tipo: 'sacar' })}>Sacar</Button>}
-                      {supervisa && t.estadoAdmin === 'sacado' && <Button variant="text" size="small" aria-label={`Reintegrar el TAG ${t.numero}`} onClick={() => setAccion({ tag: t, tipo: 'reintegrar' })}>Reintegrar</Button>}
-                      {supervisa && (t.estadoAdmin === 'activo' || t.estadoAdmin === 'sacado') && <Button variant="text" size="small" color="error" aria-label={`Cancelar el TAG ${t.numero}`} onClick={() => setAccion({ tag: t, tipo: 'cancelar' })}>Cancelar</Button>}
+                    <Box sx={{ display: 'flex', gap: 1 }}>
+                      {accionesDe(t).map((a) => (
+                        <Button key={a.etiqueta} variant="text" size="small" color={a.peligro ? 'error' : 'primary'} aria-label={a.nombre} onClick={a.onClick}>{a.etiqueta}</Button>
+                      ))}
                     </Box>
                   </TableCell>
                 </TableRow>
@@ -245,17 +320,18 @@ export function FichaTitular() {
           </Table>
           )
         )}
-      </Panel>
+      </Seccion>
 
       {f.tags.some((t) => t.estadoAdmin === 'pendiente_activar') && (
-        <Typography role="note" variant="body2" color="text.secondary">
+        <Typography role="note" variant="body2" sx={{ color: 'text.secondary' }}>
           {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} queda pendiente de activar hasta que un supervisor lo apruebe (Solicitudes). Si lo aprueba, queda activo y el TAG anterior pasa a CANCELADO con motivo "reposición"; si lo rechaza con motivo, no se activa y el anterior sigue como estaba. Hasta entonces queda fuera de la carga al panel.
         </Typography>
       )}
 
-      <Panel titulo="Últimos tickets">
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: f.datosFiscales.length > 0 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)' }, gap: 'inherit', alignItems: 'start' }}>
+      <Seccion id="sec-tickets" titulo="Últimos tickets" superficie={!bajoSm || f.ultimosTickets.length === 0}>
         {f.ultimosTickets.length === 0 ? (
-          <Typography color="text.secondary">Todavía no hay tickets.</Typography>
+          <Box sx={FILA}><Typography sx={{ color: 'text.secondary' }}>Todavía no hay tickets.</Typography></Box>
         ) : (
           bajoSm ? (
             <ListaDeTarjetas etiqueta="Últimos tickets">
@@ -280,7 +356,7 @@ export function FichaTitular() {
                 <TableCell>Fecha</TableCell>
                 <TableCell align="right">Total</TableCell>
                 <TableCell>Estado</TableCell>
-                <TableCell>Ticket</TableCell>
+                <TableCell>Acciones</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -297,7 +373,22 @@ export function FichaTitular() {
           </Table>
           )
         )}
-      </Panel>
+      </Seccion>
+      {f.datosFiscales.length > 0 && (
+        <Seccion id="sec-fiscales" titulo="Datos fiscales">
+          <Box component="ul" aria-label="Datos fiscales del titular" sx={{ m: 0, p: 0, listStyle: 'none' }}>
+            {f.datosFiscales.map((d) => (
+              <Box key={d.id} component="li" sx={{ ...FILA, minHeight: 56 }}>
+                <Box sx={{ minWidth: 0 }}>
+                  <Box component="span" sx={{ display: 'block', ...MONO }}>{d.rfc}</Box>
+                  <Box component="span" sx={{ display: 'block', color: 'text.secondary', fontSize: 14, overflowWrap: 'anywhere' }}>{d.razonSocial}</Box>
+                </Box>
+              </Box>
+            ))}
+          </Box>
+        </Seccion>
+      )}
+      </Box>
       {accion && accion !== 'baja' && accion !== 'editar' && (
         <DialogoMotivo
           titulo={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar' }[accion.tipo]} el TAG ${accion.tag.numero}`}
