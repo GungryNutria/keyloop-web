@@ -62,6 +62,16 @@ test('AC-UX-16: el contador impide pasar de 6 renglones y de 40 caracteres', asy
   await expect(publicidad(page)).toHaveValue('X'.repeat(40))
 })
 
+test('M-5: el espacio publicitario quita lo que la impresora no imprime (emojis) y lo dice; los acentos se quedan', async ({ page }) => {
+  await entrarComo(page, 'admin.demo')
+  await page.goto('/configuracion/ticket')
+  await publicidad(page).fill('Ofertas 😀 ¡Ñandú! café')
+  await expect(publicidad(page)).toHaveValue('Ofertas  ¡Ñandú! café')
+  await expect(page.getByRole('status').filter({ hasText: 'Se quitaron emojis o símbolos' })).toBeVisible()
+  await publicidad(page).fill('Solo texto')
+  await expect(page.getByText('Se quitaron emojis')).toHaveCount(0)
+})
+
 test('AC-UX-16: vacíos los dos, el vacío se dice y se guardan como vacíos; la vista previa los pide vacíos', async ({ page }) => {
   const api = await entrarComo(page, 'admin.demo')
   await page.goto('/configuracion/ticket')
