@@ -312,7 +312,7 @@ test.describe('Cobro (AC-UX-86)', () => {
     // (2) el único Confirmar visible.
     await expect(page.getByRole('button', { name: 'Confirmar' })).toHaveCount(1)
     // (3) el total cambia con "+" y se anuncia una sola vez.
-    await expect(page.locator('main [aria-live]')).toHaveCount(1)
+    await expect(page.locator('main [aria-live]:not(#anuncio-meses)')).toHaveCount(1) // el total; los meses tienen su propia región (T-17)
     const antes = await barra.getByRole('status').textContent()
     await page.getByRole('button', { name: 'Un mes más para 10000001' }).click()
     await expect(barra.getByRole('status')).not.toHaveText(antes!)
@@ -410,7 +410,7 @@ test.describe('Cobro (AC-UX-86)', () => {
     await expect(talon).toContainText('TAG 10000001 · Mensualidad nov 2026 · se aplica al TAG anterior')
     // Quitar la reposición devuelve los meses propuestos.
     await tarjeta.getByRole('button', { name: 'No reponer' }).click()
-    await expect(tarjeta).toContainText('Meses: nov 2026')
+    await expect(tarjeta).toContainText('nov 2026 · Pagado hasta nov 2026')
   })
 
   test('UX-Q27: por debajo de 1024 la confirmación no imprime sola y ofrece Imprimir y Descargar PDF', async ({ page }) => {
