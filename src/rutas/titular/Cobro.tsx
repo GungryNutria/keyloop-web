@@ -24,12 +24,13 @@ import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import { formatoMes, formatoMoneda } from '../../lib/formato'
 import { textoDeRenglon } from '../../lib/renglones'
 import { useBajoMd } from '../../lib/medidas'
-import { mesDeHoy, rangoDeMeses, sumarMeses } from '../../lib/meses'
+import { mesDeHoy, sumarMeses } from '../../lib/meses'
 import { exigir } from '../../sesion/sesion'
 import { esSinTarifa, mensajeDe, useConfiguracion, useDescuentos, useTarifa, type MetodoPago } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
 import type { AltaPayload } from '../alta/datos'
-import { type Borrador, type Propuesta, type VistaPrevia } from './datos'
+import { useFicha, type Borrador, type Propuesta, type VistaPrevia } from './datos'
+import { periodoDe, SelectorMeses, TOPE_MESES } from './SelectorMeses'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const AYUDA_NUMERO = 'Escribe el número del TAG nuevo para ver el total'
@@ -50,6 +51,8 @@ interface Fila {
   mesesPropuestos: number
   vigenteHasta: string
   anualidad: { desde: string; hasta: string }
+  /** Meses vencidos que van antes de la anualidad (REQ-59); sin ellos la API responde 422 ADEUDO_PENDIENTE. */
+  vencidas: { desde: string; meses: number } | null
 }
 
 const filaDe = (r: Propuesta['renglones'][number]): Fila => ({
@@ -64,7 +67,8 @@ const filaDe = (r: Propuesta['renglones'][number]): Fila => ({
   meses: r.meses,
   mesesPropuestos: r.meses,
   vigenteHasta: r.vigenteHastaSugerida ?? '',
-  anualidad: r.anualidad as { desde: string; hasta: string },
+  anualidad: { desde: r.anualidad.desde, hasta: r.anualidad.hasta },
+  vencidas: r.anualidad.vencidas?.desde && r.anualidad.vencidas.meses ? { desde: r.anualidad.vencidas.desde, meses: r.anualidad.vencidas.meses } : null,
 })
 
 // Talón del cobro (DESIGN.md): banda con guilloché solo en pantalla, renglones por TAG y el total como la cifra más grande.
@@ -93,7 +97,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
               <span>{textoDeRenglon(r, r.tipo === 'nuevo_tag' ? numeroNuevoTag : r.tipo === 'reposicion' ? numerosReposicion?.[reposicion++] : undefined)}{r.tipo === 'mensual' && r.numero && numerosReposicion?.includes(r.numero) ? ' · se aplica al TAG anterior' : ''}</span>
               <span style={MONO}>{formatoMoneda(r.importeCentavos)}</span>
             </Box>
-            {r.numero && (() => {
+            {r.numero && vista.renglones.findLastIndex((x) => x.numero === r.numero) === i && (() => {
               const t = vista.tags.find((x) => x.numero === r.numero)
               return t ? <Typography variant="body2" color="text.secondary">Pagado hasta {formatoMes(t.pagadoHastaNuevo)} · {t.estadoNuevo}</Typography> : null
             })()}
@@ -151,11 +155,13 @@ interface EntradaCobro {
   alta?: AltaPayload
   /** TAG existente cuya reposición se abre desde la ficha. */
   reponerInicial?: string
+  /** Tipo del titular: decide los atajos de meses (residente: Anualidad; los demás: 12). */
+  tipo?: string
 }
 
 const NUMERO = /^\d{8}$/
 
-function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial }: EntradaCobro) {
+function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo }: EntradaCobro) {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   const clientes = useQueryClient()
@@ -187,12 +193,17 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     ...(alta ? { alta: { ...(alta.titular ? { titular: alta.titular } : {}), ...(alta.vehiculos?.length ? { vehiculos: alta.vehiculos } : {}), tags: alta.tags } } : {}),
     metodo,
     // Con reposición los meses empiezan en 0: sin meses no hay renglón de mensualidad.
-    renglones: filas.filter((f) => f.esquema !== 'mensual' || f.meses > 0).map((f) => ({
-      ...(f.tagId ? { tagId: f.tagId } : { tagIndiceAlta: f.altaIndice! }),
-      esquema: f.esquema,
-      ...(f.esquema === 'mensual' ? { meses: f.meses } : {}),
-      ...(f.esquema === 'ciclo' && f.vigenteHasta ? { vigenteHasta: f.vigenteHasta } : {}),
-    })),
+    renglones: filas.filter((f) => f.esquema !== 'mensual' || f.meses > 0).flatMap((f) => {
+      const tag = f.tagId ? { tagId: f.tagId } : { tagIndiceAlta: f.altaIndice! }
+      // La anualidad lleva primero los meses vencidos como mensualidades (REQ-59).
+      const vencidas = f.esquema === 'anual' && f.vencidas ? [{ ...tag, esquema: 'mensual' as const, desde: f.vencidas.desde, meses: f.vencidas.meses }] : []
+      return [...vencidas, {
+        ...tag,
+        esquema: f.esquema,
+        ...(f.esquema === 'mensual' ? { meses: f.meses } : {}),
+        ...(f.esquema === 'ciclo' && f.vigenteHasta ? { vigenteHasta: f.vigenteHasta } : {}),
+      }]
+    }),
     ...(nuevoTag || portaTag || Object.keys(reponiendo).length > 0
       ? {
           extras: {
@@ -273,12 +284,21 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
 
   const todasAnuales = filas.length > 0 && filas.every((f) => f.esquema === 'anual')
   const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((fs) => fs.map((f, k) => (k === i ? { ...f, ...cambio } : f)))
+  // Cambiar los meses de un TAG: si estaba en anualidad vuelve a mensual. Lo anuncia la región `polite` (AC-UX-6).
+  const [anuncio, setAnuncio] = useState('')
+  const cambiarMeses = (i: number, meses: number) => {
+    const f = filas[i]!
+    cambiar(i, { meses, esquema: 'mensual' })
+    const cuenta = `${meses} ${meses === 1 ? 'mes' : 'meses'}`
+    setAnuncio(f.desdeMes && meses > 0 ? `${filas.length > 1 ? `${f.numero}, ` : ''}${cuenta}, ${periodoDe(f.desdeMes, sumarMeses(f.desdeMes, meses - 1))}` : `${filas.length > 1 ? `${f.numero}, ` : ''}${cuenta}`)
+  }
   useAtajo('cobro-anualidad', () => setFilas((fs) => fs.map((f) => ({ ...f, esquema: todasAnuales ? f.original : 'anual' }))))
   useAtajo('cobro-metodo', () => { if (metodos.length > 1) setMetodoElegido(metodos[(metodos.indexOf(metodo) + 1) % metodos.length]!) })
   useAtajo('cobro-descuento', () => selectorDescuento.current?.focus())
 
   const porTag = (numero: string) => ({
-    renglon: vista?.renglones.find((r) => r.numero === numero && r.tipo !== 'reposicion'),
+    // Un TAG con anualidad y adeudo lleva dos renglones: lo que cobra la tarjeta es la suma.
+    importe: vista?.renglones.filter((r) => r.numero === numero && r.tipo !== 'reposicion').reduce<number | null>((s, r) => (s ?? 0) + r.importeCentavos, null),
     tag: vista?.tags.find((t) => t.numero === numero),
   })
   const aplicables = (descuentos.data ?? []).filter((d) => d.activo)
@@ -289,6 +309,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     <>
     <Box ref={contenedor} tabIndex={-1} sx={{ outline: 'none', display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 360px', lg: 'minmax(0, 1fr) 420px' }, gap: 4, alignItems: 'start' }}>
       <Box sx={{ minWidth: 0 }}>
+        <Box id="anuncio-meses" role="status" aria-live="polite" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>{anuncio}</Box>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
           <Box>
             <Ruta tramos={alta?.titular ? [{ etiqueta: 'Caja', a: '/' }, { etiqueta: 'Alta de titular', a: '/alta', estado: { restaurar: alta.borrador } }, { etiqueta: 'Cobro' }] : [{ etiqueta: 'Caja', a: '/' }, { etiqueta: nombre, a: `/titular/${titularId}` }, { etiqueta: operacion }]} />
@@ -308,9 +329,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         <Box sx={{ display: 'grid', gap: 3, mt: 2 }}>
           {filas.length === 0 && <Typography color="text.secondary">No hay TAGs por cobrar en este ticket.</Typography>}
           {filas.map((f, i) => {
-            const { renglon, tag } = porTag(f.numero)
+            const { importe, tag } = porTag(f.numero)
             const repone = !!f.tagId && f.tagId in reponiendo
             const hasta = f.esquema === 'mensual' && f.desdeMes && f.meses > 0 ? sumarMeses(f.desdeMes, f.meses - 1) : null
+            const tira = <TiraDeMeses pagadoHasta={tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={f.estadoActual as 'OK'} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? f.anualidad : null} />
             return (
               <Box
                 key={f.clave}
@@ -319,44 +341,45 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                 tabIndex={0}
                 onKeyDown={(e) => {
                   if (f.esquema !== 'mensual') return
-                  if (e.key === 'ArrowUp' && f.meses < 12) { e.preventDefault(); cambiar(i, { meses: f.meses + 1 }) }
-                  else if (e.key === 'ArrowDown' && f.meses > (f.tagId && f.tagId in reponiendo ? 0 : 1)) { e.preventDefault(); cambiar(i, { meses: f.meses - 1 }) }
+                  if (e.key === 'ArrowUp' && f.meses < TOPE_MESES) { e.preventDefault(); cambiarMeses(i, f.meses + 1) }
+                  else if (e.key === 'ArrowDown' && f.meses > (f.tagId && f.tagId in reponiendo ? 0 : 1)) { e.preventDefault(); cambiarMeses(i, f.meses - 1) }
                 }}
                 sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3 }}
               >
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, gap: 2 }}>
-                  <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <span style={MONO}>{f.numero}</span>
+                {/* Encabezado de la tarjeta: el importe cambia con los meses y no debe hacer que algo salte de renglón (REQ-17). */}
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', md: 'auto minmax(0, 1fr) auto' }, columnGap: 2, rowGap: 1, alignItems: 'center' }}>
+                  <span style={MONO}>{f.numero}</span>
+                  <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', gridRow: { xs: 2, md: 1 }, gridColumn: { xs: '1 / -1', md: 2 } }}>
                     <EstadoCobranza estado={f.estadoActual as 'OK'} />
                     {tag && <><span aria-hidden="true">›</span><EstadoCobranza estado={tag.estadoNuevo as 'OK'} /></>}
                   </Box>
-                  <span style={{ ...MONO, whiteSpace: 'nowrap' }}>{renglon ? formatoMoneda(renglon.importeCentavos) : '—'}</span>
+                  <span style={{ ...MONO, whiteSpace: 'nowrap', gridRow: 1, gridColumn: -2 }}>{importe != null ? formatoMoneda(importe) : '—'}</span>
                 </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 2, flexWrap: 'wrap' }}>
-                  <TiraDeMeses pagadoHasta={tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={f.estadoActual as 'OK'} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? f.anualidad : null} />
-                  {f.esquema === 'mensual' && f.desdeMes && !hasta && repone && (
-                    <>
-                      <Typography variant="body2" sx={{ flex: { xs: '1 1 100%', md: '0 1 auto' } }}>Sin mensualidades: solo se cobra la reposición.</Typography>
-                      <Button variant="outlined" size="small" sx={{ minWidth: { xs: 44, md: 32 }, height: { xs: 44, md: 28 } }} aria-label={`Un mes menos para ${f.numero}`} disabled>−</Button>
-                      <Button variant="outlined" size="small" sx={{ minWidth: { xs: 44, md: 32 }, height: { xs: 44, md: 28 } }} aria-label={`Un mes más para ${f.numero}`} onClick={() => cambiar(i, { meses: 1 })}>+</Button>
-                    </>
-                  )}
-                  {f.esquema === 'mensual' && f.desdeMes && hasta && (
-                    <>
-                      <Typography variant="body2" sx={{ flex: { xs: '1 1 100%', md: '0 1 auto' } }}>Meses: {rangoDeMeses(f.desdeMes, hasta).map(formatoMes).join(', ')}</Typography>
-                      {bajoMd && renglon && <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 100%' }}>Mensualidad {formatoMoneda(renglon.importeCentavos)}</Typography>}
-                      {repone && <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 100%' }}>Los meses se aplican al TAG anterior {f.numero}, que se cancela al activar el nuevo.</Typography>}
-                      <Button variant="outlined" size="small" sx={{ minWidth: { xs: 44, md: 32 }, height: { xs: 44, md: 28 } }} aria-label={`Un mes menos para ${f.numero}`} disabled={f.meses <= (repone ? 0 : 1)} onClick={() => cambiar(i, { meses: f.meses - 1 })}>−</Button>
-                      <Button variant="outlined" size="small" sx={{ minWidth: { xs: 44, md: 32 }, height: { xs: 44, md: 28 } }} aria-label={`Un mes más para ${f.numero}`} disabled={f.meses >= 12} onClick={() => cambiar(i, { meses: f.meses + 1 })}>+</Button>
-                      <Typography variant="body2" color="text.secondary" sx={{ display: { xs: "none", md: "block" } }}>↑ ↓ meses</Typography>
-                    </>
-                  )}
-                  {f.esquema === 'anual' && <Typography variant="body2">Anualidad: 12 meses, {formatoMes(f.anualidad.desde)} a {formatoMes(f.anualidad.hasta)}</Typography>}
-                  {f.esquema === 'ciclo' && (
+                {f.esquema === 'ciclo' ? (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 2, flexWrap: 'wrap' }}>
+                    {tira}
                     <Box sx={{ width: { xs: '100%', md: 200 } }}>
                       <Campo etiqueta="Vigente hasta" type="date" value={f.vigenteHasta} onChange={(e) => cambiar(i, { vigenteHasta: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
                     </Box>
-                  )}
+                  </Box>
+                ) : (
+                  <SelectorMeses
+                    numero={f.numero}
+                    conAnualidad={tipo === 'residente'}
+                    meses={f.meses}
+                    minimo={repone ? 0 : 1}
+                    anual={f.esquema === 'anual'}
+                    vencidas={f.esquema === 'anual' ? f.vencidas : null}
+                    periodo={f.esquema === 'anual' ? { desde: f.anualidad.desde, hasta: f.anualidad.hasta } : f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : null}
+                    tira={tira}
+                    sinPeriodo={repone ? 'Sin mensualidades: solo se cobra la reposición.' : undefined}
+                    onMeses={(n) => cambiarMeses(i, n)}
+                    onAnualidad={() => cambiar(i, f.esquema === 'anual' ? { esquema: f.original } : { esquema: 'anual' })}
+                  />
+                )}
+                {bajoMd && importe != null && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{f.esquema === 'anual' ? 'Anualidad' : 'Mensualidad'} {formatoMoneda(importe)}</Typography>}
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 1, flexWrap: 'wrap' }}>
+                  {repone && f.esquema === 'mensual' && hasta && <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 100%' }}>Los meses se aplican al TAG anterior {f.numero}, que se cancela al activar el nuevo.</Typography>}
                   {f.tagId && (
                     <Button variant="text" size="small" aria-pressed={f.tagId in reponiendo}
                       onClick={() => {
@@ -466,20 +489,24 @@ export function Cobro() {
   const config = useConfiguracion()
   const tarifa = useTarifa()
   const hoy = mesDeHoy()
+  // Los atajos dependen del tipo: el del alta ya lo trae; en los demás casos sale de la ficha.
+  const idFicha = alta ? (alta.titular ? undefined : alta.titularId) : id
+  const ficha = useFicha(idFicha ?? '', !!idFicha)
+  const tipo = alta?.titular?.tipo ?? ficha.data?.tipo
 
   if (esSinTarifa(tarifa.error)) return <SinPrecios />
   if (alta) {
-    if (config.isPending) return <Cargando />
+    if (config.isPending || (idFicha && ficha.isPending)) return <Cargando />
     const filas: Fila[] = alta.tags.map((t, i) => ({
       clave: `alta-${i}`, tagId: null, altaIndice: i, numero: t.numero, estadoActual: 'SIN_PAGO', original: 'mensual', esquema: 'mensual',
-      desdeMes: hoy, meses: 1, mesesPropuestos: 1, vigenteHasta: '', anualidad: { desde: hoy, hasta: sumarMeses(hoy, 11) },
+      desdeMes: hoy, meses: 1, mesesPropuestos: 1, vigenteHasta: '', anualidad: { desde: hoy, hasta: sumarMeses(hoy, 11) }, vencidas: null,
     }))
-    return <FormCobro titularId={alta.titularId} nombre={alta.nombre} filas={filas} avisos={[]} alta={alta} />
+    return <FormCobro titularId={alta.titularId} nombre={alta.nombre} filas={filas} avisos={[]} alta={alta} tipo={tipo} />
   }
   if (!id) return <Navigate to="/" replace />
-  if (propuesta.isPending || config.isPending) return <Cargando />
+  if (propuesta.isPending || config.isPending || ficha.isPending) return <Cargando />
   if (propuesta.isError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   const p = propuesta.data
-  return <FormCobro key={propuesta.dataUpdatedAt} titularId={id} nombre={p.nombre} filas={p.renglones.map(filaDe)} avisos={p.avisos} reponerInicial={state?.reponer} />
+  return <FormCobro key={propuesta.dataUpdatedAt} titularId={id} nombre={p.nombre} filas={p.renglones.map(filaDe)} avisos={p.avisos} reponerInicial={state?.reponer} tipo={tipo} />
 }

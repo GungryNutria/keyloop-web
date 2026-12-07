@@ -333,7 +333,8 @@ export class ApiFalsa {
     if (camino === '/api/v1/cobro/propuesta') {
       const renglon = (tagId: string, numero: string, estadoActual: string, desdeMes: string, meses: number) => ({
         tagId, numero, estadoActual, esquema: 'mensual', desdeMes, meses, vigenteHastaSugerida: null, rango: { min: desdeMes, max: '2027-11' },
-        anualidad: { vencidas: {}, desde: desdeMes, hasta: '2027-10' },
+        // Hoy es nov 2026: la anualidad arranca este mes y, si hay atraso, lo vencido va antes (REQ-59).
+        anualidad: { vencidas: desdeMes < '2026-11' ? { desde: desdeMes, meses: 2 } : null, desde: '2026-11', hasta: '2027-10' },
       })
       return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones: [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)], avisos: [] })
     }
@@ -350,7 +351,13 @@ export class ApiFalsa {
       return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
     }
     const mensuales = (b.renglones ?? []).map((r) => {
-      const desde = desdes[r.tagId ?? ''] ?? '2026-11'
+      const desde = r.desde ?? desdes[r.tagId ?? ''] ?? '2026-11'
+      if (r.esquema === 'anual') {
+        return {
+          tipo: 'anual', tagId: r.tagId ?? null, numero: numeros[r.tagId ?? ''] ?? null, desdeMes: '2026-11', hastaMes: '2027-10', mesesCubiertos: 12, mesesCobrados: 11,
+          vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: 11 * PRECIO_MES,
+        }
+      }
       return {
         tipo: 'mensual', tagId: r.tagId ?? null, numero: numeros[r.tagId ?? ''] ?? null, desdeMes: desde, hastaMes: sumar(desde, (r.meses ?? 1) - 1), mesesCubiertos: r.meses ?? 1, mesesCobrados: r.meses ?? 1,
         vigenteHasta: null, cantidad: r.meses ?? 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: (r.meses ?? 1) * PRECIO_MES,
@@ -364,7 +371,7 @@ export class ApiFalsa {
     const iva = 0
     return {
       renglones,
-      tags: mensuales.filter((r) => r.numero).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: '2026-11' })),
+      tags: mensuales.filter((r) => r.numero && mensuales.findLast((x) => x.numero === r.numero) === r).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' ? r.hastaMes : '2026-11' })),
       subtotalCentavos: sinIva, ajusteCentavos: 0, descuentoCentavos: 0, extrasCentavos: extras, totalSinIvaCentavos: sinIva, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva + iva,
     }
   }
@@ -378,6 +385,6 @@ export class ApiFalsa {
 }
 
 interface CuerpoCobro {
-  renglones?: { tagId?: string; meses?: number }[]
+  renglones?: { tagId?: string; esquema?: string; desde?: string; meses?: number }[]
   extras?: { nuevoTag?: number; portaTag?: number; reposicion?: { tagAnteriorId: string; numeroNuevo: string }[] }
 }
