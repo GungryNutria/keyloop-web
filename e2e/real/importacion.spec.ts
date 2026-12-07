@@ -66,7 +66,7 @@ test.describe('T-28: importación (API real)', () => {
     await expect(page.getByRole('heading', { name: 'Errores (0): estas filas no se importan' })).toBeVisible()
     await expect(page.getByRole('heading', { name: /^Advertencias \(1\): estas filas sí se importan/ })).toBeVisible()
     await expect(page.getByText('Hoja Titulares · fila 2 · columna celular')).toBeVisible()
-    await expect(page.getByText(/no tiene 10 dígitos: se importa vacío/)).toBeVisible()
+    await expect(page.getByText(/no tiene 10 dígitos\. Se importa con teléfono provisional/)).toBeVisible()
     await expect(page.getByRole('button', { name: /^Importar 1 fila válida \(1 con advertencia\)/ })).toBeEnabled()
     await sinViolacionesGraves(page)
     await page.getByRole('button', { name: /^Importar 1 fila válida/ }).click()
@@ -79,7 +79,7 @@ test.describe('T-28: importación (API real)', () => {
     await page.goto('/configuracion/importar')
     await page.getByTestId('archivo-importacion').setInputFiles(csv('tags.csv', 'numero,titular,pagado_hasta,estatus\n123,NOEXISTE,2026-10,OK\n'))
     await expect(page.getByRole('button', { name: /^Importar 0 filas válidas/ })).toBeDisabled()
-    await expect(page.getByText('El titular no está en el archivo ni en InnovAccess.')).toBeVisible()
+    await expect(page.getByText('El titular no está en el archivo ni en el sistema.')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('button', { name: 'Elegir archivo' })).toBeVisible()
 
