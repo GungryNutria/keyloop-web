@@ -8,6 +8,8 @@ export interface Tramo {
   etiqueta: string
   /** Pantalla a la que lleva. El último tramo (la pantalla actual) no lleva. */
   a?: string
+  /** `state` de la navegación (p. ej. los datos del alta al volver a ella). */
+  estado?: unknown
 }
 
 const ENLACE = { color: colores.primaryHover, textDecoration: 'underline', textUnderlineOffset: 2 } as const
@@ -24,7 +26,7 @@ export function Ruta({ tramos }: { tramos: Tramo[] }) {
     if (!anterior?.a) return null
     return (
       <Box component="nav" aria-label="Ruta" sx={{ mb: 1 }}>
-        <Box component={Link} to={anterior.a} sx={{ ...ENLACE, display: 'inline-flex', alignItems: 'center', minHeight: 44, minWidth: 44, fontSize: 16 }}>
+        <Box component={Link} to={anterior.a} state={anterior.estado} sx={{ ...ENLACE, display: 'inline-flex', alignItems: 'center', minHeight: 44, minWidth: 44, fontSize: 16 }}>
           <span aria-hidden="true">‹&nbsp;</span>{anterior.etiqueta}
         </Box>
       </Box>
@@ -38,7 +40,7 @@ export function Ruta({ tramos }: { tramos: Tramo[] }) {
           return (
             <Fragment key={`${i}-${t.etiqueta}`}>
               <li>
-                {ultimo || !t.a ? <span aria-current={ultimo ? 'page' : undefined}>{t.etiqueta}</span> : <Box component={Link} to={t.a} sx={ENLACE}>{t.etiqueta}</Box>}
+                {ultimo || !t.a ? <span aria-current={ultimo ? 'page' : undefined}>{t.etiqueta}</span> : <Box component={Link} to={t.a} state={t.estado} sx={ENLACE}>{t.etiqueta}</Box>}
               </li>
               {!ultimo && <li aria-hidden="true" style={{ whiteSpace: 'pre' }}>{' / '}</li>}
             </Fragment>

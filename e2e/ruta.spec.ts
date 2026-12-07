@@ -82,6 +82,63 @@ test.describe('AC-20 y AC-UX-1: cada pantalla tiene su título y su ruta', () =>
   })
 })
 
+test.describe('Cobro del alta, agregar TAG y confirmación', () => {
+  test('el cobro del alta vuelve por la ruta al Resumen del alta con lo capturado', async ({ page }) => {
+    await entrarComo(page, 'caja.norte')
+    await page.goto('/alta')
+    await page.getByLabel('Nombre', { exact: true }).fill('Rosa Pendiente')
+    await page.getByLabel('Unidad (obligatoria)').fill('uno')
+    await page.getByRole('option', { name: /UNO-A-102/ }).click()
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: /^Siguiente/ }).click()
+    await page.getByRole('button', { name: 'Agregar TAG' }).click()
+    await page.getByLabel(/Número de TAG|TAG 1/).first().fill('12345678')
+    await page.getByRole('button', { name: /^Siguiente/ }).click()
+    await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
+    await expect(titulo(page)).toHaveText('Alta y cobro de Rosa Pendiente')
+    await expect(ruta(page)).toHaveText('Caja / Alta de titular / Cobro')
+    await ruta(page).getByRole('link', { name: 'Alta de titular' }).click()
+    await expect(page).toHaveURL(/\/alta$/)
+    await expect(page.getByRole('status').filter({ hasText: 'Paso 4 de 4 · Resumen' })).toBeVisible()
+    await expect(page.getByRole('main')).toContainText('Rosa Pendiente')
+    await expect(page.getByRole('main')).toContainText('12345678')
+  })
+
+  test('el cobro de Agregar TAG usa la ruta de un cobro normal, con el titular enlazado', async ({ page }) => {
+    await entrarComo(page, 'caja.norte')
+    await page.goto('/titular/maria/agregar-tag')
+    await page.getByLabel(/Número de TAG 1/).fill('12345678')
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/titular\/maria\/cobrar$/)
+    await expect(titulo(page)).toHaveText('Venta de TAG nuevo')
+    await expect(ruta(page)).toHaveText('Caja / María Ejemplo / Venta de TAG nuevo')
+    await ruta(page).getByRole('link', { name: 'María Ejemplo' }).click()
+    await expect(page).toHaveURL(/\/titular\/maria$/)
+  })
+
+  test('la confirmación lleva Caja / titular / Ticket n, sin tomar el foco; el h1 sigue siendo Folio n', async ({ page }) => {
+    await entrarComo(page, 'caja.norte')
+    await page.goto('/ticket/t1')
+    await expect(titulo(page)).toHaveText('Folio 101')
+    await expect(ruta(page)).toHaveText('Caja / María Ejemplo / Ticket 101')
+    await expect(ruta(page).locator('[aria-current="page"]')).toHaveText('Ticket 101')
+    await expect(ruta(page).getByRole('link')).toHaveCount(2)
+    await expect(ruta(page).locator(':focus')).toHaveCount(0)
+    await ruta(page).getByRole('link', { name: 'María Ejemplo' }).click()
+    await expect(page).toHaveURL(/\/titular\/maria$/)
+  })
+
+  test('en el alta, a 1366, la ruta y el título van primero y los pasos después', async ({ page }) => {
+    await entrarComo(page, 'caja.norte')
+    await page.goto('/alta')
+    const y = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!.y
+    const pasos = page.getByRole('list', { name: 'Pasos del alta' })
+    await expect(pasos).toBeVisible()
+    expect(await y(ruta(page))).toBeLessThan(await y(titulo(page)))
+    expect(await y(titulo(page))).toBeLessThan(await y(pasos))
+  })
+})
+
 test.describe('Riel: Caja sigue activa dentro de la ficha, la unidad, el cobro y el alta (UX-D10)', () => {
   for (const url of ['/', '/titular/maria', '/unidad/u101', '/titular/maria/cobrar', '/alta']) {
     test(url, async ({ page }) => {

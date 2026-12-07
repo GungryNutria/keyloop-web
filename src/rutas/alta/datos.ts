@@ -1,4 +1,5 @@
 import type { components } from '../../api/tipos'
+import type { UnidadElegida } from './Unidad'
 
 export type CrearTitular = Omit<components['schemas']['CrearTitularDto'], 'vehiculos' | 'tags'>
 export type TagNuevo = components['schemas']['TagNuevoDto']
@@ -13,6 +14,16 @@ export interface AltaPayload {
   titular?: CrearTitular
   vehiculos?: VehiculoNuevo[]
   tags: TagNuevo[]
+  /** Lo capturado en el formulario del alta: el cobro lo devuelve intacto al volver por la ruta. */
+  borrador?: BorradorAlta
+}
+
+export interface BorradorAlta {
+  tipo: string
+  d: Record<string, string>
+  unidad: UnidadElegida | null
+  vehiculos: { marcaModelo: string; placas: string }[]
+  tags: { numero: string; vehiculo: string }[]
 }
 
 export const NUMERO_DE_TAG = /^\d{8}$/
