@@ -1,6 +1,7 @@
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
+import { Logo } from '../../componentes/Logo'
 import { Link, useLocation } from 'react-router-dom'
 import { useBajoSm } from '../../lib/medidas'
 import { atajoPorId } from '../../lib/atajos'
@@ -9,6 +10,8 @@ import { ROL_ETIQUETA, type SesionVista } from '../../sesion/sesion'
 import { alturas, colores } from '../../tema/tokens'
 import { useContadorBandeja } from '../solicitudes/datos'
 import { SelectorPrivada } from './SelectorPrivada'
+import { useLogoEstado } from './useLogo'
+import { useVersionLogo } from './versionLogo'
 
 export interface PropsRiel {
   sesion: SesionVista
@@ -43,6 +46,8 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
   const pendientes = useContadorBandeja(sesion)
   const movil = useBajoSm()
   const { pathname } = useLocation()
+  const privada = sesion.privadaActiva
+  const { url: logoPropio, cargando: cargandoLogo } = useLogoEstado('color', !!privada?.tieneLogo, useVersionLogo(), privada?.id)
   const accion = (f: () => void) => () => { onElegir?.(); f() }
   return (
     <>
@@ -80,7 +85,7 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
                   color: 'inherit',
                   textDecoration: 'none',
                   '&:hover': { bgcolor: colores.railBlock },
-                  '&.active': { bgcolor: colores.railActive },
+                  '&.active': { bgcolor: colores.railActive, fontWeight: 700, boxShadow: `inset 3px 0 0 ${colores.railText}` }, // UX-D9: negrita y barra de 3 px, no solo color
                 }}
               >
                 <span>
@@ -96,6 +101,12 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
       </Box>
 
       <Box sx={{ mt: 'auto', px: 3, fontSize: 14, ...(cajon ? { pt: 3, borderTop: 1, borderColor: colores.railBlockBorder } : {}) }}>
+        <Box sx={{ mb: 2 }}>
+          {/* Logo propio de la privada si lo tiene (AC-8); si no, el de InnovAccess. Mientras llega, una placa vacía: no se pinta uno equivocado. */}
+          {cargandoLogo
+            ? <Box sx={{ display: 'inline-block', width: 64, height: 44, bgcolor: 'background.paper', borderRadius: 1.5 }} />
+            : <Logo alto={32} placa={{ pad: '6px 8px' }} src={logoPropio ?? undefined} alt={privada?.nombre} />}
+        </Box>
         <Typography sx={{ fontSize: 14 }}>
           {usuario.nombre} · {ROL_ETIQUETA[usuario.rol]}
         </Typography>
@@ -107,7 +118,6 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
             Salir
           </Button>
         </Box>
-        <Typography sx={{ fontSize: 13, color: colores.railTextMuted }}>Keyloop</Typography>
       </Box>
     </>
   )

@@ -259,7 +259,7 @@ test.describe('importación con advertencias (AC-UX-79)', () => {
     await expect(page.getByText('conservados', { exact: true })).toBeVisible()
     const tabla = page.getByRole('table', { name: 'TAGs de la importación' })
     await expect(tabla.getByText('Conservado', { exact: true })).toHaveCount(1)
-    await expect(tabla).toContainText('tiene cobros en Keyloop: no cambia su pagado hasta')
+    await expect(tabla).toContainText('tiene cobros en InnovAccess: no cambia su pagado hasta')
     await sinViolacionesGraves(page)
   })
 })

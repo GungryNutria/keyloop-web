@@ -37,8 +37,8 @@ declare module '@mui/material/Typography' {
 }
 
 // Plano: solo flotan los menús (nivel 1) y el diálogo de confirmación (nivel 2).
-const sombraMenu = '0 4px 12px rgba(23, 32, 30, 0.14)'
-const sombraDialogo = '0 12px 32px rgba(23, 32, 30, 0.22)'
+const sombraMenu = '0 4px 12px rgba(22, 28, 38, 0.14)'
+const sombraDialogo = '0 12px 32px rgba(22, 28, 38, 0.22)'
 const sombras = [
   'none',
   ...Array.from({ length: 7 }, () => 'none'),
@@ -90,7 +90,7 @@ export const tema = createTheme({
         // Los textos largos sin espacios (correo, razón social, archivo) cortan en vez de ensanchar la página.
         '@media (max-width: 1023.95px)': { body: { overflowWrap: 'anywhere' } },
         ':focus-visible': { outline: anilloFoco, outlineOffset: 2 },
-        a: { color: colores.primary },
+        a: { color: colores.primaryHover },
       },
     },
     MuiPaper: {
@@ -110,9 +110,22 @@ export const tema = createTheme({
     MuiRadio: { styleOverrides: { root: ({ theme }) => ({ [tactil(theme)]: { padding: 10 } }) } },
     MuiFormControlLabel: { styleOverrides: { root: ({ theme }) => ({ [tactil(theme)]: { minHeight: 44 } }) } },
     MuiTab: { styleOverrides: { root: ({ theme }) => ({ [tactil(theme)]: { minHeight: 44, minWidth: 44 } }) } },
-    MuiToggleButton: { styleOverrides: { root: ({ theme }) => ({ [tactil(theme)]: { minHeight: 44, minWidth: 44 } }) } },
+    // AC-UX-20: opción elegida llena en primary; las demás, ink sobre surface con borde input-border.
+    MuiToggleButton: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          color: colores.ink,
+          backgroundColor: colores.surface,
+          borderColor: colores.inputBorder,
+          '&.Mui-selected, &.Mui-selected:hover': { color: colores.onPrimary, backgroundColor: colores.primary },
+          [tactil(theme)]: { minHeight: 44, minWidth: 44 },
+        }),
+      },
+    },
     MuiMenuItem: { styleOverrides: { root: ({ theme }) => ({ [tactil(theme)]: { minHeight: 44 } }) } },
     MuiTextField: { defaultProps: { size: 'small', variant: 'outlined' } },
+    // AC-UX-20: el placeholder por omisión (tinta al 42 %) no llega a 4.5:1.
+    MuiInputBase: { styleOverrides: { input: { '&::placeholder': { color: colores.inkMuted, opacity: 1 } } } },
     MuiOutlinedInput: {
       styleOverrides: {
         root: ({ theme }) => ({

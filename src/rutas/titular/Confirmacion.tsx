@@ -75,7 +75,7 @@ export function Confirmacion() {
     <>
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 380px', lg: 'minmax(0, 1fr) 440px' }, gap: 4, alignItems: 'start', maxWidth: 1100 }}>
       <Box component="section" aria-label={`Ticket ${t.folio}`} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, overflow: 'hidden' }}>
-        <Box aria-hidden="true" sx={{ height: 8, bgcolor: 'rgba(14, 59, 54, 0.12)', backgroundImage: 'repeating-linear-gradient(45deg, rgba(14,59,54,0.25) 0 1px, transparent 1px 4px)' }} />
+        <Box aria-hidden="true" sx={{ height: 8, bgcolor: 'rgba(32, 56, 96, 0.12)', backgroundImage: 'repeating-linear-gradient(45deg, rgba(32,56,96,0.25) 0 1px, transparent 1px 4px)' }} />
         <Box sx={{ p: 4 }}>
           <Ruta tramos={titular.id && titular.nombre ? [{ etiqueta: 'Caja', a: '/' }, { etiqueta: titular.nombre, a: `/titular/${titular.id}` }, { etiqueta: `Ticket ${t.folio}` }] : [{ etiqueta: 'Caja', a: '/' }, { etiqueta: `Ticket ${t.folio}` }]} />
           {t.estado === 'anulado' && (

@@ -212,7 +212,7 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
     await abrir(page, api, mariaV2({ vehiculos: [], tenencia: 'propietario' }))
     await expect(page.getByRole('heading', { name: 'Vehículos (0)' })).toBeVisible()
     await expect(page.getByText('Sin vehículos registrados')).toBeVisible()
-    await expect(page.getByText('Sin vehículos registrados')).toHaveCSS('color', 'rgb(74, 87, 83)')
+    await expect(page.getByText('Sin vehículos registrados')).toHaveCSS('color', 'rgb(74, 83, 97)')
     await expect(page.getByText('Falta dato')).toHaveCount(0)
     await sinViolacionesGraves(page)
   })
