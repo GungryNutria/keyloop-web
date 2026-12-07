@@ -33,21 +33,22 @@ const bajarCarga = (id: string) => descargarArchivo(`/api/v1/cargas/${id}/archiv
 
 // Razón de cada salida (la API manda un código). Los motivos de SACADO y CANCELADO que escribió el supervisor
 // y los meses de gracia no vienen en la respuesta: hueco anotado en tasks.md.
-const SALEN: Record<string, { texto: string; Icono: typeof LogoutIcon }> = {
+const SALEN: Record<string, { texto: string; nota?: string; Icono: typeof LogoutIcon }> = {
   SACADO: { texto: 'Salen por SACADO', Icono: LogoutIcon },
   CANCELADO: { texto: 'Salen por CANCELADO', Icono: CancelIcon },
   SUSPENDER: { texto: 'Salen por SUSPENDER', Icono: BlockIcon },
-  REPOSICION: { texto: 'Salen por reposición (sácalos a mano de los paneles si no esperan a la carga)', Icono: SwapIcon },
+  REPOSICION: { texto: 'Salen por reposición', nota: 'Sácalos a mano de los paneles si no esperan a la carga.', Icono: SwapIcon },
   PENDIENTE_ACTIVAR: { texto: 'Fuera por TAG sin activar', Icono: LogoutIcon },
   otro: { texto: 'Salen por otra razón', Icono: LogoutIcon },
 }
 const ORDEN_SALEN = ['SACADO', 'CANCELADO', 'REPOSICION', 'SUSPENDER', 'PENDIENTE_ACTIVAR', 'otro']
 const ENTRAN: Record<string, string> = { nuevo: 'TAG nuevo', 'pagó': 'pagó' }
 
-function Grupo({ titulo, icono, cambios, razon }: { titulo: string; icono: ReactNode; cambios: Cambio[]; razon: (c: Cambio) => string }) {
+function Grupo({ titulo, nota, icono, cambios, razon }: { titulo: string; nota?: string; icono: ReactNode; cambios: Cambio[]; razon: (c: Cambio) => string }) {
   return (
     <Box component="section" aria-label={titulo} sx={{ mb: 2 }}>
       <Typography component="h3" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>{icono}{titulo} ({cambios.length})</Typography>
+      {nota && <Typography variant="body2" color="text.secondary" sx={{ pl: 3, mb: 0.5 }}>{nota}</Typography>}
       {cambios.map((c) => (
         <Typography key={c.tagId} sx={{ pl: 3 }}>
           <span style={MONO}>{c.numero}</span> · {c.titular ?? 'Sin titular'} · {razon(c)}
@@ -113,8 +114,8 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
                 {vista.data.cargaAnteriorId && !hayCambios && <Typography role="status" sx={{ mb: 2 }}>Sin cambios: no entra ni sale ningún TAG respecto a la carga anterior.</Typography>}
                 {vista.data.entran.length > 0 && <Grupo titulo="Entran" icono={<CheckIcon fontSize="small" aria-hidden="true" />} cambios={vista.data.entran} razon={(c) => ENTRAN[c.motivo] ?? c.motivo} />}
                 {ORDEN_SALEN.filter((k) => salen[k]).map((k) => {
-                  const { texto, Icono } = SALEN[k]!
-                  return <Grupo key={k} titulo={texto} icono={<Icono fontSize="small" aria-hidden="true" />} cambios={salen[k]!} razon={(c) => (k === 'otro' ? 'otra razón' : k === 'REPOSICION' ? `reposición${c.reemplazadoPor ? ` · Reemplazado por ${c.reemplazadoPor.numero}` : ''}` : k)} />
+                  const { texto, nota, Icono } = SALEN[k]!
+                  return <Grupo key={k} titulo={texto} nota={nota} icono={<Icono fontSize="small" aria-hidden="true" />} cambios={salen[k]!} razon={(c) => (k === 'otro' ? 'otra razón' : k === 'REPOSICION' ? `reposición${c.reemplazadoPor ? ` · Reemplazado por ${c.reemplazadoPor.numero}` : ''}` : k)} />
                 })}
                 <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
                   <Typography component="h3" sx={{ fontWeight: 700 }}>Totales</Typography>

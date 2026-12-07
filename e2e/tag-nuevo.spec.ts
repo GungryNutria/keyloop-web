@@ -50,6 +50,8 @@ test.describe('AC-UX-8 y AC-21: tarjeta de TAG nuevo', () => {
     await expect(confirmar(page)).toBeEnabled()
     // Enter con el número vacío no confirma y deja el foco en él.
     await campo.fill('')
+    // Con el número vacío Confirmar sigue activo: su trabajo es llevar el foco al campo (FX-4.4).
+    await expect(confirmar(page)).toBeEnabled()
     await campo.press('Enter')
     await expect(tarjeta.getByRole('alert')).toContainText('Escriba el número del TAG nuevo')
     await expect(campo).toBeFocused()
@@ -97,6 +99,8 @@ test.describe('AC-UX-8 y AC-21: tarjeta de TAG nuevo', () => {
     await expect(nuevoN(page, 1).getByRole('alert')).toHaveText('Este número ya está en este ticket.')
     // Quitar la segunda deja el ticket cobrable.
     await nuevoN(page, 2).getByRole('button', { name: /^Quitar el TAG nuevo/ }).click()
+    // El foco no cae al body: va a "Agregar TAG nuevo".
+    await expect(page.getByRole('button', { name: 'Agregar TAG nuevo' })).toBeFocused()
     await expect(talon(page)).toContainText('TAG nuevo 10000888')
     await expect(talon(page)).toContainText('$200.00')
     expect(api.tickets).toHaveLength(0)
@@ -188,6 +192,8 @@ test.describe('Anulación y carga', () => {
     const grupo = page.getByRole('region', { name: /Salen por reposición/ })
     await expect(grupo).toContainText('10000002')
     await expect(grupo).toContainText('reposición · Reemplazado por 10000777')
+    await expect(grupo).toContainText('Sácalos a mano de los paneles si no esperan a la carga.')
+    await expect(grupo.getByRole('heading')).toHaveText('Salen por reposición (1)')
   })
 })
 
@@ -304,6 +310,7 @@ test('capturas de T-23', async ({ page }) => {
     await nuevoN(page, 1).getByLabel(NUMERO).fill('10000001')
     await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
     await nuevoN(page, 2).getByLabel(NUMERO).press('Enter')
+    await expect(confirmar(page)).toBeEnabled()
     await foto('tag-nuevo')
     await page.goto('/titular/maria/cobrar')
     await expect(page.getByRole('group', { name: 'TAG 10000002' })).toBeVisible()
@@ -312,6 +319,9 @@ test('capturas de T-23', async ({ page }) => {
     await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
     await nuevoN(page, 1).getByLabel(NUMERO).fill('10000888')
     await expect(talon(page)).toContainText('Al confirmar')
+    // El cálculo ya terminó (Confirmar se desactiva mientras calcula): la captura no sale a medio debounce.
+    await expect(confirmar(page)).toBeEnabled()
+    await expect(talon(page)).toContainText('$')
     await foto('reposicion')
     await confirmar(page).click()
     await expect(page.getByRole('region', { name: 'Qué pasó con cada TAG' })).toBeVisible()

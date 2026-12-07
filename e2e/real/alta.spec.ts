@@ -46,7 +46,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
 
     // El alta se cobra: nuevo TAG por omisión (P2-11) y el total sale del servidor.
     await expect(page.getByRole('heading', { name: `Alta y cobro de ${nombre}` })).toBeVisible()
-    await expect(page.getByRole('checkbox', { name: /^Nuevo TAG/ })).toBeChecked()
+    await expect(page.getByRole('checkbox', { name: /^Cargo de TAG nuevo/ })).toBeChecked()
     await expect(page.getByRole('status', { name: /^Total \$/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await page.getByRole('heading', { name: /Alta y cobro/ }).click()

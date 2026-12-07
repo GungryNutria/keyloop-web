@@ -182,16 +182,16 @@ export function Confirmacion() {
                 {creados.flatMap((c) => {
                   const anterior = c.reemplazaA && t.tags.find((x) => x.numero === c.reemplazaA!.numero)
                   return [
-                    `${c.numero} se cancelará`,
-                    ...(c.reemplazaA ? [`${c.reemplazaA.numero} vuelve a su estado anterior${anterior ? ` con pagado hasta ${anterior.pagadoHastaAnterior ? formatoMes(anterior.pagadoHastaAnterior) : 'sin pago'}` : ''}`] : []),
+                    <Typography key={c.numero}><span style={MONO}>{c.numero}</span> se cancelará</Typography>,
+                    ...(c.reemplazaA ? [<Typography key={c.reemplazaA.numero}><span style={MONO}>{c.reemplazaA.numero}</span> vuelve a su estado anterior{anterior ? ` con pagado hasta ${anterior.pagadoHastaAnterior ? formatoMes(anterior.pagadoHastaAnterior) : 'sin pago'}` : ''}</Typography>] : []),
                   ]
-                }).map((linea) => <Typography key={linea} sx={MONO}>{linea}</Typography>)}
-                {t.tags.filter((x) => !creados.some((c) => c.numero === x.numero || c.reemplazaA?.numero === x.numero)).map((x) => <Typography key={x.numero} sx={MONO}>{x.numero} regresa a pagado hasta {x.pagadoHastaAnterior ? formatoMes(x.pagadoHastaAnterior) : 'sin pago'}</Typography>)}
+                })}
+                {t.tags.filter((x) => !creados.some((c) => c.numero === x.numero || c.reemplazaA?.numero === x.numero)).map((x) => <Typography key={x.numero}><span style={MONO}>{x.numero}</span> regresa a pagado hasta {x.pagadoHastaAnterior ? formatoMes(x.pagadoHastaAnterior) : 'sin pago'}</Typography>)}
               </>
             ) : (
               <>
                 <Typography>Si se autoriza, cada TAG regresa a:</Typography>
-                {t.tags.map((x) => <Typography key={x.numero} sx={MONO}>{x.numero} pagado hasta {x.pagadoHastaAnterior ? formatoMes(x.pagadoHastaAnterior) : 'sin pago'}</Typography>)}
+                {t.tags.map((x) => <Typography key={x.numero}><span style={MONO}>{x.numero}</span> pagado hasta {x.pagadoHastaAnterior ? formatoMes(x.pagadoHastaAnterior) : 'sin pago'}</Typography>)}
               </>
             )}
             <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>Mientras esté pendiente, el ticket sigue vigente y cuenta.</Typography>

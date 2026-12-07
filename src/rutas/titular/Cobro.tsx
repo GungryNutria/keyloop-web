@@ -182,6 +182,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const [nuevoTag, setNuevoTag] = useState(!!alta)
   const nuevos = filas.filter((f) => f.nuevo)
   const contadorNuevos = useRef(0)
+  // La casilla del alta solo decide si se cobra el cargo: dice qué cobra (los números se capturaron en el alta).
+  const botonAgregar = useRef<HTMLButtonElement>(null)
+  const numerosAlta = alta?.tags.map((t) => t.numero) ?? []
+  const textoCargoAlta = `Cargo de TAG nuevo${numerosAlta.length > 1 ? ` × ${numerosAlta.length}` : ''}: ${numerosAlta.join(', ')}${tarifa.data ? ` (${formatoMoneda(tarifa.data.nuevoTag * Math.max(numerosAlta.length, 1))})` : ''}`
   const [intento, setIntento] = useState(false)
   // Reposiciones: id del TAG que se repone -> número del TAG nuevo que se está escribiendo.
   const [reponiendo, setReponiendo] = useState<Record<string, string>>(() => (reponerInicial ? { [reponerInicial]: '' } : {}))
@@ -458,7 +462,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                       <MenuItem value="">Sin vehículo</MenuItem>
                       {(ficha?.vehiculos ?? []).map((v) => <MenuItem key={v.id} value={v.id}>{[v.marcaModelo, v.placas].filter(Boolean).join(' · ') || 'Vehículo sin datos'}</MenuItem>)}
                     </Campo>
-                    <Button variant="text" size="small" onClick={() => setFilas((fs) => fs.filter((_, k) => k !== i))} aria-label={`Quitar el TAG nuevo ${posicionNuevo} del ticket`} sx={{ mt: { md: 3.5 } }}>Quitar</Button>
+                    <Button variant="text" size="small" onClick={() => { setFilas((fs) => fs.filter((_, k) => k !== i)); botonAgregar.current?.focus({ preventScroll: true }) }} aria-label={`Quitar el TAG nuevo ${posicionNuevo} del ticket`} sx={{ mt: { md: 3.5 } }}>Quitar</Button>
                   </Box>
                 )}
                 {repone && <Box sx={{ mt: 2, maxWidth: { md: 360 } }}>{campoNumero}</Box>}
@@ -507,8 +511,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
           <Box sx={{ display: 'flex', gap: { xs: 0, md: 4 }, alignItems: { xs: 'flex-start', md: 'center' }, flexDirection: { xs: 'column', md: 'row' }, flexWrap: 'wrap' }} role="group" aria-label="Extras">
             <Typography variant="body2" color="text.secondary" sx={{ mb: { xs: 1, md: 0 } }}>Extras</Typography>
             {/* Alta de un titular nuevo: el TAG del alta se cobra por omisión y se puede quitar. Con un titular existente, cada TAG nuevo es una tarjeta. */}
-            {alta?.titular && <FormControlLabel label={`Nuevo TAG ${tarifa.data ? formatoMoneda(tarifa.data.nuevoTag) : ''}`} control={<Checkbox checked={nuevoTag} onChange={(e) => setNuevoTag(e.target.checked)} />} />}
-            {!alta && <Button variant="outlined" onClick={agregarNuevo} sx={{ minHeight: { xs: 44, md: 36 } }}>Agregar TAG nuevo</Button>}
+            {alta?.titular && <FormControlLabel label={textoCargoAlta} control={<Checkbox checked={nuevoTag} onChange={(e) => setNuevoTag(e.target.checked)} />} />}
+            {!alta && <Button ref={botonAgregar} variant="outlined" onClick={agregarNuevo} sx={{ minHeight: { xs: 44, md: 36 } }}>Agregar TAG nuevo</Button>}
             <FormControlLabel label={`Porta tag suelto ${tarifa.data ? formatoMoneda(tarifa.data.portaTag) : ''}`} control={<Checkbox checked={portaTag} onChange={(e) => setPortaTag(e.target.checked)} />} />
           </Box>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)', lg: '220px 180px 1fr' }, gap: 3 }}>
