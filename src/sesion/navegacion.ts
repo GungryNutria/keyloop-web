@@ -22,7 +22,6 @@ export const SECCIONES: readonly SeccionDelRiel[] = [
   { id: 'carga', etiqueta: 'Carga al panel', ruta: '/carga', roles: ['supervisor', 'administrador'], soloEscritorioBajo: 600 },
   { id: 'reportes', etiqueta: 'Reportes', ruta: '/reportes', roles: CSA },
   { id: 'configuracion', etiqueta: 'Configuración', ruta: '/configuracion', roles: ['administrador'], soloEscritorioBajo: 600 },
-  { id: 'plataforma', etiqueta: 'Plataforma', ruta: '/plataforma', roles: ['operador'], soloEscritorioBajo: 600 },
 ]
 
 export const seccionesDe = (rol: Rol) => SECCIONES.filter((s) => s.roles.includes(rol))

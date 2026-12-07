@@ -12,7 +12,6 @@ export const ROL_ETIQUETA: Record<Rol, string> = {
   cajero: 'Cajero',
   supervisor: 'Supervisor',
   administrador: 'Administrador',
-  operador: 'Operador',
 }
 
 interface Resultado<T> {
