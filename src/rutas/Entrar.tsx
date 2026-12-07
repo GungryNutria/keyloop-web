@@ -16,7 +16,7 @@ interface Datos {
   contrasena: string
 }
 
-// FX-27 paso 1 y captura 01. La marca grande de Keyloop vive solo aquí.
+// FX-27 paso 1 y captura 01. La marca grande de InnovAccess vive solo aquí.
 export function Entrar() {
   const sesion = useSesion()
   const navegar = useNavigate()
@@ -50,7 +50,7 @@ export function Entrar() {
         }}
       >
         <Typography component="p" sx={{ fontSize: 36, lineHeight: 1.1, fontWeight: 400 }}>
-          keyloop
+          InnovAccess
         </Typography>
         <Typography component="p" sx={{ fontSize: 22, lineHeight: 1.35, maxWidth: 360 }}>
           Caja, TAGs y vigencia de accesos para privadas.
@@ -71,7 +71,7 @@ export function Entrar() {
             Entrar
           </Typography>
           <Typography color="text.secondary" sx={{ mb: 5 }}>
-            Usa tu usuario de Keyloop. Si tienes varias privadas, la eliges en el siguiente paso.
+            Usa tu usuario de InnovAccess. Si tienes varias privadas, la eliges en el siguiente paso.
           </Typography>
 
           <Box sx={{ display: 'grid', gap: 4 }}>
