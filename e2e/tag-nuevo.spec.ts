@@ -225,6 +225,17 @@ test.describe('Anulación y carga', () => {
     await expect(detalle).toContainText('10000002 vuelve a activo con pagado hasta sep 2026')
   })
 
+  test('una solicitud de activación de legado no se aprueba: se resuelve desde la ficha y solo se puede rechazar', async ({ page }) => {
+    await entrar(page, 'super.norte', (api) => { api.tipoSolicitud = 'activacion_reposicion' })
+    await page.goto('/solicitudes')
+    const detalle = page.getByRole('region', { name: 'Detalle de la solicitud' })
+    await expect(detalle).toContainText('Se resuelve desde la ficha del TAG (Activar)')
+    await expect(detalle.getByRole('button', { name: /Aprobar/ })).toHaveCount(0)
+    await expect(detalle.getByRole('button', { name: /Rechazar/ })).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/solicitudes/)
+  })
+
   test('la carga agrupa aparte las salidas por reposición', async ({ page }) => {
     await entrar(page, 'super.norte', (api) => {
       api.salenCarga = [{ tagId: 'tm2', numero: '10000002', titular: 'María Ejemplo', motivo: 'REPOSICION', reemplazadoPor: { tagId: 'n1', numero: '10000777' } }]

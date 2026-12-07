@@ -104,6 +104,8 @@ export class ApiFalsa {
   redCaida = false
   /** Solicitudes pendientes que ve la bandeja. */
   solicitudesPendientes = 1
+  /** Tipo de la solicitud pendiente: `activacion_reposicion` es de legado (la API ya no la aprueba). */
+  tipoSolicitud = 'anulacion'
   /** `autorizable` de cada solicitud pendiente (la API lo decide por usuario). */
   autorizable = true
   /** Nombre del titular en la propuesta de cobro; `null` es María Ejemplo. */
@@ -345,7 +347,7 @@ export class ApiFalsa {
     if (camino === '/api/v1/solicitudes') {
       const pendientes = url.searchParams.get('estado') === 'pendiente' ? this.solicitudesPendientes : 0
       const items = Array.from({ length: pendientes }, (_, i) => ({
-        id: `s${i}`, tipo: 'anulacion', estado: 'pendiente', ticketId: 't0', ticketFolio: 100, tagId: null, tagNumero: null, motivo: 'Cobro duplicado',
+        id: `s${i}`, tipo: this.tipoSolicitud, estado: 'pendiente', ticketId: 't0', ticketFolio: 100, tagId: null, tagNumero: this.tipoSolicitud === 'anulacion' ? null : '10000777', motivo: 'Cobro duplicado',
         solicitadaPor: { id: 'u1', nombre: 'caja.norte' }, regresos: this.regresos, autorizable: this.autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-11-28T15:00:00.000Z',
       }))
       return this.json(ruta, 200, { items, pendientes })
