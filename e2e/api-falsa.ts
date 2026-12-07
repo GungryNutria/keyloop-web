@@ -122,6 +122,11 @@ export class ApiFalsa {
   altasPrivada: unknown[] = []
   private privadasNuevas: { id: string; nombre: string }[] = []
   private fallidos = 0
+  /** Ticket de la privada (REQ-34): lo que guarda PATCH /configuracion, lo que pide la vista previa y si esta falla. */
+  ticketConfig: { textoPublicitario: string | null; telefonoEmergencia: string | null } = { textoPublicitario: '¡¡ ANÚNCIATE AQUÍ (DEMO) !!', telefonoEmergencia: '8710000099' }
+  parchesConfig: Record<string, unknown>[] = []
+  vistasPrevias: Record<string, unknown>[] = []
+  vistaPreviaFalla = false
 
   private vista() {
     const p = this.persona!
@@ -308,9 +313,22 @@ export class ApiFalsa {
   private cajaApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
     const req = ruta.request()
     const camino = url.pathname
+    if (camino === '/api/v1/configuracion' && metodo === 'PATCH') {
+      const b = req.postDataJSON() as Record<string, unknown>
+      this.parchesConfig.push(b)
+      if (typeof b.telefonoEmergencia === 'string' && b.telefonoEmergencia !== '' && !/^\d{10}$/.test(b.telefonoEmergencia)) return this.error400(ruta, 'telefonoEmergencia', 'telefonoEmergencia debe tener 10 dígitos')
+      if ('textoPublicitario' in b) this.ticketConfig.textoPublicitario = (b.textoPublicitario as string) || null
+      if ('telefonoEmergencia' in b) this.ticketConfig.telefonoEmergencia = (b.telefonoEmergencia as string) || null
+      return this.json(ruta, 200, {})
+    }
+    if (camino === '/api/v1/configuracion/ticket/vista-previa' && metodo === 'POST') {
+      this.vistasPrevias.push(req.postDataJSON() as Record<string, unknown>)
+      if (this.vistaPreviaFalla) return this.json(ruta, 500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' })
+      return ruta.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' })
+    }
     if (camino === '/api/v1/configuracion' && metodo === 'GET') {
       return this.json(ruta, 200, {
-        privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', mesesGracia: 1, diasAviso: 5, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: null,
+        privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', mesesGracia: 1, diasAviso: 5, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: this.ticketConfig.textoPublicitario, telefonoEmergencia: this.ticketConfig.telefonoEmergencia,
         categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' },
         logo: { origen: 'ninguno' }, zonaHoraria: 'America/Monterrey', hoy: '2026-11-28',
       })

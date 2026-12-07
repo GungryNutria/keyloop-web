@@ -54,6 +54,10 @@ export function Confirmacion() {
     setImpresion('enviando')
     imprimirTicket(id).then(() => setImpresion('enviado'), () => setImpresion('fallo'))
   }
+  const descargarCarta = () => {
+    setFalloPdf(false)
+    descargarArchivo(`/api/v1/tickets/${encodeURIComponent(id)}/pdf?formato=carta`, `ticket-${ticket.data?.folio ?? id}-carta.pdf`, true).catch(() => setFalloPdf(true))
+  }
   const descargarPdf = () => {
     setFalloPdf(false)
     descargarArchivo(`/api/v1/tickets/${encodeURIComponent(id)}/pdf`, `ticket-${ticket.data?.folio ?? id}.pdf`).catch(() => setFalloPdf(true))
@@ -167,6 +171,7 @@ export function Confirmacion() {
             <Button variant="outlined" onClick={imprimir} sx={{ gap: 2 }}>
               Reimprimir <Tecla>Alt R</Tecla>
             </Button>
+            <Button variant="text" onClick={descargarCarta}>Descargar PDF carta</Button>
           </>
         )}
         {t.estado === 'vigente' && !pendiente && !anulando && (
@@ -221,6 +226,7 @@ export function Confirmacion() {
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
             <Button variant="outlined" onClick={imprimir}>Imprimir</Button>
             <Button variant="outlined" onClick={descargarPdf}>Descargar PDF</Button>
+            <Button variant="outlined" onClick={descargarCarta} sx={{ gridColumn: '1 / -1' }}>Descargar PDF carta</Button>
           </Box>
         </Box>
       </BarraDeAccion>

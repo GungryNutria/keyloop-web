@@ -596,6 +596,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/configuracion/ticket/vista-previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConfiguracionTicketController_vistaPrevia_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/busqueda": {
         parameters: {
             query?: never;
@@ -1218,6 +1234,7 @@ export interface components {
             formatoTicket: "carta" | "80mm";
             textoAgradecimiento: string | null;
             textoPublicitario: string | null;
+            telefonoEmergencia: string | null;
             categoriasCarga: {
                 [key: string]: unknown;
             };
@@ -1242,6 +1259,7 @@ export interface components {
             formatoTicket?: "carta" | "80mm";
             textoAgradecimiento?: string;
             textoPublicitario?: string;
+            telefonoEmergencia?: string | null;
             categoriasCarga?: components["schemas"]["CategoriasCargaDto"];
             topeVigenciaEscolarMeses?: number;
             metodosPago?: components["schemas"]["MetodosPagoDto"];
@@ -1696,6 +1714,10 @@ export interface components {
                 id: string;
                 nombre: string;
             };
+        };
+        VistaPreviaTicketDto: {
+            textoPublicitario?: string | null;
+            telefonoEmergencia?: string | null;
         };
         ResultadoBusquedaDto: {
             /** @enum {string} */
@@ -3164,7 +3186,9 @@ export interface operations {
     };
     TicketsController_verPdf_v1: {
         parameters: {
-            query?: never;
+            query?: {
+                formato?: "80mm" | "carta";
+            };
             header?: never;
             path: {
                 id: string;
@@ -3172,6 +3196,27 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ConfiguracionTicketController_vistaPrevia_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VistaPreviaTicketDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
