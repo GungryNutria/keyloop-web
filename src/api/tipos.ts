@@ -1441,6 +1441,16 @@ export interface components {
             datosFiscales: components["schemas"]["DatosFiscalesVistaDto"][];
             alta: components["schemas"]["AltaTitularDto"];
         };
+        TitularSinTelefonoDto: {
+            id: string;
+            nombre: string;
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar";
+            unidad: {
+                id: string;
+                clave: string;
+            };
+        };
         MovimientoDto: {
             id: number;
             en: string;
@@ -1460,16 +1470,6 @@ export interface components {
             items: components["schemas"]["MovimientoDto"][];
             cantidad: number;
             primerRegistro: string | null;
-        };
-        TitularSinTelefonoDto: {
-            id: string;
-            nombre: string;
-            /** @enum {string} */
-            tipo: "residente" | "proveedor" | "escolar";
-            unidad: {
-                id: string;
-                clave: string;
-            };
         };
         EditarTitularDto: {
             nombre?: string;
