@@ -8,6 +8,7 @@ import { useAviso } from '../../componentes/Avisos'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Panel } from '../../componentes/Panel'
+import { imprimirPdf } from '../../lib/impresion'
 import { celularValido, limpiarCelular } from '../../lib/validar'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe, useConfiguracion } from './datos'
@@ -31,9 +32,11 @@ const soloDigitos = (t: string) => limpiarCelular(t).replace(/-/g, '')
 /** PDF de 80 mm del ticket de muestra con lo que se está escribiendo; no guarda nada. Espera ESPERA_MS al teclear. */
 function useVistaPrevia(texto: string, telefono: string | null) {
   const [url, setUrl] = useState<string | null>(null)
+  const [pdf, setPdf] = useState<{ blob: Blob; clave: string } | null>(null)
   const [estado, setEstado] = useState<'cargando' | 'listo' | 'error'>('cargando')
   const [intento, setIntento] = useState(0)
   const vigente = useRef<string | null>(null)
+  const clave = JSON.stringify([texto, telefono])
   useEffect(() => {
     const control = new AbortController()
     const t = setTimeout(() => {
@@ -42,15 +45,18 @@ function useVistaPrevia(texto: string, telefono: string | null) {
         .then((blob) => {
           if (vigente.current) URL.revokeObjectURL(vigente.current)
           vigente.current = URL.createObjectURL(blob as unknown as Blob)
+          setPdf({ blob: blob as unknown as Blob, clave })
           setUrl(vigente.current)
           setEstado('listo')
         })
         .catch(() => { if (!control.signal.aborted) setEstado('error') })
     }, ESPERA_MS)
     return () => { clearTimeout(t); control.abort() }
-  }, [texto, telefono, intento])
+  }, [texto, telefono, clave, intento])
   useEffect(() => () => { if (vigente.current) URL.revokeObjectURL(vigente.current) }, [])
-  return { url, estado, reintentar: () => setIntento((i) => i + 1) }
+  // Solo hay PDF imprimible cuando es el de lo que está escrito ahora, no el de la versión anterior que aún se ve.
+  const imprimible = estado === 'listo' && pdf?.clave === clave ? pdf.blob : null
+  return { url, imprimible, estado, reintentar: () => setIntento((i) => i + 1) }
 }
 
 function FormTicket({ textoGuardado, telefonoGuardado }: { textoGuardado: string; telefonoGuardado: string }) {
@@ -71,6 +77,9 @@ function FormTicket({ textoGuardado, telefonoGuardado }: { textoGuardado: string
     mutationFn: () => exigir(api.PATCH('/api/v1/configuracion', { body: { textoPublicitario: texto.trim() === '' ? '' : texto.trimEnd(), telefonoEmergencia: digitos === '' ? null : digitos } })),
     onSuccess: () => { void clientes.invalidateQueries({ queryKey: ['configuracion'] }); avisar('Guardado. Aplica a los tickets siguientes.') },
   })
+  const imprimirPrueba = () => {
+    if (vista.imprimible) imprimirPdf(vista.imprimible).catch(() => avisar('No se pudo mandar la prueba a imprimir.'))
+  }
   const descartar = () => { setTexto(textoGuardado); setTelefono(telefonoGuardado); guardar.reset() }
   const error = mensajeDe(guardar.error)
 
@@ -135,6 +144,7 @@ function FormTicket({ textoGuardado, telefonoGuardado }: { textoGuardado: string
                 <Button variant="outlined" onClick={vista.reintentar}>Reintentar</Button>
               </Box>
             )}
+            <Button variant="outlined" sx={{ mt: 2 }} disabled={!vista.imprimible} onClick={imprimirPrueba}>Imprimir prueba</Button>
           </Box>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography variant="body2" color="text.secondary">Con la publicidad vacía, el recuadro desaparece y no deja hueco.</Typography>
