@@ -71,7 +71,7 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
       const api = await entrar(page)
       await abrir(page, api, mariaV2(), medida)
       const titulos = await page.getByRole('main').getByRole('heading').allTextContents()
-      expect(titulos.slice(0, 4)).toEqual(['María Ejemplo', 'Datos', 'Vehículos (3)', 'TAGs (3)'])
+      expect(titulos.slice(0, 4)).toEqual(['María Ejemplo · Residente', 'Datos', 'Vehículos (3)', 'TAGs (3)'])
       const datos = page.getByRole('region', { name: 'Datos' }).locator('dl')
       await expect(datos).toHaveCount(1)
       await expect(datos).not.toContainText('Auto Demo')

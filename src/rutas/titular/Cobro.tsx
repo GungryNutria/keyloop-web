@@ -18,6 +18,7 @@ import { CampoMonto } from '../../componentes/CampoMonto'
 import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
 import { Cargando, ErrorConReintento, SinPrecios } from '../../componentes/Estados'
 import { EstadoCobranza } from '../../componentes/Indicadores'
+import { Ruta } from '../../componentes/Ruta'
 import { Tecla } from '../../componentes/Tecla'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import { formatoMes, formatoMoneda } from '../../lib/formato'
@@ -168,6 +169,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Reposiciones: id del TAG que se repone -> número del TAG nuevo que se está escribiendo.
   const [reponiendo, setReponiendo] = useState<Record<string, string>>(() => (reponerInicial ? { [reponerInicial]: '' } : {}))
   const [portaTag, setPortaTag] = useState(false)
+  // Título y ruta salen de lo que lleva el ticket, no de cómo se llegó (REQ-23).
+  const llevaReposicion = Object.keys(reponiendo).length > 0
+  const operacion = llevaReposicion ? (nuevoTag ? 'Reposición y TAG nuevo' : 'Reposición de TAG') : nuevoTag ? 'Venta de TAG nuevo' : 'Cobro'
   const [descuentoId, setDescuentoId] = useState('')
   const [ajuste, setAjuste] = useState<number | null>(null)
   const [motivo, setMotivo] = useState('')
@@ -286,7 +290,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     <Box ref={contenedor} tabIndex={-1} sx={{ outline: 'none', display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 360px', lg: 'minmax(0, 1fr) 420px' }, gap: 4, alignItems: 'start' }}>
       <Box sx={{ minWidth: 0 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
-          <Typography variant="h1" component="h1">{alta ? `Alta y cobro de ${nombre}` : `Cobrar a ${nombre}`}</Typography>
+          <Box>
+            <Ruta tramos={alta?.titular ? [{ etiqueta: 'Caja', a: '/' }, { etiqueta: 'Alta de titular', a: '/alta', estado: { restaurar: alta.borrador } }, { etiqueta: 'Cobro' }] : [{ etiqueta: 'Caja', a: '/' }, { etiqueta: nombre, a: `/titular/${titularId}` }, { etiqueta: operacion }]} />
+            <Typography variant="h1" component="h1">{alta?.titular ? `Alta y cobro de ${nombre}` : operacion}</Typography>
+          </Box>
           {bajoMd && <Button variant="text" onClick={cancelar} sx={{ whiteSpace: 'nowrap', flexShrink: 0, alignSelf: 'flex-start' }}>Cancelar</Button>}
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>

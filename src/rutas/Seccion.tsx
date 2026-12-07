@@ -1,6 +1,7 @@
 import Typography from '@mui/material/Typography'
 import type { ReactNode } from 'react'
 import { SinPermiso } from '../componentes/Estados'
+import { Ruta } from '../componentes/Ruta'
 import { SECCIONES } from '../sesion/navegacion'
 import { ROL_ETIQUETA, type Rol, type SesionVista } from '../sesion/sesion'
 
@@ -18,6 +19,7 @@ export function Seccion({ id, sesion, children }: { id: string; sesion: SesionVi
   if (children) return <>{children}</>
   return (
     <>
+      <Ruta tramos={[{ etiqueta: seccion.etiqueta }]} />
       <Typography variant="h1" component="h1" sx={{ mb: 2 }}>
         {seccion.etiqueta}
       </Typography>

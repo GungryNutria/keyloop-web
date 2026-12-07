@@ -6,12 +6,13 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
+import { Ruta } from '../../componentes/Ruta'
 import { Cargando, ErrorConReintento, SinPermiso } from '../../componentes/Estados'
 import { VacioDeDato } from '../../componentes/FaltaDato'
 import { Panel } from '../../componentes/Panel'
@@ -22,7 +23,7 @@ import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { NIVELES, TENENCIAS } from '../titular/campos'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
-import { NUMERO_DE_TAG, type AltaPayload, type CrearTitular } from './datos'
+import { NUMERO_DE_TAG, type AltaPayload, type BorradorAlta, type CrearTitular } from './datos'
 import { CrearUnidad, SelectorUnidad, type UnidadElegida } from './Unidad'
 
 type Tipo = Ficha['tipo']
@@ -43,12 +44,14 @@ export function Alta() {
   const bajoMd = useBajoMd()
   const bajoSm = useBajoSm()
   const rol = sesion?.usuario.rol
-  const [paso, setPaso] = useState(1)
-  const [tipo, setTipo] = useState<Tipo>('residente')
-  const [d, setD] = useState({ nombre: '', celular: '', correo: '', tenencia: '', razonSocial: '', escuela: '', alumno: '', nivel: '', dependenciaMotivo: '' })
-  const [unidad, setUnidad] = useState<UnidadElegida | null>(null)
-  const [vehiculos, setVehiculos] = useState<{ marcaModelo: string; placas: string }[]>([])
-  const [tags, setTags] = useState<{ numero: string; vehiculo: string }[]>([])
+  // Al volver del cobro por la ruta, el alta regresa con lo capturado, en el Resumen.
+  const restaurado = (useLocation().state as { restaurar?: BorradorAlta } | null)?.restaurar
+  const [paso, setPaso] = useState(restaurado ? 4 : 1)
+  const [tipo, setTipo] = useState<Tipo>((restaurado?.tipo as Tipo | undefined) ?? 'residente')
+  const [d, setD] = useState({ nombre: '', celular: '', correo: '', tenencia: '', razonSocial: '', escuela: '', alumno: '', nivel: '', dependenciaMotivo: '', ...restaurado?.d })
+  const [unidad, setUnidad] = useState<UnidadElegida | null>(restaurado?.unidad ?? null)
+  const [vehiculos, setVehiculos] = useState<{ marcaModelo: string; placas: string }[]>(restaurado?.vehiculos ?? [])
+  const [tags, setTags] = useState<{ numero: string; vehiculo: string }[]>(restaurado?.tags ?? [])
   const [errores, setErrores] = useState<Errores>({})
 
   useDeclararSinGuardar(d.nombre.trim() ? `El alta en curso se descarta: ${d.nombre.trim()}.` : null)
@@ -187,7 +190,7 @@ export function Alta() {
   )
 
   if (!sesion || (rol !== 'cajero' && rol !== 'supervisor' && rol !== 'administrador')) return <SinPermiso pantalla="Dar de alta" rol={rol ?? 'cajero'} />
-  const aCobro = () => navegar('/alta/cobrar', { state: { alta: alta() } })
+  const aCobro = () => navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador: { tipo, d, unidad, vehiculos, tags } } } })
   const error = mensajeDe(guardar.error)
   // En móvil y tableta, Atrás y Siguiente van en la barra fija de abajo (UX-D7); `form` liga Siguiente a su formulario.
   const botones = (
@@ -206,7 +209,11 @@ export function Alta() {
   return (
     <>
     <Box sx={{ maxWidth: 1000 }}>
-      {bajoMd && <Typography role="status" variant="subtitle2" sx={{ mb: 2 }}>Paso {paso} de {PASOS.length} · {PASOS[paso - 1]}</Typography>}
+      <Box sx={{ mb: 3 }}>
+        <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: 'Alta de titular' }]} />
+        <Typography variant="h1" component="h1">Alta de titular</Typography>
+        <Typography role="status" variant="subtitle2">Paso {paso} de {PASOS.length} · {PASOS[paso - 1]}</Typography>
+      </Box>
       {!bajoMd && <Box role="list" aria-label="Pasos del alta" sx={{ display: 'flex', gap: 2, mb: 3 }}>
         {PASOS.map((p, i) => (
           <Box key={p} role="listitem" aria-current={paso === i + 1 ? 'step' : undefined}
@@ -220,7 +227,7 @@ export function Alta() {
         onKeyDown={(e) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[role=listbox]')) navegar('/') }}>
         <Panel>
           <Box component="form" id="alta-form" noValidate onSubmit={(e) => void siguiente(e)} sx={{ display: 'grid', gap: 3 }}>
-            <Typography variant="h1" component="h1">{paso === 1 ? 'Alta de titular, paso 1 de 4' : paso === 2 ? `Vehículos de ${d.nombre}` : paso === 3 ? `TAGs de ${d.nombre}` : 'Resumen antes de guardar'}</Typography>
+            {paso > 1 && <Typography variant="h2" component="h2" sx={{ fontSize: 17, fontWeight: 700 }}>{paso === 2 ? `Vehículos de ${d.nombre}` : paso === 3 ? `TAGs de ${d.nombre}` : 'Resumen antes de guardar'}</Typography>}
 
             {paso === 1 && (
               <>
@@ -354,7 +361,10 @@ export function AgregarTag() {
     <Box sx={{ maxWidth: 640 }}>
       <Panel>
         <Box component="form" noValidate onSubmit={(e) => void seguir(e)} onKeyDown={(e) => { if (e.key === 'Escape') navegar(`/titular/${id}`) }} sx={{ display: 'grid', gap: 3 }}>
-          <Typography variant="h1" component="h1">Agregar TAG a {ficha.data.nombre}</Typography>
+          <Box>
+            <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: ficha.data.nombre, a: `/titular/${id}` }, { etiqueta: 'Agregar TAG' }]} />
+            <Typography variant="h1" component="h1">Agregar TAG a {ficha.data.nombre}</Typography>
+          </Box>
           <Typography color="text.secondary">Los TAGs nuevos se dan de alta junto con su cobro.</Typography>
           {tags.map((t, i) => (
             <Campo key={i} etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`agregar-tag-${i}`} autoFocus={i === 0} inputMode="numeric" value={t}

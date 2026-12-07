@@ -343,16 +343,19 @@ test.describe('Cobro (AC-UX-86)', () => {
     const api = await arrancar(page)
     await entrarComo(page, 'caja.norte')
     await page.goto('/titular/maria/cobrar')
-    // Con un nombre largo el título envuelve y "Cancelar" nunca se parte.
+    // Con un nombre largo el enlace de la ruta envuelve y "Cancelar" nunca se parte.
     api.nombreDeCobro = 'María de los Ángeles Fernández-Villarreal de la Garza'
     await page.goto('/titular/maria/cobrar')
     const cancelar = page.getByRole('button', { name: 'Cancelar', exact: true })
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Fernández-Villarreal')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cobro')
+    const ruta = page.getByRole('navigation', { name: 'Ruta' })
+    await expect(ruta).toContainText('Fernández-Villarreal')
     const lineas = await cancelar.evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))
     expect(lineas).toBeLessThanOrEqual(2) // alto de una línea más el relleno del botón
     expect((await cancelar.boundingBox())!.width).toBeGreaterThanOrEqual(60)
     expect(await cancelar.evaluate((e) => getComputedStyle(e).whiteSpace)).toBe('nowrap')
-    expect(await page.getByRole('heading', { level: 1 }).evaluate((e) => e.getBoundingClientRect().height)).toBeGreaterThan(40) // el título envolvió
+    expect(await ruta.evaluate((e) => e.getBoundingClientRect().height)).toBeGreaterThan(44) // la ruta envolvió
+    expect(await ruta.evaluate((e) => e.getBoundingClientRect().right)).toBeLessThanOrEqual(360)
     api.nombreDeCobro = null
     await page.goto('/titular/maria/cobrar')
     const barra = barraDeAccion(page, 'Total y confirmar')
@@ -517,7 +520,7 @@ test.describe('Solo escritorio (AC-UX-89)', () => {
         await expect(cajon(page).getByRole('link', { name: seccion })).toContainText('Solo escritorio')
       }
     } else {
-      await expect(page.getByRole('heading', { name: /Configuración de Demo Norte/ })).toBeVisible()
+      await expect(page.getByRole('heading', { name: /Configuración · Precios/ })).toBeVisible()
       await page.goto('/configuracion/importar')
       await expect(page.getByRole('heading', { name: 'Esta pantalla es para escritorio' })).toBeVisible()
       await expect(page.getByRole('tab', { name: 'Precios' })).toBeVisible()
@@ -531,14 +534,14 @@ test.describe('Solo escritorio (AC-UX-89)', () => {
     await arrancar(page)
     await entrarComo(page, 'admin.demo')
     await page.goto('/configuracion/importar')
-    await expect(page.getByRole('heading', { name: /Importar a Demo Norte/ })).toBeVisible()
-    await page.getByRole('heading', { name: /Importar a Demo Norte/ }).waitFor()
+    await expect(page.getByRole('heading', { name: /Configuración · Importar/ })).toBeVisible()
+    await page.getByRole('heading', { name: /Configuración · Importar/ }).waitFor()
     await page.setViewportSize({ width: 360, height: 740 })
     await expect(page.getByText('Esta pantalla es para escritorio: amplía la ventana para verla completa.')).toBeVisible()
-    await expect(page.getByRole('heading', { name: /Importar a Demo Norte/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Configuración · Importar/ })).toBeVisible()
     await page.setViewportSize({ width: 1366, height: 768 })
     await expect(page.getByText('Esta pantalla es para escritorio: amplía la ventana')).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: /Importar a Demo Norte/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Configuración · Importar/ })).toBeVisible()
   })
 })
 

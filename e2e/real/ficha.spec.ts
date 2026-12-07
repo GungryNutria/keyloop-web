@@ -5,7 +5,7 @@ import { buscador, cambiarA, entrarComo, sinViolacionesGraves, sufijo } from './
 
 async function altaSinNada(page: Page) {
   const nombre = `Completar ${sufijo()}`
-  await page.getByRole('heading', { name: /Buscar un titular/ }).click()
+  await page.getByRole('heading', { name: 'Caja', level: 1 }).click()
   await page.keyboard.press('Alt+KeyN')
   await page.getByLabel('Nombre', { exact: true }).fill(nombre)
   await page.getByLabel('Edificio o torre').fill('T55')

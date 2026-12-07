@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { api } from '../../api/cliente'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
+import { Ruta } from '../../componentes/Ruta'
 import { Tecla } from '../../componentes/Tecla'
 import { formatoFechaHora, formatoMoneda } from '../../lib/formato'
 import { exigir, type SesionVista } from '../../sesion/sesion'
@@ -33,7 +34,9 @@ export function Solicitudes({ sesion }: { sesion: SesionVista }) {
   const privada = sesion.privadaActiva?.nombre ?? ''
   return (
     <>
-      <Typography variant="h1" component="h1" sx={{ mb: 2 }}>{vista === 'autorizar' ? 'Solicitudes por autorizar' : 'Mis solicitudes'} · {privada}</Typography>
+      <Ruta tramos={[{ etiqueta: 'Solicitudes' }]} />
+      <Typography variant="h1" component="h1">Solicitudes</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{vista === 'autorizar' ? 'Por autorizar' : 'Mis solicitudes'} · {privada}</Typography>
       {supervisa && (
         <Tabs value={vista} onChange={(_, v: 'autorizar' | 'mias') => setVista(v)} aria-label="Solicitudes" sx={{ mb: 3, minHeight: 36, '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, textTransform: 'none', fontSize: 15 } }}>
           <Tab value="autorizar" label="Por autorizar" />

@@ -12,6 +12,7 @@ import { api } from '../api/cliente'
 import { Campo } from '../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../componentes/Estados'
 import { Panel } from '../componentes/Panel'
+import { Ruta } from '../componentes/Ruta'
 import { ListaDeTarjetas, TarjetaDeLista } from '../componentes/Tarjetas'
 import { useBajoSm } from '../lib/medidas'
 import { formatoFechaHora, formatoMoneda } from '../lib/formato'
@@ -55,6 +56,7 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
 
   return (
     <>
+      <Ruta tramos={[{ etiqueta: 'Reportes' }, { etiqueta: 'Tickets' }]} />
       <Typography variant="h1" component="h1" sx={{ mb: 3 }}>
         {todas ? `Todas las privadas de ${sesion.empresa?.nombre ?? ''}` : `Tickets de ${sesion.privadaActiva?.nombre ?? ''}`}
       </Typography>

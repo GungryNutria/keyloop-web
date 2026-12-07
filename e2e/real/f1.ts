@@ -35,7 +35,7 @@ export const buscador = (page: Page) => page.getByRole('combobox', { name: 'Busc
 export async function altaCobrada(page: Page) {
   const nombre = `Bandeja ${sufijo()}`
   const tag = numeroTag('7')
-  await page.getByRole('heading', { name: /Buscar un titular/ }).click()
+  await page.getByRole('heading', { name: 'Caja', level: 1 }).click()
   await page.keyboard.press('Alt+KeyN')
   await page.getByLabel('Nombre', { exact: true }).fill(nombre)
   await page.getByLabel('Celular (opcional, 10 dígitos)').fill('5555500301')
