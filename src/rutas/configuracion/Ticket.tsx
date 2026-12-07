@@ -88,7 +88,8 @@ function FormTicket({ textoGuardado, telefonoGuardado }: { textoGuardado: string
           {lleno ? `Llegaste al límite de ${RENGLONES} renglones: es lo que cabe en el rollo.` : ''}
         </Typography>
 
-        <Box sx={{ mt: 3, maxWidth: 280 }}>
+        {/* La ayuda del teléfono va igual que los demás textos de ayuda del formulario: letra body2, sin sangría y a todo el ancho. */}
+        <Box sx={{ mt: 3, '& .MuiInputBase-root': { maxWidth: 280 }, '& .MuiFormHelperText-root': { mx: 0, mt: 1, typography: 'body2' } }}>
           <Campo
             etiqueta="Teléfono de emergencia (opcional)"
             type="tel"
