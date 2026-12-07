@@ -14,6 +14,7 @@ import { Descuentos } from './Descuentos'
 import { Importacion } from './Importacion'
 import { Logo } from './Logo'
 import { Precios } from './Precios'
+import { Ticket } from './Ticket'
 import { Privadas } from './Privadas'
 import { Usuarios } from './Usuarios'
 
@@ -23,6 +24,7 @@ const PESTANAS = [
   { id: 'ciclos', etiqueta: 'Ciclos' },
   { id: 'cobranza', etiqueta: 'Cobranza' },
   { id: 'logo', etiqueta: 'Logo' },
+  { id: 'ticket', etiqueta: 'Ticket' },
   { id: 'calles', etiqueta: 'Calles' },
   { id: 'usuarios', etiqueta: 'Usuarios' },
   { id: 'privadas', etiqueta: 'Privadas' },
@@ -35,6 +37,7 @@ const SUBTITULO: Record<string, (privada: string, empresa: string) => string> = 
   ciclos: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
   cobranza: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
   logo: () => 'El logo de la empresa lo usan todas las privadas que no tienen uno propio.',
+  ticket: () => 'El espacio publicitario y el teléfono de emergencia son de esta privada; no cambian las otras privadas.',
   calles: (p) => `Las calles son de ${p}; con ellas se arman las claves de las unidades.`,
   usuarios: (_p, e) => `Los usuarios son de la empresa ${e}; aquí se les asignan privadas.`,
   privadas: (_p, e) => `Las privadas son de ${e}. Dar de alta una no cambia la privada que estás usando.`,
@@ -68,6 +71,7 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
         {id === 'ciclos' && <Ciclos />}
         {id === 'cobranza' && <Cobranza />}
         {id === 'logo' && <Logo sesion={sesion} />}
+        {id === 'ticket' && <Ticket />}
         {id === 'calles' && <Calles />}
         {id === 'usuarios' && <Usuarios sesion={sesion} />}
         {id === 'privadas' && <Privadas />}
