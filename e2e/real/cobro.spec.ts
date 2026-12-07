@@ -67,7 +67,7 @@ test.describe('T-24: búsqueda, ficha, cobro y confirmación (API real)', () => 
     await expect(page.getByRole('heading', { name: 'Cobro', level: 1 })).toBeVisible()
     await expect.poll(() => totalDe(page)).toBeGreaterThan(0)
     // Espera a que termine la transición de color del botón antes de medir contraste.
-    await expect(page.getByRole('button', { name: /^Confirmar/ })).toHaveCSS('background-color', 'rgb(15, 95, 85)')
+    await expect(page.getByRole('button', { name: /^Confirmar/ })).toHaveCSS('background-color', 'rgb(56, 88, 144)')
     await sinViolacionesGraves(page)
     await page.keyboard.press('Enter') // 3: confirmar
     await expect(page.getByRole('heading', { name: /^Folio \d+/ })).toBeVisible()

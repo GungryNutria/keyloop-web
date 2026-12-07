@@ -132,7 +132,7 @@ test.describe('T-27: administración con la API real', () => {
     await page.getByRole('link', { name: 'Reportes' }).click()
     await page.getByLabel('Privada').click()
     await page.getByRole('option', { name: 'Todas las privadas' }).click()
-    await expect(page.getByRole('heading', { name: 'Todas las privadas de Accesos Demo' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Todas las privadas de InnovAccess' })).toBeVisible()
     await expect(page.getByRole('region', { name: /Totales por privada/ })).toContainText('Total general')
     await sinViolacionesGraves(page)
   })
