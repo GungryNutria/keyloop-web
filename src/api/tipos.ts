@@ -372,6 +372,22 @@ export interface paths {
         patch: operations["TitularesController_editar_v1"];
         trace?: never;
     };
+    "/api/v1/titulares/{id}/historial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TitularesController_historialDe_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titulares/{id}/completar": {
         parameters: {
             query?: never;
@@ -1385,6 +1401,19 @@ export interface components {
             rfc: string;
             razonSocial: string;
         };
+        PersonaRefDto: {
+            id: string;
+            nombre: string;
+        };
+        AltaImportacionDto: {
+            id: string;
+            en: string;
+        };
+        AltaTitularDto: {
+            en: string;
+            por: components["schemas"]["PersonaRefDto"] | null;
+            importacion: components["schemas"]["AltaImportacionDto"] | null;
+        };
         TitularFichaDto: {
             id: string;
             /** @enum {string} */
@@ -1410,6 +1439,27 @@ export interface components {
             tags: components["schemas"]["TagVistaDto"][];
             ultimosTickets: components["schemas"]["TicketResumenDto"][];
             datosFiscales: components["schemas"]["DatosFiscalesVistaDto"][];
+            alta: components["schemas"]["AltaTitularDto"];
+        };
+        MovimientoDto: {
+            id: number;
+            en: string;
+            /** @enum {string} */
+            tipo: "titular" | "tags" | "tickets" | "documentos";
+            accion: string;
+            frase: string;
+            /** @enum {string} */
+            autor: "residente" | "usuario";
+            usuario: components["schemas"]["PersonaRefDto"] | null;
+            autorizo: components["schemas"]["PersonaRefDto"] | null;
+            antes: Record<string, never>;
+            despues: Record<string, never>;
+            motivo: string | null;
+        };
+        HistorialTitularDto: {
+            items: components["schemas"]["MovimientoDto"][];
+            cantidad: number;
+            primerRegistro: string | null;
         };
         TitularSinTelefonoDto: {
             id: string;
@@ -1721,7 +1771,7 @@ export interface components {
         };
         ResultadoBusquedaDto: {
             /** @enum {string} */
-            tipo: "titular" | "ticket" | "tag" | "vehiculo" | "unidad" | "marbete";
+            tipo: "titular" | "ticket" | "unidad" | "vehiculo" | "tag" | "marbete";
             id: string;
             titulo: string;
             coincide: string;
@@ -2844,6 +2894,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TitularesController_historialDe_v1: {
+        parameters: {
+            query?: {
+                tipo?: "todos" | "titular" | "tags" | "tickets" | "documentos";
+                pagina?: number;
+                tamano?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistorialTitularDto"];
                 };
             };
         };
