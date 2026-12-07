@@ -50,7 +50,7 @@ export function SelectorUnidad({ elegida, onElegir, error }: { elegida: UnidadEl
         <Box role="listbox" aria-label="Unidades" sx={{ border: 1, borderColor: 'hairline', borderRadius: 1.5, mt: 1, bgcolor: 'background.paper' }}>
           {buscar.isFetching && <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>Buscando…</Typography>}
           {unidades.map((u) => (
-            <Box key={u.id} role="option" aria-selected={false} tabIndex={0} sx={{ p: 2, cursor: 'pointer', '&:hover, &:focus-visible': { bgcolor: 'rgba(15, 95, 85, 0.10)' } }}
+            <Box key={u.id} role="option" aria-selected={false} tabIndex={0} sx={{ p: 2, cursor: 'pointer', '&:hover, &:focus-visible': { bgcolor: 'rgba(56, 88, 144, 0.10)' } }}
               onClick={() => onElegir({ id: u.id, clave: u.titulo })}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onElegir({ id: u.id, clave: u.titulo }) } }}>
               {u.titulo}{u.domicilio ? ` · ${u.domicilio}` : ''}
