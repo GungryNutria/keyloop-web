@@ -1,6 +1,7 @@
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
+import { Logo } from '../../componentes/Logo'
 import { NavLink } from 'react-router-dom'
 import { useBajoSm } from '../../lib/medidas'
 import { atajoPorId } from '../../lib/atajos'
@@ -69,7 +70,7 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
                   color: 'inherit',
                   textDecoration: 'none',
                   '&:hover': { bgcolor: colores.railBlock },
-                  '&.active': { bgcolor: colores.railActive },
+                  '&.active': { bgcolor: colores.railActive, fontWeight: 700, boxShadow: `inset 3px 0 0 ${colores.railText}` }, // UX-D9: negrita y barra de 3 px, no solo color
                 }}
               >
                 <span>
@@ -85,6 +86,9 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
       </Box>
 
       <Box sx={{ mt: 'auto', px: 3, fontSize: 14, ...(cajon ? { pt: 3, borderTop: 1, borderColor: colores.railBlockBorder } : {}) }}>
+        <Box sx={{ mb: 2 }}>
+          <Logo alto={32} placa={{ pad: '6px 8px' }} />
+        </Box>
         <Typography sx={{ fontSize: 14 }}>
           {usuario.nombre} · {ROL_ETIQUETA[usuario.rol]}
         </Typography>

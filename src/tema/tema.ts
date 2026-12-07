@@ -37,8 +37,8 @@ declare module '@mui/material/Typography' {
 }
 
 // Plano: solo flotan los menús (nivel 1) y el diálogo de confirmación (nivel 2).
-const sombraMenu = '0 4px 12px rgba(23, 32, 30, 0.14)'
-const sombraDialogo = '0 12px 32px rgba(23, 32, 30, 0.22)'
+const sombraMenu = '0 4px 12px rgba(22, 28, 38, 0.14)'
+const sombraDialogo = '0 12px 32px rgba(22, 28, 38, 0.22)'
 const sombras = [
   'none',
   ...Array.from({ length: 7 }, () => 'none'),
@@ -90,7 +90,7 @@ export const tema = createTheme({
         // Los textos largos sin espacios (correo, razón social, archivo) cortan en vez de ensanchar la página.
         '@media (max-width: 1023.95px)': { body: { overflowWrap: 'anywhere' } },
         ':focus-visible': { outline: anilloFoco, outlineOffset: 2 },
-        a: { color: colores.primary },
+        a: { color: colores.primaryHover },
       },
     },
     MuiPaper: {

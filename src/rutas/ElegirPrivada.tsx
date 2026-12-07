@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ErrorDeApi } from '../api/errores'
+import { Logo } from '../componentes/Logo'
 import { Tecla } from '../componentes/Tecla'
 import { claveSesion, elegirPrivada, recordarPrivada, ROL_ETIQUETA, salir, ultimaPrivada, type SesionVista } from '../sesion/sesion'
 import { useNavigate } from 'react-router-dom'
@@ -69,9 +70,7 @@ export function ElegirPrivada({ sesion }: { sesion: SesionVista }) {
 
   return (
     <Box sx={{ minHeight: '100dvh', p: { xs: 4, sm: 8 } }}>
-      <Typography component="p" sx={{ fontSize: 22, color: 'primary.main' }}>
-        InnovAccess
-      </Typography>
+      <Logo alto={32} />
 
       <Box component="main" sx={{ maxWidth: 520, mx: 'auto', mt: { xs: 6, sm: 16 }, p: { xs: 5, md: 8 }, bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5 }}>
         <Typography variant="h1" component="h1" sx={{ mb: 2 }}>
@@ -104,7 +103,7 @@ export function ElegirPrivada({ sesion }: { sesion: SesionVista }) {
                   borderRadius: 1.5,
                   border: activa ? 2 : 1,
                   borderColor: activa ? 'primary.main' : 'hairline',
-                  bgcolor: activa ? 'rgba(15, 95, 85, 0.08)' : 'background.paper',
+                  bgcolor: activa ? 'rgba(56, 88, 144, 0.08)' : 'background.paper',
                   m: activa ? 0 : '1px',
                 }}
               >

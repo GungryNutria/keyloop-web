@@ -37,7 +37,7 @@ test.describe('Entrar y privada activa', () => {
     await page.goto('/')
     await expect(page).toHaveURL(/\/entrar$/)
     await expect(page).toHaveTitle('InnovAccess')
-    await expect(page.getByText('InnovAccess', { exact: true })).toBeVisible()
+    await expect(page.getByRole('img', { name: 'InnovAccess' })).toBeVisible()
     await expect(page.locator('body')).not.toContainText(/keyloop/i)
   })
 
