@@ -423,8 +423,14 @@ test.describe('Cobro (AC-UX-86)', () => {
     await expect(page.getByText('Preparando la impresión')).toHaveCount(0)
     expect(api.peticiones.filter((p) => p.endsWith('/pdf'))).toEqual([])
     const descarga = page.waitForEvent('download')
-    await bar.getByRole('button', { name: 'Descargar PDF' }).click()
+    await bar.getByRole('button', { name: 'Descargar PDF', exact: true }).click()
     expect((await descarga).suggestedFilename()).toMatch(/^ticket-101\.pdf$/)
+    // AC-33: el PDF carta se pide con ?formato=carta y se guarda como ticket-<folio>-carta.pdf.
+    const carta = page.waitForEvent('download')
+    const pedida = page.waitForRequest((r) => r.url().endsWith('/api/v1/tickets/t1/pdf?formato=carta'))
+    await bar.getByRole('button', { name: 'Descargar PDF carta' }).click()
+    expect((await carta).suggestedFilename()).toBe('ticket-101-carta.pdf')
+    await pedida
   })
 })
 

@@ -340,6 +340,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titulares/sin-telefono": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TitularesController_sinTelefono_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titulares/{id}": {
         parameters: {
             query?: never;
@@ -574,6 +590,22 @@ export interface paths {
         get: operations["TicketsController_verPdf_v1"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/configuracion/ticket/vista-previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConfiguracionTicketController_vistaPrevia_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1202,6 +1234,7 @@ export interface components {
             formatoTicket: "carta" | "80mm";
             textoAgradecimiento: string | null;
             textoPublicitario: string | null;
+            telefonoEmergencia: string | null;
             categoriasCarga: {
                 [key: string]: unknown;
             };
@@ -1226,6 +1259,7 @@ export interface components {
             formatoTicket?: "carta" | "80mm";
             textoAgradecimiento?: string;
             textoPublicitario?: string;
+            telefonoEmergencia?: string | null;
             categoriasCarga?: components["schemas"]["CategoriasCargaDto"];
             topeVigenciaEscolarMeses?: number;
             metodosPago?: components["schemas"]["MetodosPagoDto"];
@@ -1258,6 +1292,10 @@ export interface components {
             descripcion: string;
             placas: string | null;
         };
+        TagRelacionadoDto: {
+            id: string;
+            numero: string;
+        };
         TagVistaDto: {
             id: string;
             numero: string;
@@ -1269,6 +1307,10 @@ export interface components {
             estadoAdmin: "activo" | "sacado" | "cancelado" | "pendiente_activar";
             sinCobro: boolean;
             vehiculo: components["schemas"]["VehiculoDeTagDto"] | null;
+            motivoEstado: string | null;
+            bajaEn: string | null;
+            reemplazaA: components["schemas"]["TagRelacionadoDto"] | null;
+            reemplazadoPor: components["schemas"]["TagRelacionadoDto"] | null;
         };
         TitularEnUnidadDto: {
             id: string;
@@ -1298,6 +1340,8 @@ export interface components {
         TagNuevoDto: {
             numero: string;
             vehiculoIndice?: number;
+            /** Format: uuid */
+            vehiculoId?: string;
         };
         CrearTitularDto: {
             /** @enum {string} */
@@ -1347,6 +1391,7 @@ export interface components {
             tipo: "residente" | "proveedor" | "escolar" | "visita_programada" | "personal_especial";
             nombre: string;
             celular: string | null;
+            telefonoProvisional: boolean;
             correo: string | null;
             /** @enum {string} */
             estado: "activo" | "baja";
@@ -1365,6 +1410,16 @@ export interface components {
             tags: components["schemas"]["TagVistaDto"][];
             ultimosTickets: components["schemas"]["TicketResumenDto"][];
             datosFiscales: components["schemas"]["DatosFiscalesVistaDto"][];
+        };
+        TitularSinTelefonoDto: {
+            id: string;
+            nombre: string;
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar";
+            unidad: {
+                id: string;
+                clave: string;
+            };
         };
         EditarTitularDto: {
             nombre?: string;
@@ -1419,7 +1474,7 @@ export interface components {
         };
         CambiarEstadoTagDto: {
             /** @enum {string} */
-            accion: "sacar" | "reintegrar" | "cancelar";
+            accion: "sacar" | "reintegrar" | "cancelar" | "activar";
             motivo?: string;
         };
         HistorialTagDto: {
@@ -1565,10 +1620,16 @@ export interface components {
             requiereFactura?: boolean;
             totalEsperadoCentavos: number;
         };
-        ReposicionPendienteDto: {
+        TagCreadoDto: {
             tagId: string;
             numero: string;
-            solicitudId: string;
+            /** @enum {string} */
+            origen: "reposicion" | "nuevo";
+            reemplazaA: {
+                tagId: string;
+                numero: string;
+            };
+            pagadoHasta: string | null;
         };
         TicketCreadoDto: {
             renglones: components["schemas"]["RenglonVistaDto"][];
@@ -1584,7 +1645,7 @@ export interface components {
             id: string;
             folio: number;
             estado: string;
-            reposicionPendiente: components["schemas"]["ReposicionPendienteDto"][];
+            tagsCreados: components["schemas"]["TagCreadoDto"][];
         };
         TicketFilaDto: {
             id: string;
@@ -1652,6 +1713,10 @@ export interface components {
                 nombre: string;
             };
         };
+        VistaPreviaTicketDto: {
+            textoPublicitario?: string | null;
+            telefonoEmergencia?: string | null;
+        };
         ResultadoBusquedaDto: {
             /** @enum {string} */
             tipo: "titular" | "ticket" | "tag" | "vehiculo" | "unidad" | "marbete";
@@ -1676,6 +1741,10 @@ export interface components {
             tagId: string;
             numero: string;
             pagadoHasta: string | null;
+            /** @enum {string} */
+            efecto: "regresa_pagado" | "se_cancela" | "vuelve_a_estado";
+            /** @enum {string|null} */
+            estadoAdminNuevo: "activo" | "sacado" | "cancelado" | null;
         };
         SolicitudCreadaDto: {
             solicitudId: string;
@@ -1690,7 +1759,7 @@ export interface components {
             /** @enum {string} */
             tipo: "activacion_reposicion" | "anulacion" | "descuento_libre";
             /** @enum {string} */
-            estado: "pendiente" | "aprobada" | "rechazada";
+            estado: "pendiente" | "rechazada" | "aprobada";
             ticketId: string | null;
             ticketFolio: number | null;
             tagId: string | null;
@@ -1701,6 +1770,7 @@ export interface components {
             resueltaEn: string | null;
             motivoRechazo: string | null;
             creadaEn: string;
+            regresos: components["schemas"]["RegresoDto"][];
             autorizable: boolean;
         };
         ListaSolicitudesDto: {
@@ -1726,6 +1796,10 @@ export interface components {
             numero: string;
             titular: string | null;
             motivo: string;
+            reemplazadoPor: {
+                tagId: string;
+                numero: string;
+            };
         };
         ResumenCargaDto: {
             cargaAnteriorId: string | null;
@@ -2707,6 +2781,25 @@ export interface operations {
             };
         };
     };
+    TitularesController_sinTelefono_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularSinTelefonoDto"][];
+                };
+            };
+        };
+    };
     TitularesController_ficha_v1: {
         parameters: {
             query?: never;
@@ -3091,7 +3184,9 @@ export interface operations {
     };
     TicketsController_verPdf_v1: {
         parameters: {
-            query?: never;
+            query?: {
+                formato?: "80mm" | "carta";
+            };
             header?: never;
             path: {
                 id: string;
@@ -3099,6 +3194,27 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ConfiguracionTicketController_vistaPrevia_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VistaPreviaTicketDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {

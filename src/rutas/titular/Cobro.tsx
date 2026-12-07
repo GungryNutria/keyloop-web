@@ -237,7 +237,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     onSuccess: (t) => {
       if (titularId) void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
       void clientes.invalidateQueries({ queryKey: ['busqueda'] })
-      navegar(`/ticket/${t.id}`, { replace: true, state: { reposicionPendiente: t.reposicionPendiente } })
+      navegar(`/ticket/${t.id}`, { replace: true, state: {} })
     },
     onError: (e) => {
       // El total cambió mientras se armaba (precio nuevo): se vuelve a calcular y el cajero lo ve antes de confirmar.
