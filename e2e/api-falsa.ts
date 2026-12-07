@@ -53,6 +53,7 @@ export function fichaDeJose(): Ficha {
 export function fichaDeMaria(): Ficha {
   const tag = (id: string, numero: string, pagadoHasta: string, estadoCobranza: string, mesesAtraso: number) => ({
     id, numero, pagadoHasta, estadoCobranza, mesesAtraso, estadoAdmin: 'activo', sinCobro: false, vehiculo: null,
+    motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null,
   })
   return {
     id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', celular: null, telefonoProvisional: false, correo: 'maria@ejemplo.test', estado: 'activo', motivoBaja: null,

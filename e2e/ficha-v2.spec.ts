@@ -20,7 +20,8 @@ async function entrar(page: Page, usuario = 'super.norte') {
 }
 
 const tag = (id: string, numero: string, pagadoHasta: string, estadoCobranza: string, mesesAtraso: number, estadoAdmin: string, vehiculo: string, placas: string | null) =>
-  ({ id, numero, pagadoHasta, estadoCobranza, mesesAtraso, estadoAdmin, sinCobro: false, vehiculo: { id: `v-${id}`, descripcion: vehiculo, placas } })
+  ({ id, numero, pagadoHasta, estadoCobranza, mesesAtraso, estadoAdmin, sinCobro: false, vehiculo: { id: `v-${id}`, descripcion: vehiculo, placas },
+    motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null })
 
 /** María del diseño: tenencia sin capturar, 3 vehículos (uno sin placas) y TAGs OK, MOROSO y SACADO. */
 function mariaV2(extra: Record<string, unknown> = {}, tags = 3) {
