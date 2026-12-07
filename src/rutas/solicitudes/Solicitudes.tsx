@@ -159,15 +159,17 @@ function Detalle({ s, ticket, ajena, onResuelta }: { s: Solicitud; ticket?: Tick
       <Typography>Pidió {s.solicitadaPor.nombre} {hace(s.creadaEn)}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ my: 2 }}>
         {s.tipo === 'anulacion' && 'Al aprobar: el ticket queda ANULADO y cada TAG queda como se dice arriba. Al rechazar: el ticket sigue vigente.'}
-        {s.tipo === 'activacion_reposicion' && `Al aprobar: ${s.tagNumero} queda activo y el TAG anterior pasa a CANCELADO con motivo "reposición". Al rechazar: el nuevo no se activa y el anterior sigue como estaba.`}
+        {s.tipo === 'activacion_reposicion' && 'Solicitud de legado: la reposición ya se activa al cobrarla, así que no se aprueba aquí. Al rechazar: el nuevo no se activa y el anterior sigue como estaba.'}
         {s.tipo === 'descuento_libre' && 'El descuento libre llega en una fase posterior.'}
       </Typography>
       {ajena ? (
         <Typography role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, p: 2 }}>Lo autoriza el administrador: nadie autoriza lo que pidió o lo que cobró.</Typography>
       ) : (
         <>
-          <Box sx={{ display: 'flex', gap: 3, mb: 3 }}>
-            <Button id="aprobar-solicitud" variant="contained" disabled={ocupado} onClick={() => aprobar.mutate()} sx={{ gap: 2 }}>Aprobar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+          <Box sx={{ display: 'flex', gap: 3, mb: 3, alignItems: 'center', flexWrap: 'wrap' }}>
+            {s.tipo === 'activacion_reposicion'
+              ? <Typography>Se resuelve desde la ficha del TAG (Activar)</Typography>
+              : <Button id="aprobar-solicitud" variant="contained" disabled={ocupado} onClick={() => aprobar.mutate()} sx={{ gap: 2 }}>Aprobar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>}
             <Button variant="outlined" color="error" disabled={ocupado} onClick={() => document.getElementById('rechazo-motivo')?.focus()} sx={{ gap: 2 }}>Rechazar <Tecla>R</Tecla></Button>
           </Box>
           <Campo etiqueta="Rechazar siempre pide motivo" id="rechazo-motivo" multiline minRows={2} placeholder="Por qué se rechaza" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
