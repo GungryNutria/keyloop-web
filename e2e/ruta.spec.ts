@@ -87,6 +87,7 @@ test.describe('Cobro del alta, agregar TAG y confirmación', () => {
     await entrarComo(page, 'caja.norte')
     await page.goto('/alta')
     await page.getByLabel('Nombre', { exact: true }).fill('Rosa Pendiente')
+    await page.getByLabel('Teléfono', { exact: true }).fill('8711234567')
     await page.getByLabel('Unidad (obligatoria)').fill('uno')
     await page.getByRole('option', { name: /UNO-A-102/ }).click()
     await page.keyboard.press('Enter')
@@ -157,26 +158,24 @@ test.describe('Riel: Caja sigue activa dentro de la ficha, la unidad, el cobro y
   })
 })
 
-test('AC-UX-2: el título del cobro sigue a lo que lleva el ticket sin mover el foco ni los controles', async ({ page }) => {
+test('AC-UX-2: el título del cobro sigue a lo que lleva el ticket sin mover los controles de las otras tarjetas', async ({ page }) => {
   await entrarComo(page, 'caja.norte')
   await page.goto('/titular/maria/cobrar')
   await expect(titulo(page)).toHaveText('Cobro')
-  const tarjeta = page.getByRole('group', { name: 'TAG 10000001' })
-  const mas = tarjeta.getByRole('button', { name: 'Un mes más para 10000001' })
-  const posicion = async () => (await mas.boundingBox())!
-  const antes = await posicion()
-  await mas.focus()
+  const mas = page.getByRole('group', { name: 'TAG 10000001' }).getByRole('button', { name: 'Un mes más para 10000001' })
+  const antes = (await mas.boundingBox())!
+  const tarjeta = page.getByRole('group', { name: 'TAG 10000002' })
 
   await tarjeta.getByRole('button', { name: 'Reponer' }).click()
   await expect(titulo(page)).toHaveText('Reposición de TAG')
   await expect(ruta(page)).toHaveText('Caja / María Ejemplo / Reposición de TAG')
-  await page.getByRole('checkbox', { name: /Nuevo TAG/ }).check()
+  await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
   await expect(titulo(page)).toHaveText('Reposición y TAG nuevo')
   await tarjeta.getByRole('button', { name: 'No reponer' }).click()
   await expect(titulo(page)).toHaveText('Venta de TAG nuevo')
-  await page.getByRole('checkbox', { name: /Nuevo TAG/ }).uncheck()
+  await page.getByRole('button', { name: /^Quitar el TAG nuevo/ }).click()
   await expect(titulo(page)).toHaveText('Cobro')
-  expect(await posicion()).toEqual(antes)
+  expect(await mas.boundingBox()).toEqual(antes)
 })
 
 test.describe('Móvil (390 x 844): la ruta es un enlace «‹ pantalla anterior» de 44 px', () => {

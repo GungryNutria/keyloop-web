@@ -1,4 +1,5 @@
 import BlockIcon from '@mui/icons-material/Block'
+import SwapIcon from '@mui/icons-material/SwapHoriz'
 import CancelIcon from '@mui/icons-material/CancelOutlined'
 import CheckIcon from '@mui/icons-material/Check'
 import LogoutIcon from '@mui/icons-material/Logout'
@@ -36,10 +37,11 @@ const SALEN: Record<string, { texto: string; Icono: typeof LogoutIcon }> = {
   SACADO: { texto: 'Salen por SACADO', Icono: LogoutIcon },
   CANCELADO: { texto: 'Salen por CANCELADO', Icono: CancelIcon },
   SUSPENDER: { texto: 'Salen por SUSPENDER', Icono: BlockIcon },
-  PENDIENTE_ACTIVAR: { texto: 'Fuera por PENDIENTE DE ACTIVAR', Icono: LogoutIcon },
+  REPOSICION: { texto: 'Salen por reposición (sácalos a mano de los paneles si no esperan a la carga)', Icono: SwapIcon },
+  PENDIENTE_ACTIVAR: { texto: 'Fuera por TAG sin activar', Icono: LogoutIcon },
   otro: { texto: 'Salen por otra razón', Icono: LogoutIcon },
 }
-const ORDEN_SALEN = ['SACADO', 'CANCELADO', 'SUSPENDER', 'PENDIENTE_ACTIVAR', 'otro']
+const ORDEN_SALEN = ['SACADO', 'CANCELADO', 'REPOSICION', 'SUSPENDER', 'PENDIENTE_ACTIVAR', 'otro']
 const ENTRAN: Record<string, string> = { nuevo: 'TAG nuevo', 'pagó': 'pagó' }
 
 function Grupo({ titulo, icono, cambios, razon }: { titulo: string; icono: ReactNode; cambios: Cambio[]; razon: (c: Cambio) => string }) {
@@ -112,7 +114,7 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
                 {vista.data.entran.length > 0 && <Grupo titulo="Entran" icono={<CheckIcon fontSize="small" aria-hidden="true" />} cambios={vista.data.entran} razon={(c) => ENTRAN[c.motivo] ?? c.motivo} />}
                 {ORDEN_SALEN.filter((k) => salen[k]).map((k) => {
                   const { texto, Icono } = SALEN[k]!
-                  return <Grupo key={k} titulo={texto} icono={<Icono fontSize="small" aria-hidden="true" />} cambios={salen[k]!} razon={() => (k === 'otro' ? 'otra razón' : k)} />
+                  return <Grupo key={k} titulo={texto} icono={<Icono fontSize="small" aria-hidden="true" />} cambios={salen[k]!} razon={(c) => (k === 'otro' ? 'otra razón' : k === 'REPOSICION' ? `reposición${c.reemplazadoPor ? ` · Reemplazado por ${c.reemplazadoPor.numero}` : ''}` : k)} />
                 })}
                 <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
                   <Typography component="h3" sx={{ fontWeight: 700 }}>Totales</Typography>

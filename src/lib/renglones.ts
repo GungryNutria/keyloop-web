@@ -30,7 +30,7 @@ export function textoDeRenglon(r: Renglon, numeroDeExtra?: string): string {
     case 'ciclo':
       return `${tag}Ciclo escolar${r.vigenteHasta ? ` hasta ${formatoMes(r.vigenteHasta)}` : ''}`
     case 'nuevo_tag':
-      return conNumero('Nuevo TAG (tarjeta)')
+      return conNumero('TAG nuevo')
     case 'porta_tag':
       return 'Porta tag'
     case 'reposicion':

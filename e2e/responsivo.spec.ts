@@ -367,24 +367,25 @@ test.describe('Cobro (AC-UX-86)', () => {
     // (2) "Extras" arriba y las casillas apiladas en filas de 44 px.
     const extras = page.getByRole('group', { name: 'Extras' })
     const titulo = (await extras.getByText('Extras', { exact: true }).boundingBox())!
-    const nuevo = (await extras.getByRole('checkbox', { name: /Nuevo TAG/ }).locator('xpath=ancestor::label').boundingBox())!
-    const porta = (await extras.getByRole('checkbox', { name: /Porta tag/ }).locator('xpath=ancestor::label').boundingBox())!
+    const nuevo = (await extras.getByRole('button', { name: 'Agregar TAG nuevo' }).boundingBox())!
+    const porta = (await extras.getByRole('checkbox', { name: /Porta tag suelto/ }).locator('xpath=ancestor::label').boundingBox())!
     expect(nuevo.y).toBeGreaterThanOrEqual(titulo.y + titulo.height)
     expect(porta.y).toBeGreaterThanOrEqual(nuevo.y + nuevo.height - 1)
     expect(porta.y - (nuevo.y + nuevo.height)).toBeLessThan(12)
     expect(nuevo.height).toBeGreaterThanOrEqual(44)
     // (3) renglones de la vista previa y (4) la mensualidad en la tarjeta del TAG.
-    await extras.getByRole('checkbox', { name: /Nuevo TAG/ }).check()
-    await extras.getByRole('checkbox', { name: /Porta tag/ }).check()
+    await extras.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
+    await page.getByLabel('Número del TAG nuevo (8 dígitos)').fill('10000888')
+    await extras.getByRole('checkbox', { name: /Porta tag suelto/ }).check()
     const talon = page.getByRole('region', { name: 'Vista previa del cobro' })
     await expect(talon).toContainText('TAG 10000001 · Mensualidad nov 2026')
     await expect(talon).toContainText('TAG 10000002 · Mensualidades sep–nov 2026 (3)')
-    await expect(talon).toContainText('Nuevo TAG (tarjeta)')
+    await expect(talon).toContainText('TAG nuevo 10000888')
     await expect(talon).toContainText('Porta tag')
     await expect(page.getByRole('group', { name: 'TAG 10000001' })).toContainText('Mensualidad $90.00')
   })
 
-  test('reponer en móvil: los meses empiezan en 0, no hay total sin el número nuevo y el resumen dice a qué TAG va cada cosa', async ({ page }) => {
+  test('reponer en móvil: los meses se conservan, no hay total sin el número nuevo y el resumen dice a qué TAG va cada cosa', async ({ page }) => {
     soloEn('movil')
     await arrancar(page)
     await entrarComo(page, 'caja.norte')
@@ -393,22 +394,21 @@ test.describe('Cobro (AC-UX-86)', () => {
     const barra = barraDeAccion(page, 'Total y confirmar')
     await expect(barra).toContainText('$')
     await tarjeta.getByRole('button', { name: 'Reponer', exact: true }).click()
-    await expect(tarjeta).toContainText('Sin mensualidades: solo se cobra la reposición.')
-    // Sin el número nuevo: total en "—", Confirmar inactivo y la ayuda.
+    // Los meses que llevaba la tarjeta se conservan (FX-5).
+    await expect(tarjeta).toContainText('nov 2026 · Pagado hasta nov 2026')
+    // Sin el número nuevo: total en "—" y la ayuda. Confirmar sigue activo, pero no guarda: lleva el foco al campo.
     await expect(barra).toContainText('Escribe el número del TAG nuevo para ver el total')
     await expect(barra.getByRole('status')).toHaveText('—')
-    await expect(barra.getByRole('button', { name: 'Confirmar' })).toBeDisabled()
+    await barra.getByRole('button', { name: 'Confirmar' }).click()
+    await expect(tarjeta.getByLabel(/Número del TAG nuevo/)).toBeFocused()
     await tarjeta.getByLabel(/Número del TAG nuevo/).fill('24060085')
     const talon = page.getByRole('region', { name: 'Vista previa del cobro' })
     await expect(talon).toContainText('Reposición de TAG 10000001 → 24060085')
-    await expect(talon).not.toContainText('TAG 10000001 · Mensualidad')
+    await expect(talon).toContainText('TAG 10000001 · Mensualidad nov 2026')
+    await expect(talon).toContainText('Al confirmar: 24060085 queda activo y 10000001 se cancela')
     await expect(barra.getByRole('button', { name: 'Confirmar' })).toBeEnabled()
     await expect(barra).not.toContainText('Escribe el número')
-    // Si el cajero sube los meses, el resumen y la tarjeta dicen a qué TAG van.
-    await tarjeta.getByRole('button', { name: 'Un mes más para 10000001' }).click()
-    await expect(tarjeta).toContainText('Los meses se aplican al TAG anterior 10000001')
-    await expect(talon).toContainText('TAG 10000001 · Mensualidad nov 2026 · se aplica al TAG anterior')
-    // Quitar la reposición devuelve los meses propuestos.
+    // Quitar la reposición conserva los meses.
     await tarjeta.getByRole('button', { name: 'No reponer' }).click()
     await expect(tarjeta).toContainText('nov 2026 · Pagado hasta nov 2026')
   })
