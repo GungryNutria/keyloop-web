@@ -362,7 +362,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     const suyos = vista?.renglones.filter((r) => (r.numero === f.numero && r.tipo !== 'reposicion') || (!!nuevoNumero && r.tipo === 'reposicion' && r.numero === nuevoNumero)) ?? []
     const cargoNuevo = f.nuevo ? vista?.renglones.find((r) => r.tipo === 'nuevo_tag')?.precioUnitarioCentavos ?? 0 : 0
     return {
-      importe: vista && suyos.length + (f.nuevo ? 1 : 0) > 0 ? suyos.reduce((s, r) => s + r.importeCentavos, cargoNuevo) : null,
+      importe: suyos.length > 0 ? suyos.reduce((s, r) => s + r.importeCentavos, cargoNuevo) : null,
       tag: vista?.tags.find((t) => t.numero === f.numero),
     }
   }

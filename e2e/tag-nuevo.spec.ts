@@ -269,3 +269,68 @@ test.describe('Móvil (390 x 844)', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   })
 })
+
+// Capturas de la implementación: CAPTURAS=<carpeta> npx playwright test tag-nuevo -g capturas
+test('capturas de T-23', async ({ page }) => {
+  test.skip(!process.env.CAPTURAS, 'solo bajo demanda')
+  test.setTimeout(120_000)
+  const dir = process.env.CAPTURAS!
+  const api = await entrar(page, 'super.norte', (a) => {
+    a.sinTelefono = [
+      { id: 'ana', nombre: 'Ana Prueba', tipo: 'residente', unidad: { id: 'u310', clave: 'UNO-A-310' } },
+      { id: 'jose', nombre: 'José Muestra', tipo: 'residente', unidad: { id: 'u204', clave: 'UNO-A-204' } },
+    ]
+    a.regresos = [
+      { tagId: 'n1', numero: '10000777', pagadoHasta: '2026-10', efecto: 'se_cancela', estadoAdminNuevo: 'cancelado' },
+      { tagId: 'tm2', numero: '10000002', pagadoHasta: '2026-09', efecto: 'vuelve_a_estado', estadoAdminNuevo: 'activo' },
+    ]
+    a.salenCarga = [
+      { tagId: 'tm2', numero: '10000002', titular: 'María Ejemplo', motivo: 'REPOSICION', reemplazadoPor: { tagId: 'n1', numero: '10000777' } },
+      { tagId: 'tx', numero: '10000009', titular: 'Pedro Muestra', motivo: 'SACADO', reemplazadoPor: null },
+    ]
+  })
+  expect(api).toBeTruthy()
+  // Alto suficiente para que la captura muestre todas las tarjetas (el contenido se desplaza dentro de la página).
+  for (const [ancho, alto] of [[1366, 1500], [390, 2200]] as const) {
+    await page.setViewportSize({ width: ancho, height: alto })
+    api.sinTelefono = [
+      { id: 'ana', nombre: 'Ana Prueba', tipo: 'residente', unidad: { id: 'u310', clave: 'UNO-A-310' } },
+      { id: 'jose', nombre: 'José Muestra', tipo: 'residente', unidad: { id: 'u204', clave: 'UNO-A-204' } },
+    ]
+    const foto = (nombre: string) => page.screenshot({ path: `${dir}/t23-${nombre}-${ancho}.png`, fullPage: true })
+    await page.goto('/titular/maria/cobrar')
+    await expect(page.getByRole('group', { name: 'TAG 10000002' })).toBeVisible()
+    await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
+    await nuevoN(page, 1).getByLabel(NUMERO).fill('10000001')
+    await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
+    await nuevoN(page, 2).getByLabel(NUMERO).press('Enter')
+    await foto('tag-nuevo')
+    await page.goto('/titular/maria/cobrar')
+    await expect(page.getByRole('group', { name: 'TAG 10000002' })).toBeVisible()
+    await page.getByRole('group', { name: 'TAG 10000002' }).getByRole('button', { name: 'Reponer', exact: true }).click()
+    await page.getByLabel(/Número del TAG nuevo que repone/).fill('10000777')
+    await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
+    await nuevoN(page, 1).getByLabel(NUMERO).fill('10000888')
+    await expect(talon(page)).toContainText('Al confirmar')
+    await foto('reposicion')
+    await confirmar(page).click()
+    await expect(page.getByRole('region', { name: 'Qué pasó con cada TAG' })).toBeVisible()
+    await foto('confirmacion')
+    await page.getByRole('button', { name: 'Solicitar anulación' }).click()
+    await expect(page.getByRole('region', { name: /Solicitar anulación del ticket/ })).toBeVisible()
+    await foto('anulacion-recuadro')
+    await page.goto('/solicitudes')
+    await expect(page.getByRole('region', { name: 'Detalle de la solicitud' })).toContainText('10000777 se cancelará')
+    await foto('anulacion-bandeja')
+    await page.goto('/carga')
+    await expect(page.getByRole('region', { name: /Salen por reposición/ }).or(page.getByText(/solo.*escritorio|escritorio/i)).first()).toBeVisible()
+    await foto('carga')
+    await page.goto('/reportes/sin-telefono')
+    await expect(page.getByText('2 titulares sin teléfono')).toBeVisible()
+    await foto('sin-telefono')
+    api.sinTelefono = []
+    await page.goto('/reportes/sin-telefono')
+    await expect(page.getByText(/Todos los titulares/)).toBeVisible()
+    await foto('sin-telefono-vacia')
+  }
+})
