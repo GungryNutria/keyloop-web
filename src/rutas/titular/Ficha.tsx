@@ -1,3 +1,5 @@
+import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
+import ArrowRightIcon from '@mui/icons-material/ArrowRight'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -63,6 +65,81 @@ function Seccion({ id, titulo, accion, superficie = true, children }: { id: stri
   )
 }
 
+/** Fecha de baja ("6 dic 2026") de un instante ISO, en la zona de la privada. */
+const diaDeBaja = (instante: string) => formatoFechaHora(instante).split(',')[0]
+const MOTIVO_SIN_DATO = 'Sin motivo'
+const conInicialMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+
+/** "TAGs dados de baja (N)": colapsada por omisión; el botón del encabezado la abre (UX-D8, FX-2 paso 4). */
+function TagsDadosDeBaja({ tags, enTarjetas }: { tags: TagVista[]; enTarjetas: boolean }) {
+  const [abierta, setAbierta] = useState(false)
+  const cuerpo = 'tags-baja-cuerpo'
+  const dato = (t: TagVista) => ({
+    baja: t.bajaEn ? diaDeBaja(t.bajaEn) : '—',
+    motivo: t.motivoEstado ? conInicialMayuscula(t.motivoEstado) : MOTIVO_SIN_DATO,
+    reemplazo: t.reemplazadoPor ? `Reemplazado por ${t.reemplazadoPor.numero}` : '—',
+  })
+  return (
+    <Box component="section" aria-labelledby="sec-tags-baja" sx={{ minWidth: 0, ...SUPERFICIE }}>
+      <Typography id="sec-tags-baja" component="h2" sx={{ m: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.25 }}>
+        <Box component="button" type="button" aria-expanded={abierta} aria-controls={cuerpo} onClick={() => setAbierta((a) => !a)}
+          sx={{ all: 'unset', boxSizing: 'border-box', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, px: 4, minHeight: 44, cursor: 'pointer', borderRadius: 1.5,
+            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
+          <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+            {abierta ? <ArrowDropDownIcon aria-hidden="true" /> : <ArrowRightIcon aria-hidden="true" />}
+            TAGs dados de baja ({tags.length})
+          </Box>
+          <Box component="span" aria-hidden="true" sx={{ fontSize: 14, fontWeight: 400, color: 'text.secondary' }}>{abierta ? 'Ocultar' : 'Mostrar'}</Box>
+        </Box>
+      </Typography>
+      <Box id={cuerpo} hidden={!abierta}>
+        {abierta && (enTarjetas ? (
+          <Box sx={{ px: 3, pb: 3 }}>
+            <ListaDeTarjetas etiqueta="TAGs dados de baja">
+              {tags.map((t) => {
+                const d = dato(t)
+                return (
+                  <TarjetaDeLista key={t.id} titulo={t.numero} indicadores={<EstadoAdministrativo estado={t.estadoAdmin} />}
+                    pares={[['Baja', d.baja], ['Motivo', d.motivo], ...(t.reemplazadoPor ? [['Reemplazo', d.reemplazo] as [string, string]] : [])]} />
+                )
+              })}
+            </ListaDeTarjetas>
+          </Box>
+        ) : (
+          <Table aria-label="TAGs dados de baja" sx={{ '& .MuiTableCell-root': { px: 2 }, '& .MuiTableCell-root:first-of-type': { pl: 4 }, '& .MuiTableCell-root:last-of-type': { pr: 4 } }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>TAG</TableCell>
+                <TableCell>Baja</TableCell>
+                <TableCell>Motivo</TableCell>
+                <TableCell>Reemplazo</TableCell>
+                <TableCell align="right">Estado</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {tags.map((t) => {
+                const d = dato(t)
+                return (
+                  <TableRow key={t.id} sx={{ height: 48 }}>
+                    <TableCell sx={MONO}>{t.numero}</TableCell>
+                    <TableCell>{d.baja}</TableCell>
+                    <TableCell>{d.motivo}</TableCell>
+                    <TableCell>{d.reemplazo}</TableCell>
+                    <TableCell align="right"><EstadoAdministrativo estado={t.estadoAdmin} /></TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        ))}
+      </Box>
+    </Box>
+  )
+}
+
+/** "Reemplaza a 10000002" en la línea secundaria del TAG nuevo. */
+const reemplazaA = (t: TagVista) => (t.reemplazaA ? `Reemplaza a ${t.reemplazaA.numero}` : null)
+
 /** "Más acciones del titular": 44 × 44. "Dar de baja" va al final, en color de error. */
 function MenuDelTitular({ onBaja }: { onBaja: () => void }) {
   const [ancla, setAncla] = useState<HTMLElement | null>(null)
@@ -126,7 +203,10 @@ export function FichaTitular() {
   const f = ficha.data
 
   const puedeCompletar = f.estado === 'activo'
-  const sinTags = f.tags.length === 0
+  // REQ-21: "TAGs" lleva los activos y los SACADOS (y el legado pendiente); los CANCELADOS van aparte.
+  const tagsVigentes = f.tags.filter((t) => t.estadoAdmin !== 'cancelado')
+  const tagsDeBaja = f.tags.filter((t) => t.estadoAdmin === 'cancelado')
+  const sinTags = tagsVigentes.length === 0
   const releer = () => void clientes.invalidateQueries({ queryKey: ['titular', id] })
   const dato = (campo: CampoCompletable, valor: string | null, opciones: { marcar: boolean; textoVacio?: string; completar?: boolean }) => (
     <ValorCompletable campo={campo} clave={campo} valor={valor} marcar={opciones.marcar} textoVacio={opciones.textoVacio}
@@ -245,7 +325,7 @@ export function FichaTitular() {
         </Seccion>
       </Box>
 
-      <Seccion id="sec-tags" titulo={`TAGs (${f.tags.length})`} superficie={!tagsEnTarjetas || sinTags}
+      <Seccion id="sec-tags" titulo={`TAGs (${tagsVigentes.length})`} superficie={!tagsEnTarjetas || sinTags}
         accion={!sinTags && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} onClick={() => navegar(`/titular/${id}/agregar-tag`)} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar TAG</Button> : undefined}>
         {sinTags ? (
           <Box sx={{ ...FILA, justifyContent: 'space-between', py: 2 }}>
@@ -255,10 +335,11 @@ export function FichaTitular() {
         ) : (
           tagsEnTarjetas ? (
             <ListaDeTarjetas etiqueta="TAGs del titular">
-              {f.tags.map((t) => (
+              {tagsVigentes.map((t) => (
                 <TarjetaDeLista
                   key={t.id}
                   titulo={t.numero}
+                  nota={reemplazaA(t) ?? undefined}
                   indicadores={<><EstadoCobranza estado={t.estadoCobranza} /><EstadoAdministrativo estado={t.estadoAdmin} /></>}
                   extra={
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
@@ -289,9 +370,12 @@ export function FichaTitular() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {f.tags.map((t) => (
+              {tagsVigentes.map((t) => (
                 <TableRow key={t.id} sx={{ height: 48 }}>
-                  <TableCell sx={MONO}>{t.numero}</TableCell>
+                  <TableCell sx={MONO}>
+                    {t.numero}
+                    {reemplazaA(t) && <Box component="span" sx={{ display: 'block', fontSize: 12, lineHeight: '16px', color: 'text.secondary', fontFamily: (tema) => tema.typography.fontFamily }}>{reemplazaA(t)}</Box>}
+                  </TableCell>
                   <TableCell>{t.vehiculo?.descripcion}</TableCell>
                   <TableCell>
                     <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
@@ -322,9 +406,11 @@ export function FichaTitular() {
         )}
       </Seccion>
 
+      {tagsDeBaja.length > 0 && <TagsDadosDeBaja tags={tagsDeBaja} enTarjetas={tagsEnTarjetas} />}
+
       {f.tags.some((t) => t.estadoAdmin === 'pendiente_activar') && (
         <Typography role="note" variant="body2" sx={{ color: 'text.secondary' }}>
-          {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} queda pendiente de activar hasta que un supervisor lo apruebe (Solicitudes). Si lo aprueba, queda activo y el TAG anterior pasa a CANCELADO con motivo "reposición"; si lo rechaza con motivo, no se activa y el anterior sigue como estaba. Hasta entonces queda fuera de la carga al panel.
+          {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} quedó pendiente de activar antes de que la reposición dejara el TAG nuevo activo al cobrar. Un supervisor lo resuelve a mano. Hasta entonces queda fuera de la carga al panel.
         </Typography>
       )}
 
