@@ -10,7 +10,7 @@ import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { Ruta } from '../../componentes/Ruta'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
-import { EstadoCobranza } from '../../componentes/Indicadores'
+import { EstadoAdministrativo, EstadoCobranza } from '../../componentes/Indicadores'
 import { Tecla } from '../../componentes/Tecla'
 import { descargarArchivo } from '../../lib/descarga'
 import { formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
@@ -19,9 +19,9 @@ import { textoDeRenglon } from '../../lib/renglones'
 import { useBajoMd } from '../../lib/medidas'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
-import { claveSolicitudes, useSolicitudes } from '../solicitudes/datos'
+import { claveSolicitudes, textoDeRegreso, useSolicitudes } from '../solicitudes/datos'
 import { useAtajo } from '../shell/Shell'
-import { useTicket } from './datos'
+import { useTicket, type TicketCreado } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 type Impresion = 'inactivo' | 'enviando' | 'enviado' | 'fallo'
@@ -32,10 +32,11 @@ export function Confirmacion() {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   const ticket = useTicket(id)
-  const { state } = useLocation() as { state: { reposicionPendiente?: { numero: string }[] } | null }
+  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados'] } | null }
   // Con `state` el ticket acaba de cobrarse (imprime solo); sin él es "Ver ticket" desde la ficha.
   const nuevo = state !== null
-  const pendientes = state?.reposicionPendiente ?? []
+  // Qué pasó con cada TAG sale de la respuesta del cobro: solo se conoce al llegar de cobrar (REQ-26, REQ-28).
+  const creados = state?.tagsCreados ?? []
   const clientes = useQueryClient()
   const pendiente = useSolicitudes({ estado: 'pendiente' }).data?.items.find((x) => x.ticketId === id && x.tipo === 'anulacion')
   const [anulando, setAnulando] = useState(false)
@@ -89,17 +90,42 @@ export function Confirmacion() {
               <Typography variant="body2">Motivo: {t.anuladoMotivo}</Typography>
             </Box>
           )}
-          {pendiente && <Typography role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, p: 2, mb: 2 }}>Anulación pendiente: la pidió {pendiente.solicitadaPor.nombre} ({pendiente.motivo}). El ticket sigue vigente y cuenta mientras no se autorice.</Typography>}
+          {pendiente && (
+            <Typography role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, p: 2, mb: 2 }}>
+              Anulación pendiente: la pidió {pendiente.solicitadaPor.nombre} ({pendiente.motivo}). El ticket sigue vigente y cuenta mientras no se autorice.
+              {pendiente.regresos.length > 0 && <> Si se autoriza: {pendiente.regresos.map(textoDeRegreso).join(' · ')}.</>}
+            </Typography>
+          )}
           <Typography variant="body2" color="primary">{nuevo ? 'Ticket guardado' : 'Ticket'}</Typography>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 3 }}>
             <Typography variant="cifra" component="h1" sx={{ fontSize: 40 }}>Folio {t.folio}</Typography>
             <Typography variant="body2" color="text.secondary">{formatoFechaHora(t.fecha)}</Typography>
           </Box>
           <Typography sx={{ my: 2 }}>{titular.nombre}</Typography>
-          {pendientes.length > 0 && (
-            <Typography role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, p: 2, mb: 2 }}>
-              Reposición cobrada: folio {t.folio}. {pendientes.length === 1 ? `El TAG ${pendientes[0]!.numero} queda` : `Los TAGs ${pendientes.map((p) => p.numero).join(', ')} quedan`} pendiente de activar hasta que un supervisor lo apruebe; el anterior sigue activo como estaba.
-            </Typography>
+          {creados.length > 0 && (
+            <Box component="section" aria-label="Qué pasó con cada TAG" sx={{ borderTop: 1, borderBottom: 1, borderColor: 'hairline', py: 2, my: 2, display: 'grid', gap: 1.5 }}>
+              <Typography variant="subtitle2" component="h2">Qué pasó con cada TAG</Typography>
+              {creados.flatMap((c) => {
+                const nuevoTag = t.tags.find((x) => x.numero === c.numero)
+                const hasta = (c.pagadoHasta ?? nuevoTag?.pagadoHastaNuevo) ? `Pagado hasta ${formatoMes((c.pagadoHasta ?? nuevoTag?.pagadoHastaNuevo)!)}` : 'Sin pago'
+                return [
+                  <Box key={c.tagId}>
+                    <Typography>
+                      <span style={MONO}>{c.numero}</span> · {c.origen === 'nuevo' ? 'TAG nuevo · activo' : `activo · Reemplaza a ${c.reemplazaA?.numero ?? ''}`}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">{hasta}{c.origen === 'nuevo' ? ' · entra en la siguiente carga' : ''}</Typography>
+                  </Box>,
+                  ...(c.reemplazaA ? [
+                    <Box key={`${c.tagId}-anterior`}>
+                      <Typography sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={MONO}>{c.reemplazaA.numero}</span> <EstadoAdministrativo estado="cancelado" /> · reposición
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">Sale en la siguiente carga</Typography>
+                    </Box>,
+                  ] : []),
+                ]
+              })}
+            </Box>
           )}
           {t.renglones.map((r, i) => {
             const tag = t.tags.find((x) => x.tagId === r.tagId)
@@ -149,8 +175,25 @@ export function Confirmacion() {
         {anulando && (
           <Box component="section" aria-label={`Solicitar anulación del ticket ${t.folio}`} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, boxShadow: 8 }}>
             <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 1 }}>Solicitar anulación del ticket {t.folio}</Typography>
-            <Typography>Si se autoriza, cada TAG regresa a:</Typography>
-            {t.tags.map((x) => <Typography key={x.numero} sx={MONO}>{x.numero} pagado hasta {x.pagadoHastaAnterior ? formatoMes(x.pagadoHastaAnterior) : 'sin pago'}</Typography>)}
+            {creados.length > 0 ? (
+              <>
+                {/* REQ-29: lo que pasará con cada TAG que este ticket creó o repuso. */}
+                <Typography>Si se autoriza:</Typography>
+                {creados.flatMap((c) => {
+                  const anterior = c.reemplazaA && t.tags.find((x) => x.numero === c.reemplazaA!.numero)
+                  return [
+                    <Typography key={c.numero}><span style={MONO}>{c.numero}</span> se cancelará</Typography>,
+                    ...(c.reemplazaA ? [<Typography key={c.reemplazaA.numero}><span style={MONO}>{c.reemplazaA.numero}</span> vuelve a su estado anterior{anterior ? ` con pagado hasta ${anterior.pagadoHastaAnterior ? formatoMes(anterior.pagadoHastaAnterior) : 'sin pago'}` : ''}</Typography>] : []),
+                  ]
+                })}
+                {t.tags.filter((x) => !creados.some((c) => c.numero === x.numero || c.reemplazaA?.numero === x.numero)).map((x) => <Typography key={x.numero}><span style={MONO}>{x.numero}</span> regresa a pagado hasta {x.pagadoHastaAnterior ? formatoMes(x.pagadoHastaAnterior) : 'sin pago'}</Typography>)}
+              </>
+            ) : (
+              <>
+                <Typography>Si se autoriza, cada TAG regresa a:</Typography>
+                {t.tags.map((x) => <Typography key={x.numero}><span style={MONO}>{x.numero}</span> pagado hasta {x.pagadoHastaAnterior ? formatoMes(x.pagadoHastaAnterior) : 'sin pago'}</Typography>)}
+              </>
+            )}
             <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>Mientras esté pendiente, el ticket sigue vigente y cuenta.</Typography>
             <Campo etiqueta="Motivo (obligatorio)" autoFocus multiline minRows={2} placeholder="Por qué se anula" value={motivo} onChange={(e) => setMotivo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setAnulando(false) }} />
             {mensajeDe(solicitar.error) && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(solicitar.error)}</Typography>}

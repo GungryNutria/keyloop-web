@@ -164,10 +164,10 @@ export function FichaTitular() {
   const rol = useSesion().data?.usuario.rol
   const supervisa = rol === 'supervisor' || rol === 'administrador'
   const clientes = useQueryClient()
-  const [accion, setAccion] = useState<{ tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' } | 'baja' | 'editar' | null>(null)
+  const [accion, setAccion] = useState<{ tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' | 'activar' } | 'baja' | 'editar' | null>(null)
   const refrescar = () => { void clientes.invalidateQueries({ queryKey: ['titular', id] }); setAccion(null) }
   const estado = useMutation({
-    mutationFn: ({ tag, tipo, motivo }: { tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar'; motivo: string }) =>
+    mutationFn: ({ tag, tipo, motivo }: { tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' | 'activar'; motivo: string }) =>
       exigir(api.POST('/api/v1/tags/{id}/estado', { params: { path: { id: tag.id } }, body: { accion: tipo, motivo } })),
     onSuccess: refrescar,
   })
@@ -409,9 +409,14 @@ export function FichaTitular() {
       {tagsDeBaja.length > 0 && <TagsDadosDeBaja tags={tagsDeBaja} enTarjetas={tagsEnTarjetas} />}
 
       {f.tags.some((t) => t.estadoAdmin === 'pendiente_activar') && (
-        <Typography role="note" variant="body2" sx={{ color: 'text.secondary' }}>
-          {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} quedó pendiente de activar antes de que la reposición dejara el TAG nuevo activo al cobrar. Un supervisor lo resuelve a mano. Hasta entonces queda fuera de la carga al panel.
-        </Typography>
+        <Box role="note" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} quedó pendiente de activar antes de que la reposición dejara el TAG nuevo activo al cobrar. Un supervisor lo resuelve a mano. Hasta entonces queda fuera de la carga al panel.
+          </Typography>
+          {supervisa && activo && f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => (
+            <Button key={t.id} variant="outlined" size="small" onClick={() => setAccion({ tag: t, tipo: 'activar' })} aria-label={`Activar el TAG ${t.numero}`}>Activar</Button>
+          ))}
+        </Box>
       )}
 
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: f.datosFiscales.length > 0 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)' }, gap: 'inherit', alignItems: 'start' }}>
@@ -477,14 +482,15 @@ export function FichaTitular() {
       </Box>
       {accion && accion !== 'baja' && accion !== 'editar' && (
         <DialogoMotivo
-          titulo={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar' }[accion.tipo]} el TAG ${accion.tag.numero}`}
+          titulo={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar', activar: 'Activar' }[accion.tipo]} el TAG ${accion.tag.numero}`}
           texto={{
             sacar: 'Sale de la siguiente carga al panel. Su estado de cobranza sigue calculándose. Un supervisor puede reintegrarlo.',
             reintegrar: 'Vuelve a entrar en la carga al panel y se puede cobrar de nuevo. Solo aparece en TAGs SACADOS.',
             cancelar: 'Se cancela y no se puede reintegrar. Sale de la carga al panel; su historial se conserva.',
+            activar: 'Queda activo y entra en la siguiente carga al panel. Se cobra con normalidad.',
           }[accion.tipo]}
-          etiquetaAccion={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar' }[accion.tipo]} TAG`}
-          placeholder={{ sacar: 'Por qué sale el TAG', reintegrar: 'Por qué se reintegra', cancelar: 'Por qué se cancela' }[accion.tipo]}
+          etiquetaAccion={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar', activar: 'Activar' }[accion.tipo]} TAG`}
+          placeholder={{ sacar: 'Por qué sale el TAG', reintegrar: 'Por qué se reintegra', cancelar: 'Por qué se cancela', activar: 'Por qué se activa' }[accion.tipo]}
           cargando={estado.isPending}
           error={mensajeDe(estado.error)}
           onConfirmar={(motivo) => estado.mutate({ tag: accion.tag, tipo: accion.tipo, motivo })}
