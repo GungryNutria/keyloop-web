@@ -19,7 +19,7 @@ function Ficha({ guardar, conflicto }: { guardar: (c: string, v: string) => Prom
     <ThemeProvider theme={tema}>
       <AvisosProvider>
         <dl>
-          <dt>Celular</dt>
+          <dt>Teléfono</dt>
           <dd>
             <ValorCompletable campo="celular" clave="celular" valor={celular} marcar puedeCompletar onConflicto={conflicto ?? (() => undefined)}
               onGuardar={async (v) => { await guardar('celular', v); setCelular(v) }} />
@@ -40,17 +40,17 @@ describe('Completar en línea', () => {
   it('muestra "Falta dato" con Completar nombrado por el campo', () => {
     render(<Ficha guardar={vi.fn()} />)
     expect(screen.getAllByText('Falta dato')).toHaveLength(2)
-    expect(screen.getByRole('button', { name: 'Completar celular' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Completar teléfono' })).toBeTruthy()
   })
 
   it('Enter guarda solo ese campo y el foco pasa al siguiente Completar', async () => {
     const guardar = vi.fn().mockResolvedValue(undefined)
     render(<Ficha guardar={guardar} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Completar celular' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Completar teléfono' }))
     await userEvent.keyboard('871 000 0060{Enter}')
     await waitFor(() => expect(guardar).toHaveBeenCalledWith('celular', '8710000060'))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Completar tenencia' })).toBe(document.activeElement))
-    expect(screen.queryByRole('button', { name: 'Completar celular' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Completar teléfono' })).toBeNull()
   })
 
   it('al guardar el último dato, el foco va a la acción principal', async () => {
@@ -59,7 +59,7 @@ describe('Completar en línea', () => {
     await userEvent.selectOptions(screen.getByLabelText('tenencia'), 'inquilino')
     await userEvent.keyboard('{Enter}')
     await waitFor(() => expect(screen.getByText('Inquilino')).toBeTruthy())
-    await userEvent.click(screen.getByRole('button', { name: 'Completar celular' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Completar teléfono' }))
     await userEvent.keyboard('8710000060{Enter}')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Agregar TAG' })).toBe(document.activeElement))
   })
@@ -67,18 +67,18 @@ describe('Completar en línea', () => {
   it('Esc cancela sin guardar y devuelve el foco a Completar', async () => {
     const guardar = vi.fn()
     render(<Ficha guardar={guardar} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Completar celular' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Completar teléfono' }))
     await userEvent.keyboard('8710000060{Escape}')
     expect(guardar).not.toHaveBeenCalled()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Completar celular' })).toBe(document.activeElement))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Completar teléfono' })).toBe(document.activeElement))
   })
 
   it('un celular de 9 dígitos se rechaza junto al campo, sin llamar a la API', async () => {
     const guardar = vi.fn()
     render(<Ficha guardar={guardar} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Completar celular' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Completar teléfono' }))
     await userEvent.keyboard('871000006{Enter}')
-    expect((await screen.findByRole('alert')).textContent).toBe('El celular tiene 10 dígitos.')
+    expect((await screen.findByRole('alert')).textContent).toBe('Escriba un teléfono de 10 dígitos')
     expect(guardar).not.toHaveBeenCalled()
   })
 
@@ -86,7 +86,7 @@ describe('Completar en línea', () => {
     const conflicto = vi.fn()
     const guardar = vi.fn().mockRejectedValue(new ErrorDeApi(409, { codigo: 'DATO_YA_CAPTURADO', mensaje: 'Ese dato ya está capturado: cambiarlo lo hace un supervisor.' }))
     render(<Ficha guardar={guardar} conflicto={conflicto} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Completar celular' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Completar teléfono' }))
     await userEvent.keyboard('8710000060{Enter}')
     await waitFor(() => expect(conflicto).toHaveBeenCalled())
     expect(screen.getByRole('alert').textContent).toContain('ya está capturado')

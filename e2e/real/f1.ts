@@ -38,7 +38,7 @@ export async function altaCobrada(page: Page) {
   await page.getByRole('heading', { name: 'Caja', level: 1 }).click()
   await page.keyboard.press('Alt+KeyN')
   await page.getByLabel('Nombre', { exact: true }).fill(nombre)
-  await page.getByLabel('Celular (opcional, 10 dígitos)').fill('5555500301')
+  await page.getByLabel('Teléfono').fill('5555500301')
   await page.getByLabel('Edificio o torre').fill('T26')
   await page.getByLabel('Depto o casa').fill(sufijo())
   await page.getByRole('button', { name: 'Crear unidad' }).click()

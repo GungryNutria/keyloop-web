@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { celularValido, limpiarCelular, normalizarCorreo } from './validar'
+import { celularValido, errorCelular, limpiarCelular, normalizarCorreo } from './validar'
 
 describe('celular', () => {
   it('acepta 10 dígitos, con o sin espacios', () => {
@@ -11,6 +11,10 @@ describe('celular', () => {
     expect(celularValido('871000006')).toBe(false)
     expect(celularValido('87100000600')).toBe(false)
     expect(celularValido('87100000ab')).toBe(false)
+    expect(celularValido('0'.repeat(10))).toBe(false)
+    expect(errorCelular('0'.repeat(10))).toBe('Escriba el teléfono real del titular')
+    expect(errorCelular('871000006')).toBe('Escriba un teléfono de 10 dígitos')
+    expect(errorCelular('871 000 0060')).toBeNull()
   })
 })
 

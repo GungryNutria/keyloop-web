@@ -6,7 +6,7 @@ describe('validarCampo (completar un dato vacío)', () => {
     expect(validarCampo('placas', '   ')).toEqual({ error: 'Escribe el dato o cancela.' })
   })
   it('valida el celular y lo entrega sin espacios', () => {
-    expect(validarCampo('celular', '871000006')).toEqual({ error: 'El celular tiene 10 dígitos.' })
+    expect(validarCampo('celular', '871000006')).toEqual({ error: 'Escriba un teléfono de 10 dígitos' })
     expect(validarCampo('celular', '871 000 0060')).toEqual({ valor: '8710000060' })
   })
   it('valida y normaliza el correo', () => {
