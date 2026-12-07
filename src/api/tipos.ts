@@ -116,38 +116,6 @@ export interface paths {
         patch: operations["UsuariosController_editar_v1"];
         trace?: never;
     };
-    "/api/v1/plataforma/empresas": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["PlataformaController_listar_v1"];
-        put?: never;
-        post: operations["PlataformaController_crear_v1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/plataforma/empresas/{id}/privadas": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["PlataformaController_listarPrivadas_v1"];
-        put?: never;
-        post: operations["PlataformaController_crearPrivada_v1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/privadas": {
         parameters: {
             query?: never;
@@ -157,7 +125,7 @@ export interface paths {
         };
         get: operations["PrivadasController_listar_v1"];
         put?: never;
-        post?: never;
+        post: operations["PrivadasController_crear_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -804,6 +772,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/residente/acceso/correo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccesoResidenteController_correo_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/acceso/codigo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccesoResidenteController_codigo_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/acceso/verificar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccesoResidenteController_verificar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/acceso/contrasena": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccesoResidenteController_contrasena_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/sesion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccesoResidenteController_entrar_v1"];
+        delete: operations["AccesoResidenteController_salir_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/yo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AccesoResidenteController_yo_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/sesion/titular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["AccesoResidenteController_elegirTitular_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/inicio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ResidenteController_inicio_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/tags/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ResidenteController_tag_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/vehiculos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ResidenteController_vehiculos_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/perfil": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ResidenteController_perfil_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ResidenteController_logo_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/completar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ResidenteController_completar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/vehiculos/{id}/completar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ResidenteController_completarVehiculo_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/cuenta/eliminar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ResidenteController_eliminar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -816,7 +1024,7 @@ export interface components {
             id: string;
             nombre: string;
             /** @enum {string} */
-            rol: "cajero" | "supervisor" | "administrador" | "operador";
+            rol: "cajero" | "supervisor" | "administrador";
         };
         EmpresaSesionDto: {
             id: string;
@@ -833,7 +1041,7 @@ export interface components {
         };
         SesionVistaDto: {
             usuario: components["schemas"]["UsuarioSesionDto"];
-            empresa: components["schemas"]["EmpresaSesionDto"] | null;
+            empresa: components["schemas"]["EmpresaSesionDto"];
             privadas: components["schemas"]["PrivadaSesionDto"][];
             privadaActiva: components["schemas"]["PrivadaActivaDto"] | null;
             requiereElegirPrivada: boolean;
@@ -852,7 +1060,9 @@ export interface components {
         EntradaBitacoraDto: {
             id: number;
             en: string;
-            usuarioId: string;
+            usuarioId: string | null;
+            /** @enum {string} */
+            autor: "residente" | "usuario";
             autorizoId: string | null;
             privadaId: string | null;
             entidad: string;
@@ -893,29 +1103,6 @@ export interface components {
             contrasena?: string;
             activo?: boolean;
         };
-        EmpresaDto: {
-            id: string;
-            nombre: string;
-            estado: string;
-        };
-        PrimerAdminDto: {
-            usuario: string;
-            nombre: string;
-            contrasenaInicial: string;
-        };
-        CrearEmpresaDto: {
-            nombre: string;
-            admin: components["schemas"]["PrimerAdminDto"];
-        };
-        IdCreadoDto: {
-            id: string;
-        };
-        PrivadaEmpresaDto: {
-            id: string;
-            nombre: string;
-            estado: string;
-            organizacionCarga: string;
-        };
         CrearPrivadaDto: {
             nombre: string;
             organizacionCarga: string;
@@ -924,6 +1111,9 @@ export interface components {
             modalidadCobro: string;
             /** Format: uuid */
             copiarConfiguracionDe?: string;
+        };
+        IdCreadoDto: {
+            id: string;
         };
         TarifaDto: {
             id: string;
@@ -1234,7 +1424,9 @@ export interface components {
         };
         HistorialTagDto: {
             en: string;
-            usuarioId: string;
+            usuarioId: string | null;
+            /** @enum {string} */
+            autor: "residente" | "usuario";
             accion: string;
             antes: Record<string, never>;
             despues: Record<string, never>;
@@ -1462,7 +1654,7 @@ export interface components {
         };
         ResultadoBusquedaDto: {
             /** @enum {string} */
-            tipo: "ticket" | "titular" | "tag" | "vehiculo" | "unidad" | "marbete";
+            tipo: "titular" | "ticket" | "tag" | "vehiculo" | "unidad" | "marbete";
             id: string;
             titulo: string;
             coincide: string;
@@ -1634,6 +1826,158 @@ export interface components {
             id: string;
             estado: string;
             conteos: components["schemas"]["ConteosDto"];
+        };
+        CorreoDto: {
+            correo: string;
+        };
+        SiguientePasoDto: {
+            /** @enum {string} */
+            siguiente: "contrasena" | "codigo" | "no_registrado";
+            correoEnmascarado?: string;
+            reenviarEnSegundos?: number;
+            venceEnSegundos?: number;
+        };
+        SolicitarCodigoDto: {
+            correo: string;
+            /** @enum {string} */
+            proposito: "activar" | "recuperar";
+        };
+        CodigoEnviadoDto: {
+            correoEnmascarado: string;
+            reenviarEnSegundos: number;
+            venceEnSegundos: number;
+        };
+        VerificarCodigoDto: {
+            correo: string;
+            /** @enum {string} */
+            proposito: "activar" | "recuperar";
+            codigo: string;
+        };
+        VerificacionDto: {
+            verificacion: string;
+        };
+        CrearContrasenaDto: {
+            correo: string;
+            /** @enum {string} */
+            proposito: "activar" | "recuperar";
+            verificacion: string;
+            contrasena: string;
+        };
+        TitularBreveDto: {
+            id: string;
+            nombre: string;
+            privada: {
+                id: string;
+                nombre: string;
+            };
+            unidad: string | null;
+        };
+        SesionResidenteDto: {
+            token: string;
+            requiereElegirTitular: boolean;
+            correo: string;
+            titulares: components["schemas"]["TitularBreveDto"][];
+            titularActivoId: string | null;
+        };
+        EntrarResidenteDto: {
+            correo: string;
+            contrasena: string;
+        };
+        YoDto: {
+            correo: string;
+            titulares: components["schemas"]["TitularBreveDto"][];
+            titularActivoId: string | null;
+        };
+        ElegirTitularDto: {
+            /** Format: uuid */
+            titularId: string;
+        };
+        FaltanteDto: {
+            /** @enum {string} */
+            campo: "celular" | "tenencia" | "marcaModelo" | "placas";
+            vehiculoId?: string;
+            vehiculo?: string;
+        };
+        VehiculoDeTagResidenteDto: {
+            id: string;
+            marcaModelo: string | null;
+            placas: string | null;
+        };
+        TagResidenteDto: {
+            id: string;
+            numero: string;
+            /** @enum {string} */
+            estadoCobranza: "OK" | "AVISAR" | "MOROSO" | "SUSPENDER" | "SIN_PAGO";
+            /** @enum {string} */
+            estadoAdmin: "activo" | "sacado" | "pendiente_activar";
+            pagadoHasta: string | null;
+            venceEl: string | null;
+            suspendeEl: string | null;
+            sinCobro: boolean;
+            vehiculo: components["schemas"]["VehiculoDeTagResidenteDto"] | null;
+        };
+        InicioDto: {
+            nombre: string;
+            privada: {
+                nombre: string;
+                tieneLogo: boolean;
+            };
+            faltantes: components["schemas"]["FaltanteDto"][];
+            tags: components["schemas"]["TagResidenteDto"][];
+        };
+        PagoResidenteDto: {
+            mes: string;
+            folio: number;
+            fecha: string;
+        };
+        TagDetalleResidenteDto: {
+            id: string;
+            numero: string;
+            /** @enum {string} */
+            estadoCobranza: "OK" | "AVISAR" | "MOROSO" | "SUSPENDER" | "SIN_PAGO";
+            /** @enum {string} */
+            estadoAdmin: "activo" | "sacado" | "pendiente_activar";
+            pagadoHasta: string | null;
+            venceEl: string | null;
+            suspendeEl: string | null;
+            sinCobro: boolean;
+            vehiculo: components["schemas"]["VehiculoDeTagResidenteDto"] | null;
+            unidad: string | null;
+            ultimosPagos: components["schemas"]["PagoResidenteDto"][];
+        };
+        VehiculoResidenteDto: {
+            id: string;
+            marcaModelo: string | null;
+            placas: string | null;
+            marbete: {
+                folio: string;
+            };
+            tags: {
+                id: string;
+                numero: string;
+            }[];
+        };
+        PerfilResidenteDto: {
+            nombre: string;
+            correo: string;
+            celular: string | null;
+            unidad: string | null;
+            /** @enum {string|null} */
+            tenencia: "propietario" | "inquilino" | null;
+            privada: {
+                nombre: string;
+            };
+        };
+        CompletarResidenteDto: {
+            celular?: string;
+            tenencia?: string;
+        };
+        CompletarVehiculoResidenteDto: {
+            marcaModelo?: string;
+            placas?: string;
+        };
+        EliminarCuentaDto: {
+            contrasena: string;
         };
     };
     responses: never;
@@ -1859,94 +2203,6 @@ export interface operations {
             };
         };
     };
-    PlataformaController_listar_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EmpresaDto"][];
-                };
-            };
-        };
-    };
-    PlataformaController_crear_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CrearEmpresaDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IdCreadoDto"];
-                };
-            };
-        };
-    };
-    PlataformaController_listarPrivadas_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PrivadaEmpresaDto"][];
-                };
-            };
-        };
-    };
-    PlataformaController_crearPrivada_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CrearPrivadaDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IdCreadoDto"];
-                };
-            };
-        };
-    };
     PrivadasController_listar_v1: {
         parameters: {
             query?: never;
@@ -1962,6 +2218,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrivadaSesionDto"][];
+                };
+            };
+        };
+    };
+    PrivadasController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearPrivadaDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdCreadoDto"];
                 };
             };
         };
@@ -3129,6 +3408,346 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ConfirmadaDto"];
                 };
+            };
+        };
+    };
+    AccesoResidenteController_correo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorreoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiguientePasoDto"];
+                };
+            };
+        };
+    };
+    AccesoResidenteController_codigo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SolicitarCodigoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodigoEnviadoDto"];
+                };
+            };
+        };
+    };
+    AccesoResidenteController_verificar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerificarCodigoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificacionDto"];
+                };
+            };
+        };
+    };
+    AccesoResidenteController_contrasena_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearContrasenaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SesionResidenteDto"];
+                };
+            };
+        };
+    };
+    AccesoResidenteController_entrar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntrarResidenteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SesionResidenteDto"];
+                };
+            };
+        };
+    };
+    AccesoResidenteController_salir_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AccesoResidenteController_yo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YoDto"];
+                };
+            };
+        };
+    };
+    AccesoResidenteController_elegirTitular_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ElegirTitularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YoDto"];
+                };
+            };
+        };
+    };
+    ResidenteController_inicio_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InicioDto"];
+                };
+            };
+        };
+    };
+    ResidenteController_tag_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagDetalleResidenteDto"];
+                };
+            };
+        };
+    };
+    ResidenteController_vehiculos_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehiculoResidenteDto"][];
+                };
+            };
+        };
+    };
+    ResidenteController_perfil_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerfilResidenteDto"];
+                };
+            };
+        };
+    };
+    ResidenteController_logo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    ResidenteController_completar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompletarResidenteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerfilResidenteDto"];
+                };
+            };
+        };
+    };
+    ResidenteController_completarVehiculo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompletarVehiculoResidenteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehiculoResidenteDto"];
+                };
+            };
+        };
+    };
+    ResidenteController_eliminar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EliminarCuentaDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

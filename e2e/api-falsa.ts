@@ -13,7 +13,7 @@ const PRIVADAS = {
   poniente: { id: '33333333-3333-4333-8333-333333333333', nombre: 'Demo Poniente' },
 }
 
-type Rol = 'cajero' | 'supervisor' | 'administrador' | 'operador'
+type Rol = 'cajero' | 'supervisor' | 'administrador'
 interface Persona {
   id: string
   nombre: string
@@ -105,14 +105,17 @@ export class ApiFalsa {
   nombreDeCobro: string | null = null
   /** Ticket 't0' anulado, con quién lo pidió y quién lo autorizó. */
   t0Anulado = false
+  /** Cuerpos recibidos por POST /privadas (alta por el administrador, spec 003 T-13). */
+  altasPrivada: unknown[] = []
+  private privadasNuevas: { id: string; nombre: string }[] = []
   private fallidos = 0
 
   private vista() {
     const p = this.persona!
     return {
       usuario: { id: p.id, nombre: p.nombre, rol: p.rol },
-      empresa: p.rol === 'operador' ? null : EMPRESA,
-      privadas: p.privadas.map((k) => PRIVADAS[k]),
+      empresa: EMPRESA,
+      privadas: [...p.privadas.map((k) => PRIVADAS[k]), ...(p.rol === 'administrador' ? this.privadasNuevas : [])],
       privadaActiva: this.activa ? { ...PRIVADAS[this.activa], tieneLogo: !!this.logos[this.activa] } : null,
       requiereElegirPrivada: p.privadas.length > 1 && this.activa === null,
     }
@@ -194,6 +197,17 @@ export class ApiFalsa {
         this.exigirElegir = false
         this.cambios.push(PRIVADAS[clave].nombre)
         return this.json(ruta, 200, this.vista())
+      }
+      if (url.pathname === '/api/v1/privadas' && metodo === 'GET') {
+        return this.json(ruta, 200, [...Object.values(PRIVADAS), ...this.privadasNuevas])
+      }
+      if (url.pathname === '/api/v1/privadas' && metodo === 'POST') {
+        if (this.persona.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+        const cuerpo = req.postDataJSON() as { nombre: string }
+        this.altasPrivada.push(cuerpo)
+        const id = `44444444-4444-4444-8444-44444444444${this.privadasNuevas.length}`
+        this.privadasNuevas.push({ id, nombre: cuerpo.nombre })
+        return this.json(ruta, 201, { id })
       }
       const titulares = this.titularesApi(ruta, url.pathname, metodo)
       if (titulares) return titulares
