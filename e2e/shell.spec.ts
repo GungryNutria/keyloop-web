@@ -32,6 +32,15 @@ async function sinViolacionesGraves(page: Page) {
 }
 
 test.describe('Entrar y privada activa', () => {
+  test('AC-6 (web): el título del navegador y Entrar dicen InnovAccess, sin Keyloop', async ({ page }) => {
+    await arrancar(page)
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/entrar$/)
+    await expect(page).toHaveTitle('InnovAccess')
+    await expect(page.getByRole('img', { name: 'InnovAccess' })).toBeVisible()
+    await expect(page.locator('body')).not.toContainText(/keyloop/i)
+  })
+
   test('AC-UX-69: caja.norte entra directo a la búsqueda de Demo Norte, con el foco y sin selector', async ({ page }) => {
     await arrancar(page)
     await entrarComo(page, 'caja.norte')

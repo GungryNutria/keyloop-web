@@ -43,7 +43,7 @@ function TituloDeSeccion({ icono, color, children }: { icono: 'error' | 'adverte
   )
 }
 
-/** REQ-128: el TAG tiene cobros en Keyloop y la reimportación no cambia su pagado hasta. Etiqueta neutra, nunca un color de cobranza. */
+/** REQ-128: el TAG tiene cobros en InnovAccess y la reimportación no cambia su pagado hasta. Etiqueta neutra, nunca un color de cobranza. */
 function Conservado() {
   return (
     <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
@@ -51,7 +51,7 @@ function Conservado() {
         <LockIcon aria-hidden="true" sx={{ fontSize: 14 }} />
         Conservado
       </Box>
-      <Typography component="span" variant="body2" color="text.secondary">tiene cobros en Keyloop: no cambia su pagado hasta</Typography>
+      <Typography component="span" variant="body2" color="text.secondary">tiene cobros en InnovAccess: no cambia su pagado hasta</Typography>
     </Box>
   )
 }
@@ -86,7 +86,7 @@ export function Importacion({ privada }: { privada: string }) {
     mutationFn: (id: string) => exigir(api.POST('/api/v1/importaciones/{id}/confirmar', { params: { path: { id } } })),
     onSuccess: (r) => { setConfirmando(false); setHecho(r) },
   })
-  const plantilla = useMutation({ mutationFn: () => descargarArchivo('/api/v1/importaciones/plantilla', 'plantilla-keyloop.xlsx') })
+  const plantilla = useMutation({ mutationFn: () => descargarArchivo('/api/v1/importaciones/plantilla', 'plantilla-innovaccess.xlsx') })
 
   const validas = resumen ? resumen.conteos.nuevas + resumen.conteos.actualizadas + resumen.conteos.sinCambios : 0
   const cancelar = () => { setResumen(null); setArchivo(null); setSoloDiferencias(false); setConfirmando(false); subir.reset(); confirmar.reset() }
@@ -109,9 +109,9 @@ export function Importacion({ privada }: { privada: string }) {
   if (hecho) {
     return (
       <Panel titulo="Importación guardada" destacado>
-        <Typography role="status">Se guardaron {hecho.conteos.nuevas} filas nuevas y {hecho.conteos.actualizadas} actualizadas en {privada}. {hecho.conteos.sinCambios} no cambiaron y {resumen?.conteos.conError ?? hecho.conteos.conError} con error no entraron.{hecho.conteos.conservados > 0 && ` ${hecho.conteos.conservados} se conservaron porque tienen cobros en Keyloop.`}</Typography>
+        <Typography role="status">Se guardaron {hecho.conteos.nuevas} filas nuevas y {hecho.conteos.actualizadas} actualizadas en {privada}. {hecho.conteos.sinCambios} no cambiaron y {resumen?.conteos.conError ?? hecho.conteos.conError} con error no entraron.{hecho.conteos.conservados > 0 && ` ${hecho.conteos.conservados} se conservaron porque tienen cobros en InnovAccess.`}</Typography>
         {resumen && resumen.unidadesNuevas.length > 0 && <Typography>Unidades creadas: {resumen.unidadesNuevas.join(', ')}.</Typography>}
-        {resumen && resumen.diferenciasEstatus.porTag > 0 && <Typography>Diferencias de ESTATUS: {resumen.diferenciasEstatus.porTag}. Se importó el estado calculado por Keyloop.</Typography>}
+        {resumen && resumen.diferenciasEstatus.porTag > 0 && <Typography>Diferencias de ESTATUS: {resumen.diferenciasEstatus.porTag}. Se importó el estado calculado por InnovAccess.</Typography>}
         <Button variant="contained" onClick={reiniciar} sx={{ mt: 3 }}>Importar otro archivo</Button>
       </Panel>
     )
@@ -202,10 +202,10 @@ export function Importacion({ privada }: { privada: string }) {
         </Box>
 
         {resumen.tags.length > 0 && (
-          <Panel titulo="TAGs: pagado hasta y estado, Excel contra Keyloop">
+          <Panel titulo="TAGs: pagado hasta y estado, Excel contra InnovAccess">
             <FormControlLabel control={<Checkbox checked={soloDiferencias} onChange={(e) => setSoloDiferencias(e.target.checked)} />} label={`Solo diferencias (${dif.porTag})`} />
             <Box component="table" aria-label="TAGs de la importación" sx={{ width: '100%', borderCollapse: 'collapse', mt: 1, '& th, & td': { textAlign: 'left', py: 0.75, pr: 2 } }}>
-              <thead><tr><th scope="col">TAG</th><th scope="col">Pagado</th><th scope="col">Adm.</th><th scope="col">Excel</th><th scope="col">Keyloop</th><th scope="col">Diferencia</th></tr></thead>
+              <thead><tr><th scope="col">TAG</th><th scope="col">Pagado</th><th scope="col">Adm.</th><th scope="col">Excel</th><th scope="col">InnovAccess</th><th scope="col">Diferencia</th></tr></thead>
               <tbody>
                 {tags.map((t) => (
                   <tr key={t.numero}>
@@ -222,8 +222,8 @@ export function Importacion({ privada }: { privada: string }) {
                 ))}
               </tbody>
             </Box>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Total por estado. Excel: {porEstado(dif.totales.excel)}. Keyloop: {porEstado(dif.totales.keyloop)}.</Typography>
-            <Typography sx={{ fontWeight: 700, mt: 1 }}>Se importa el estado calculado por Keyloop. Las diferencias no bloquean la importación. SACAR pasa a SACADO y CANCELAR a CANCELADO.</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Total por estado. Excel: {porEstado(dif.totales.excel)}. InnovAccess: {porEstado(dif.totales.keyloop)}.</Typography>
+            <Typography sx={{ fontWeight: 700, mt: 1 }}>Se importa el estado calculado por InnovAccess. Las diferencias no bloquean la importación. SACAR pasa a SACADO y CANCELAR a CANCELADO.</Typography>
           </Panel>
         )}
       </Box>
@@ -240,7 +240,7 @@ export function Importacion({ privada }: { privada: string }) {
         <Dialog open onClose={() => setConfirmando(false)} maxWidth="xs" fullWidth aria-labelledby="importar-titulo">
           <DialogTitle id="importar-titulo" sx={{ fontWeight: 700 }}>Importar {validas} {validas === 1 ? 'fila válida' : 'filas válidas'} a {privada}</DialogTitle>
           <DialogContent>
-            <Typography>Se guardan todas juntas o no se guarda ninguna. {c.conError > 0 ? `Las ${c.conError} filas con error no entran.` : 'Ninguna fila trae errores.'}{c.conAdvertencia > 0 && ` Las ${c.conAdvertencia} con advertencia entran con el ajuste indicado.`} Desde Keyloop no se deshace.</Typography>
+            <Typography>Se guardan todas juntas o no se guarda ninguna. {c.conError > 0 ? `Las ${c.conError} filas con error no entran.` : 'Ninguna fila trae errores.'}{c.conAdvertencia > 0 && ` Las ${c.conAdvertencia} con advertencia entran con el ajuste indicado.`} Desde InnovAccess no se deshace.</Typography>
             {confirmar.isError && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(confirmar.error)} No se guardó nada: puedes reintentar.</Typography>}
           </DialogContent>
           <DialogActions sx={{ p: 4, pt: 0 }}>
