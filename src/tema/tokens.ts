@@ -1,28 +1,31 @@
-// Tokens de la dirección A, "Papel de seguridad". Fuente: DESIGN.md (frontmatter).
+// Tokens de la dirección A, "Papel de seguridad", con la paleta de InnovAccess (spec 003, UX-T1). Fuente: DESIGN.md (frontmatter).
 // Si cambia un valor, cambia primero DESIGN.md.
 
 export const colores = {
-  rail: '#0E3B36',
-  railText: '#E6F0ED',
-  // Del handoff del lote A (aún no están en DESIGN.md): fila activa, bloque de privada y su borde, esqueletos.
-  // Texto secundario del riel: color sólido (no opacidad) con 7.4:1 sobre el riel y 4.95:1 sobre la fila activa.
-  railTextMuted: '#BBCCC8',
-  railActive: '#21574F',
-  railBlock: '#15463F',
-  railBlockBorder: '#4F7A73',
-  skeleton: '#E1E8E5',
-  primary: '#0F5F55',
-  primaryHover: '#0B4A42',
+  rail: '#203860',
+  railText: '#E6ECF5',
+  // Del handoff del lote A y de UX-T1 (la guía de marca fija rail, rail-text, rail-text-muted y rail-active;
+  // bloque de privada, su borde y esqueletos los deriva T-26 de la misma paleta; los pares los mide contraste.test.ts).
+  // Texto secundario del riel: color sólido (no opacidad).
+  railTextMuted: '#B9C6DA',
+  railActive: '#2E4C7E',
+  railBlock: '#2A4470',
+  railBlockBorder: '#6E86AC',
+  skeleton: '#E3E8EF',
+  primary: '#385890',
+  primaryHover: '#203860',
   onPrimary: '#FFFFFF',
-  paper: '#F3F6F4',
+  paper: '#F3F5F8',
   surface: '#FFFFFF',
-  ink: '#17201E',
-  inkMuted: '#4A5753',
-  hairline: '#C9D4D0',
-  inputBorder: '#7A8783',
-  focus: '#0F5F55',
+  ink: '#161C26',
+  inkMuted: '#4A5361',
+  hairline: '#CBD3DE',
+  inputBorder: '#7A8494',
+  focus: '#385890',
+  // UX-T1: solo en el logo (imagen). No se usa como color de interfaz; está aquí para medir su contraste.
+  brandBright: '#4070B8',
   error: '#B3261E',
-  // DESIGN.md, "Falta dato" (UX-D6): solo texto e ícono sobre surface (7.1:1) o paper (6.6:1). Nunca fondo ni borde.
+  // DESIGN.md, "Falta dato" (UX-D6): solo texto e ícono sobre surface o paper. Nunca fondo ni borde.
   faltaDato: '#7A4F00',
 } as const
 
@@ -36,7 +39,7 @@ export const cobranza = {
   avisar: { bg: '#FFF1CC', ink: '#6B4E00' },
   moroso: { bg: '#FFE2CC', ink: '#8A3B00' },
   suspender: { bg: '#FBE0DE', ink: '#8C1D18' },
-  sinPago: { bg: '#E6EAF0', ink: '#37465A' },
+  sinPago: { bg: '#ECECEC', ink: '#4A4A4A' },
 } as const satisfies Record<string, ParDeEstado>
 
 export const administrativo = {

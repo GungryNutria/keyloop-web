@@ -25,7 +25,7 @@ test.describe('T-28: importación (API real)', () => {
     await page.getByRole('button', { name: 'Importar', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Se guardaron 2 filas nuevas' })).toBeVisible()
 
-    // 2) TAGs: uno corto y uno repetido (errores) y dos válidos, uno con ESTATUS distinto al que calcula Keyloop.
+    // 2) TAGs: uno corto y uno repetido (errores) y dos válidos, uno con ESTATUS distinto al que calcula InnovAccess.
     await page.getByRole('button', { name: 'Importar otro archivo' }).click()
     const a = num(1)
     const b = num(2)
@@ -39,8 +39,8 @@ test.describe('T-28: importación (API real)', () => {
     await expect(page.getByText('La columna REVISIÓN del archivo, si la trae, se ignora.')).toBeVisible()
     const tabla = page.getByRole('table', { name: 'TAGs de la importación' })
     await expect(tabla).toContainText(a)
-    await expect(tabla).toContainText('≠ DIFERENCIA') // SUSPENDER del Excel contra lo que calcula Keyloop
-    await expect(page.getByText(/Se importa el estado calculado por Keyloop/)).toBeVisible()
+    await expect(tabla).toContainText('≠ DIFERENCIA') // SUSPENDER del Excel contra lo que calcula InnovAccess
+    await expect(page.getByText(/Se importa el estado calculado por InnovAccess/)).toBeVisible()
     await sinViolacionesGraves(page)
 
     const filtro = page.getByRole('checkbox', { name: /^Solo diferencias/ })
@@ -79,7 +79,7 @@ test.describe('T-28: importación (API real)', () => {
     await page.goto('/configuracion/importar')
     await page.getByTestId('archivo-importacion').setInputFiles(csv('tags.csv', 'numero,titular,pagado_hasta,estatus\n123,NOEXISTE,2026-10,OK\n'))
     await expect(page.getByRole('button', { name: /^Importar 0 filas válidas/ })).toBeDisabled()
-    await expect(page.getByText('El titular no está en el archivo ni en Keyloop.')).toBeVisible()
+    await expect(page.getByText('El titular no está en el archivo ni en InnovAccess.')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('button', { name: 'Elegir archivo' })).toBeVisible()
 
@@ -92,7 +92,7 @@ test.describe('T-28: importación (API real)', () => {
     await page.goto('/configuracion/importar')
     const bajada = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Descargar la plantilla' }).click()
-    expect((await bajada).suggestedFilename()).toBe('plantilla-keyloop.xlsx')
+    expect((await bajada).suggestedFilename()).toBe('plantilla-innovaccess.xlsx')
     await page.getByRole('button', { name: 'Salir' }).click()
     await entrarComo(page, 'super.norte')
     await page.goto('/configuracion/importar')

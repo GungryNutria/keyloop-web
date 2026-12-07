@@ -25,6 +25,8 @@ const menos = (page: Page, numero: string) => tarjeta(page, numero).getByRole('b
 
 /** Posición y tamaño de [−], [+] y cada atajo de las dos tarjetas, medidos sobre el contenido (no sobre la ventana). */
 async function medidas(page: Page) {
+  // El talón se recalcula con cada cambio; se mide cuando ya terminó de actualizarse.
+  await expect(page.getByLabel('Vista previa del cobro').locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
   const controles: Locator[] = []
   for (const n of ['10000001', '10000002']) controles.push(menos(page, n), mas(page, n), ...(await atajos(page, n).getByRole('button').all()))
   const salida: Record<string, number[]> = {}

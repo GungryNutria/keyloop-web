@@ -50,7 +50,8 @@ test.describe('AC-20 y AC-UX-1: cada pantalla tiene su título y su ruta', () =>
       await expect(ultimo).toHaveCount(1)
       await expect(ultimo).toHaveText(texto.split(' / ').at(-1)!)
       await expect(ultimo).not.toHaveAttribute('href', /.*/)
-      await expect(ruta(page).getByRole('link')).toHaveCount(texto.split(' / ').length - 1)
+      // «Reportes» es la pantalla actual (/reportes): no es enlace.
+      await expect(ruta(page).getByRole('link')).toHaveCount(url === '/reportes' ? 0 : texto.split(' / ').length - 1)
       const graves = (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
       expect(graves, JSON.stringify(graves.map((v) => v.id))).toEqual([])
     })

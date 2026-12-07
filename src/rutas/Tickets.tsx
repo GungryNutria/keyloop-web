@@ -58,7 +58,7 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
 
   return (
     <>
-      <Ruta tramos={[{ etiqueta: 'Reportes', a: '/reportes' }, { etiqueta: 'Tickets' }]} />
+      <Ruta tramos={[{ etiqueta: 'Reportes' }, { etiqueta: 'Tickets' }]} />
       <Typography variant="h1" component="h1" sx={{ mb: 3 }}>
         {todas ? `Todas las privadas de ${sesion.empresa?.nombre ?? ''}` : `Tickets de ${sesion.privadaActiva?.nombre ?? ''}`}
       </Typography>

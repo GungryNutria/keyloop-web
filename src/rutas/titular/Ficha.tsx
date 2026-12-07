@@ -276,9 +276,9 @@ export function FichaTitular() {
         </Box>
         <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
           {supervisa && activo && <Button variant="outlined" onClick={() => setAccion('editar')} sx={{ minHeight: 44 }}>Editar</Button>}
-          {hayMenu && <MenuDelTitular onBaja={() => setAccion('baja')} />}
           {/* Sin TAGs no hay nada que cobrar: Cobrar no aparece y Agregar TAG, la acción principal, vive en la sección de TAGs. */}
           {!bajoMd && cobrar}
+          {hayMenu && <MenuDelTitular onBaja={() => setAccion('baja')} />}
         </Box>
       </Box>
 
