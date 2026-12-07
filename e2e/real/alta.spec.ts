@@ -28,7 +28,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await abrirAlta(page)
     await expect(page.getByRole('button', { name: 'Personal especial' })).toHaveCount(0) // el cajero no da de alta personal especial
     await page.getByLabel('Nombre', { exact: true }).fill(nombre)
-    await page.getByLabel('Celular (opcional, 10 dígitos)').fill('55 5550 0301')
+    await page.getByLabel('Teléfono').fill('55 5550 0301')
     await crearUnidadNueva(page, sufijo())
     await sinViolacionesGraves(page)
     await page.keyboard.press('Enter') // Siguiente (paso 2)
@@ -73,11 +73,12 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await page.getByRole('button', { name: /^Siguiente/ }).click()
   })
 
-  test('AC-120/AC-UX-78: un residente sin celular, tenencia, vehículos ni TAG se guarda sin cobro y su ficha abre en Agregar TAG', async ({ page }) => {
+  test('AC-120/AC-UX-78: un residente sin tenencia, vehículos ni TAG se guarda sin cobro y su ficha abre en Agregar TAG', async ({ page }) => {
     await entrarComo(page, 'caja.norte')
     const nombre = `Pendiente ${sufijo()}`
     await abrirAlta(page)
     await page.getByLabel('Nombre', { exact: true }).fill(nombre)
+    await page.getByLabel('Teléfono').fill('5555500309') // 003/FX-6: el teléfono es obligatorio
     await crearUnidadNueva(page, sufijo())
     await page.keyboard.press('Enter')
     await expect(page.getByRole('button', { name: 'Agregar vehículo' })).toBeFocused()
@@ -102,7 +103,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await entrarComo(page, 'caja.norte')
     await abrirAlta(page)
     await page.getByLabel('Nombre', { exact: true }).fill('Prueba errores')
-    await page.getByLabel('Celular (opcional, 10 dígitos)').fill('5555500301')
+    await page.getByLabel('Teléfono').fill('5555500301')
     await crearUnidadNueva(page, sufijo())
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: /^Siguiente/ }).click() // vehículos
@@ -135,7 +136,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     const nombre = `Oficial ${sufijo()}`
     const tag = numeroTag('7')
     await page.getByLabel('Nombre', { exact: true }).fill(nombre)
-    await page.getByLabel(/^Celular/).fill('5555500302')
+    await page.getByLabel(/^Teléfono/).fill('5555500302')
     await page.getByLabel('Dependencia o motivo').fill('Seguridad')
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: /^Siguiente/ }).click()

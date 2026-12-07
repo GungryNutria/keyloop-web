@@ -36,12 +36,17 @@ type Ficha = Record<string, unknown> & { id: string; vehiculos: { id: string; ma
 /** Titular residente sin datos opcionales, sin TAGs y con un vehículo sin placas (Rosa Pendiente, AC-120). */
 export function fichaDeRosa(): Ficha {
   return {
-    id: 'rosa', tipo: 'residente', nombre: 'Rosa Pendiente', celular: null, correo: null, estado: 'activo', motivoBaja: null,
+    id: 'rosa', tipo: 'residente', nombre: 'Rosa Pendiente', celular: null, telefonoProvisional: false, correo: null, estado: 'activo', motivoBaja: null,
     tenencia: null, razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
     dependenciaMotivo: null, comentarios: null, unidad: { id: 'u102', clave: 'UNO-A-102' },
     vehiculos: [{ id: 'v1', marcaModelo: 'Auto Demo', placas: null, marbete: null }],
     tags: [], ultimosTickets: [], datosFiscales: [],
   }
+}
+
+/** José Muestra (003, AC-13): residente con teléfono provisional; la API lo entrega como `celular: null` y `telefonoProvisional: true`. */
+export function fichaDeJose(): Ficha {
+  return { ...fichaDeRosa(), id: 'jose', nombre: 'José Muestra', telefonoProvisional: true }
 }
 
 /** María Ejemplo (escenario F1): residente con 2 TAGs que deben, celular sin capturar y 2 vehículos. */
@@ -51,7 +56,7 @@ export function fichaDeMaria(): Ficha {
     motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null,
   })
   return {
-    id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', celular: null, correo: 'maria@ejemplo.test', estado: 'activo', motivoBaja: null,
+    id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', celular: null, telefonoProvisional: false, correo: 'maria@ejemplo.test', estado: 'activo', motivoBaja: null,
     tenencia: 'propietario', razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
     dependenciaMotivo: null, comentarios: null, unidad: { id: 'u101', clave: 'UNO-A-101' },
     vehiculos: [
@@ -85,6 +90,7 @@ export class ApiFalsa {
   /** Cuerpos recibidos por POST /titulares y por los /completar, en orden. */
   altas: unknown[] = []
   completados: { ruta: string; cuerpo: unknown }[] = []
+  editados: unknown[] = []
   /** Lo que responde POST /importaciones (la vista previa). */
   importacion: unknown = null
   /** Cada petición a la API, como "GET /api/v1/...", para comprobar que una pantalla no pidió nada. */
@@ -207,6 +213,14 @@ export class ApiFalsa {
     return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje, campos: [{ campo, codigo: 'INVALIDO', mensaje }] })
   }
 
+  /** Como keyloop-api (003/T-19): obligatorio salvo visita y personal especial; 10 dígitos; el provisional no se acepta. */
+  private errorDeTelefono(valor: unknown, tipo: string): string | null {
+    const v = valor === null || valor === undefined ? '' : String(valor).trim()
+    if (!v) return ['visita_programada', 'personal_especial'].includes(tipo) ? null : 'Escriba un teléfono de 10 dígitos'
+    if (/^0{10}$/.test(v)) return 'Escriba el teléfono real del titular'
+    return /^\d{10}$/.test(v) ? null : 'Escriba un teléfono de 10 dígitos'
+  }
+
   /** Titulares y su "completar" (REQ-129): solo escribe lo vacío; un dato ya capturado da 409 y no se escribe nada. */
   private titularesApi(ruta: Route, ruta_: string, metodo: string): Promise<void> | undefined {
     const req = ruta.request()
@@ -226,10 +240,12 @@ export class ApiFalsa {
       const b = cuerpo()
       this.altas.push(b)
       const vehiculos = (b.vehiculos ?? []) as { marcaModelo?: string; placas?: string }[]
+      const falla = this.errorDeTelefono(b.celular, String(b.tipo))
+      if (falla) return this.error400(ruta, 'celular', falla)
       const malo = vehiculos.findIndex((v) => !v.marcaModelo && !v.placas)
       if (malo >= 0) return this.error400(ruta, `vehiculos.${malo}`, 'Escriba la marca o las placas, o quite este vehículo.')
       const f: Ficha = {
-        ...fichaDeRosa(), id: `nuevo-${this.altas.length}`, nombre: String(b.nombre), tipo: String(b.tipo), celular: (b.celular as string) ?? null,
+        ...fichaDeRosa(), id: `nuevo-${this.altas.length}`, nombre: String(b.nombre), tipo: String(b.tipo), celular: (b.celular as string) ?? null, telefonoProvisional: false,
         correo: (b.correo as string) ?? null, tenencia: (b.tenencia as string) ?? null, unidad: { id: String(b.unidadId ?? 'u102'), clave: 'UNO-A-102' },
         vehiculos: vehiculos.map((v, i) => ({ id: `nv${i}`, marcaModelo: v.marcaModelo ?? null, placas: v.placas ?? null, marbete: null })),
       }
@@ -252,10 +268,22 @@ export class ApiFalsa {
       const ocupados = campos.filter((k) => destino[k] !== null && destino[k] !== '')
       if (ocupados.length) return this.json(ruta, 409, { codigo: 'DATO_YA_CAPTURADO', mensaje: 'Ese dato ya está capturado: cambiarlo lo hace un supervisor.', detalles: { campos: ocupados } })
       for (const k of campos) {
-        if (k === 'celular' && !/^\d{10}$/.test(String(b[k]))) return this.error400(ruta, k, 'El celular tiene 10 dígitos.')
+        if (k === 'celular' && this.errorDeTelefono(b[k], 'residente')) return this.error400(ruta, k, this.errorDeTelefono(b[k], 'residente')!)
         if (k === 'correo' && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(String(b[k]))) return this.error400(ruta, k, 'El correo no tiene formato válido.')
       }
       for (const k of campos) destino[k] = b[k]
+      if (titular && campos.includes('celular')) f.telefonoProvisional = false
+      return this.json(ruta, 200, f)
+    }
+    // Editar (PATCH): con teléfono provisional, la API exige `celular` aunque solo se cambie el nombre.
+    if (titular && !titular[2] && metodo === 'PATCH') {
+      const f = this.titulares.get(titular[1]!)
+      if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      const b = cuerpo()
+      this.editados.push(b)
+      const falla = this.errorDeTelefono(b.celular, String(f.tipo))
+      if (falla) return this.error400(ruta, 'celular', falla)
+      Object.assign(f, b, { telefonoProvisional: false })
       return this.json(ruta, 200, f)
     }
     return undefined
