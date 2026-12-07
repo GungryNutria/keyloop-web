@@ -1,0 +1,83 @@
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Typography from '@mui/material/Typography'
+import type { ReactNode } from 'react'
+import { formatoMes } from '../../lib/formato'
+
+/** Meses sueltos que se pueden cobrar a la vez por TAG (hoy un valor del cliente: la API no lo expone). */
+export const TOPE_MESES = 12
+
+const textoMeses = (n: number) => `${n} ${n === 1 ? 'mes' : 'meses'}`
+
+/** "dic 2026 a feb 2027"; con un solo mes, "dic 2026". */
+export const periodoDe = (desde: string, hasta: string) => (desde === hasta ? formatoMes(desde) : `${formatoMes(desde)} a ${formatoMes(hasta)}`)
+
+interface Props {
+  numero: string
+  /** Residente: 1 · 3 · 6 · Anualidad. Los demás: 1 · 3 · 6 · 12 (UX-Q2). */
+  conAnualidad: boolean
+  meses: number
+  /** 0 mientras el TAG se repone (solo se cobra la reposición), si no 1. */
+  minimo: number
+  anual: boolean
+  /** Primer mes que se cobra (el siguiente al pagado hasta) y, si hay mensualidades, el último. */
+  periodo: { desde: string; hasta: string } | null
+  /** La tira de meses va en el renglón de detalle, arriba del texto. */
+  tira: ReactNode
+  /** Frase del renglón de detalle cuando no hay periodo que decir (p. ej. solo reposición). */
+  sinPeriodo?: string
+  onMeses: (n: number) => void
+  onAnualidad: () => void
+}
+
+const BOTON = { width: { xs: 44, md: 36 }, minWidth: 0, height: { xs: 44, md: 36 }, p: 0, flexShrink: 0 } as const
+const PRESIONADO = { bgcolor: 'primary.main', color: 'primary.contrastText', borderColor: 'primary.main', '&:hover': { bgcolor: 'primary.dark', borderColor: 'primary.dark' } } as const
+
+// FX-3 (spec 003): el grupo de control no se mueve. Medidas fijas (ancho y alto), sin condicionales por valor;
+// lo único que crece es el detalle, en su propio renglón y con alto fijo (corta dentro de él).
+export function SelectorMeses({ numero, conAnualidad, meses, minimo, anual, periodo, tira, sinPeriodo, onMeses, onAnualidad }: Props) {
+  const enTope = meses >= TOPE_MESES
+  const atajo = (n: number) => (
+    <Button key={n} variant="outlined" aria-pressed={!anual && meses === n} onClick={() => onMeses(n)} sx={{ ...BOTON, ...(!anual && meses === n ? PRESIONADO : {}) }}>
+      {n}
+    </Button>
+  )
+  const base = periodo ? `${periodoDe(periodo.desde, periodo.hasta)} · Pagado hasta ${formatoMes(periodo.hasta)}` : (sinPeriodo ?? '')
+  const tope = !anual && enTope ? ` · Tope: ${TOPE_MESES} meses adelante` : ''
+  return (
+    <>
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 3, rowGap: 2, mt: 2 }}>
+        <Box role="group" aria-label={`Meses de ${numero}`} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ display: { xs: 'none', md: 'block' }, width: 48 }}>Meses</Typography>
+          <Button variant="outlined" aria-label={`Un mes menos para ${numero}`} disabled={anual || meses <= minimo} onClick={() => onMeses(meses - 1)} sx={BOTON}>−</Button>
+          <Typography component="span" sx={{ width: '9ch', textAlign: 'center', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{textoMeses(anual ? 12 : meses)}</Typography>
+          <Button variant="outlined" aria-label={`Un mes más para ${numero}`} disabled={anual || enTope} onClick={() => onMeses(meses + 1)} sx={BOTON}>+</Button>
+        </Box>
+        <Box role="group" aria-label={`Atajos de meses de ${numero}`} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          {[1, 3, 6].map(atajo)}
+          {conAnualidad ? (
+            <Button variant="outlined" aria-pressed={anual} onClick={onAnualidad} sx={{ ...BOTON, width: 'auto', px: 2.5, minWidth: 100, ...(anual ? PRESIONADO : {}) }}>
+              Anualidad
+            </Button>
+          ) : atajo(12)}
+        </Box>
+        <Typography variant="body2" color="text.secondary" aria-hidden="true" sx={{ display: { xs: 'none', md: 'block' }, ml: 'auto', whiteSpace: 'nowrap' }}>↑ ↓ meses</Typography>
+      </Box>
+      <Box sx={{ mt: 1.5 }}>
+        {tira}
+        <Typography
+          variant="body2"
+          title={base + tope}
+          sx={{
+            mt: 1, lineHeight: '20px', height: { xs: 40, sm: 20 }, overflow: 'hidden',
+            display: { xs: '-webkit-box', sm: 'block' }, WebkitLineClamp: { xs: 2, sm: 'unset' }, WebkitBoxOrient: 'vertical',
+            whiteSpace: { xs: 'normal', sm: 'nowrap' }, textOverflow: { sm: 'ellipsis' },
+          }}
+        >
+          {base}
+          {tope && <Box component="span" sx={{ color: 'text.secondary' }}>{tope}</Box>}
+        </Typography>
+      </Box>
+    </>
+  )
+}

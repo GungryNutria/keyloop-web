@@ -1,0 +1,163 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { ApiFalsa, CONTRASENA } from './api-falsa'
+
+// T-17 (spec 003, FX-3): selector de meses fijo. AC-16, AC-17, AC-UX-5, AC-UX-6, AC-UX-7 con la API simulada.
+
+async function abrirCobro(page: Page, ajustar?: (api: ApiFalsa) => void) {
+  const api = new ApiFalsa()
+  ajustar?.(api)
+  await api.instalar(page)
+  await page.goto('/entrar')
+  await page.getByLabel('Usuario').fill('caja.norte')
+  await page.getByLabel('Contraseña').fill(CONTRASENA)
+  await page.keyboard.press('Enter')
+  await page.goto('/titular/maria/cobrar')
+  await expect(page.getByRole('group', { name: 'TAG 10000002' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'TAG 10000001' }).getByText('Pagado hasta')).toBeVisible()
+  return api
+}
+
+const tarjeta = (page: Page, numero: string) => page.getByRole('group', { name: `TAG ${numero}`, exact: true })
+const cuenta = (page: Page, numero: string) => tarjeta(page, numero).getByRole('group', { name: `Meses de ${numero}`, exact: true })
+const atajos = (page: Page, numero: string) => tarjeta(page, numero).getByRole('group', { name: `Atajos de meses de ${numero}` })
+const mas = (page: Page, numero: string) => tarjeta(page, numero).getByRole('button', { name: `Un mes más para ${numero}` })
+const menos = (page: Page, numero: string) => tarjeta(page, numero).getByRole('button', { name: `Un mes menos para ${numero}` })
+
+/** Posición y tamaño de [−], [+] y cada atajo de las dos tarjetas, medidos sobre el contenido (no sobre la ventana). */
+async function medidas(page: Page) {
+  const controles: Locator[] = []
+  for (const n of ['10000001', '10000002']) controles.push(menos(page, n), mas(page, n), ...(await atajos(page, n).getByRole('button').all()))
+  const salida: Record<string, number[]> = {}
+  for (const c of controles) {
+    salida[`${(await c.evaluate((e) => e.closest('[role=group][aria-label^="TAG "]')?.getAttribute('aria-label')))} ${(await c.textContent())!.trim() || (await c.getAttribute('aria-label'))}`] =
+      await c.evaluate((e) => {
+        const r = e.getBoundingClientRect()
+        const m = document.querySelector('main')!.getBoundingClientRect()
+        const sc = document.querySelector('main')!
+        return [r.left - m.left + sc.scrollLeft, r.top - m.top + sc.scrollTop, r.width, r.height].map((x) => Math.round(x * 10) / 10)
+      })
+  }
+  return salida
+}
+
+for (const [medida, viewport] of [['1366 x 768', { width: 1366, height: 768 }], ['390 x 844', { width: 390, height: 844 }]] as const) {
+  test.describe(medida, () => {
+    test.use({ viewport })
+
+    test('AC-16 y AC-UX-5: [−], [+] y atajos de todas las tarjetas no se mueven de 1 a 12 meses con [+], con atajos, con ↑ ↓, en el tope ni con anualidad', async ({ page }) => {
+      await abrirCobro(page)
+      const inicio = await medidas(page)
+      expect(Object.keys(inicio)).toHaveLength(12)
+      const igual = async (paso: string) => expect(await medidas(page), paso).toEqual(inicio)
+
+      for (let n = 2; n <= 12; n++) {
+        await mas(page, '10000001').click()
+        await expect(cuenta(page, '10000001')).toContainText(`${n} meses`)
+        await igual(`[+] hasta ${n}`)
+      }
+      await expect(mas(page, '10000001')).toBeDisabled()
+      await igual('tope')
+      for (const a of ['6', '3', '1']) {
+        await atajos(page, '10000001').getByRole('button', { name: a, exact: true }).click()
+        await igual(`atajo ${a}`)
+      }
+      await atajos(page, '10000002').getByRole('button', { name: 'Anualidad' }).click()
+      await igual('anualidad')
+      await atajos(page, '10000002').getByRole('button', { name: '6', exact: true }).click()
+      await igual('de anualidad a 6')
+      await menos(page, '10000002').focus()
+      for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowUp')
+      await igual('↑ hasta el tope')
+      for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowDown')
+      await igual('↓ hasta 1')
+      await expect(menos(page, '10000002')).toBeDisabled()
+    })
+
+    test('el detalle cabe en su renglón: nunca cambia el alto de la tarjeta ni la posición de la siguiente', async ({ page }) => {
+      await abrirCobro(page)
+      const alto = async () => ({ a: (await tarjeta(page, '10000001').boundingBox())!.height, b: (await tarjeta(page, '10000002').boundingBox())!.height })
+      const antes = await alto()
+      await atajos(page, '10000001').getByRole('button', { name: '6', exact: true }).click()
+      expect(await alto()).toEqual(antes)
+      for (let i = 0; i < 6; i++) await mas(page, '10000001').click()
+      await expect(tarjeta(page, '10000001')).toContainText('Tope: 12 meses adelante')
+      expect(await alto()).toEqual(antes)
+    })
+  })
+}
+
+test.describe('Texto y atajos (AC-UX-6, AC-17)', () => {
+  test('1 mes en singular, periodo desde el mes siguiente al pagado hasta y el nuevo pagado hasta', async ({ page }) => {
+    await abrirCobro(page)
+    await expect(cuenta(page, '10000001')).toContainText('1 mes')
+    await expect(cuenta(page, '10000001')).not.toContainText('1 meses')
+    await expect(tarjeta(page, '10000001')).toContainText('nov 2026 · Pagado hasta nov 2026') // pagado hasta oct 2026
+    await expect(tarjeta(page, '10000002')).toContainText('sep 2026 a nov 2026 · Pagado hasta nov 2026') // pagado hasta ago 2026, 3 meses
+    await mas(page, '10000001').click()
+    await mas(page, '10000001').click()
+    await mas(page, '10000001').click()
+    await expect(tarjeta(page, '10000001')).toContainText('nov 2026 a feb 2027 · Pagado hasta feb 2027')
+  })
+
+  test('residente: 1 · 3 · 6 · Anualidad; un clic en 6 deja 6 meses y lo marca; con 5 ninguno está presionado', async ({ page }) => {
+    await abrirCobro(page)
+    const grupo = atajos(page, '10000001')
+    await expect(grupo.getByRole('button')).toHaveText(['1', '3', '6', 'Anualidad'])
+    await grupo.getByRole('button', { name: '6', exact: true }).click() // 1 interacción (AC-UX-7)
+    await expect(cuenta(page, '10000001')).toContainText('6 meses')
+    await expect(grupo.getByRole('button', { name: '6', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(grupo.getByRole('button', { name: '3', exact: true })).toHaveAttribute('aria-pressed', 'false')
+    await menos(page, '10000001').click()
+    await expect(cuenta(page, '10000001')).toContainText('5 meses')
+    await expect(grupo.locator('[aria-pressed="true"]')).toHaveCount(0)
+  })
+
+  test('Anualidad se marca y los meses la quitan; el total la refleja', async ({ page }) => {
+    await abrirCobro(page)
+    const grupo = atajos(page, '10000001')
+    await grupo.getByRole('button', { name: 'Anualidad' }).click()
+    await expect(grupo.getByRole('button', { name: 'Anualidad' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(cuenta(page, '10000001')).toContainText('12 meses')
+    await expect(mas(page, '10000001')).toBeDisabled()
+    await grupo.getByRole('button', { name: '3', exact: true }).click()
+    await expect(grupo.getByRole('button', { name: 'Anualidad' })).toHaveAttribute('aria-pressed', 'false')
+    await expect(cuenta(page, '10000001')).toContainText('3 meses')
+  })
+
+  test('proveedor: 1 · 3 · 6 · 12 y sin Anualidad', async ({ page }) => {
+    await abrirCobro(page, (api) => { api.titulares.get('maria')!.tipo = 'proveedor' })
+    const grupo = atajos(page, '10000001')
+    await expect(grupo.getByRole('button')).toHaveText(['1', '3', '6', '12'])
+    await grupo.getByRole('button', { name: '12', exact: true }).click()
+    await expect(cuenta(page, '10000001')).toContainText('12 meses')
+    await expect(grupo.getByRole('button', { name: '12', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(mas(page, '10000001')).toBeDisabled()
+  })
+
+  test('tope: [+] inactivo y el motivo en el detalle, sin ser un error; en 1 mes [−] inactivo', async ({ page }) => {
+    await abrirCobro(page)
+    await expect(menos(page, '10000001')).toBeDisabled()
+    await atajos(page, '10000001').getByRole('button', { name: '6', exact: true }).click()
+    for (let i = 0; i < 6; i++) await mas(page, '10000001').click()
+    await expect(mas(page, '10000001')).toBeDisabled()
+    await expect(tarjeta(page, '10000001')).toContainText('nov 2026 a oct 2027 · Pagado hasta oct 2027 · Tope: 12 meses adelante')
+    await expect(tarjeta(page, '10000001').getByRole('alert')).toHaveCount(0)
+  })
+
+  test('↑ y ↓ funcionan con el foco en cualquier control de la tarjeta y se anuncian en una región polite', async ({ page }) => {
+    await abrirCobro(page)
+    const region = page.locator('#anuncio-meses')
+    await expect(region).toHaveAttribute('aria-live', 'polite')
+    await atajos(page, '10000001').getByRole('button', { name: '3', exact: true }).click() // el foco queda en el atajo
+    await page.keyboard.press('ArrowUp')
+    await expect(cuenta(page, '10000001')).toContainText('4 meses')
+    await expect(region).toHaveText('10000001, 4 meses, nov 2026 a feb 2027')
+    await tarjeta(page, '10000001').getByRole('button', { name: 'Quitar' }).focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(cuenta(page, '10000001')).toContainText('3 meses')
+    await expect(region).toHaveText('10000001, 3 meses, nov 2026 a ene 2027')
+    await menos(page, '10000002').focus()
+    await page.keyboard.press('ArrowUp')
+    await expect(cuenta(page, '10000002')).toContainText('4 meses')
+  })
+})
