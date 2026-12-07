@@ -26,7 +26,7 @@ const ultima = (api: ApiFalsa) => api.vistasPrevias[api.vistasPrevias.length - 1
 test('AC-32: admin.demo cambia el espacio y el teléfono, y la vista previa cambia al escribir', async ({ page }) => {
   const api = await entrarComo(page, 'admin.demo')
   await page.goto('/configuracion/ticket')
-  await expect(page.getByRole('heading', { name: /Configuración de Demo Norte/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Configuración · Ticket', level: 1 })).toBeVisible()
   await expect(publicidad(page)).toHaveValue('¡¡ ANÚNCIATE AQUÍ (DEMO) !!')
   await expect(telefono(page)).toHaveValue('8710000099')
   await expect(page.getByTitle('Vista previa del ticket de 80 mm')).toBeVisible()
