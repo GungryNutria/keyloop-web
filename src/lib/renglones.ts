@@ -16,9 +16,9 @@ function rango(desde: string, hasta: string): string {
  * sin número, el extra se dice sin él.
  */
 export function textoDeRenglon(r: Renglon, numeroDeExtra?: string): string {
-  const tag = r.numero ? `TAG ${r.numero} · ` : ''
+  const tag = r.numero ? `TAG ${r.numero} · ` : r.sinNumero ? 'TAG nuevo (sin número) · ' : ''
   const numero = r.numero ?? numeroDeExtra
-  const conNumero = (texto: string) => (numero ? `${texto} ${numero}` : texto)
+  const conNumero = (texto: string) => (r.sinNumero ? `${texto} (sin número)` : numero ? `${texto} ${numero}` : texto)
   switch (r.tipo) {
     case 'mensual': {
       if (!r.desdeMes || !r.hastaMes) return `${tag}Mensualidad`
@@ -35,6 +35,7 @@ export function textoDeRenglon(r: Renglon, numeroDeExtra?: string): string {
       return 'Porta tag'
     case 'reposicion':
       // El renglón trae el número del TAG nuevo; el del TAG que se repone lo pone quien llama.
+      if (r.sinNumero) return `Reposición de ${numeroDeExtra ?? 'TAG'} (sin número)`
       return numeroDeExtra && r.numero ? `Reposición de TAG ${numeroDeExtra} → ${r.numero}` : r.numero ? `Reposición · TAG nuevo ${r.numero}` : 'Reposición de TAG'
   }
 }

@@ -62,6 +62,33 @@ test.describe('AC-UX-8 y AC-21: tarjeta de TAG nuevo', () => {
     expect(api.tickets).toHaveLength(0)
   })
 
+  test('AC-UX-8: con el número vacío o a medias el talón sigue completo, con su total, y Confirmar activo', async ({ page }) => {
+    await abrirCobro(page)
+    const total = () => talon(page).getByRole('status', { name: /^Total \$/ })
+    await expect(total()).toBeVisible()
+    await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
+    const campo = nuevoN(page, 1).getByLabel(NUMERO)
+    // Vacío: el talón dice "TAG nuevo (sin número)" y suma el cargo.
+    await expect(talon(page)).toContainText('TAG nuevo (sin número)')
+    await expect(talon(page)).toContainText('TAG 10000001 · Mensualidad')
+    await expect(total()).toBeVisible()
+    await expect(confirmar(page)).toBeEnabled()
+    // A medias: igual.
+    await campo.fill('1000')
+    await expect(talon(page)).toContainText('TAG nuevo (sin número)')
+    await expect(total()).toBeVisible()
+    await expect(confirmar(page)).toBeEnabled()
+    // Reposición sin número: "Reposición de 10000002 (sin número)".
+    await page.getByRole('group', { name: 'TAG 10000002' }).getByRole('button', { name: 'Reponer', exact: true }).click()
+    await expect(talon(page)).toContainText('Reposición de 10000002 (sin número)')
+    await expect(total()).toBeVisible()
+    await expect(confirmar(page)).toBeEnabled()
+    // Con el número completo, el renglón vuelve a decir el número.
+    await campo.fill('10000888')
+    await expect(talon(page)).toContainText('TAG nuevo 10000888')
+    await expect(talon(page)).not.toContainText('TAG nuevo (sin número)')
+  })
+
   test('el porta tag va en su propio renglón, debajo del mensaje de error', async ({ page }) => {
     await abrirCobro(page)
     await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
@@ -307,9 +334,13 @@ test('capturas de T-23', async ({ page }) => {
     await page.goto('/titular/maria/cobrar')
     await expect(page.getByRole('group', { name: 'TAG 10000002' })).toBeVisible()
     await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
-    await nuevoN(page, 1).getByLabel(NUMERO).fill('10000001')
+    await nuevoN(page, 1).getByLabel(NUMERO).fill('1000')
     await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
     await nuevoN(page, 2).getByLabel(NUMERO).press('Enter')
+    await expect(confirmar(page)).toBeEnabled()
+    await expect(talon(page)).toContainText('TAG nuevo (sin número)')
+    // Pasado el debounce y el cálculo, no durante.
+    await page.waitForTimeout(700)
     await expect(confirmar(page)).toBeEnabled()
     await foto('tag-nuevo')
     await page.goto('/titular/maria/cobrar')

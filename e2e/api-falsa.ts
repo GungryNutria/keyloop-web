@@ -390,20 +390,23 @@ export class ApiFalsa {
     }
     const mensuales = (b.renglones ?? []).map((r) => {
       const desde = r.desde ?? desdes[r.tagId ?? ''] ?? '2026-11'
-      const numero = numeros[r.tagId ?? ''] ?? b.alta?.tags?.[r.tagIndiceAlta ?? -1]?.numero ?? null
+      const delAlta = b.alta?.tags?.[r.tagIndiceAlta ?? -1]?.numero
+      // B-1: un TAG del alta sin los 8 dígitos se calcula igual y el renglón sale "sin número".
+      const sinNumero = delAlta !== undefined && !/^\d{8}$/.test(delAlta)
+      const numero = numeros[r.tagId ?? ''] ?? (sinNumero ? null : delAlta ?? null)
       if (r.esquema === 'anual') {
         return {
           tipo: 'anual', tagId: r.tagId ?? null, numero, desdeMes: '2026-11', hastaMes: '2027-10', mesesCubiertos: 12, mesesCobrados: 11,
-          vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: 11 * PRECIO_MES,
+          vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: 11 * PRECIO_MES, sinNumero,
         }
       }
       return {
         tipo: 'mensual', tagId: r.tagId ?? null, numero, desdeMes: desde, hastaMes: sumar(desde, (r.meses ?? 1) - 1), mesesCubiertos: r.meses ?? 1, mesesCobrados: r.meses ?? 1,
-        vigenteHasta: null, cantidad: r.meses ?? 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: (r.meses ?? 1) * PRECIO_MES,
+        vigenteHasta: null, cantidad: r.meses ?? 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: (r.meses ?? 1) * PRECIO_MES, sinNumero,
       }
     })
-    const extra = (tipo: string, unitario: number) => ({ tipo, tagId: null, numero: null, desdeMes: null, hastaMes: null, mesesCubiertos: null, mesesCobrados: null, vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: unitario, importeCentavos: unitario })
-    const renglones = [...mensuales, ...(b.extras?.nuevoTag ? [extra('nuevo_tag', 20000)] : []), ...(b.extras?.portaTag ? [extra('porta_tag', 3000)] : []), ...(b.extras?.reposicion ?? []).map((r) => ({ ...extra('reposicion', 15000), numero: r.numeroNuevo }))]
+    const extra = (tipo: string, unitario: number) => ({ tipo, tagId: null, numero: null, desdeMes: null, hastaMes: null, mesesCubiertos: null, mesesCobrados: null, vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: unitario, importeCentavos: unitario, sinNumero: false })
+    const renglones = [...mensuales, ...(b.extras?.nuevoTag ? [{ ...extra('nuevo_tag', 20000), sinNumero: (b.alta?.tags ?? []).some((t) => !/^\d{8}$/.test(t.numero)) }] : []), ...(b.extras?.portaTag ? [extra('porta_tag', 3000)] : []), ...(b.extras?.reposicion ?? []).map((r) => ({ ...extra('reposicion', 15000), ...(/^\d{8}$/.test(r.numeroNuevo) ? { numero: r.numeroNuevo } : { sinNumero: true }) }))]
     const extras = (b.extras?.nuevoTag ?? 0) * 20000 + (b.extras?.portaTag ?? 0) * 3000
     const sinIva = renglones.reduce((a, r) => a + r.importeCentavos, 0)
     // El IVA solo aplica con factura (REQ-102); estos cobros son sin factura.

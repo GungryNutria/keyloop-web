@@ -33,7 +33,7 @@ import { useDuenosDeTags, useFicha, type Borrador, type Ficha, type Propuesta, t
 import { periodoDe, SelectorMeses, TOPE_MESES } from './SelectorMeses'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
-const AYUDA_NUMERO = 'Escribe el número del TAG nuevo para ver el total'
+const AYUDA_NUMERO = 'Escribe el número del TAG nuevo para confirmar'
 const METODO: Record<MetodoPago, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }
 
 interface Fila {
@@ -230,6 +230,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     }
   }
   const incompleto = entradas.some((e) => estadoDe(e) !== 'ok')
+  // Vacío o a medias, la vista previa calcula igual y marca el renglón "sin número"; con 8 dígitos el servidor valida dueño y repetido,
+  // así que hasta que se sepa que están libres no se pregunta.
+  const sinCalculo = entradas.some((e) => { const st = estadoDe(e); return st !== 'ok' && st !== 'vacio' && st !== 'parcial' })
 
   const borrador = useMemo<Borrador>(() => {
     const nv = filas.filter((f) => f.nuevo)
@@ -281,11 +284,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     queryKey: ['vista-previa', JSON.stringify(pedido)],
     queryFn: () => exigir(api.POST('/api/v1/cobro/vista-previa', { body: pedido })),
     placeholderData: keepPreviousData,
-    enabled: (filas.length > 0 || nuevoTag || portaTag || Object.keys(reponiendo).length > 0) && !incompleto,
+    enabled: (filas.length > 0 || nuevoTag || portaTag || Object.keys(reponiendo).length > 0) && !sinCalculo,
     retry: false,
   })
   const calculando = JSON.stringify(pedido) !== actual || vistaPrevia.isFetching
-  const vista = incompleto ? undefined : vistaPrevia.data
+  const vista = sinCalculo ? undefined : vistaPrevia.data
 
   // Una llave de idempotencia por ticket: si se pierde la respuesta, el reintento no duplica (AC-UX-7).
   const llave = useRef<{ cuerpo: string; clave: string } | null>(null)

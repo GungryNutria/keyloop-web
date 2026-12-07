@@ -1558,6 +1558,7 @@ export interface components {
             tipo: "reposicion" | "porta_tag" | "nuevo_tag" | "ciclo" | "mensual" | "anual";
             tagId: string | null;
             numero: string | null;
+            sinNumero: boolean;
             desdeMes: string | null;
             hastaMes: string | null;
             mesesCubiertos: number | null;
@@ -1569,7 +1570,8 @@ export interface components {
         };
         TagResultadoDto: {
             tagId: string | null;
-            numero: string;
+            numero: string | null;
+            sinNumero: boolean;
             estadoActual: string;
             estadoNuevo: string;
             pagadoHastaAnterior: string | null;

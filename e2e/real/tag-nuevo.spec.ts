@@ -13,6 +13,14 @@ test.describe('T-23: TAG nuevo (API real)', () => {
     const campo = page.getByLabel('Número del TAG nuevo (8 dígitos)')
     await expect(campo).toBeFocused()
     // Vacío o corto: no confirma. Existente: dice de quién es.
+    // AC-UX-8 (B-1): sin número o a medias el talón sigue completo, con su total.
+    const talon = page.getByRole('region', { name: 'Vista previa del cobro' })
+    await expect(talon).toContainText('TAG nuevo (sin número)')
+    await expect(page.getByRole('status', { name: /^Total \$/ })).toBeVisible()
+    await campo.fill('1234')
+    await expect(talon).toContainText('TAG nuevo (sin número)')
+    await expect(page.getByRole('status', { name: /^Total \$/ })).toBeVisible()
+    await campo.fill('')
     await campo.press('Enter')
     await expect(page.getByRole('alert').filter({ hasText: 'Escriba el número del TAG nuevo' })).toBeVisible()
     await campo.fill('1234567')

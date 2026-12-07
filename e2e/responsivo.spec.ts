@@ -396,9 +396,9 @@ test.describe('Cobro (AC-UX-86)', () => {
     await tarjeta.getByRole('button', { name: 'Reponer', exact: true }).click()
     // Los meses que llevaba la tarjeta se conservan (FX-5).
     await expect(tarjeta).toContainText('nov 2026 · Pagado hasta nov 2026')
-    // Sin el número nuevo: total en "—" y la ayuda. Confirmar sigue activo, pero no guarda: lleva el foco al campo.
-    await expect(barra).toContainText('Escribe el número del TAG nuevo para ver el total')
-    await expect(barra.getByRole('status')).toHaveText('—')
+    // Sin el número nuevo: el total se ve igual (AC-UX-8) y la ayuda dice qué falta. Confirmar sigue activo, pero no guarda: lleva el foco al campo.
+    await expect(barra).toContainText('Escribe el número del TAG nuevo para confirmar')
+    await expect(barra.getByRole('status')).toHaveText(/^[$]/)
     await barra.getByRole('button', { name: 'Confirmar' }).click()
     await expect(tarjeta.getByLabel(/Número del TAG nuevo/)).toBeFocused()
     await tarjeta.getByLabel(/Número del TAG nuevo/).fill('24060085')
