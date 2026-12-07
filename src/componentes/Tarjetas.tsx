@@ -52,10 +52,12 @@ function Acciones({ acciones, de }: { acciones: AccionDeTarjeta[]; de: string })
   )
 }
 
-export function TarjetaDeLista({ titulo, indicadores, extra, pares, acciones }: {
+export function TarjetaDeLista({ titulo, indicadores, nota, extra, pares, acciones }: {
   /** El identificador (TAG, folio): va en monoespaciada. */
   titulo: string
   indicadores?: ReactNode
+  /** Línea secundaria bajo el encabezado ("Reemplaza a 10000002"). */
+  nota?: string
   /** Entre el encabezado y los pares (la tira de meses con su texto). */
   extra?: ReactNode
   pares: [etiqueta: string, valor: ReactNode, monto?: boolean][]
@@ -67,6 +69,7 @@ export function TarjetaDeLista({ titulo, indicadores, extra, pares, acciones }: 
         <Box component="span" sx={MONO}>{titulo}</Box>
         {indicadores && <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>{indicadores}</Box>}
       </Box>
+      {nota && <Box sx={{ mt: 1, fontSize: 12, lineHeight: '16px', color: 'text.secondary' }}>{nota}</Box>}
       {extra && <Box sx={{ mt: 2 }}>{extra}</Box>}
       <Box component="dl" sx={{ m: 0, mt: 2, display: 'grid', gap: 1 }}>
         {pares.map(([etiqueta, valor, monto]) => (

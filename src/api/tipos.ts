@@ -1269,6 +1269,14 @@ export interface components {
             estadoAdmin: "activo" | "sacado" | "cancelado" | "pendiente_activar";
             sinCobro: boolean;
             vehiculo: components["schemas"]["VehiculoDeTagDto"] | null;
+            motivoEstado: string | null;
+            bajaEn: string | null;
+            reemplazaA: components["schemas"]["TagRelacionadoDto"] | null;
+            reemplazadoPor: components["schemas"]["TagRelacionadoDto"] | null;
+        };
+        TagRelacionadoDto: {
+            id: string;
+            numero: string;
         };
         TitularEnUnidadDto: {
             id: string;
