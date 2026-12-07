@@ -13,6 +13,7 @@ import { Descuentos } from './Descuentos'
 import { Importacion } from './Importacion'
 import { Logo } from './Logo'
 import { Precios } from './Precios'
+import { Privadas } from './Privadas'
 import { Usuarios } from './Usuarios'
 
 const PESTANAS = [
@@ -23,6 +24,7 @@ const PESTANAS = [
   { id: 'logo', etiqueta: 'Logo' },
   { id: 'calles', etiqueta: 'Calles' },
   { id: 'usuarios', etiqueta: 'Usuarios' },
+  { id: 'privadas', etiqueta: 'Privadas' },
   { id: 'importar', etiqueta: 'Importar' },
 ] as const
 
@@ -34,6 +36,7 @@ const SUBTITULO: Record<string, (privada: string, empresa: string) => string> = 
   logo: () => 'El logo de la empresa lo usan todas las privadas que no tienen uno propio.',
   calles: (p) => `Las calles son de ${p}; con ellas se arman las claves de las unidades.`,
   usuarios: (_p, e) => `Los usuarios son de la empresa ${e}; aquí se les asignan privadas.`,
+  privadas: (_p, e) => `Las privadas son de ${e}. Dar de alta una no cambia la privada que estás usando.`,
   importar: () => 'Sube calles, titulares, vehículos o TAGs de un Excel o CSV; antes de guardar ves qué pasaría.',
 }
 
@@ -48,7 +51,7 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
   return (
     <>
       <Typography variant="h1" component="h1">
-        {id === 'importar' ? `Importar a ${privada}` : `Configuración de ${privada}`}
+        {id === 'importar' ? `Importar a ${privada}` : id === 'privadas' ? 'Privadas' : `Configuración de ${privada}`}
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         {SUBTITULO[id]?.(privada, sesion.empresa?.nombre ?? '')}
@@ -66,6 +69,7 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
         {id === 'logo' && <Logo sesion={sesion} />}
         {id === 'calles' && <Calles />}
         {id === 'usuarios' && <Usuarios sesion={sesion} />}
+        {id === 'privadas' && <Privadas />}
         {id === 'importar' && <SoloEscritorio minimo={1024} pantalla="La importación" encabezado={2}><Importacion privada={privada} /></SoloEscritorio>}
       </Box>
     </>

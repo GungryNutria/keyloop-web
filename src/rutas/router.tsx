@@ -10,7 +10,6 @@ import { Caja } from './Caja'
 import { ElegirPrivada } from './ElegirPrivada'
 import { Entrar } from './Entrar'
 import { Configuracion } from './configuracion/Configuracion'
-import { Plataforma } from './plataforma/Plataforma'
 import { Carga } from './carga/Carga'
 import { Seccion } from './Seccion'
 import { Solicitudes } from './solicitudes/Solicitudes'
@@ -65,7 +64,7 @@ function ConSesion({ requierePrivada, children }: { requierePrivada: boolean; ch
   const vista = sesion.data
   if (!vista) return <Navigate to="/entrar" replace />
 
-  if (requierePrivada && vista.usuario.rol !== 'operador') {
+  if (requierePrivada) {
     if (vista.privadas.length === 0) {
       return (
         <Centrado>
@@ -84,10 +83,6 @@ function ConSesion({ requierePrivada, children }: { requierePrivada: boolean; ch
     if (vista.requiereElegirPrivada || !vista.privadaActiva) return <Navigate to="/privada" replace />
   }
   return children(vista)
-}
-
-function Inicio({ sesion }: { sesion: SesionVista }) {
-  return sesion.usuario.rol === 'operador' ? <Navigate to="/plataforma" replace /> : <Caja />
 }
 
 function Pantalla({ id, pantalla }: { id: string; pantalla?: (s: SesionVista) => ReactNode }) {
@@ -110,7 +105,7 @@ export const router = createBrowserRouter([
       {
         element: <ConSesion requierePrivada>{(s) => <Shell sesion={s} />}</ConSesion>,
         children: [
-          { index: true, element: <ConSesion requierePrivada={false}>{(s) => <Inicio sesion={s} />}</ConSesion> },
+          { index: true, element: <Caja /> },
           { path: 'alta', element: <Alta /> },
           { path: 'alta/cobrar', element: <Cobro /> },
           { path: 'titular/:id/agregar-tag', element: <AgregarTag /> },
@@ -124,7 +119,6 @@ export const router = createBrowserRouter([
           { path: 'carga', element: <Pantalla id="carga" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La carga al panel"><Carga sesion={s} /></SoloEscritorio>} /> },
           { path: 'reportes', element: <Pantalla id="reportes" pantalla={(s) => <Tickets sesion={s} />} /> },
           { path: 'configuracion/:pestana?', element: <Pantalla id="configuracion" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La configuración"><Configuracion sesion={s} /></SoloEscritorio>} /> },
-          { path: 'plataforma', element: <Pantalla id="plataforma" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La plataforma"><Plataforma sesion={s} /></SoloEscritorio>} /> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
       },
