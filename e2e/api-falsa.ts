@@ -423,8 +423,8 @@ export class ApiFalsa {
         vigenteHasta: null, cantidad: r.meses ?? 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: (r.meses ?? 1) * PRECIO_MES, sinNumero,
       }
     })
-    const extra = (tipo: string, unitario: number) => ({ tipo, tagId: null, numero: null, desdeMes: null, hastaMes: null, mesesCubiertos: null, mesesCobrados: null, vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: unitario, importeCentavos: unitario, sinNumero: false })
-    const renglones = [...mensuales, ...(b.extras?.nuevoTag ? [{ ...extra('nuevo_tag', 20000), sinNumero: (b.alta?.tags ?? []).some((t) => !/^\d{8}$/.test(t.numero)) }] : []), ...(b.extras?.portaTag ? [extra('porta_tag', 3000)] : []), ...(b.extras?.reposicion ?? []).map((r) => ({ ...extra('reposicion', 15000), ...(/^\d{8}$/.test(r.numeroNuevo) ? { numero: r.numeroNuevo } : { sinNumero: true }) }))]
+    const extra = (tipo: string, unitario: number, cantidad = 1) => ({ tipo, tagId: null, numero: null, desdeMes: null, hastaMes: null, mesesCubiertos: null, mesesCobrados: null, vigenteHasta: null, cantidad, precioUnitarioCentavos: unitario, importeCentavos: cantidad * unitario, sinNumero: false })
+    const renglones = [...mensuales, ...(b.extras?.nuevoTag ? [{ ...extra('nuevo_tag', 20000, b.extras.nuevoTag), sinNumero: (b.alta?.tags ?? []).some((t) => !/^\d{8}$/.test(t.numero)) }] : []), ...(b.extras?.portaTag ? [extra('porta_tag', 3000)] : []), ...(b.extras?.reposicion ?? []).map((r) => ({ ...extra('reposicion', 15000), ...(/^\d{8}$/.test(r.numeroNuevo) ? { numero: r.numeroNuevo } : { sinNumero: true }) }))]
     const extras = (b.extras?.nuevoTag ?? 0) * 20000 + (b.extras?.portaTag ?? 0) * 3000
     const sinIva = renglones.reduce((a, r) => a + r.importeCentavos, 0)
     // El IVA solo aplica con factura (REQ-102); estos cobros son sin factura.

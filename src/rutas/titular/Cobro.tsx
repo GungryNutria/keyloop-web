@@ -368,8 +368,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     // también la reposición, y la de un TAG nuevo, el cargo del TAG.
     const suyos = vista?.renglones.filter((r) => (r.numero === f.numero && r.tipo !== 'reposicion') || (!!nuevoNumero && r.tipo === 'reposicion' && r.numero === nuevoNumero)) ?? []
     const cargoNuevo = f.nuevo ? vista?.renglones.find((r) => r.tipo === 'nuevo_tag')?.precioUnitarioCentavos ?? 0 : 0
+    // El encabezado muestra el importe completo o "—", nunca una parte: una reposición sin número válido no trae su cargo.
+    const reposicionIncompleta = nuevoNumero !== undefined && !NUMERO_DE_TAG.test(nuevoNumero)
     return {
-      importe: suyos.length > 0 ? suyos.reduce((s, r) => s + r.importeCentavos, cargoNuevo) : null,
+      importe: suyos.length > 0 && !reposicionIncompleta ? suyos.reduce((s, r) => s + r.importeCentavos, cargoNuevo) : null,
       tag: vista?.tags.find((t) => t.numero === f.numero),
     }
   }
@@ -445,7 +447,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
               >
                 {/* Encabezado de la tarjeta: el importe cambia con los meses y no debe hacer que algo salte de renglón (REQ-17). */}
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', md: 'auto minmax(0, 1fr) auto' }, columnGap: 2, rowGap: 1, alignItems: 'center' }}>
-                  <span style={MONO}>{f.nuevo ? 'TAG nuevo' : repone ? `Reposición de ${f.numero}` : f.numero}</span>
+                  {f.nuevo ? <span>TAG nuevo</span> : repone ? <span>Reposición de <span style={MONO}>{f.numero}</span></span> : <span style={MONO}>{f.numero}</span>}
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', minWidth: 0, gridRow: { xs: 2, md: 1 }, gridColumn: { xs: '1 / -1', md: 2 } }}>
                     {f.nuevo && <Box component="span" sx={MARCO}>Nuevo</Box>}
                     {vehiculo && <Typography variant="body2" noWrap title={vehiculo} sx={{ minWidth: 0, flex: '0 1 auto' }}>{vehiculo}</Typography>}

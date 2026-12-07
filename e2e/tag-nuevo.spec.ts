@@ -188,6 +188,20 @@ test.describe('AC-23 y AC-UX-9: reposición activa', () => {
     await expect(recuadro).toContainText('10000889 se cancelará')
   })
 
+  test('el encabezado de la reposición muestra el importe completo o "—", nunca una parte', async ({ page }) => {
+    await abrirCobro(page)
+    const tarjeta = page.getByRole('group', { name: 'TAG 10000002' })
+    await tarjeta.getByRole('button', { name: 'Reponer', exact: true }).click()
+    const importe = tarjeta.locator('span[style*="nowrap"]').first()
+    await expect(importe).toHaveText('—')
+    await tarjeta.getByLabel(/Número del TAG nuevo que repone/).fill('10000')
+    await page.waitForTimeout(700)
+    await expect(importe).toHaveText('—')
+    await tarjeta.getByLabel(/Número del TAG nuevo que repone/).fill('10000777')
+    // 3 meses ($270.00) más la reposición ($150.00).
+    await expect(importe).toHaveText('$420.00')
+  })
+
   test('un TAG que ya es de otro titular no puede ser el nuevo de la reposición', async ({ page }) => {
     await abrirCobro(page)
     const tarjeta = page.getByRole('group', { name: 'TAG 10000002' })
