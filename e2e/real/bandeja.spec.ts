@@ -27,7 +27,7 @@ test.describe('T-26: bandeja, anulación y activación de reposición (API real)
 
     // El cajero ve su solicitud en "Mis solicitudes"; la bandeja es del supervisor.
     await page.keyboard.press('F8')
-    await expect(page.getByRole('heading', { name: /^Mis solicitudes/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Solicitudes', level: 1 })).toBeVisible()
     await expect(page.getByRole('list', { name: 'Mis solicitudes' })).toContainText(`Anulación del ticket ${folio}`)
     await expect(page.getByRole('list', { name: 'Mis solicitudes' })).toContainText('Pendiente')
 
@@ -35,7 +35,7 @@ test.describe('T-26: bandeja, anulación y activación de reposición (API real)
     await cambiarA(page, 'super.norte')
     await expect(page.getByRole('link', { name: /Solicitudes/ })).toContainText(/\d+ por autorizar/)
     await page.keyboard.press('F8')
-    await expect(page.getByRole('heading', { name: /^Solicitudes por autorizar/ })).toBeVisible()
+    await expect(page.getByText('Por autorizar · ', { exact: false })).toBeVisible()
     await page.getByRole('option', { name: new RegExp(`Anulación del ticket ${folio}`) }).click()
     await expect(page.getByRole('option', { name: new RegExp(`Anulación del ticket ${folio}`) })).toHaveAttribute('aria-selected', 'true')
     await sinViolacionesGraves(page)

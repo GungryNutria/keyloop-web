@@ -8,6 +8,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
+import { Ruta } from '../../componentes/Ruta'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoCobranza } from '../../componentes/Indicadores'
 import { Tecla } from '../../componentes/Tecla'
@@ -68,7 +69,7 @@ export function Confirmacion() {
   if (ticket.isPending) return <Cargando />
   if (ticket.isError) return <ErrorConReintento error={ticket.error} onReintentar={() => void ticket.refetch()} />
   const t = ticket.data
-  const titular = t.titular as { nombre?: string }
+  const titular = t.titular as { id?: string; nombre?: string }
 
   return (
     <>
@@ -76,6 +77,7 @@ export function Confirmacion() {
       <Box component="section" aria-label={`Ticket ${t.folio}`} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, overflow: 'hidden' }}>
         <Box aria-hidden="true" sx={{ height: 8, bgcolor: 'rgba(32, 56, 96, 0.12)', backgroundImage: 'repeating-linear-gradient(45deg, rgba(32,56,96,0.25) 0 1px, transparent 1px 4px)' }} />
         <Box sx={{ p: 4 }}>
+          <Ruta tramos={titular.id && titular.nombre ? [{ etiqueta: 'Caja', a: '/' }, { etiqueta: titular.nombre, a: `/titular/${titular.id}` }, { etiqueta: `Ticket ${t.folio}` }] : [{ etiqueta: 'Caja', a: '/' }, { etiqueta: `Ticket ${t.folio}` }]} />
           {t.estado === 'anulado' && (
             <Box role="note" sx={{ border: 2, borderColor: 'error.main', borderRadius: 1, p: 2, mb: 2, display: 'inline-block' }}>
               <Typography variant="h2" component="p" color="error" sx={{ fontSize: 20, fontWeight: 700 }}>ANULADO</Typography>
