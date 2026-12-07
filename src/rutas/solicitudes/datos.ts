@@ -1,10 +1,21 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { api } from '../../api/cliente'
 import type { components } from '../../api/tipos'
+import { formatoMes } from '../../lib/formato'
 import { exigir, type SesionVista } from '../../sesion/sesion'
 
 export type Solicitud = components['schemas']['SolicitudDto']
 export type EstadoSolicitud = Solicitud['estado']
+export type Regreso = components['schemas']['RegresoDto']
+
+const mes = (iso: string | null) => (iso ? formatoMes(iso) : 'sin pago')
+
+/** Qué pasará con un TAG si se anula el ticket (REQ-29): "10000777 se cancelará", "10000002 vuelve a activo con pagado hasta sep 2026". */
+export function textoDeRegreso(r: Regreso): string {
+  if (r.efecto === 'se_cancela') return `${r.numero} se cancelará`
+  if (r.efecto === 'vuelve_a_estado') return `${r.numero} vuelve a ${r.estadoAdminNuevo ?? 'su estado'} con pagado hasta ${mes(r.pagadoHasta)}`
+  return `${r.numero} regresa a pagado hasta ${mes(r.pagadoHasta)}`
+}
 
 export const claveSolicitudes = ['solicitudes'] as const
 

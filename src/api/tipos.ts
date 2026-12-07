@@ -1274,6 +1274,10 @@ export interface components {
             descripcion: string;
             placas: string | null;
         };
+        TagRelacionadoDto: {
+            id: string;
+            numero: string;
+        };
         TagVistaDto: {
             id: string;
             numero: string;
@@ -1289,10 +1293,6 @@ export interface components {
             bajaEn: string | null;
             reemplazaA: components["schemas"]["TagRelacionadoDto"] | null;
             reemplazadoPor: components["schemas"]["TagRelacionadoDto"] | null;
-        };
-        TagRelacionadoDto: {
-            id: string;
-            numero: string;
         };
         TitularEnUnidadDto: {
             id: string;
@@ -1322,6 +1322,8 @@ export interface components {
         TagNuevoDto: {
             numero: string;
             vehiculoIndice?: number;
+            /** Format: uuid */
+            vehiculoId?: string;
         };
         CrearTitularDto: {
             /** @enum {string} */
@@ -1454,7 +1456,7 @@ export interface components {
         };
         CambiarEstadoTagDto: {
             /** @enum {string} */
-            accion: "sacar" | "reintegrar" | "cancelar";
+            accion: "sacar" | "reintegrar" | "cancelar" | "activar";
             motivo?: string;
         };
         HistorialTagDto: {
@@ -1556,6 +1558,7 @@ export interface components {
             tipo: "reposicion" | "porta_tag" | "nuevo_tag" | "ciclo" | "mensual" | "anual";
             tagId: string | null;
             numero: string | null;
+            sinNumero: boolean;
             desdeMes: string | null;
             hastaMes: string | null;
             mesesCubiertos: number | null;
@@ -1567,7 +1570,8 @@ export interface components {
         };
         TagResultadoDto: {
             tagId: string | null;
-            numero: string;
+            numero: string | null;
+            sinNumero: boolean;
             estadoActual: string;
             estadoNuevo: string;
             pagadoHastaAnterior: string | null;
@@ -1600,10 +1604,16 @@ export interface components {
             requiereFactura?: boolean;
             totalEsperadoCentavos: number;
         };
-        ReposicionPendienteDto: {
+        TagCreadoDto: {
             tagId: string;
             numero: string;
-            solicitudId: string;
+            /** @enum {string} */
+            origen: "reposicion" | "nuevo";
+            reemplazaA: {
+                tagId: string;
+                numero: string;
+            };
+            pagadoHasta: string | null;
         };
         TicketCreadoDto: {
             renglones: components["schemas"]["RenglonVistaDto"][];
@@ -1619,7 +1629,7 @@ export interface components {
             id: string;
             folio: number;
             estado: string;
-            reposicionPendiente: components["schemas"]["ReposicionPendienteDto"][];
+            tagsCreados: components["schemas"]["TagCreadoDto"][];
         };
         TicketFilaDto: {
             id: string;
@@ -1711,6 +1721,10 @@ export interface components {
             tagId: string;
             numero: string;
             pagadoHasta: string | null;
+            /** @enum {string} */
+            efecto: "regresa_pagado" | "se_cancela" | "vuelve_a_estado";
+            /** @enum {string|null} */
+            estadoAdminNuevo: "activo" | "sacado" | "cancelado" | null;
         };
         SolicitudCreadaDto: {
             solicitudId: string;
@@ -1725,7 +1739,7 @@ export interface components {
             /** @enum {string} */
             tipo: "activacion_reposicion" | "anulacion" | "descuento_libre";
             /** @enum {string} */
-            estado: "pendiente" | "aprobada" | "rechazada";
+            estado: "pendiente" | "rechazada" | "aprobada";
             ticketId: string | null;
             ticketFolio: number | null;
             tagId: string | null;
@@ -1736,6 +1750,7 @@ export interface components {
             resueltaEn: string | null;
             motivoRechazo: string | null;
             creadaEn: string;
+            regresos: components["schemas"]["RegresoDto"][];
             autorizable: boolean;
         };
         ListaSolicitudesDto: {
@@ -1761,6 +1776,10 @@ export interface components {
             numero: string;
             titular: string | null;
             motivo: string;
+            reemplazadoPor: {
+                tagId: string;
+                numero: string;
+            };
         };
         ResumenCargaDto: {
             cargaAnteriorId: string | null;

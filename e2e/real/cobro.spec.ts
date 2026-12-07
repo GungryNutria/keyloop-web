@@ -89,9 +89,9 @@ test.describe('T-24: búsqueda, ficha, cobro y confirmación (API real)', () => 
     await expect.poll(() => totalDe(page)).toBe(base)
     await page.getByRole('heading', { name: 'Cobro', level: 1 }).click()
     await page.keyboard.press('Alt+KeyA')
-    await expect(page.getByText(/Anualidad: 12 meses/).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Anualidad', pressed: true }).first()).toBeVisible()
     await page.keyboard.press('Alt+KeyA')
-    await expect(page.getByText(/Anualidad: 12 meses/)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Anualidad', pressed: true })).toHaveCount(0)
     // Ajuste sin motivo: se pide el motivo y no se puede confirmar.
     await page.getByLabel('Ajuste (solo positivo)').fill('10')
     await expect(page.getByText('Escribe el motivo del ajuste.')).toBeVisible()

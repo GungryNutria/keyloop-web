@@ -45,7 +45,7 @@ test.describe('alta (AC-9, AC-UX-11)', () => {
     await page.getByLabel('Teléfono', { exact: true }).fill('87100000')
     await page.getByRole('button', { name: /^Siguiente/ }).click()
     await expect(page.getByText('Escriba un teléfono de 10 dígitos')).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Alta de titular, paso 1 de 4' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Paso 1 de 4 · Titular' })).toBeVisible()
   })
 
   test('el valor provisional se rechaza con "Escriba el teléfono real del titular" y no se muestra como dato', async ({ page }) => {

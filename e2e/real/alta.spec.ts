@@ -46,7 +46,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
 
     // El alta se cobra: nuevo TAG por omisión (P2-11) y el total sale del servidor.
     await expect(page.getByRole('heading', { name: `Alta y cobro de ${nombre}` })).toBeVisible()
-    await expect(page.getByRole('checkbox', { name: /^Nuevo TAG/ })).toBeChecked()
+    await expect(page.getByRole('checkbox', { name: /^Cargo de TAG nuevo/ })).toBeChecked()
     await expect(page.getByRole('status', { name: /^Total \$/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await page.getByRole('heading', { name: /Alta y cobro/ }).click()
@@ -61,15 +61,17 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await expect(page.getByRole('table', { name: 'TAGs del titular' })).toContainText(tag)
     await expect(page.getByRole('button', { name: /^Cobrar/ })).toBeEnabled()
 
-    // Reposición: el TAG nuevo queda pendiente de activar; el anterior sigue activo.
+    // Reposición activa (003/REQ-26): el TAG nuevo queda activo y el anterior se cancela, sin solicitud.
     await page.getByRole('button', { name: `Reponer el TAG ${tag}` }).click()
-    await expect(page.getByRole('heading', { name: 'Cobro', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Reposición de TAG', level: 1 })).toBeVisible()
     const nuevo = numeroTag('8')
     await page.getByLabel(new RegExp(`Número del TAG nuevo que repone al ${tag}`)).fill(nuevo)
     await expect(page.getByRole('status', { name: /^Total \$/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await page.getByRole('button', { name: /^Confirmar/ }).click()
-    await expect(page.getByRole('note')).toContainText(`El TAG ${nuevo} queda pendiente de activar`)
+    const que = page.getByRole('region', { name: 'Qué pasó con cada TAG' })
+    await expect(que).toContainText(`${nuevo} · activo · Reemplaza a ${tag}`)
+    await expect(que).toContainText('CANCELADO')
     await page.getByRole('button', { name: /^Siguiente/ }).click()
   })
 
@@ -162,7 +164,8 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await page.getByRole('button', { name: `Cancelar el TAG ${tag}` }).click()
     await page.getByRole('dialog').getByLabel('Motivo (obligatorio)').fill('Se perdió')
     await page.getByRole('dialog').getByRole('button', { name: 'Cancelar TAG' }).click()
-    await expect(page.getByRole('table', { name: 'TAGs del titular' })).toContainText('CANCELADO')
+    // Un TAG cancelado sale de "TAGs" y pasa a "TAGs dados de baja" (003/REQ-21).
+    await expect(page.getByRole('button', { name: /^TAGs dados de baja/ })).toBeVisible()
   })
 
   test('El cajero no ve Sacar, Reintegrar ni Editar; sí Agregar TAG y Reponer', async ({ page }) => {
@@ -185,7 +188,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     const tag = numeroTag('6')
     await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(tag)
     await page.getByRole('button', { name: /^Cobrar/ }).click()
-    await expect(page.getByRole('heading', { name: /^Alta y cobro de/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Venta de TAG nuevo', level: 1 })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await page.getByRole('button', { name: /^Confirmar/ }).click()
     await expect(page.getByRole('heading', { name: /^Folio \d+/ })).toBeVisible()
