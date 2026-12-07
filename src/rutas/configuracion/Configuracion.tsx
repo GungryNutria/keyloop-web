@@ -4,6 +4,7 @@ import Tabs from '@mui/material/Tabs'
 import Typography from '@mui/material/Typography'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { SinPermiso } from '../../componentes/Estados'
+import { Ruta } from '../../componentes/Ruta'
 import { SoloEscritorio } from '../../componentes/SoloEscritorio'
 import type { SesionVista } from '../../sesion/sesion'
 import { Calles } from './Calles'
@@ -50,12 +51,12 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
   const privada = sesion.privadaActiva?.nombre ?? ''
   if (!PESTANAS.some((p) => p.id === pestana)) return <Navigate to="/configuracion/precios" replace />
   const id = pestana as (typeof PESTANAS)[number]['id']
+  const etiqueta = PESTANAS.find((p) => p.id === id)!.etiqueta
 
   return (
     <>
-      <Typography variant="h1" component="h1">
-        {id === 'importar' ? `Importar a ${privada}` : id === 'privadas' ? 'Privadas' : `Configuración de ${privada}`}
-      </Typography>
+      <Ruta tramos={[{ etiqueta: 'Configuración', a: '/configuracion' }, { etiqueta }]} />
+      <Typography variant="h1" component="h1">Configuración · {etiqueta}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         {SUBTITULO[id]?.(privada, sesion.empresa?.nombre ?? '')}
       </Typography>

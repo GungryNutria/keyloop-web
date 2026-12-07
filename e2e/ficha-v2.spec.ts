@@ -20,7 +20,8 @@ async function entrar(page: Page, usuario = 'super.norte') {
 }
 
 const tag = (id: string, numero: string, pagadoHasta: string, estadoCobranza: string, mesesAtraso: number, estadoAdmin: string, vehiculo: string, placas: string | null) =>
-  ({ id, numero, pagadoHasta, estadoCobranza, mesesAtraso, estadoAdmin, sinCobro: false, vehiculo: { id: `v-${id}`, descripcion: vehiculo, placas } })
+  ({ id, numero, pagadoHasta, estadoCobranza, mesesAtraso, estadoAdmin, sinCobro: false, vehiculo: { id: `v-${id}`, descripcion: vehiculo, placas },
+    motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null })
 
 /** María del diseño: tenencia sin capturar, 3 vehículos (uno sin placas) y TAGs OK, MOROSO y SACADO. */
 function mariaV2(extra: Record<string, unknown> = {}, tags = 3) {
@@ -71,7 +72,7 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
       const api = await entrar(page)
       await abrir(page, api, mariaV2(), medida)
       const titulos = await page.getByRole('main').getByRole('heading').allTextContents()
-      expect(titulos.slice(0, 4)).toEqual(['María Ejemplo', 'Datos', 'Vehículos (3)', 'TAGs (3)'])
+      expect(titulos.slice(0, 4)).toEqual(['María Ejemplo · Residente', 'Datos', 'Vehículos (3)', 'TAGs (3)'])
       const datos = page.getByRole('region', { name: 'Datos' }).locator('dl')
       await expect(datos).toHaveCount(1)
       await expect(datos).not.toContainText('Auto Demo')
@@ -230,7 +231,12 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
 
   test('AC-UX-98 y AC-UX-15: en 1366 × 768 Datos y Vehículos van lado a lado y TAGs y Cobrar se ven sin desplazarse', async ({ page }) => {
     const api = await entrar(page)
-    await abrir(page, api, mariaV2({}, 5), ESCRITORIO)
+    // Un TAG CANCELADO: "TAGs dados de baja (1)" aparece, así se mide la ficha con su sección de bajas presente.
+    const ficha = mariaV2({}, 5)
+    ficha.tags.push({ ...tag('t6', '10000006', '2026-09', 'SUSPENDER', 3, 'cancelado', 'Tsuru', null),
+      motivoEstado: 'reposición', bajaEn: '2026-12-06T16:00:00.000Z', reemplazadoPor: { id: 't7', numero: '10000007' } } as never)
+    await abrir(page, api, ficha, ESCRITORIO)
+    await expect(page.getByRole('button', { name: 'TAGs dados de baja (1)' })).toBeVisible()
     const d = (await page.locator('#sec-datos').boundingBox())!
     const v = (await page.locator('#sec-vehiculos').boundingBox())!
     expect(Math.abs(d.y - v.y)).toBeLessThan(1)

@@ -57,7 +57,7 @@ export function EstadoAdministrativo({ estado }: { estado: EstadoAdminId }) {
   // Otros estados: etiqueta neutra con borde en tinta secundaria, nunca los colores de cobranza.
   return (
     <Box component="span" sx={{ ...marco, color: 'text.secondary', border: 1, borderColor: 'text.secondary' }}>
-      <ScheduleIcon sx={{ fontSize: 16 }} aria-hidden="true" /> PENDIENTE DE ACTIVAR
+      <ScheduleIcon sx={{ fontSize: 16 }} aria-hidden="true" /> SIN ACTIVAR
     </Box>
   )
 }

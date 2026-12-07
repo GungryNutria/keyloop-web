@@ -29,6 +29,22 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Textos prohibidos en dist/ (autoprueba del script)
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist-malo" "$RUNNER_TEMP/dist-limpio"
+          echo 'Emitido con Keyloop 0000000000' > "$RUNNER_TEMP/dist-malo/a.js"
+          echo 'InnovAccess' > "$RUNNER_TEMP/dist-limpio/a.js"
+          if VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true node scripts/verificar-textos-dist.mjs "$RUNNER_TEMP/dist-malo"; then
+            echo 'El script debia fallar con texto prohibido'; exit 1
+          fi
+          VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true node scripts/verificar-textos-dist.mjs "$RUNNER_TEMP/dist-limpio"
+      # Se activan con variables del repo (Settings > Variables > Actions) = true,
+      # una vez mergeadas T-25 (Keyloop) y T-23 (0000000000 / Pendiente de activar).
+      - name: Textos prohibidos en dist/
+        env:
+          VERIFICAR_KEYLOOP: ${{ vars.VERIFICAR_KEYLOOP }}
+          VERIFICAR_PENDIENTE: ${{ vars.VERIFICAR_PENDIENTE }}
+        run: node scripts/verificar-textos-dist.mjs dist
 
   e2e:
     name: E2E Playwright y axe (API simulada)
@@ -46,7 +62,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/shell.spec.ts e2e/contrasena.spec.ts e2e/opcionales.spec.ts e2e/responsivo.spec.ts e2e/contratos.spec.ts e2e/privadas.spec.ts
+      - run: npx playwright test e2e/shell.spec.ts e2e/contrasena.spec.ts e2e/opcionales.spec.ts e2e/responsivo.spec.ts e2e/contratos.spec.ts e2e/privadas.spec.ts e2e/ruta.spec.ts e2e/selector-meses.spec.ts
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

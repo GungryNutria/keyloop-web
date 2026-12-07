@@ -1,3 +1,5 @@
+import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
+import ArrowRightIcon from '@mui/icons-material/ArrowRight'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -21,9 +23,10 @@ import type { components } from '../../api/tipos'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { DialogoMotivo } from '../../componentes/DialogoMotivo'
+import { Ruta } from '../../componentes/Ruta'
 import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
-import { celularValido, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
+import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoAdministrativo, EstadoCobranza } from '../../componentes/Indicadores'
 import { ListaDeTarjetas, TarjetaDeLista, type AccionDeTarjeta } from '../../componentes/Tarjetas'
@@ -62,6 +65,81 @@ function Seccion({ id, titulo, accion, superficie = true, children }: { id: stri
   )
 }
 
+/** Fecha de baja ("6 dic 2026") de un instante ISO, en la zona de la privada. */
+const diaDeBaja = (instante: string) => formatoFechaHora(instante).split(',')[0]
+const MOTIVO_SIN_DATO = 'Sin motivo'
+const conInicialMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+
+/** "TAGs dados de baja (N)": colapsada por omisión; el botón del encabezado la abre (UX-D8, FX-2 paso 4). */
+function TagsDadosDeBaja({ tags, enTarjetas }: { tags: TagVista[]; enTarjetas: boolean }) {
+  const [abierta, setAbierta] = useState(false)
+  const cuerpo = 'tags-baja-cuerpo'
+  const dato = (t: TagVista) => ({
+    baja: t.bajaEn ? diaDeBaja(t.bajaEn) : '—',
+    motivo: t.motivoEstado ? conInicialMayuscula(t.motivoEstado) : MOTIVO_SIN_DATO,
+    reemplazo: t.reemplazadoPor ? `Reemplazado por ${t.reemplazadoPor.numero}` : '—',
+  })
+  return (
+    <Box component="section" aria-labelledby="sec-tags-baja" sx={{ minWidth: 0, ...SUPERFICIE }}>
+      <Typography id="sec-tags-baja" component="h2" sx={{ m: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.25 }}>
+        <Box component="button" type="button" aria-expanded={abierta} aria-controls={cuerpo} onClick={() => setAbierta((a) => !a)}
+          sx={{ all: 'unset', boxSizing: 'border-box', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, px: 4, minHeight: 44, cursor: 'pointer', borderRadius: 1.5,
+            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
+          <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+            {abierta ? <ArrowDropDownIcon aria-hidden="true" /> : <ArrowRightIcon aria-hidden="true" />}
+            TAGs dados de baja ({tags.length})
+          </Box>
+          <Box component="span" aria-hidden="true" sx={{ fontSize: 14, fontWeight: 400, color: 'text.secondary' }}>{abierta ? 'Ocultar' : 'Mostrar'}</Box>
+        </Box>
+      </Typography>
+      <Box id={cuerpo} hidden={!abierta}>
+        {abierta && (enTarjetas ? (
+          <Box sx={{ px: 3, pb: 3 }}>
+            <ListaDeTarjetas etiqueta="TAGs dados de baja">
+              {tags.map((t) => {
+                const d = dato(t)
+                return (
+                  <TarjetaDeLista key={t.id} titulo={t.numero} indicadores={<EstadoAdministrativo estado={t.estadoAdmin} />}
+                    pares={[['Baja', d.baja], ['Motivo', d.motivo], ...(t.reemplazadoPor ? [['Reemplazo', d.reemplazo] as [string, string]] : [])]} />
+                )
+              })}
+            </ListaDeTarjetas>
+          </Box>
+        ) : (
+          <Table aria-label="TAGs dados de baja" sx={{ '& .MuiTableCell-root': { px: 2 }, '& .MuiTableCell-root:first-of-type': { pl: 4 }, '& .MuiTableCell-root:last-of-type': { pr: 4 } }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>TAG</TableCell>
+                <TableCell>Baja</TableCell>
+                <TableCell>Motivo</TableCell>
+                <TableCell>Reemplazo</TableCell>
+                <TableCell align="right">Estado</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {tags.map((t) => {
+                const d = dato(t)
+                return (
+                  <TableRow key={t.id} sx={{ height: 48 }}>
+                    <TableCell sx={MONO}>{t.numero}</TableCell>
+                    <TableCell>{d.baja}</TableCell>
+                    <TableCell>{d.motivo}</TableCell>
+                    <TableCell>{d.reemplazo}</TableCell>
+                    <TableCell align="right"><EstadoAdministrativo estado={t.estadoAdmin} /></TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        ))}
+      </Box>
+    </Box>
+  )
+}
+
+/** "Reemplaza a 10000002" en la línea secundaria del TAG nuevo. */
+const reemplazaA = (t: TagVista) => (t.reemplazaA ? `Reemplaza a ${t.reemplazaA.numero}` : null)
+
 /** "Más acciones del titular": 44 × 44. "Dar de baja" va al final, en color de error. */
 function MenuDelTitular({ onBaja }: { onBaja: () => void }) {
   const [ancla, setAncla] = useState<HTMLElement | null>(null)
@@ -86,10 +164,10 @@ export function FichaTitular() {
   const rol = useSesion().data?.usuario.rol
   const supervisa = rol === 'supervisor' || rol === 'administrador'
   const clientes = useQueryClient()
-  const [accion, setAccion] = useState<{ tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' } | 'baja' | 'editar' | null>(null)
+  const [accion, setAccion] = useState<{ tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' | 'activar' } | 'baja' | 'editar' | null>(null)
   const refrescar = () => { void clientes.invalidateQueries({ queryKey: ['titular', id] }); setAccion(null) }
   const estado = useMutation({
-    mutationFn: ({ tag, tipo, motivo }: { tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar'; motivo: string }) =>
+    mutationFn: ({ tag, tipo, motivo }: { tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' | 'activar'; motivo: string }) =>
       exigir(api.POST('/api/v1/tags/{id}/estado', { params: { path: { id: tag.id } }, body: { accion: tipo, motivo } })),
     onSuccess: refrescar,
   })
@@ -125,13 +203,16 @@ export function FichaTitular() {
   const f = ficha.data
 
   const puedeCompletar = f.estado === 'activo'
-  const sinTags = f.tags.length === 0
+  // REQ-21: "TAGs" lleva los activos y los SACADOS (y el legado pendiente); los CANCELADOS van aparte.
+  const tagsVigentes = f.tags.filter((t) => t.estadoAdmin !== 'cancelado')
+  const tagsDeBaja = f.tags.filter((t) => t.estadoAdmin === 'cancelado')
+  const sinTags = tagsVigentes.length === 0
   const releer = () => void clientes.invalidateQueries({ queryKey: ['titular', id] })
   const dato = (campo: CampoCompletable, valor: string | null, opciones: { marcar: boolean; textoVacio?: string; completar?: boolean }) => (
     <ValorCompletable campo={campo} clave={campo} valor={valor} marcar={opciones.marcar} textoVacio={opciones.textoVacio}
       puedeCompletar={puedeCompletar && (opciones.completar ?? true)} onGuardar={(v) => completarTitular.mutateAsync({ [campo]: v })} onConflicto={releer} />
   )
-  // Visita programada y personal especial: el celular vacío se lee "Sin celular", sin ícono ni acción (REQ-126).
+  // Visita programada y personal especial: el teléfono vacío se lee "Sin teléfono", sin ícono ni acción (REQ-126).
   const celularMarcado = f.tipo !== 'visita_programada' && f.tipo !== 'personal_especial'
   // `reserva`: la fila tiene un Completar a la derecha; se le deja su lugar para que no tape el valor.
   type Par = { etiqueta: string; clave: string; nodo: ReactNode; reserva: boolean }
@@ -139,7 +220,7 @@ export function FichaTitular() {
     etiqueta, clave, nodo: dato(clave, valor, opciones), reserva: !valor && puedeCompletar && (opciones.completar ?? true),
   })
   const datos: Par[] = [
-    par('Celular', 'celular', f.celular, { marcar: celularMarcado, textoVacio: 'Sin celular', completar: celularMarcado }),
+    par('Teléfono', 'celular', f.celular, { marcar: celularMarcado, textoVacio: 'Sin teléfono', completar: celularMarcado }),
     ...(f.tipo === 'residente' ? [par('Tenencia', 'tenencia', f.tenencia, { marcar: true })] : []),
     ...(f.tipo === 'proveedor' ? [par('Razón social', 'razonSocial', f.razonSocial, { marcar: true })] : []),
     ...(f.tipo === 'escolar' ? [
@@ -178,12 +259,11 @@ export function FichaTitular() {
       )}
       <Box sx={{ ...SUPERFICIE, p: 4, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'stretch', md: 'center' }, gap: { xs: 2, md: 4 } }}>
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="h1" component="h1" sx={{ overflowWrap: 'break-word' }}>{f.nombre}</Typography>
+          <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: f.nombre }]} />
+          <Typography variant="h1" component="h1" sx={{ overflowWrap: 'break-word' }}>{f.nombre} · {TIPO_TITULAR[f.tipo]}</Typography>
           <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'flex-start', md: 'center' }, columnGap: 1.5 }}>
-            <Typography sx={{ color: 'text.secondary' }}>{TIPO_TITULAR[f.tipo]}</Typography>
             {f.unidad && (
               <>
-                <Box component="span" aria-hidden="true" sx={{ display: { xs: 'none', md: 'inline' }, color: 'text.secondary' }}>·</Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.5, minHeight: 44, maxWidth: '100%' }}>
                   <Typography component="span" sx={{ color: 'text.secondary' }}>Unidad</Typography>
                   <Link to={`/unidad/${f.unidad.id}`} style={{ ...MONO, fontSize: 14, fontWeight: 600, display: 'inline-flex', alignItems: 'center', minHeight: 44, color: colores.primary, minWidth: 0 }}>
@@ -196,9 +276,9 @@ export function FichaTitular() {
         </Box>
         <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
           {supervisa && activo && <Button variant="outlined" onClick={() => setAccion('editar')} sx={{ minHeight: 44 }}>Editar</Button>}
-          {hayMenu && <MenuDelTitular onBaja={() => setAccion('baja')} />}
           {/* Sin TAGs no hay nada que cobrar: Cobrar no aparece y Agregar TAG, la acción principal, vive en la sección de TAGs. */}
           {!bajoMd && cobrar}
+          {hayMenu && <MenuDelTitular onBaja={() => setAccion('baja')} />}
         </Box>
       </Box>
 
@@ -245,7 +325,7 @@ export function FichaTitular() {
         </Seccion>
       </Box>
 
-      <Seccion id="sec-tags" titulo={`TAGs (${f.tags.length})`} superficie={!tagsEnTarjetas || sinTags}
+      <Seccion id="sec-tags" titulo={`TAGs (${tagsVigentes.length})`} superficie={!tagsEnTarjetas || sinTags}
         accion={!sinTags && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} onClick={() => navegar(`/titular/${id}/agregar-tag`)} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar TAG</Button> : undefined}>
         {sinTags ? (
           <Box sx={{ ...FILA, justifyContent: 'space-between', py: 2 }}>
@@ -255,10 +335,11 @@ export function FichaTitular() {
         ) : (
           tagsEnTarjetas ? (
             <ListaDeTarjetas etiqueta="TAGs del titular">
-              {f.tags.map((t) => (
+              {tagsVigentes.map((t) => (
                 <TarjetaDeLista
                   key={t.id}
                   titulo={t.numero}
+                  nota={reemplazaA(t) ?? undefined}
                   indicadores={<><EstadoCobranza estado={t.estadoCobranza} /><EstadoAdministrativo estado={t.estadoAdmin} /></>}
                   extra={
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
@@ -289,9 +370,12 @@ export function FichaTitular() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {f.tags.map((t) => (
+              {tagsVigentes.map((t) => (
                 <TableRow key={t.id} sx={{ height: 48 }}>
-                  <TableCell sx={MONO}>{t.numero}</TableCell>
+                  <TableCell sx={MONO}>
+                    {t.numero}
+                    {reemplazaA(t) && <Box component="span" sx={{ display: 'block', fontSize: 12, lineHeight: '16px', color: 'text.secondary', fontFamily: (tema) => tema.typography.fontFamily }}>{reemplazaA(t)}</Box>}
+                  </TableCell>
                   <TableCell>{t.vehiculo?.descripcion}</TableCell>
                   <TableCell>
                     <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
@@ -322,10 +406,17 @@ export function FichaTitular() {
         )}
       </Seccion>
 
+      {tagsDeBaja.length > 0 && <TagsDadosDeBaja tags={tagsDeBaja} enTarjetas={tagsEnTarjetas} />}
+
       {f.tags.some((t) => t.estadoAdmin === 'pendiente_activar') && (
-        <Typography role="note" variant="body2" sx={{ color: 'text.secondary' }}>
-          {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} queda pendiente de activar hasta que un supervisor lo apruebe (Solicitudes). Si lo aprueba, queda activo y el TAG anterior pasa a CANCELADO con motivo "reposición"; si lo rechaza con motivo, no se activa y el anterior sigue como estaba. Hasta entonces queda fuera de la carga al panel.
-        </Typography>
+        <Box role="note" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} quedó pendiente de activar antes de que la reposición dejara el TAG nuevo activo al cobrar. Un supervisor lo resuelve a mano. Hasta entonces queda fuera de la carga al panel.
+          </Typography>
+          {supervisa && activo && f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => (
+            <Button key={t.id} variant="outlined" size="small" onClick={() => setAccion({ tag: t, tipo: 'activar' })} aria-label={`Activar el TAG ${t.numero}`}>Activar</Button>
+          ))}
+        </Box>
       )}
 
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: f.datosFiscales.length > 0 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)' }, gap: 'inherit', alignItems: 'start' }}>
@@ -391,14 +482,15 @@ export function FichaTitular() {
       </Box>
       {accion && accion !== 'baja' && accion !== 'editar' && (
         <DialogoMotivo
-          titulo={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar' }[accion.tipo]} el TAG ${accion.tag.numero}`}
+          titulo={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar', activar: 'Activar' }[accion.tipo]} el TAG ${accion.tag.numero}`}
           texto={{
             sacar: 'Sale de la siguiente carga al panel. Su estado de cobranza sigue calculándose. Un supervisor puede reintegrarlo.',
             reintegrar: 'Vuelve a entrar en la carga al panel y se puede cobrar de nuevo. Solo aparece en TAGs SACADOS.',
             cancelar: 'Se cancela y no se puede reintegrar. Sale de la carga al panel; su historial se conserva.',
+            activar: 'Queda activo y entra en la siguiente carga al panel. Se cobra con normalidad.',
           }[accion.tipo]}
-          etiquetaAccion={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar' }[accion.tipo]} TAG`}
-          placeholder={{ sacar: 'Por qué sale el TAG', reintegrar: 'Por qué se reintegra', cancelar: 'Por qué se cancela' }[accion.tipo]}
+          etiquetaAccion={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar', activar: 'Activar' }[accion.tipo]} TAG`}
+          placeholder={{ sacar: 'Por qué sale el TAG', reintegrar: 'Por qué se reintegra', cancelar: 'Por qué se cancela', activar: 'Por qué se activa' }[accion.tipo]}
           cargando={estado.isPending}
           error={mensajeDe(estado.error)}
           onConfirmar={(motivo) => estado.mutate({ tag: accion.tag, tipo: accion.tipo, motivo })}
@@ -421,6 +513,9 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
   const [celular, setCelular] = useState(ficha.celular ?? '')
   const [correo, setCorreo] = useState(ficha.correo ?? '')
   const [errores, setErrores] = useState<{ celular?: string; correo?: string }>({})
+  // FX-6: obligatorio salvo en visita programada y personal especial; con teléfono provisional se avisa al abrir.
+  const exigeTelefono = ficha.tipo !== 'visita_programada' && ficha.tipo !== 'personal_especial'
+  const provisional = ficha.telefonoProvisional
   const guardar = useMutation({
     // Vacío es null: la API lo entiende como "quitar el dato" (REQ-52).
     mutationFn: () => exigir(api.PATCH('/api/v1/titulares/{id}', { params: { path: { id: ficha.id } }, body: { nombre: nombre.trim(), celular: celular.trim() ? limpiarCelular(celular) : null, correo: correo.trim() ? normalizarCorreo(correo) : null } })),
@@ -428,10 +523,12 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
   })
   const enviar = () => {
     const e: typeof errores = {}
-    if (celular.trim() && !celularValido(celular)) e.celular = MSG_CELULAR
+    if (celular.trim()) e.celular = errorCelular(celular) ?? undefined
+    else if (exigeTelefono || provisional) e.celular = MSG_CELULAR
     if (correo.trim() && !normalizarCorreo(correo)) e.correo = MSG_CORREO
     setErrores(e)
-    if (!e.celular && !e.correo) guardar.mutate()
+    if (e.celular) document.getElementById('editar-celular')?.focus()
+    else if (!e.correo) guardar.mutate()
   }
   const completo = useDialogoCompleto()
   return (
@@ -439,7 +536,11 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
       <TituloDeDialogo id="editar-titular" onCerrar={onCerrar}>Editar a {ficha.nombre}</TituloDeDialogo>
       <DialogContent sx={{ display: 'grid', gap: 3, pt: 1, alignContent: 'start' }}>
         <Campo etiqueta="Nombre" autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} />
-        <Campo etiqueta="Celular (opcional, 10 dígitos)" inputMode="numeric" value={celular} onChange={(e) => setCelular(e.target.value)} error={!!errores.celular} helperText={errores.celular} />
+        <Box>
+          {provisional && <Typography id="editar-celular-aviso" sx={{ mb: 1.5 }}>Este titular no tiene teléfono registrado. Para guardar cualquier cambio, escriba su teléfono.</Typography>}
+          <Campo etiqueta={exigeTelefono ? 'Teléfono' : 'Teléfono (opcional)'} id="editar-celular" inputMode="numeric" value={celular} onChange={(e) => setCelular(e.target.value)} error={!!errores.celular} helperText={errores.celular}
+            slotProps={provisional ? { htmlInput: { 'aria-describedby': errores.celular ? 'editar-celular-aviso editar-celular-helper-text' : 'editar-celular-aviso' } } : undefined} />
+        </Box>
         <Campo etiqueta="Correo (opcional)" value={correo} onChange={(e) => setCorreo(e.target.value)} error={!!errores.correo} helperText={errores.correo} />
         {mensajeDe(guardar.error) && <Typography role="alert" color="error">{mensajeDe(guardar.error)}</Typography>}
       </DialogContent>

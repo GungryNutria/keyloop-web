@@ -2,7 +2,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { Logo } from '../../componentes/Logo'
-import { NavLink } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useBajoSm } from '../../lib/medidas'
 import { atajoPorId } from '../../lib/atajos'
 import { seccionesDe } from '../../sesion/navegacion'
@@ -10,6 +10,8 @@ import { ROL_ETIQUETA, type SesionVista } from '../../sesion/sesion'
 import { alturas, colores } from '../../tema/tokens'
 import { useContadorBandeja } from '../solicitudes/datos'
 import { SelectorPrivada } from './SelectorPrivada'
+import { useLogoEstado } from './useLogo'
+import { useVersionLogo } from './versionLogo'
 
 export interface PropsRiel {
   sesion: SesionVista
@@ -27,6 +29,15 @@ interface PropsContenido extends PropsRiel {
   onElegir?: () => void
 }
 
+// Qué fila del riel está activa (UX-D10): la sección de la raíz de la ruta. La ficha, la unidad, el cobro, el
+// ticket y el alta son de Caja. `page` solo en la pantalla misma; dentro de una pantalla hija, `true`.
+const DE_CAJA = /^\/(titular|unidad|alta|ticket)(\/|$)/
+function actividad(ruta: string, pathname: string): 'page' | 'true' | undefined {
+  if (pathname === ruta) return 'page'
+  if (ruta === '/') return DE_CAJA.test(pathname) ? 'true' : undefined
+  return pathname.startsWith(`${ruta}/`) ? 'page' : undefined
+}
+
 const foco = { '&:focus-visible': { outline: `2px solid ${colores.railText}`, outlineOffset: 2 } }
 
 /** Lo que lleva el riel y también el cajón (UX-D7: el mismo componente, solo cambia el contenedor). */
@@ -34,6 +45,9 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
   const { usuario } = sesion
   const pendientes = useContadorBandeja(sesion)
   const movil = useBajoSm()
+  const { pathname } = useLocation()
+  const privada = sesion.privadaActiva
+  const { url: logoPropio, cargando: cargandoLogo } = useLogoEstado('color', !!privada?.tieneLogo, useVersionLogo(), privada?.id)
   const accion = (f: () => void) => () => { onElegir?.(); f() }
   return (
     <>
@@ -53,9 +67,10 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
           return (
             <li key={s.id}>
               <Box
-                component={NavLink}
+                component={Link}
                 to={s.ruta}
-                end={s.ruta === '/'}
+                className={actividad(s.ruta, pathname) ? 'active' : undefined}
+                aria-current={actividad(s.ruta, pathname)}
                 onClick={onElegir}
                 sx={{
                   ...foco,
@@ -87,7 +102,10 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
 
       <Box sx={{ mt: 'auto', px: 3, fontSize: 14, ...(cajon ? { pt: 3, borderTop: 1, borderColor: colores.railBlockBorder } : {}) }}>
         <Box sx={{ mb: 2 }}>
-          <Logo alto={32} placa={{ pad: '6px 8px' }} />
+          {/* Logo propio de la privada si lo tiene (AC-8); si no, el de InnovAccess. Mientras llega, una placa vacía: no se pinta uno equivocado. */}
+          {cargandoLogo
+            ? <Box sx={{ display: 'inline-block', width: 64, height: 44, bgcolor: 'background.paper', borderRadius: 1.5 }} />
+            : <Logo alto={32} placa={{ pad: '6px 8px' }} src={logoPropio ?? undefined} alt={privada?.nombre} />}
         </Box>
         <Typography sx={{ fontSize: 14 }}>
           {usuario.nombre} · {ROL_ETIQUETA[usuario.rol]}

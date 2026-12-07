@@ -12,7 +12,7 @@ test.describe('T-27: administración con la API real', () => {
   test('AC-UX-45/56: precios con confirmación antes y después; con tickets emitidos la API pide fecha posterior', async ({ page }) => {
     await entrarComo(page, 'admin.demo', 'Demo Norte')
     await page.getByRole('link', { name: 'Configuración' }).click()
-    await expect(page.getByRole('heading', { name: 'Configuración de Demo Norte' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Configuración · Precios' })).toBeVisible()
     const campo = page.getByLabel('Proveedor · mensualidad')
     const antes = await campo.inputValue()
     const nuevo = antes === '$117.00' ? '118' : '117'

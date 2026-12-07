@@ -7,11 +7,14 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useQuery } from '@tanstack/react-query'
+import Link from '@mui/material/Link'
 import { useState } from 'react'
+import { Link as EnlaceRuta } from 'react-router-dom'
 import { api } from '../api/cliente'
 import { Campo } from '../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../componentes/Estados'
 import { Panel } from '../componentes/Panel'
+import { Ruta } from '../componentes/Ruta'
 import { ListaDeTarjetas, TarjetaDeLista } from '../componentes/Tarjetas'
 import { useBajoSm } from '../lib/medidas'
 import { formatoFechaHora, formatoMoneda } from '../lib/formato'
@@ -55,9 +58,15 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
 
   return (
     <>
+      <Ruta tramos={[{ etiqueta: 'Reportes' }, { etiqueta: 'Tickets' }]} />
       <Typography variant="h1" component="h1" sx={{ mb: 3 }}>
         {todas ? `Todas las privadas de ${sesion.empresa?.nombre ?? ''}` : `Tickets de ${sesion.privadaActiva?.nombre ?? ''}`}
       </Typography>
+      {(sesion.usuario.rol === 'supervisor' || esAdmin) && (
+        <Typography variant="body2" sx={{ mb: 2, mt: -2 }}>
+          Otros reportes: <Link component={EnlaceRuta} to="/reportes/sin-telefono">Titulares sin teléfono</Link>
+        </Typography>
+      )}
       <Box sx={{ display: 'flex', gap: 3, mb: 3, flexWrap: 'wrap' }}>
         {esAdmin && (
           <Box sx={{ width: { xs: '100%', md: 280 } }}>

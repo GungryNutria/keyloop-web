@@ -249,10 +249,10 @@ test.describe('Atajos de teclado', () => {
   test('"/" enfoca la búsqueda y "?" abre el mapa de atajos; Esc lo cierra', async ({ page }) => {
     await arrancar(page)
     await entrarComo(page, 'caja.norte')
-    await page.getByRole('heading', { name: /Buscar un titular/ }).click()
+    await page.getByRole('heading', { name: 'Caja', level: 1 }).click()
     await page.keyboard.press('/')
     await expect(page.getByLabel('Buscar', { exact: true })).toBeFocused()
-    await page.getByRole('heading', { name: /Buscar un titular/ }).click()
+    await page.getByRole('heading', { name: 'Caja', level: 1 }).click()
     await page.keyboard.press('Shift+Slash')
     const dialogo = page.getByRole('dialog', { name: 'Atajos de teclado' })
     await expect(dialogo).toBeVisible()
