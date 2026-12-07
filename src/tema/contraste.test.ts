@@ -30,6 +30,9 @@ const trabajo: Par[] = [
   ['primary (texto) sobre surface', c.primary, c.surface],
   ['on-primary sobre primary (botones)', c.onPrimary, c.primary],
   ['on-primary sobre primary-hover', c.onPrimary, c.primaryHover],
+  ['grupo Método: opción elegida (on-primary sobre primary)', c.onPrimary, c.primary],
+  ['grupo Método: opción no elegida (ink sobre surface)', c.ink, c.surface],
+  ['placeholder (ink-muted sobre surface)', c.inkMuted, c.surface],
   ['rail-text sobre rail', c.railText, c.rail],
   ['rail-text sobre rail-active (fila activa)', c.railText, c.railActive],
   ['rail-text sobre rail-block', c.railText, c.railBlock],
@@ -50,6 +53,7 @@ const texto: Par[] = [
 
 const bordes: Par[] = [
   ['borde de control sobre surface', c.inputBorder, c.surface],
+  ['borde de la opción de Método sobre surface', c.inputBorder, c.surface],
   ['borde de control sobre paper', c.inputBorder, c.paper],
   ['foco sobre surface', c.focus, c.surface],
   ['foco sobre paper', c.focus, c.paper],
