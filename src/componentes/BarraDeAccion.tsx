@@ -24,7 +24,7 @@ export function BarraDeAccion({ children, ...resto }: { children: ReactNode; 'ar
         bgcolor: 'background.paper',
         borderTop: 1,
         borderColor: 'hairline',
-        boxShadow: '0 -2px 8px rgba(23, 32, 30, 0.10)',
+        boxShadow: '0 -2px 8px rgba(22, 28, 38, 0.10)',
       }}
     >
       {children}

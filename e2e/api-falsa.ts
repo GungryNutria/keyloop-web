@@ -4,13 +4,16 @@ import type { Page, Route } from '@playwright/test'
 // con las personas del escenario ficticio F1. No toca una API real ni una base de datos.
 
 const EMPRESA = { id: 'e1', nombre: 'Accesos Demo' }
+/** Logo de prueba de 2:1 (no 5:1) para comprobar que el riel no lo deforma. */
+const LOGO_2A1 = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" fill="#385890"/></svg>'
+
 const PRIVADAS = {
   norte: { id: '11111111-1111-4111-8111-111111111111', nombre: 'Demo Norte' },
   sur: { id: '22222222-2222-4222-8222-222222222222', nombre: 'Demo Sur' },
   poniente: { id: '33333333-3333-4333-8333-333333333333', nombre: 'Demo Poniente' },
 }
 
-type Rol = 'cajero' | 'supervisor' | 'administrador' | 'operador'
+type Rol = 'cajero' | 'supervisor' | 'administrador'
 interface Persona {
   id: string
   nombre: string
@@ -36,7 +39,7 @@ type Ficha = Record<string, unknown> & { id: string; vehiculos: { id: string; ma
 /** Titular residente sin datos opcionales, sin TAGs y con un vehículo sin placas (Rosa Pendiente, AC-120). */
 export function fichaDeRosa(): Ficha {
   return {
-    id: 'rosa', tipo: 'residente', nombre: 'Rosa Pendiente', celular: null, correo: null, estado: 'activo', motivoBaja: null,
+    id: 'rosa', tipo: 'residente', nombre: 'Rosa Pendiente', celular: null, telefonoProvisional: false, correo: null, estado: 'activo', motivoBaja: null,
     tenencia: null, razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
     dependenciaMotivo: null, comentarios: null, unidad: { id: 'u102', clave: 'UNO-A-102' },
     vehiculos: [{ id: 'v1', marcaModelo: 'Auto Demo', placas: null, marbete: null }],
@@ -44,20 +47,29 @@ export function fichaDeRosa(): Ficha {
   }
 }
 
+/** José Muestra (003, AC-13): residente con teléfono provisional; la API lo entrega como `celular: null` y `telefonoProvisional: true`. */
+export function fichaDeJose(): Ficha {
+  return { ...fichaDeRosa(), id: 'jose', nombre: 'José Muestra', telefonoProvisional: true }
+}
+
 /** María Ejemplo (escenario F1): residente con 2 TAGs que deben, celular sin capturar y 2 vehículos. */
 export function fichaDeMaria(): Ficha {
-  const tag = (id: string, numero: string, pagadoHasta: string, estadoCobranza: string, mesesAtraso: number) => ({
-    id, numero, pagadoHasta, estadoCobranza, mesesAtraso, estadoAdmin: 'activo', sinCobro: false, vehiculo: null,
+  const tag = (id: string, numero: string, pagadoHasta: string, estadoCobranza: string, mesesAtraso: number, vehiculo: { id: string; descripcion: string; placas: string }) => ({
+    id, numero, pagadoHasta, estadoCobranza, mesesAtraso, estadoAdmin: 'activo', sinCobro: false, vehiculo,
+    motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null,
   })
   return {
-    id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', celular: null, correo: 'maria@ejemplo.test', estado: 'activo', motivoBaja: null,
+    id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', celular: null, telefonoProvisional: false, correo: 'maria@ejemplo.test', estado: 'activo', motivoBaja: null,
     tenencia: 'propietario', razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
     dependenciaMotivo: null, comentarios: null, unidad: { id: 'u101', clave: 'UNO-A-101' },
     vehiculos: [
       { id: 'vm1', marcaModelo: 'Versa gris', placas: 'ABC-123', marbete: null },
       { id: 'vm2', marcaModelo: 'Aveo rojo', placas: 'XYZ-456', marbete: null },
     ],
-    tags: [tag('tm1', '10000001', '2026-10', 'MOROSO', 1), tag('tm2', '10000002', '2026-08', 'SUSPENDER', 3)],
+    tags: [
+      tag('tm1', '10000001', '2026-10', 'MOROSO', 1, { id: 'vm1', descripcion: 'Versa gris', placas: 'ABC-123' }),
+      tag('tm2', '10000002', '2026-08', 'SUSPENDER', 3, { id: 'vm2', descripcion: 'Aveo rojo', placas: 'XYZ-456' }),
+    ],
     ultimosTickets: [{ id: 't0', folio: 100, estado: 'vigente', totalCentavos: 9000, creadoEn: '2026-10-05T16:00:00.000Z' }],
     datosFiscales: [],
   }
@@ -84,6 +96,7 @@ export class ApiFalsa {
   /** Cuerpos recibidos por POST /titulares y por los /completar, en orden. */
   altas: unknown[] = []
   completados: { ruta: string; cuerpo: unknown }[] = []
+  editados: unknown[] = []
   /** Lo que responde POST /importaciones (la vista previa). */
   importacion: unknown = null
   /** Cada petición a la API, como "GET /api/v1/...", para comprobar que una pantalla no pidió nada. */
@@ -94,21 +107,41 @@ export class ApiFalsa {
   redCaida = false
   /** Solicitudes pendientes que ve la bandeja. */
   solicitudesPendientes = 1
+  /** Tipo de la solicitud pendiente: `activacion_reposicion` es de legado (la API ya no la aprueba). */
+  tipoSolicitud = 'anulacion'
+  /** Logo propio de cada privada (SVG): el que se sube en Configuración. */
+  logos: Partial<Record<keyof typeof PRIVADAS, string>> = {}
   /** `autorizable` de cada solicitud pendiente (la API lo decide por usuario). */
   autorizable = true
   /** Nombre del titular en la propuesta de cobro; `null` es María Ejemplo. */
   nombreDeCobro: string | null = null
   /** Ticket 't0' anulado, con quién lo pidió y quién lo autorizó. */
   t0Anulado = false
+  /** Lo que responde GET /titulares/sin-telefono (003, REQ-16). */
+  sinTelefono: { id: string; nombre: string; tipo: string; unidad: { id: string; clave: string } | null }[] = []
+  /** `regresos` de la solicitud de anulación pendiente (003, REQ-29). */
+  regresos: unknown[] = []
+  /** Salidas de la vista previa de la carga al panel (003, REQ-27). */
+  salenCarga: unknown[] = []
+  /** Cuerpos recibidos por POST /tags/:id/estado, con el id. */
+  estadosDeTag: { id: string; cuerpo: unknown }[] = []
+  /** Cuerpos recibidos por POST /privadas (alta por el administrador, spec 003 T-13). */
+  altasPrivada: unknown[] = []
+  private privadasNuevas: { id: string; nombre: string }[] = []
   private fallidos = 0
+  /** Ticket de la privada (REQ-34): lo que guarda PATCH /configuracion, lo que pide la vista previa y si esta falla. */
+  ticketConfig: { textoPublicitario: string | null; telefonoEmergencia: string | null } = { textoPublicitario: '¡¡ ANÚNCIATE AQUÍ (DEMO) !!', telefonoEmergencia: '8710000099' }
+  parchesConfig: Record<string, unknown>[] = []
+  vistasPrevias: Record<string, unknown>[] = []
+  vistaPreviaFalla = false
 
   private vista() {
     const p = this.persona!
     return {
       usuario: { id: p.id, nombre: p.nombre, rol: p.rol },
-      empresa: p.rol === 'operador' ? null : EMPRESA,
-      privadas: p.privadas.map((k) => PRIVADAS[k]),
-      privadaActiva: this.activa ? { ...PRIVADAS[this.activa], tieneLogo: false } : null,
+      empresa: EMPRESA,
+      privadas: [...p.privadas.map((k) => PRIVADAS[k]), ...(p.rol === 'administrador' ? this.privadasNuevas : [])],
+      privadaActiva: this.activa ? { ...PRIVADAS[this.activa], tieneLogo: !!this.logos[this.activa] } : null,
       requiereElegirPrivada: p.privadas.length > 1 && this.activa === null,
     }
   }
@@ -144,7 +177,18 @@ export class ApiFalsa {
         return this.json(ruta, 200, this.vista())
       }
 
-      if (url.pathname === '/api/v1/configuracion/logo') return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'Sin logo.' })
+      if (url.pathname === '/api/v1/configuracion/logo' && metodo === 'GET') {
+        const propio = this.activa ? this.logos[this.activa] : undefined
+        if (!propio) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'Sin logo.' })
+        return ruta.fulfill({ status: 200, contentType: 'image/svg+xml', body: propio })
+      }
+      if (url.pathname === '/api/v1/configuracion/logo') {
+        if (!this.activa) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'Sin logo.' })
+        // Subir guarda un logo de 2:1 (no 5:1) para la privada activa; quitar lo borra.
+        if (metodo === 'PUT') this.logos[this.activa] = LOGO_2A1
+        else delete this.logos[this.activa]
+        return ruta.fulfill({ status: 204 })
+      }
 
       if (!this.persona || this.vencida) return this.noAutenticado(ruta)
       if (this.exigirElegir && url.pathname !== '/api/v1/sesion') {
@@ -179,6 +223,17 @@ export class ApiFalsa {
         this.cambios.push(PRIVADAS[clave].nombre)
         return this.json(ruta, 200, this.vista())
       }
+      if (url.pathname === '/api/v1/privadas' && metodo === 'GET') {
+        return this.json(ruta, 200, [...Object.values(PRIVADAS), ...this.privadasNuevas])
+      }
+      if (url.pathname === '/api/v1/privadas' && metodo === 'POST') {
+        if (this.persona.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+        const cuerpo = req.postDataJSON() as { nombre: string }
+        this.altasPrivada.push(cuerpo)
+        const id = `44444444-4444-4444-8444-44444444444${this.privadasNuevas.length}`
+        this.privadasNuevas.push({ id, nombre: cuerpo.nombre })
+        return this.json(ruta, 201, { id })
+      }
       const titulares = this.titularesApi(ruta, url.pathname, metodo)
       if (titulares) return titulares
       const caja = this.cajaApi(ruta, url, metodo)
@@ -192,6 +247,14 @@ export class ApiFalsa {
     return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje, campos: [{ campo, codigo: 'INVALIDO', mensaje }] })
   }
 
+  /** Como keyloop-api (003/T-19): obligatorio salvo visita y personal especial; 10 dígitos; el provisional no se acepta. */
+  private errorDeTelefono(valor: unknown, tipo: string): string | null {
+    const v = valor === null || valor === undefined ? '' : String(valor).trim()
+    if (!v) return ['visita_programada', 'personal_especial'].includes(tipo) ? null : 'Escriba un teléfono de 10 dígitos'
+    if (/^0{10}$/.test(v)) return 'Escriba el teléfono real del titular'
+    return /^\d{10}$/.test(v) ? null : 'Escriba un teléfono de 10 dígitos'
+  }
+
   /** Titulares y su "completar" (REQ-129): solo escribe lo vacío; un dato ya capturado da 409 y no se escribe nada. */
   private titularesApi(ruta: Route, ruta_: string, metodo: string): Promise<void> | undefined {
     const req = ruta.request()
@@ -200,21 +263,27 @@ export class ApiFalsa {
       // Solo la unidad del escenario: lo que el alta necesita para elegir el domicilio del residente.
       const q = (new URL(req.url()).searchParams.get('q') ?? '').toLowerCase()
       const titulares = [
-        { tipo: 'tag', id: 'tm1', titulo: '10000001', coincide: 'número de TAG', exacta: false, titularId: 'maria', titularNombre: 'María Ejemplo', tipoTitular: 'residente', domicilio: 'Calle Uno · Torre A · 101', numeroDeTags: 2, tagsEnSuspender: 0 },
+        { tipo: 'tag', id: 'tm1', titulo: '10000001', coincide: 'número de TAG', exacta: q === '10000001', titularId: 'maria', titularNombre: 'María Ejemplo', tipoTitular: 'residente', domicilio: 'Calle Uno · Torre A · 101', numeroDeTags: 2, tagsEnSuspender: 0 },
         { tipo: 'titular', id: 'maria', titulo: 'María Ejemplo', coincide: 'nombre', exacta: false, titularId: 'maria', titularNombre: 'María Ejemplo', tipoTitular: 'residente', domicilio: 'Calle Uno · Torre A · 101', numeroDeTags: 2, tagsEnSuspender: 1 },
       ]
       const unidad = { tipo: 'unidad', id: 'u102', titulo: 'UNO-A-102', coincide: 'clave', exacta: false, titularId: null, titularNombre: null, tipoTitular: null, domicilio: 'Calle Uno · Torre A · 102', numeroDeTags: 0, tagsEnSuspender: 0 }
       return this.json(ruta, 200, { resultados: [...(q.includes('ejemplo') || q.includes('1000000') ? titulares : []), ...(q.includes('uno') ? [unidad] : [])] })
+    }
+    if (ruta_ === '/api/v1/titulares/sin-telefono' && metodo === 'GET') {
+      if (this.persona!.rol === 'cajero') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      return this.json(ruta, 200, this.sinTelefono)
     }
     const cuerpo = () => (req.postDataJSON() ?? {}) as Record<string, unknown>
     if (ruta_ === '/api/v1/titulares' && metodo === 'POST') {
       const b = cuerpo()
       this.altas.push(b)
       const vehiculos = (b.vehiculos ?? []) as { marcaModelo?: string; placas?: string }[]
+      const falla = this.errorDeTelefono(b.celular, String(b.tipo))
+      if (falla) return this.error400(ruta, 'celular', falla)
       const malo = vehiculos.findIndex((v) => !v.marcaModelo && !v.placas)
       if (malo >= 0) return this.error400(ruta, `vehiculos.${malo}`, 'Escriba la marca o las placas, o quite este vehículo.')
       const f: Ficha = {
-        ...fichaDeRosa(), id: `nuevo-${this.altas.length}`, nombre: String(b.nombre), tipo: String(b.tipo), celular: (b.celular as string) ?? null,
+        ...fichaDeRosa(), id: `nuevo-${this.altas.length}`, nombre: String(b.nombre), tipo: String(b.tipo), celular: (b.celular as string) ?? null, telefonoProvisional: false,
         correo: (b.correo as string) ?? null, tenencia: (b.tenencia as string) ?? null, unidad: { id: String(b.unidadId ?? 'u102'), clave: 'UNO-A-102' },
         vehiculos: vehiculos.map((v, i) => ({ id: `nv${i}`, marcaModelo: v.marcaModelo ?? null, placas: v.placas ?? null, marbete: null })),
       }
@@ -237,10 +306,22 @@ export class ApiFalsa {
       const ocupados = campos.filter((k) => destino[k] !== null && destino[k] !== '')
       if (ocupados.length) return this.json(ruta, 409, { codigo: 'DATO_YA_CAPTURADO', mensaje: 'Ese dato ya está capturado: cambiarlo lo hace un supervisor.', detalles: { campos: ocupados } })
       for (const k of campos) {
-        if (k === 'celular' && !/^\d{10}$/.test(String(b[k]))) return this.error400(ruta, k, 'El celular tiene 10 dígitos.')
+        if (k === 'celular' && this.errorDeTelefono(b[k], 'residente')) return this.error400(ruta, k, this.errorDeTelefono(b[k], 'residente')!)
         if (k === 'correo' && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(String(b[k]))) return this.error400(ruta, k, 'El correo no tiene formato válido.')
       }
       for (const k of campos) destino[k] = b[k]
+      if (titular && campos.includes('celular')) f.telefonoProvisional = false
+      return this.json(ruta, 200, f)
+    }
+    // Editar (PATCH): con teléfono provisional, la API exige `celular` aunque solo se cambie el nombre.
+    if (titular && !titular[2] && metodo === 'PATCH') {
+      const f = this.titulares.get(titular[1]!)
+      if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      const b = cuerpo()
+      this.editados.push(b)
+      const falla = this.errorDeTelefono(b.celular, String(f.tipo))
+      if (falla) return this.error400(ruta, 'celular', falla)
+      Object.assign(f, b, { telefonoProvisional: false })
       return this.json(ruta, 200, f)
     }
     return undefined
@@ -250,9 +331,22 @@ export class ApiFalsa {
   private cajaApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
     const req = ruta.request()
     const camino = url.pathname
+    if (camino === '/api/v1/configuracion' && metodo === 'PATCH') {
+      const b = req.postDataJSON() as Record<string, unknown>
+      this.parchesConfig.push(b)
+      if (typeof b.telefonoEmergencia === 'string' && b.telefonoEmergencia !== '' && !/^\d{10}$/.test(b.telefonoEmergencia)) return this.error400(ruta, 'telefonoEmergencia', 'telefonoEmergencia debe tener 10 dígitos')
+      if ('textoPublicitario' in b) this.ticketConfig.textoPublicitario = (b.textoPublicitario as string) || null
+      if ('telefonoEmergencia' in b) this.ticketConfig.telefonoEmergencia = (b.telefonoEmergencia as string) || null
+      return this.json(ruta, 200, {})
+    }
+    if (camino === '/api/v1/configuracion/ticket/vista-previa' && metodo === 'POST') {
+      this.vistasPrevias.push(req.postDataJSON() as Record<string, unknown>)
+      if (this.vistaPreviaFalla) return this.json(ruta, 500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' })
+      return ruta.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' })
+    }
     if (camino === '/api/v1/configuracion' && metodo === 'GET') {
       return this.json(ruta, 200, {
-        privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', mesesGracia: 1, diasAviso: 5, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: null,
+        privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', mesesGracia: 1, diasAviso: 5, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: this.ticketConfig.textoPublicitario, telefonoEmergencia: this.ticketConfig.telefonoEmergencia,
         categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' },
         logo: { origen: 'ninguno' }, zonaHoraria: 'America/Monterrey', hoy: '2026-11-28',
       })
@@ -261,11 +355,16 @@ export class ApiFalsa {
       return this.json(ruta, 200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: PRECIO_MES, mensualProveedor: PRECIO_MES, mensualPersonalEspecial: 0, cicloEscolar: 0, nuevoTag: 20000, reposicion: 15000, portaTag: 3000, anualidadMesesCobrados: 11, ivaBp: IVA_BP })
     }
     if (camino === '/api/v1/descuentos') return this.json(ruta, 200, [])
+    const estadoDeTag = /^\/api\/v1\/tags\/([^/]+)\/estado$/.exec(camino)
+    if (estadoDeTag && metodo === 'POST') {
+      this.estadosDeTag.push({ id: estadoDeTag[1]!, cuerpo: req.postDataJSON() })
+      return this.json(ruta, 200, fichaDeMaria())
+    }
     if (camino === '/api/v1/solicitudes') {
       const pendientes = url.searchParams.get('estado') === 'pendiente' ? this.solicitudesPendientes : 0
       const items = Array.from({ length: pendientes }, (_, i) => ({
-        id: `s${i}`, tipo: 'anulacion', estado: 'pendiente', ticketId: 't0', ticketFolio: 100, tagId: null, tagNumero: null, motivo: 'Cobro duplicado',
-        solicitadaPor: { id: 'u1', nombre: 'caja.norte' }, autorizable: this.autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-11-28T15:00:00.000Z',
+        id: `s${i}`, tipo: this.tipoSolicitud, estado: 'pendiente', ticketId: 't0', ticketFolio: 100, tagId: null, tagNumero: this.tipoSolicitud === 'anulacion' ? null : '10000777', motivo: 'Cobro duplicado',
+        solicitadaPor: { id: 'u1', nombre: 'caja.norte' }, regresos: this.regresos, autorizable: this.autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-11-28T15:00:00.000Z',
       }))
       return this.json(ruta, 200, { items, pendientes })
     }
@@ -276,13 +375,18 @@ export class ApiFalsa {
     if (camino === '/api/v1/tickets' && metodo === 'POST') {
       if (this.redCaida) return ruta.abort('failed')
       this.tickets.push(req.postDataJSON())
-      return this.json(ruta, 201, this.detalleDeTicket('t1', 101))
+      const cuerpo = req.postDataJSON() as CuerpoCobro
+      const tagsCreados = [
+        ...(cuerpo.alta?.tags ?? []).map((t, i) => ({ tagId: `n${i}`, numero: t.numero, origen: 'nuevo', reemplazaA: null, pagadoHasta: '2026-11' })),
+        ...(cuerpo.extras?.reposicion ?? []).map((r, i) => ({ tagId: `r${i}`, numero: r.numeroNuevo, origen: 'reposicion', reemplazaA: { tagId: r.tagAnteriorId, numero: r.tagAnteriorId === 'tm2' ? '10000002' : '10000001' }, pagadoHasta: '2026-10' })),
+      ]
+      return this.json(ruta, 201, { ...this.detalleDeTicket('t1', 101), tagsCreados })
     }
     if (camino === '/api/v1/cargas/vista-previa' && metodo === 'POST') {
       return this.json(ruta, 200, {
         cargaAnteriorId: null, filas: 3, tags: 5,
         porOrganizacion: [{ tipo: 'residente', organizacion: 'Residentes Norte', filas: 2, tags: 3 }, { tipo: 'proveedor', organizacion: 'Proveedores Norte', filas: 1, tags: 2 }],
-        entran: [], salen: [],
+        entran: [], salen: this.salenCarga,
       })
     }
     if (camino === '/api/v1/cargas' && metodo === 'GET') return this.json(ruta, 200, [])
@@ -303,7 +407,8 @@ export class ApiFalsa {
     if (camino === '/api/v1/cobro/propuesta') {
       const renglon = (tagId: string, numero: string, estadoActual: string, desdeMes: string, meses: number) => ({
         tagId, numero, estadoActual, esquema: 'mensual', desdeMes, meses, vigenteHastaSugerida: null, rango: { min: desdeMes, max: '2027-11' },
-        anualidad: { vencidas: {}, desde: desdeMes, hasta: '2027-10' },
+        // Hoy es nov 2026: la anualidad arranca este mes y, si hay atraso, lo vencido va antes (REQ-59).
+        anualidad: { vencidas: desdeMes < '2026-11' ? { desde: desdeMes, meses: 2 } : null, desde: '2026-11', hasta: '2027-10' },
       })
       return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones: [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)], avisos: [] })
     }
@@ -320,21 +425,31 @@ export class ApiFalsa {
       return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
     }
     const mensuales = (b.renglones ?? []).map((r) => {
-      const desde = desdes[r.tagId ?? ''] ?? '2026-11'
+      const desde = r.desde ?? desdes[r.tagId ?? ''] ?? '2026-11'
+      const delAlta = b.alta?.tags?.[r.tagIndiceAlta ?? -1]?.numero
+      // B-1: un TAG del alta sin los 8 dígitos se calcula igual y el renglón sale "sin número".
+      const sinNumero = delAlta !== undefined && !/^\d{8}$/.test(delAlta)
+      const numero = numeros[r.tagId ?? ''] ?? (sinNumero ? null : delAlta ?? null)
+      if (r.esquema === 'anual') {
+        return {
+          tipo: 'anual', tagId: r.tagId ?? null, numero, desdeMes: '2026-11', hastaMes: '2027-10', mesesCubiertos: 12, mesesCobrados: 11,
+          vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: 11 * PRECIO_MES, sinNumero,
+        }
+      }
       return {
-        tipo: 'mensual', tagId: r.tagId ?? null, numero: numeros[r.tagId ?? ''] ?? null, desdeMes: desde, hastaMes: sumar(desde, (r.meses ?? 1) - 1), mesesCubiertos: r.meses ?? 1, mesesCobrados: r.meses ?? 1,
-        vigenteHasta: null, cantidad: r.meses ?? 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: (r.meses ?? 1) * PRECIO_MES,
+        tipo: 'mensual', tagId: r.tagId ?? null, numero, desdeMes: desde, hastaMes: sumar(desde, (r.meses ?? 1) - 1), mesesCubiertos: r.meses ?? 1, mesesCobrados: r.meses ?? 1,
+        vigenteHasta: null, cantidad: r.meses ?? 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: (r.meses ?? 1) * PRECIO_MES, sinNumero,
       }
     })
-    const extra = (tipo: string, unitario: number) => ({ tipo, tagId: null, numero: null, desdeMes: null, hastaMes: null, mesesCubiertos: null, mesesCobrados: null, vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: unitario, importeCentavos: unitario })
-    const renglones = [...mensuales, ...(b.extras?.nuevoTag ? [extra('nuevo_tag', 20000)] : []), ...(b.extras?.portaTag ? [extra('porta_tag', 3000)] : []), ...(b.extras?.reposicion ?? []).map((r) => ({ ...extra('reposicion', 15000), numero: r.numeroNuevo }))]
+    const extra = (tipo: string, unitario: number, cantidad = 1) => ({ tipo, tagId: null, numero: null, desdeMes: null, hastaMes: null, mesesCubiertos: null, mesesCobrados: null, vigenteHasta: null, cantidad, precioUnitarioCentavos: unitario, importeCentavos: cantidad * unitario, sinNumero: false })
+    const renglones = [...mensuales, ...(b.extras?.nuevoTag ? [{ ...extra('nuevo_tag', 20000, b.extras.nuevoTag), sinNumero: (b.alta?.tags ?? []).some((t) => !/^\d{8}$/.test(t.numero)) }] : []), ...(b.extras?.portaTag ? [extra('porta_tag', 3000)] : []), ...(b.extras?.reposicion ?? []).map((r) => ({ ...extra('reposicion', 15000), ...(/^\d{8}$/.test(r.numeroNuevo) ? { numero: r.numeroNuevo } : { sinNumero: true }) }))]
     const extras = (b.extras?.nuevoTag ?? 0) * 20000 + (b.extras?.portaTag ?? 0) * 3000
     const sinIva = renglones.reduce((a, r) => a + r.importeCentavos, 0)
     // El IVA solo aplica con factura (REQ-102); estos cobros son sin factura.
     const iva = 0
     return {
       renglones,
-      tags: mensuales.filter((r) => r.numero).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: '2026-11' })),
+      tags: mensuales.filter((r) => r.numero && mensuales.findLast((x) => x.numero === r.numero) === r).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' ? r.hastaMes : '2026-11' })),
       subtotalCentavos: sinIva, ajusteCentavos: 0, descuentoCentavos: 0, extrasCentavos: extras, totalSinIvaCentavos: sinIva, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva + iva,
     }
   }
@@ -348,6 +463,7 @@ export class ApiFalsa {
 }
 
 interface CuerpoCobro {
-  renglones?: { tagId?: string; meses?: number }[]
+  alta?: { tags?: { numero: string; vehiculoId?: string }[] }
+  renglones?: { tagId?: string; tagIndiceAlta?: number; esquema?: string; desde?: string; meses?: number }[]
   extras?: { nuevoTag?: number; portaTag?: number; reposicion?: { tagAnteriorId: string; numeroNuevo: string }[] }
 }

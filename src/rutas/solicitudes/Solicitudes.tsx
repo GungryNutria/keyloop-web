@@ -9,12 +9,13 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { api } from '../../api/cliente'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
+import { Ruta } from '../../componentes/Ruta'
 import { Tecla } from '../../componentes/Tecla'
 import { formatoFechaHora, formatoMoneda } from '../../lib/formato'
 import { exigir, type SesionVista } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import type { TicketDetalle } from '../titular/datos'
-import { claveSolicitudes, hace, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
+import { claveSolicitudes, hace, textoDeRegreso, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const marco = { display: 'inline-flex', alignItems: 'center', gap: 0.5, minHeight: 24, px: 1.5, border: 1, borderColor: 'text.secondary', borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', alignSelf: 'flex-start' } as const
@@ -33,7 +34,9 @@ export function Solicitudes({ sesion }: { sesion: SesionVista }) {
   const privada = sesion.privadaActiva?.nombre ?? ''
   return (
     <>
-      <Typography variant="h1" component="h1" sx={{ mb: 2 }}>{vista === 'autorizar' ? 'Solicitudes por autorizar' : 'Mis solicitudes'} · {privada}</Typography>
+      <Ruta tramos={[{ etiqueta: 'Solicitudes' }]} />
+      <Typography variant="h1" component="h1">Solicitudes</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{vista === 'autorizar' ? 'Por autorizar' : 'Mis solicitudes'} · {privada}</Typography>
       {supervisa && (
         <Tabs value={vista} onChange={(_, v: 'autorizar' | 'mias') => setVista(v)} aria-label="Solicitudes" sx={{ mb: 3, minHeight: 36, '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, textTransform: 'none', fontSize: 15 } }}>
           <Tab value="autorizar" label="Por autorizar" />
@@ -139,9 +142,11 @@ function Detalle({ s, ticket, ajena, onResuelta }: { s: Solicitud; ticket?: Tick
       {s.tipo === 'anulacion' && ticket && (
         <>
           <Typography>Folio {s.ticketFolio} · {nombreDe(ticket)} · {formatoMoneda(ticket.totalCentavos)} · {formatoFechaHora(ticket.fecha)}</Typography>
-          {ticket.tags.map((t) => (
-            <Typography key={t.numero} sx={MONO}>{t.numero} regresa a pagado hasta {t.pagadoHastaAnterior ? t.pagadoHastaAnterior.slice(0, 7) : 'sin pago'}</Typography>
-          ))}
+          {s.regresos.length > 0
+            ? s.regresos.map((r) => <Typography key={r.tagId}><span style={MONO}>{r.numero}</span>{textoDeRegreso(r).slice(r.numero.length)}</Typography>)
+            : ticket.tags.map((t) => (
+              <Typography key={t.numero}><span style={MONO}>{t.numero}</span> regresa a pagado hasta {t.pagadoHastaAnterior ? t.pagadoHastaAnterior.slice(0, 7) : 'sin pago'}</Typography>
+            ))}
         </>
       )}
       {s.tipo === 'activacion_reposicion' && (
@@ -153,16 +158,18 @@ function Detalle({ s, ticket, ajena, onResuelta }: { s: Solicitud; ticket?: Tick
       <Typography>Motivo: {s.motivo}</Typography>
       <Typography>Pidió {s.solicitadaPor.nombre} {hace(s.creadaEn)}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ my: 2 }}>
-        {s.tipo === 'anulacion' && 'Al aprobar: el ticket queda ANULADO y cada TAG regresa a su pagado hasta anterior. Al rechazar: el ticket sigue vigente.'}
-        {s.tipo === 'activacion_reposicion' && `Al aprobar: ${s.tagNumero} queda activo y el TAG anterior pasa a CANCELADO con motivo "reposición". Al rechazar: el nuevo no se activa y el anterior sigue como estaba.`}
+        {s.tipo === 'anulacion' && 'Al aprobar: el ticket queda ANULADO y cada TAG queda como se dice arriba. Al rechazar: el ticket sigue vigente.'}
+        {s.tipo === 'activacion_reposicion' && 'Solicitud de legado: la reposición ya se activa al cobrarla, así que no se aprueba aquí. Al rechazar: el nuevo no se activa y el anterior sigue como estaba.'}
         {s.tipo === 'descuento_libre' && 'El descuento libre llega en una fase posterior.'}
       </Typography>
       {ajena ? (
         <Typography role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, p: 2 }}>Lo autoriza el administrador: nadie autoriza lo que pidió o lo que cobró.</Typography>
       ) : (
         <>
-          <Box sx={{ display: 'flex', gap: 3, mb: 3 }}>
-            <Button id="aprobar-solicitud" variant="contained" disabled={ocupado} onClick={() => aprobar.mutate()} sx={{ gap: 2 }}>Aprobar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+          <Box sx={{ display: 'flex', gap: 3, mb: 3, alignItems: 'center', flexWrap: 'wrap' }}>
+            {s.tipo === 'activacion_reposicion'
+              ? <Typography>Se resuelve desde la ficha del TAG (Activar)</Typography>
+              : <Button id="aprobar-solicitud" variant="contained" disabled={ocupado} onClick={() => aprobar.mutate()} sx={{ gap: 2 }}>Aprobar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>}
             <Button variant="outlined" color="error" disabled={ocupado} onClick={() => document.getElementById('rechazo-motivo')?.focus()} sx={{ gap: 2 }}>Rechazar <Tecla>R</Tecla></Button>
           </Box>
           <Campo etiqueta="Rechazar siempre pide motivo" id="rechazo-motivo" multiline minRows={2} placeholder="Por qué se rechaza" value={motivo} onChange={(e) => setMotivo(e.target.value)} />

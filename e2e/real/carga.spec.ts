@@ -10,7 +10,7 @@ test.describe('T-28: carga al panel (API real)', () => {
 
     await cambiarA(page, 'super.norte')
     await page.getByRole('link', { name: 'Carga al panel' }).click()
-    await expect(page.getByRole('heading', { name: 'Carga al panel de Demo Norte' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Carga al panel', level: 1 })).toBeVisible()
     const resumen = page.getByRole('region', { name: /^Resumen/ })
     await expect(resumen.getByRole('button', { name: /^Descargar/ })).toBeFocused() // Enter descarga
     await expect(resumen).toContainText(/\d+ filas · \d+ TAGs/)

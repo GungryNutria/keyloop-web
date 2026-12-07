@@ -312,7 +312,7 @@ test.describe('Cobro (AC-UX-86)', () => {
     // (2) el único Confirmar visible.
     await expect(page.getByRole('button', { name: 'Confirmar' })).toHaveCount(1)
     // (3) el total cambia con "+" y se anuncia una sola vez.
-    await expect(page.locator('main [aria-live]')).toHaveCount(1)
+    await expect(page.locator('main [aria-live]:not(#anuncio-meses)')).toHaveCount(1) // el total; los meses tienen su propia región (T-17)
     const antes = await barra.getByRole('status').textContent()
     await page.getByRole('button', { name: 'Un mes más para 10000001' }).click()
     await expect(barra.getByRole('status')).not.toHaveText(antes!)
@@ -343,16 +343,19 @@ test.describe('Cobro (AC-UX-86)', () => {
     const api = await arrancar(page)
     await entrarComo(page, 'caja.norte')
     await page.goto('/titular/maria/cobrar')
-    // Con un nombre largo el título envuelve y "Cancelar" nunca se parte.
+    // Con un nombre largo el enlace de la ruta envuelve y "Cancelar" nunca se parte.
     api.nombreDeCobro = 'María de los Ángeles Fernández-Villarreal de la Garza'
     await page.goto('/titular/maria/cobrar')
     const cancelar = page.getByRole('button', { name: 'Cancelar', exact: true })
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Fernández-Villarreal')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cobro')
+    const ruta = page.getByRole('navigation', { name: 'Ruta' })
+    await expect(ruta).toContainText('Fernández-Villarreal')
     const lineas = await cancelar.evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)))
     expect(lineas).toBeLessThanOrEqual(2) // alto de una línea más el relleno del botón
     expect((await cancelar.boundingBox())!.width).toBeGreaterThanOrEqual(60)
     expect(await cancelar.evaluate((e) => getComputedStyle(e).whiteSpace)).toBe('nowrap')
-    expect(await page.getByRole('heading', { level: 1 }).evaluate((e) => e.getBoundingClientRect().height)).toBeGreaterThan(40) // el título envolvió
+    expect(await ruta.evaluate((e) => e.getBoundingClientRect().height)).toBeGreaterThan(44) // la ruta envolvió
+    expect(await ruta.evaluate((e) => e.getBoundingClientRect().right)).toBeLessThanOrEqual(360)
     api.nombreDeCobro = null
     await page.goto('/titular/maria/cobrar')
     const barra = barraDeAccion(page, 'Total y confirmar')
@@ -364,24 +367,25 @@ test.describe('Cobro (AC-UX-86)', () => {
     // (2) "Extras" arriba y las casillas apiladas en filas de 44 px.
     const extras = page.getByRole('group', { name: 'Extras' })
     const titulo = (await extras.getByText('Extras', { exact: true }).boundingBox())!
-    const nuevo = (await extras.getByRole('checkbox', { name: /Nuevo TAG/ }).locator('xpath=ancestor::label').boundingBox())!
-    const porta = (await extras.getByRole('checkbox', { name: /Porta tag/ }).locator('xpath=ancestor::label').boundingBox())!
+    const nuevo = (await extras.getByRole('button', { name: 'Agregar TAG nuevo' }).boundingBox())!
+    const porta = (await extras.getByRole('checkbox', { name: /Porta tag suelto/ }).locator('xpath=ancestor::label').boundingBox())!
     expect(nuevo.y).toBeGreaterThanOrEqual(titulo.y + titulo.height)
     expect(porta.y).toBeGreaterThanOrEqual(nuevo.y + nuevo.height - 1)
     expect(porta.y - (nuevo.y + nuevo.height)).toBeLessThan(12)
     expect(nuevo.height).toBeGreaterThanOrEqual(44)
     // (3) renglones de la vista previa y (4) la mensualidad en la tarjeta del TAG.
-    await extras.getByRole('checkbox', { name: /Nuevo TAG/ }).check()
-    await extras.getByRole('checkbox', { name: /Porta tag/ }).check()
+    await extras.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
+    await page.getByLabel('Número del TAG nuevo (8 dígitos)').fill('10000888')
+    await extras.getByRole('checkbox', { name: /Porta tag suelto/ }).check()
     const talon = page.getByRole('region', { name: 'Vista previa del cobro' })
     await expect(talon).toContainText('TAG 10000001 · Mensualidad nov 2026')
     await expect(talon).toContainText('TAG 10000002 · Mensualidades sep–nov 2026 (3)')
-    await expect(talon).toContainText('Nuevo TAG (tarjeta)')
+    await expect(talon).toContainText('TAG nuevo 10000888')
     await expect(talon).toContainText('Porta tag')
     await expect(page.getByRole('group', { name: 'TAG 10000001' })).toContainText('Mensualidad $90.00')
   })
 
-  test('reponer en móvil: los meses empiezan en 0, no hay total sin el número nuevo y el resumen dice a qué TAG va cada cosa', async ({ page }) => {
+  test('reponer en móvil: los meses se conservan, no hay total sin el número nuevo y el resumen dice a qué TAG va cada cosa', async ({ page }) => {
     soloEn('movil')
     await arrancar(page)
     await entrarComo(page, 'caja.norte')
@@ -390,24 +394,23 @@ test.describe('Cobro (AC-UX-86)', () => {
     const barra = barraDeAccion(page, 'Total y confirmar')
     await expect(barra).toContainText('$')
     await tarjeta.getByRole('button', { name: 'Reponer', exact: true }).click()
-    await expect(tarjeta).toContainText('Sin mensualidades: solo se cobra la reposición.')
-    // Sin el número nuevo: total en "—", Confirmar inactivo y la ayuda.
-    await expect(barra).toContainText('Escribe el número del TAG nuevo para ver el total')
-    await expect(barra.getByRole('status')).toHaveText('—')
-    await expect(barra.getByRole('button', { name: 'Confirmar' })).toBeDisabled()
+    // Los meses que llevaba la tarjeta se conservan (FX-5).
+    await expect(tarjeta).toContainText('nov 2026 · Pagado hasta nov 2026')
+    // Sin el número nuevo: el total se ve igual (AC-UX-8) y la ayuda dice qué falta. Confirmar sigue activo, pero no guarda: lleva el foco al campo.
+    await expect(barra).toContainText('Escribe el número del TAG nuevo para confirmar')
+    await expect(barra.getByRole('status')).toHaveText(/^[$]/)
+    await barra.getByRole('button', { name: 'Confirmar' }).click()
+    await expect(tarjeta.getByLabel(/Número del TAG nuevo/)).toBeFocused()
     await tarjeta.getByLabel(/Número del TAG nuevo/).fill('24060085')
     const talon = page.getByRole('region', { name: 'Vista previa del cobro' })
     await expect(talon).toContainText('Reposición de TAG 10000001 → 24060085')
-    await expect(talon).not.toContainText('TAG 10000001 · Mensualidad')
+    await expect(talon).toContainText('TAG 10000001 · Mensualidad nov 2026')
+    await expect(talon).toContainText('Al confirmar: 24060085 queda activo y 10000001 se cancela')
     await expect(barra.getByRole('button', { name: 'Confirmar' })).toBeEnabled()
     await expect(barra).not.toContainText('Escribe el número')
-    // Si el cajero sube los meses, el resumen y la tarjeta dicen a qué TAG van.
-    await tarjeta.getByRole('button', { name: 'Un mes más para 10000001' }).click()
-    await expect(tarjeta).toContainText('Los meses se aplican al TAG anterior 10000001')
-    await expect(talon).toContainText('TAG 10000001 · Mensualidad nov 2026 · se aplica al TAG anterior')
-    // Quitar la reposición devuelve los meses propuestos.
+    // Quitar la reposición conserva los meses.
     await tarjeta.getByRole('button', { name: 'No reponer' }).click()
-    await expect(tarjeta).toContainText('Meses: nov 2026')
+    await expect(tarjeta).toContainText('nov 2026 · Pagado hasta nov 2026')
   })
 
   test('UX-Q27: por debajo de 1024 la confirmación no imprime sola y ofrece Imprimir y Descargar PDF', async ({ page }) => {
@@ -423,8 +426,32 @@ test.describe('Cobro (AC-UX-86)', () => {
     await expect(page.getByText('Preparando la impresión')).toHaveCount(0)
     expect(api.peticiones.filter((p) => p.endsWith('/pdf'))).toEqual([])
     const descarga = page.waitForEvent('download')
-    await bar.getByRole('button', { name: 'Descargar PDF' }).click()
+    await bar.getByRole('button', { name: 'Descargar PDF', exact: true }).click()
     expect((await descarga).suggestedFilename()).toMatch(/^ticket-101\.pdf$/)
+    // AC-33: el PDF carta se pide con ?formato=carta y se guarda como ticket-<folio>-carta.pdf.
+    const carta = page.waitForEvent('download')
+    const pedida = page.waitForRequest((r) => r.url().endsWith('/api/v1/tickets/t1/pdf?formato=carta'))
+    await bar.getByRole('button', { name: 'Descargar PDF carta' }).click()
+    expect((await carta).suggestedFilename()).toBe('ticket-101-carta.pdf')
+    await pedida
+  })
+
+  test('AC-33: en 1366 la confirmación ofrece Descargar PDF carta debajo de Reimprimir', async ({ page }) => {
+    soloEn('chromium')
+    await arrancar(page)
+    await entrarComo(page, 'caja.norte')
+    await page.goto('/titular/maria/cobrar')
+    await page.getByRole('button', { name: 'Confirmar' }).click()
+    await expect(page).toHaveURL(/\/ticket\/t1$/)
+    const reimprimir = page.getByRole('button', { name: /Reimprimir/ })
+    const botonCarta = page.getByRole('button', { name: 'Descargar PDF carta' })
+    const [r, c] = [await reimprimir.boundingBox(), await botonCarta.boundingBox()]
+    expect(c!.y).toBeGreaterThan(r!.y + r!.height - 1)
+    const carta = page.waitForEvent('download')
+    const pedida = page.waitForRequest((q) => q.url().endsWith('/api/v1/tickets/t1/pdf?formato=carta'))
+    await botonCarta.click()
+    expect((await carta).suggestedFilename()).toBe('ticket-101-carta.pdf')
+    await pedida
   })
 })
 
@@ -517,7 +544,7 @@ test.describe('Solo escritorio (AC-UX-89)', () => {
         await expect(cajon(page).getByRole('link', { name: seccion })).toContainText('Solo escritorio')
       }
     } else {
-      await expect(page.getByRole('heading', { name: /Configuración de Demo Norte/ })).toBeVisible()
+      await expect(page.getByRole('heading', { name: /Configuración · Precios/ })).toBeVisible()
       await page.goto('/configuracion/importar')
       await expect(page.getByRole('heading', { name: 'Esta pantalla es para escritorio' })).toBeVisible()
       await expect(page.getByRole('tab', { name: 'Precios' })).toBeVisible()
@@ -531,14 +558,14 @@ test.describe('Solo escritorio (AC-UX-89)', () => {
     await arrancar(page)
     await entrarComo(page, 'admin.demo')
     await page.goto('/configuracion/importar')
-    await expect(page.getByRole('heading', { name: /Importar a Demo Norte/ })).toBeVisible()
-    await page.getByRole('heading', { name: /Importar a Demo Norte/ }).waitFor()
+    await expect(page.getByRole('heading', { name: /Configuración · Importar/ })).toBeVisible()
+    await page.getByRole('heading', { name: /Configuración · Importar/ }).waitFor()
     await page.setViewportSize({ width: 360, height: 740 })
     await expect(page.getByText('Esta pantalla es para escritorio: amplía la ventana para verla completa.')).toBeVisible()
-    await expect(page.getByRole('heading', { name: /Importar a Demo Norte/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Configuración · Importar/ })).toBeVisible()
     await page.setViewportSize({ width: 1366, height: 768 })
     await expect(page.getByText('Esta pantalla es para escritorio: amplía la ventana')).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: /Importar a Demo Norte/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Configuración · Importar/ })).toBeVisible()
   })
 })
 

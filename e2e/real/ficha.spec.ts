@@ -5,9 +5,10 @@ import { buscador, cambiarA, entrarComo, sinViolacionesGraves, sufijo } from './
 
 async function altaSinNada(page: Page) {
   const nombre = `Completar ${sufijo()}`
-  await page.getByRole('heading', { name: /Buscar un titular/ }).click()
+  await page.getByRole('heading', { name: 'Caja', level: 1 }).click()
   await page.keyboard.press('Alt+KeyN')
   await page.getByLabel('Nombre', { exact: true }).fill(nombre)
+  await page.getByLabel('Teléfono').fill('5555500355') // 003/FX-6: el teléfono es obligatorio en el alta
   await page.getByLabel('Edificio o torre').fill('T55')
   await page.getByLabel('Depto o casa').fill(sufijo())
   await page.getByRole('button', { name: 'Crear unidad' }).click()
@@ -28,21 +29,13 @@ test.describe('T-55 y T-57: completar un dato vacío (API real)', () => {
   test('AC-123: el cajero completa lo vacío y no puede cambiar lo capturado; el supervisor sí edita', async ({ page }) => {
     await entrarComo(page, 'caja.norte')
     const nombre = await altaSinNada(page)
-    await expect(dd(page, 'Celular')).toContainText('Falta dato')
     await expect(dd(page, 'Tenencia')).toContainText('Falta dato')
     await expect(dd(page, 'Correo')).toContainText('Sin correo')
     await expect(page.getByRole('list', { name: 'Vehículos' })).toContainText('Placas: Falta dato')
     await sinViolacionesGraves(page)
 
-    await page.getByRole('button', { name: 'Completar celular' }).click()
-    await page.keyboard.type('871000006')
-    await page.keyboard.press('Enter')
-    await expect(page.getByRole('alert').filter({ hasText: /10 dígitos/ })).toBeVisible()
-    await page.keyboard.type('0')
-    await page.keyboard.press('Enter')
-    await expect(dd(page, 'Celular')).toHaveText('8710000060')
-    await expect(page.getByRole('button', { name: 'Completar tenencia' })).toBeFocused()
-    await page.keyboard.press('Enter')
+    await expect(dd(page, 'Teléfono')).toHaveText('5555500355')
+    await page.getByRole('button', { name: 'Completar tenencia' }).click()
     await page.getByLabel('tenencia', { exact: true }).selectOption('inquilino')
     await page.keyboard.press('Enter')
     await expect(dd(page, 'Tenencia')).toHaveText('Inquilino')
@@ -52,18 +45,18 @@ test.describe('T-55 y T-57: completar un dato vacío (API real)', () => {
     await expect(page.getByRole('list', { name: 'Vehículos' })).toContainText('QWE-111-A')
 
     // Lo capturado ya no se ofrece al cajero; el supervisor lo edita.
-    await expect(page.getByRole('button', { name: 'Completar celular' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Completar teléfono' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Editar' })).toHaveCount(0)
     await cambiarA(page, 'super.norte')
     await buscador(page).fill(nombre)
     await expect(page.getByRole('option').first()).toBeVisible()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: nombre })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Completar celular' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Completar teléfono' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Editar' }).click()
-    await expect(page.getByLabel('Celular (opcional, 10 dígitos)')).toHaveValue('8710000060')
-    await page.getByLabel('Celular (opcional, 10 dígitos)').fill('')
+    await expect(page.getByLabel('Teléfono')).toHaveValue('5555500355')
+    await page.getByLabel('Teléfono').fill('5555500356')
     await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click()
-    await expect(dd(page, 'Celular')).toContainText('Falta dato') // vaciar un dato lo vuelve a marcar
+    await expect(dd(page, 'Teléfono')).toHaveText('5555500356')
   })
 })

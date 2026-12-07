@@ -208,7 +208,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
           slotProps={{
             paper: { id: ID_CAJON, 'aria-label': 'Menú', sx: { width: 'min(304px, calc(100vw - 56px))', bgcolor: 'rail.main', color: 'rail.text', boxSizing: 'border-box' } } as object,
             transition: {
-              onEntered: () => document.querySelector<HTMLElement>(`#${ID_CAJON} [aria-current="page"]`)?.focus(),
+              onEntered: () => document.querySelector<HTMLElement>(`#${ID_CAJON} [aria-current]`)?.focus(),
             },
           }}
         >

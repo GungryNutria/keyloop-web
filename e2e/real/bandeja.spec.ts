@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { abrirFicha, altaCobrada, buscador, cambiarA, entrarComo, numeroTag, sinViolacionesGraves } from './f1'
 
 // T-26 contra la API real con F1: solicitar la anulación de un ticket, la bandeja del supervisor
-// (aprobar, rechazar con motivo), la activación de una reposición y "Ver ticket" desde la ficha.
+// (aprobar, rechazar con motivo), la anulación de una reposición y "Ver ticket" desde la ficha.
 
 async function pedirAnulacion(page: Page, folio: number, motivo: string) {
   await page.getByRole('button', { name: `Ver ticket ${folio}` }).click()
@@ -27,7 +27,7 @@ test.describe('T-26: bandeja, anulación y activación de reposición (API real)
 
     // El cajero ve su solicitud en "Mis solicitudes"; la bandeja es del supervisor.
     await page.keyboard.press('F8')
-    await expect(page.getByRole('heading', { name: /^Mis solicitudes/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Solicitudes', level: 1 })).toBeVisible()
     await expect(page.getByRole('list', { name: 'Mis solicitudes' })).toContainText(`Anulación del ticket ${folio}`)
     await expect(page.getByRole('list', { name: 'Mis solicitudes' })).toContainText('Pendiente')
 
@@ -35,7 +35,7 @@ test.describe('T-26: bandeja, anulación y activación de reposición (API real)
     await cambiarA(page, 'super.norte')
     await expect(page.getByRole('link', { name: /Solicitudes/ })).toContainText(/\d+ por autorizar/)
     await page.keyboard.press('F8')
-    await expect(page.getByRole('heading', { name: /^Solicitudes por autorizar/ })).toBeVisible()
+    await expect(page.getByText('Por autorizar · ', { exact: false })).toBeVisible()
     await page.getByRole('option', { name: new RegExp(`Anulación del ticket ${folio}`) }).click()
     await expect(page.getByRole('option', { name: new RegExp(`Anulación del ticket ${folio}`) })).toHaveAttribute('aria-selected', 'true')
     await sinViolacionesGraves(page)
@@ -58,7 +58,7 @@ test.describe('T-26: bandeja, anulación y activación de reposición (API real)
     await page.keyboard.press('F8')
     await expect(page.getByRole('listbox', { name: 'Solicitudes pendientes' })).toBeFocused()
     await page.getByRole('option', { name: new RegExp(`Anulación del ticket ${folio}`) }).click()
-    await expect(page.getByRole('region', { name: 'Detalle de la solicitud' })).toContainText(`${tag} regresa a pagado hasta sin pago`)
+    await expect(page.getByRole('region', { name: 'Detalle de la solicitud' })).toContainText(`${tag} se cancelará`) // el alta creó ese TAG (003/REQ-29)
     await page.keyboard.press('Enter')
     await expect(page.getByRole('option', { name: new RegExp(`Anulación del ticket ${folio}`) })).toHaveCount(0)
 
@@ -75,50 +75,42 @@ test.describe('T-26: bandeja, anulación y activación de reposición (API real)
     await sinViolacionesGraves(page)
   })
 
-  test('AC-UX-18: la reposición queda pendiente; el supervisor la rechaza con motivo y luego la aprueba', async ({ page }) => {
+  test('AC-UX-9/AC-27: la reposición queda activa; anularla cancela el TAG nuevo y devuelve el anterior', async ({ page }) => {
     await entrarComo(page, 'caja.norte')
     const { nombre, tag } = await altaCobrada(page)
     await abrirFicha(page, nombre)
+    const nuevo = numeroTag('6')
+    await page.getByRole('button', { name: `Reponer el TAG ${tag}` }).click()
+    await page.getByLabel(new RegExp(`Número del TAG nuevo que repone al ${tag}`)).fill(nuevo)
+    await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
+    await page.getByRole('button', { name: /^Confirmar/ }).click()
+    const que = page.getByRole('region', { name: 'Qué pasó con cada TAG' })
+    await expect(que).toContainText(`${nuevo} · activo · Reemplaza a ${tag}`)
+    const folio = Number((await page.getByRole('heading', { name: /^Folio \d+/ }).textContent())!.replace(/\D/g, ''))
+    expect(await page.locator('body').innerText()).not.toMatch(/pendiente de activar/i)
 
-    const reponer = async (numero: string) => {
-      await page.getByRole('button', { name: `Reponer el TAG ${tag}` }).click()
-      await page.getByLabel(new RegExp(`Número del TAG nuevo que repone al ${tag}`)).fill(numero)
-      await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
-      await page.getByRole('button', { name: /^Confirmar/ }).click()
-      await expect(page.getByRole('note')).toContainText(`El TAG ${numero} queda pendiente de activar`)
-      await page.getByRole('button', { name: /^Siguiente/ }).click()
-    }
-    const primero = numeroTag('6')
-    await reponer(primero)
-    await abrirFicha(page, nombre)
-    await expect(page.getByRole('table', { name: 'TAGs del titular' })).toContainText('PENDIENTE DE ACTIVAR')
-    await expect(page.getByRole('note').filter({ hasText: 'pendiente de activar hasta que un supervisor' })).toBeVisible()
-    await sinViolacionesGraves(page)
+    // El cajero pide la anulación desde la confirmación: el recuadro dice qué pasará con cada TAG.
+    await page.getByRole('button', { name: 'Solicitar anulación' }).click()
+    const panel = page.getByRole('region', { name: /^Solicitar anulación del ticket/ })
+    await expect(panel).toContainText(`${nuevo} se cancelará`)
+    await expect(panel).toContainText(`${tag} vuelve a su estado anterior`)
+    await panel.getByLabel('Motivo (obligatorio)').fill('se repuso el TAG equivocado')
+    await panel.getByRole('button', { name: 'Solicitar anulación' }).click()
+    await expect(page.getByRole('note').filter({ hasText: 'Anulación pendiente' })).toContainText(`${nuevo} se cancelará`)
 
+    // El supervisor ve el efecto por TAG en la bandeja y la aprueba.
     await cambiarA(page, 'super.norte')
     await page.keyboard.press('F8')
-    await page.getByRole('option', { name: new RegExp(`Activación del TAG repuesto ${primero}`) }).click()
+    await page.getByRole('option', { name: new RegExp(`Anulación del ticket ${folio}`) }).click()
     const detalle = page.getByRole('region', { name: 'Detalle de la solicitud' })
-    await expect(detalle).toContainText('Cobro de la reposición: folio')
-    await page.keyboard.press('KeyR')
-    await page.keyboard.type('el TAG no es del titular')
-    await page.getByRole('button', { name: 'Confirmar rechazo' }).click()
-    await expect(page.getByRole('option', { name: new RegExp(`Activación del TAG repuesto ${primero}`) })).toHaveCount(0)
-
-    // Tras rechazar, el TAG anterior sigue activo; se repone otra vez y esta se aprueba.
-    await cambiarA(page, 'caja.norte')
-    await abrirFicha(page, nombre)
-    const segundo = numeroTag('5')
-    await reponer(segundo)
-    await cambiarA(page, 'super.norte')
-    await page.keyboard.press('F8')
-    await page.getByRole('option', { name: new RegExp(`Activación del TAG repuesto ${segundo}`) }).click()
+    await expect(detalle).toContainText(`${nuevo} se cancelará`)
+    await expect(detalle).toContainText(`${tag} vuelve a activo con pagado hasta`)
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('option', { name: new RegExp(`Activación del TAG repuesto ${segundo}`) })).toHaveCount(0)
+    await expect(page.getByRole('option', { name: new RegExp(`Anulación del ticket ${folio}`) })).toHaveCount(0)
     await abrirFicha(page, nombre)
-    const tabla = page.getByRole('table', { name: 'TAGs del titular' })
-    await expect(tabla.getByRole('row', { name: new RegExp(segundo) })).not.toContainText('PENDIENTE')
-    await expect(tabla.getByRole('row', { name: new RegExp(tag) })).toContainText('CANCELADO')
+    await expect(page.getByRole('table', { name: 'TAGs del titular' }).getByRole('row', { name: new RegExp(tag) })).not.toContainText('CANCELADO')
+    await page.getByRole('button', { name: /^TAGs dados de baja/ }).click()
+    await expect(page.getByText(nuevo).last()).toBeVisible()
   })
 
   test('Lo que pidió el propio supervisor no lo autoriza él', async ({ page }) => {

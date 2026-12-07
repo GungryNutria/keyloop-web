@@ -8,9 +8,9 @@ const numeroTag = (p: string) => p + String(Date.now() + Math.floor(Math.random(
 const buscador = (page: Page) => page.getByRole('combobox', { name: 'Buscar' })
 
 async function abrirAlta(page: Page) {
-  await page.getByRole('heading', { name: /Buscar un titular/ }).click()
+  await page.getByRole('heading', { name: 'Caja', level: 1 }).click()
   await page.keyboard.press('Alt+KeyN')
-  await expect(page.getByRole('heading', { name: 'Alta de titular, paso 1 de 4' })).toBeVisible()
+  await expect(page.getByText('Paso 1 de 4 · Titular')).toBeVisible()
 }
 
 async function crearUnidadNueva(page: Page, interior: string) {
@@ -28,7 +28,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await abrirAlta(page)
     await expect(page.getByRole('button', { name: 'Personal especial' })).toHaveCount(0) // el cajero no da de alta personal especial
     await page.getByLabel('Nombre', { exact: true }).fill(nombre)
-    await page.getByLabel('Celular (opcional, 10 dígitos)').fill('55 5550 0301')
+    await page.getByLabel('Teléfono').fill('55 5550 0301')
     await crearUnidadNueva(page, sufijo())
     await sinViolacionesGraves(page)
     await page.keyboard.press('Enter') // Siguiente (paso 2)
@@ -46,7 +46,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
 
     // El alta se cobra: nuevo TAG por omisión (P2-11) y el total sale del servidor.
     await expect(page.getByRole('heading', { name: `Alta y cobro de ${nombre}` })).toBeVisible()
-    await expect(page.getByRole('checkbox', { name: /^Nuevo TAG/ })).toBeChecked()
+    await expect(page.getByRole('checkbox', { name: /^Cargo de TAG nuevo/ })).toBeChecked()
     await expect(page.getByRole('status', { name: /^Total \$/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await page.getByRole('heading', { name: /Alta y cobro/ }).click()
@@ -61,23 +61,26 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await expect(page.getByRole('table', { name: 'TAGs del titular' })).toContainText(tag)
     await expect(page.getByRole('button', { name: /^Cobrar/ })).toBeEnabled()
 
-    // Reposición: el TAG nuevo queda pendiente de activar; el anterior sigue activo.
+    // Reposición activa (003/REQ-26): el TAG nuevo queda activo y el anterior se cancela, sin solicitud.
     await page.getByRole('button', { name: `Reponer el TAG ${tag}` }).click()
-    await expect(page.getByRole('heading', { name: /Cobrar a/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Reposición de TAG', level: 1 })).toBeVisible()
     const nuevo = numeroTag('8')
     await page.getByLabel(new RegExp(`Número del TAG nuevo que repone al ${tag}`)).fill(nuevo)
     await expect(page.getByRole('status', { name: /^Total \$/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await page.getByRole('button', { name: /^Confirmar/ }).click()
-    await expect(page.getByRole('note')).toContainText(`El TAG ${nuevo} queda pendiente de activar`)
+    const que = page.getByRole('region', { name: 'Qué pasó con cada TAG' })
+    await expect(que).toContainText(`${nuevo} · activo · Reemplaza a ${tag}`)
+    await expect(que).toContainText('CANCELADO')
     await page.getByRole('button', { name: /^Siguiente/ }).click()
   })
 
-  test('AC-120/AC-UX-78: un residente sin celular, tenencia, vehículos ni TAG se guarda sin cobro y su ficha abre en Agregar TAG', async ({ page }) => {
+  test('AC-120/AC-UX-78: un residente sin tenencia, vehículos ni TAG se guarda sin cobro y su ficha abre en Agregar TAG', async ({ page }) => {
     await entrarComo(page, 'caja.norte')
     const nombre = `Pendiente ${sufijo()}`
     await abrirAlta(page)
     await page.getByLabel('Nombre', { exact: true }).fill(nombre)
+    await page.getByLabel('Teléfono').fill('5555500309') // 003/FX-6: el teléfono es obligatorio
     await crearUnidadNueva(page, sufijo())
     await page.keyboard.press('Enter')
     await expect(page.getByRole('button', { name: 'Agregar vehículo' })).toBeFocused()
@@ -102,7 +105,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await entrarComo(page, 'caja.norte')
     await abrirAlta(page)
     await page.getByLabel('Nombre', { exact: true }).fill('Prueba errores')
-    await page.getByLabel('Celular (opcional, 10 dígitos)').fill('5555500301')
+    await page.getByLabel('Teléfono').fill('5555500301')
     await crearUnidadNueva(page, sufijo())
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: /^Siguiente/ }).click() // vehículos
@@ -135,7 +138,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     const nombre = `Oficial ${sufijo()}`
     const tag = numeroTag('7')
     await page.getByLabel('Nombre', { exact: true }).fill(nombre)
-    await page.getByLabel(/^Celular/).fill('5555500302')
+    await page.getByLabel(/^Teléfono/).fill('5555500302')
     await page.getByLabel('Dependencia o motivo').fill('Seguridad')
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: /^Siguiente/ }).click()
@@ -161,7 +164,8 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await page.getByRole('button', { name: `Cancelar el TAG ${tag}` }).click()
     await page.getByRole('dialog').getByLabel('Motivo (obligatorio)').fill('Se perdió')
     await page.getByRole('dialog').getByRole('button', { name: 'Cancelar TAG' }).click()
-    await expect(page.getByRole('table', { name: 'TAGs del titular' })).toContainText('CANCELADO')
+    // Un TAG cancelado sale de "TAGs" y pasa a "TAGs dados de baja" (003/REQ-21).
+    await expect(page.getByRole('button', { name: /^TAGs dados de baja/ })).toBeVisible()
   })
 
   test('El cajero no ve Sacar, Reintegrar ni Editar; sí Agregar TAG y Reponer', async ({ page }) => {
@@ -184,7 +188,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     const tag = numeroTag('6')
     await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(tag)
     await page.getByRole('button', { name: /^Cobrar/ }).click()
-    await expect(page.getByRole('heading', { name: /^Alta y cobro de/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Venta de TAG nuevo', level: 1 })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await page.getByRole('button', { name: /^Confirmar/ }).click()
     await expect(page.getByRole('heading', { name: /^Folio \d+/ })).toBeVisible()

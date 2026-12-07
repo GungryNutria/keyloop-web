@@ -17,7 +17,7 @@ async function abrirCobro(page: Page) {
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: /^Cobrar/ })).toBeEnabled()
   await page.keyboard.press('F2')
-  await expect(page.getByRole('heading', { name: /Cobrar a/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Cobro', level: 1 })).toBeVisible()
 }
 
 const totalDe = async (page: Page): Promise<number> => {
@@ -64,10 +64,10 @@ test.describe('T-24: búsqueda, ficha, cobro y confirmación (API real)', () => 
     await page.keyboard.press('Enter') // 1: abrir
     await expect(page.getByRole('button', { name: /^Cobrar/ })).toBeEnabled()
     await page.keyboard.press('F2') // 2: cobrar
-    await expect(page.getByRole('heading', { name: /Cobrar a/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Cobro', level: 1 })).toBeVisible()
     await expect.poll(() => totalDe(page)).toBeGreaterThan(0)
     // Espera a que termine la transición de color del botón antes de medir contraste.
-    await expect(page.getByRole('button', { name: /^Confirmar/ })).toHaveCSS('background-color', 'rgb(15, 95, 85)')
+    await expect(page.getByRole('button', { name: /^Confirmar/ })).toHaveCSS('background-color', 'rgb(56, 88, 144)')
     await sinViolacionesGraves(page)
     await page.keyboard.press('Enter') // 3: confirmar
     await expect(page.getByRole('heading', { name: /^Folio \d+/ })).toBeVisible()
@@ -87,11 +87,11 @@ test.describe('T-24: búsqueda, ficha, cobro y confirmación (API real)', () => 
     await expect.poll(() => totalDe(page)).toBeGreaterThan(base)
     await page.getByRole('checkbox', { name: /^Porta tag/ }).uncheck()
     await expect.poll(() => totalDe(page)).toBe(base)
-    await page.getByRole('heading', { name: /Cobrar a/ }).click()
+    await page.getByRole('heading', { name: 'Cobro', level: 1 }).click()
     await page.keyboard.press('Alt+KeyA')
-    await expect(page.getByText(/Anualidad: 12 meses/).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Anualidad', pressed: true }).first()).toBeVisible()
     await page.keyboard.press('Alt+KeyA')
-    await expect(page.getByText(/Anualidad: 12 meses/)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Anualidad', pressed: true })).toHaveCount(0)
     // Ajuste sin motivo: se pide el motivo y no se puede confirmar.
     await page.getByLabel('Ajuste (solo positivo)').fill('10')
     await expect(page.getByText('Escribe el motivo del ajuste.')).toBeVisible()
@@ -107,7 +107,7 @@ test.describe('T-24: búsqueda, ficha, cobro y confirmación (API real)', () => 
     await expect(dialogo).toContainText('El cobro en curso se descarta: ')
     await expect(page.getByRole('button', { name: 'Seguir en Demo Norte' })).toBeFocused()
     await page.getByRole('button', { name: 'Seguir en Demo Norte' }).click()
-    await expect(page.getByRole('heading', { name: /Cobrar a/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Cobro', level: 1 })).toBeVisible()
   })
 
   test('AC-UX-6/AC-UX-7: si falla la red no se pierde nada y el reintento usa la misma llave de idempotencia', async ({ page }) => {
@@ -124,7 +124,7 @@ test.describe('T-24: búsqueda, ficha, cobro y confirmación (API real)', () => 
     })
     await page.getByRole('button', { name: 'Confirmar' }).click()
     await expect(page.getByRole('alert')).toContainText('No se registró el ticket')
-    await expect(page.getByRole('heading', { name: /Cobrar a/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Cobro', level: 1 })).toBeVisible()
     cortar = false
     await page.getByRole('button', { name: 'Reintentar' }).click()
     await expect(page.getByRole('heading', { name: /^Folio \d+/ })).toBeVisible()
@@ -136,7 +136,7 @@ test.describe('T-24: búsqueda, ficha, cobro y confirmación (API real)', () => 
   test('Esc cancela el cobro y vuelve a la ficha; el supervisor también cobra', async ({ page }) => {
     await entrarComo(page, 'super.norte')
     await abrirCobro(page)
-    await page.getByRole('heading', { name: /Cobrar a/ }).click()
+    await page.getByRole('heading', { name: 'Cobro', level: 1 }).click()
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/\/titular\/[^/]+$/)
   })

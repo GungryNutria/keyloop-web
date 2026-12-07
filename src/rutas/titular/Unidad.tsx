@@ -6,6 +6,7 @@ import { api } from '../../api/cliente'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoAdministrativo, EstadoCobranza } from '../../componentes/Indicadores'
 import { Panel } from '../../componentes/Panel'
+import { Ruta } from '../../componentes/Ruta'
 import { formatoMes } from '../../lib/formato'
 import { exigir } from '../../sesion/sesion'
 import { TIPO_TITULAR, type Ficha } from './datos'
@@ -20,7 +21,8 @@ export function FichaUnidad() {
   return (
     <Box sx={{ display: 'grid', gap: 4, maxWidth: 900 }}>
       <Box>
-        <Typography variant="h1" component="h1">Unidad {u.clave}</Typography>
+        <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: u.clave }]} />
+        <Typography variant="h1" component="h1">{u.clave}</Typography>
         <Typography color="text.secondary">{u.calle}{u.edificio ? `, ${u.edificio}` : ''}, {u.interior}</Typography>
       </Box>
       {u.titulares.length === 0 && <Typography color="text.secondary">Esta unidad todavía no tiene titulares.</Typography>}

@@ -4,6 +4,7 @@ import Tabs from '@mui/material/Tabs'
 import Typography from '@mui/material/Typography'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { SinPermiso } from '../../componentes/Estados'
+import { Ruta } from '../../componentes/Ruta'
 import { SoloEscritorio } from '../../componentes/SoloEscritorio'
 import type { SesionVista } from '../../sesion/sesion'
 import { Calles } from './Calles'
@@ -13,6 +14,8 @@ import { Descuentos } from './Descuentos'
 import { Importacion } from './Importacion'
 import { Logo } from './Logo'
 import { Precios } from './Precios'
+import { Ticket } from './Ticket'
+import { Privadas } from './Privadas'
 import { Usuarios } from './Usuarios'
 
 const PESTANAS = [
@@ -21,8 +24,10 @@ const PESTANAS = [
   { id: 'ciclos', etiqueta: 'Ciclos' },
   { id: 'cobranza', etiqueta: 'Cobranza' },
   { id: 'logo', etiqueta: 'Logo' },
+  { id: 'ticket', etiqueta: 'Ticket' },
   { id: 'calles', etiqueta: 'Calles' },
   { id: 'usuarios', etiqueta: 'Usuarios' },
+  { id: 'privadas', etiqueta: 'Privadas' },
   { id: 'importar', etiqueta: 'Importar' },
 ] as const
 
@@ -32,8 +37,10 @@ const SUBTITULO: Record<string, (privada: string, empresa: string) => string> = 
   ciclos: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
   cobranza: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
   logo: () => 'El logo de la empresa lo usan todas las privadas que no tienen uno propio.',
+  ticket: () => 'El espacio publicitario y el teléfono de emergencia son de esta privada; no cambian las otras privadas.',
   calles: (p) => `Las calles son de ${p}; con ellas se arman las claves de las unidades.`,
   usuarios: (_p, e) => `Los usuarios son de la empresa ${e}; aquí se les asignan privadas.`,
+  privadas: (_p, e) => `Las privadas son de ${e}. Dar de alta una no cambia la privada que estás usando.`,
   importar: () => 'Sube calles, titulares, vehículos o TAGs de un Excel o CSV; antes de guardar ves qué pasaría.',
 }
 
@@ -44,12 +51,12 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
   const privada = sesion.privadaActiva?.nombre ?? ''
   if (!PESTANAS.some((p) => p.id === pestana)) return <Navigate to="/configuracion/precios" replace />
   const id = pestana as (typeof PESTANAS)[number]['id']
+  const etiqueta = PESTANAS.find((p) => p.id === id)!.etiqueta
 
   return (
     <>
-      <Typography variant="h1" component="h1">
-        {id === 'importar' ? `Importar a ${privada}` : `Configuración de ${privada}`}
-      </Typography>
+      <Ruta tramos={[{ etiqueta: 'Configuración', a: '/configuracion' }, { etiqueta }]} />
+      <Typography variant="h1" component="h1">Configuración · {etiqueta}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         {SUBTITULO[id]?.(privada, sesion.empresa?.nombre ?? '')}
       </Typography>
@@ -64,8 +71,10 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
         {id === 'ciclos' && <Ciclos />}
         {id === 'cobranza' && <Cobranza />}
         {id === 'logo' && <Logo sesion={sesion} />}
+        {id === 'ticket' && <Ticket />}
         {id === 'calles' && <Calles />}
         {id === 'usuarios' && <Usuarios sesion={sesion} />}
+        {id === 'privadas' && <Privadas />}
         {id === 'importar' && <SoloEscritorio minimo={1024} pantalla="La importación" encabezado={2}><Importacion privada={privada} /></SoloEscritorio>}
       </Box>
     </>

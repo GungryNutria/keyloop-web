@@ -32,6 +32,15 @@ async function sinViolacionesGraves(page: Page) {
 }
 
 test.describe('Entrar y privada activa', () => {
+  test('AC-6 (web): el título del navegador y Entrar dicen InnovAccess, sin Keyloop', async ({ page }) => {
+    await arrancar(page)
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/entrar$/)
+    await expect(page).toHaveTitle('InnovAccess')
+    await expect(page.getByRole('img', { name: 'InnovAccess' })).toBeVisible()
+    await expect(page.locator('body')).not.toContainText(/keyloop/i)
+  })
+
   test('AC-UX-69: caja.norte entra directo a la búsqueda de Demo Norte, con el foco y sin selector', async ({ page }) => {
     await arrancar(page)
     await entrarComo(page, 'caja.norte')
@@ -240,10 +249,10 @@ test.describe('Atajos de teclado', () => {
   test('"/" enfoca la búsqueda y "?" abre el mapa de atajos; Esc lo cierra', async ({ page }) => {
     await arrancar(page)
     await entrarComo(page, 'caja.norte')
-    await page.getByRole('heading', { name: /Buscar un titular/ }).click()
+    await page.getByRole('heading', { name: 'Caja', level: 1 }).click()
     await page.keyboard.press('/')
     await expect(page.getByLabel('Buscar', { exact: true })).toBeFocused()
-    await page.getByRole('heading', { name: /Buscar un titular/ }).click()
+    await page.getByRole('heading', { name: 'Caja', level: 1 }).click()
     await page.keyboard.press('Shift+Slash')
     const dialogo = page.getByRole('dialog', { name: 'Atajos de teclado' })
     await expect(dialogo).toBeVisible()
