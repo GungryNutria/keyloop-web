@@ -10,6 +10,8 @@ import { ROL_ETIQUETA, type SesionVista } from '../../sesion/sesion'
 import { alturas, colores } from '../../tema/tokens'
 import { useContadorBandeja } from '../solicitudes/datos'
 import { SelectorPrivada } from './SelectorPrivada'
+import { useLogoEstado } from './useLogo'
+import { useVersionLogo } from './versionLogo'
 
 export interface PropsRiel {
   sesion: SesionVista
@@ -34,6 +36,8 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
   const { usuario } = sesion
   const pendientes = useContadorBandeja(sesion)
   const movil = useBajoSm()
+  const privada = sesion.privadaActiva
+  const { url: logoPropio, cargando: cargandoLogo } = useLogoEstado('color', !!privada?.tieneLogo, useVersionLogo(), privada?.id)
   const accion = (f: () => void) => () => { onElegir?.(); f() }
   return (
     <>
@@ -87,7 +91,10 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
 
       <Box sx={{ mt: 'auto', px: 3, fontSize: 14, ...(cajon ? { pt: 3, borderTop: 1, borderColor: colores.railBlockBorder } : {}) }}>
         <Box sx={{ mb: 2 }}>
-          <Logo alto={32} placa={{ pad: '6px 8px' }} />
+          {/* Logo propio de la privada si lo tiene (AC-8); si no, el de InnovAccess. Mientras llega, una placa vacía: no se pinta uno equivocado. */}
+          {cargandoLogo
+            ? <Box sx={{ display: 'inline-block', width: 64, height: 44, bgcolor: 'background.paper', borderRadius: 1.5 }} />
+            : <Logo alto={32} placa={{ pad: '6px 8px' }} src={logoPropio ?? undefined} alt={privada?.nombre} />}
         </Box>
         <Typography sx={{ fontSize: 14 }}>
           {usuario.nombre} · {ROL_ETIQUETA[usuario.rol]}

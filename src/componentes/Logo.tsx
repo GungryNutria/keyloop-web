@@ -8,10 +8,16 @@ interface Props {
   alto: number
   /** Con placa blanca (obligatoria sobre el riel). `pad` es el relleno de la placa. */
   placa?: { pad: string }
+  /** Logo propio de una privada: conserva su proporción. Sin él se usa el de InnovAccess. */
+  src?: string
+  /** Texto alternativo del logo propio: el nombre de la privada. */
+  alt?: string
 }
 
-export function Logo({ alto, placa }: Props) {
-  const img = <Box component="img" src={logo} alt="InnovAccess" sx={{ display: 'block', height: alto, width: alto * 5 }} />
+export function Logo({ alto, placa, src, alt }: Props) {
+  const img = src
+    ? <Box component="img" src={src} alt={alt ?? ''} sx={{ display: 'block', height: alto, width: 'auto', maxWidth: '100%', objectFit: 'contain' }} />
+    : <Box component="img" src={logo} alt="InnovAccess" sx={{ display: 'block', height: alto, width: alto * 5 }} />
   if (!placa) return img
-  return <Box sx={{ display: 'inline-block', bgcolor: 'background.paper', borderRadius: 1.5, p: placa.pad, lineHeight: 0 }}>{img}</Box>
+  return <Box sx={{ display: 'inline-block', maxWidth: '100%', boxSizing: 'border-box', bgcolor: 'background.paper', borderRadius: 1.5, p: placa.pad, lineHeight: 0 }}>{img}</Box>
 }

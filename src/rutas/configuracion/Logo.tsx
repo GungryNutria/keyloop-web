@@ -8,6 +8,7 @@ import { comoErrorDeApi, errorDeRed } from '../../api/errores'
 import { Panel, PanelConfirmar } from '../../componentes/Panel'
 import { claveSesion, exigir, type SesionVista } from '../../sesion/sesion'
 import { useLogo } from '../shell/useLogo'
+import { subirVersionLogo, useVersionLogo } from '../shell/versionLogo'
 import { mensajeDe } from './datos'
 
 type Ambito = 'empresa' | 'privada'
@@ -32,7 +33,7 @@ export function Logo({ sesion }: { sesion: SesionVista }) {
   const entrada = useRef<HTMLInputElement>(null)
   const [ambito, setAmbito] = useState<Ambito>('empresa')
   const [error, setError] = useState<string | null>(null)
-  const [version, setVersion] = useState(0)
+  const version = useVersionLogo()
   const [quitando, setQuitando] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -48,7 +49,7 @@ export function Logo({ sesion }: { sesion: SesionVista }) {
     setOcupado(true)
     try {
       await subir(ambito, archivo)
-      setVersion((v) => v + 1)
+      subirVersionLogo()
       void clientes.invalidateQueries({ queryKey: claveSesion })
       setAviso(ambito === 'empresa' ? 'Logo de la empresa guardado.' : `Logo de ${privada} guardado.`)
     } catch (e) {
@@ -67,7 +68,7 @@ export function Logo({ sesion }: { sesion: SesionVista }) {
     setOcupado(true)
     try {
       await exigir(api.DELETE('/api/v1/configuracion/logo', { params: { query: { ambito: 'privada' } } }))
-      setVersion((v) => v + 1)
+      subirVersionLogo()
       void clientes.invalidateQueries({ queryKey: claveSesion })
       setQuitando(false)
       setAviso(`${privada} vuelve a usar el logo de la empresa.`)
