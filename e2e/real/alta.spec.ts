@@ -8,9 +8,9 @@ const numeroTag = (p: string) => p + String(Date.now() + Math.floor(Math.random(
 const buscador = (page: Page) => page.getByRole('combobox', { name: 'Buscar' })
 
 async function abrirAlta(page: Page) {
-  await page.getByRole('heading', { name: /Buscar un titular/ }).click()
+  await page.getByRole('heading', { name: 'Caja', level: 1 }).click()
   await page.keyboard.press('Alt+KeyN')
-  await expect(page.getByRole('heading', { name: 'Alta de titular, paso 1 de 4' })).toBeVisible()
+  await expect(page.getByText('Paso 1 de 4 · Titular')).toBeVisible()
 }
 
 async function crearUnidadNueva(page: Page, interior: string) {
@@ -63,7 +63,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
 
     // Reposición: el TAG nuevo queda pendiente de activar; el anterior sigue activo.
     await page.getByRole('button', { name: `Reponer el TAG ${tag}` }).click()
-    await expect(page.getByRole('heading', { name: /Cobrar a/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Cobro', level: 1 })).toBeVisible()
     const nuevo = numeroTag('8')
     await page.getByLabel(new RegExp(`Número del TAG nuevo que repone al ${tag}`)).fill(nuevo)
     await expect(page.getByRole('status', { name: /^Total \$/ })).toBeVisible()

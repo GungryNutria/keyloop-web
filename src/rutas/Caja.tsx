@@ -15,10 +15,10 @@ export function Caja() {
   return (
     <>
       <Typography variant="h1" component="h1" sx={{ mb: 2 }}>
-        Buscar un titular, un TAG o un folio
+        Caja
       </Typography>
       <Typography color="text.secondary" sx={{ maxWidth: 640 }}>
-        Escribe el nombre, el TAG (completo o sus últimos 4 dígitos), las placas, el teléfono, la unidad (como
+        Busca un titular, un TAG o un folio. Escribe el nombre, el TAG (completo o sus últimos 4 dígitos), las placas, el teléfono, la unidad (como
         UNO-B-204) o el folio. Enter abre el resultado.
       </Typography>
       <Button variant="text" onClick={() => navegar('/alta')} sx={{ mt: 2, gap: 2 }}>

@@ -21,6 +21,7 @@ import type { components } from '../../api/tipos'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { DialogoMotivo } from '../../componentes/DialogoMotivo'
+import { Ruta } from '../../componentes/Ruta'
 import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { celularValido, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
@@ -178,12 +179,11 @@ export function FichaTitular() {
       )}
       <Box sx={{ ...SUPERFICIE, p: 4, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'stretch', md: 'center' }, gap: { xs: 2, md: 4 } }}>
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="h1" component="h1" sx={{ overflowWrap: 'break-word' }}>{f.nombre}</Typography>
+          <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: f.nombre }]} />
+          <Typography variant="h1" component="h1" sx={{ overflowWrap: 'break-word' }}>{f.nombre} · {TIPO_TITULAR[f.tipo]}</Typography>
           <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'flex-start', md: 'center' }, columnGap: 1.5 }}>
-            <Typography sx={{ color: 'text.secondary' }}>{TIPO_TITULAR[f.tipo]}</Typography>
             {f.unidad && (
               <>
-                <Box component="span" aria-hidden="true" sx={{ display: { xs: 'none', md: 'inline' }, color: 'text.secondary' }}>·</Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.5, minHeight: 44, maxWidth: '100%' }}>
                   <Typography component="span" sx={{ color: 'text.secondary' }}>Unidad</Typography>
                   <Link to={`/unidad/${f.unidad.id}`} style={{ ...MONO, fontSize: 14, fontWeight: 600, display: 'inline-flex', alignItems: 'center', minHeight: 44, color: colores.primary, minWidth: 0 }}>

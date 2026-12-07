@@ -1,7 +1,7 @@
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { NavLink } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useBajoSm } from '../../lib/medidas'
 import { atajoPorId } from '../../lib/atajos'
 import { seccionesDe } from '../../sesion/navegacion'
@@ -26,6 +26,15 @@ interface PropsContenido extends PropsRiel {
   onElegir?: () => void
 }
 
+// Qué fila del riel está activa (UX-D10): la sección de la raíz de la ruta. La ficha, la unidad, el cobro, el
+// ticket y el alta son de Caja. `page` solo en la pantalla misma; dentro de una pantalla hija, `true`.
+const DE_CAJA = /^\/(titular|unidad|alta|ticket)(\/|$)/
+function actividad(ruta: string, pathname: string): 'page' | 'true' | undefined {
+  if (pathname === ruta) return 'page'
+  if (ruta === '/') return DE_CAJA.test(pathname) ? 'true' : undefined
+  return pathname.startsWith(`${ruta}/`) ? 'page' : undefined
+}
+
 const foco = { '&:focus-visible': { outline: `2px solid ${colores.railText}`, outlineOffset: 2 } }
 
 /** Lo que lleva el riel y también el cajón (UX-D7: el mismo componente, solo cambia el contenedor). */
@@ -33,6 +42,7 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
   const { usuario } = sesion
   const pendientes = useContadorBandeja(sesion)
   const movil = useBajoSm()
+  const { pathname } = useLocation()
   const accion = (f: () => void) => () => { onElegir?.(); f() }
   return (
     <>
@@ -52,9 +62,10 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
           return (
             <li key={s.id}>
               <Box
-                component={NavLink}
+                component={Link}
                 to={s.ruta}
-                end={s.ruta === '/'}
+                className={actividad(s.ruta, pathname) ? 'active' : undefined}
+                aria-current={actividad(s.ruta, pathname)}
                 onClick={onElegir}
                 sx={{
                   ...foco,

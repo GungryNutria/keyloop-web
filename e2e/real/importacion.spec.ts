@@ -14,7 +14,7 @@ test.describe('T-28: importación (API real)', () => {
 
     // 1) Titulares: dos proveedores nuevos con su clave.
     await page.goto('/configuracion/importar')
-    await expect(page.getByRole('heading', { name: 'Importar a Demo Norte' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Configuración · Importar' })).toBeVisible()
     await page.getByTestId('archivo-importacion').setInputFiles(
       csv('titulares.csv', `clave_externa,tipo,nombre,celular,razon_social\nI${s}A,proveedor,Proveedor Uno ${s},5555500311,Uno SA\nI${s}B,proveedor,Proveedor Dos ${s},5555500312,Dos SA\n`),
     )
