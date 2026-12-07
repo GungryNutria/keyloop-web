@@ -18,8 +18,8 @@ const RENGLONES = 6
 const CARACTERES = 40
 const ESPERA_MS = 400
 
-// La impresora del ticket (y la API) solo aceptan Latin-1: letras con acento, números y signos comunes; no emojis.
-const FUERA_DE_LATIN1 = /[^\x20-\xFF\r\n]/g
+// La impresora del ticket y la API solo aceptan Latin-1 imprimible (0x20-0x7E y 0xA0-0xFF, más saltos de línea): letras con acento, números y signos comunes; no emojis ni controles.
+const FUERA_DE_LATIN1 = /[^\x20-\x7E\xA0-\xFF\r\n]/g
 
 /** Recorta lo escrito o pegado al límite del rollo: sin renglones de más ni renglones largos, y sin lo que no se imprime. */
 function ajustar(texto: string): string {
