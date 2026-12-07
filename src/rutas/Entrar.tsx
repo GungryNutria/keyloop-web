@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { ErrorDeApi } from '../api/errores'
+import { Logo } from '../componentes/Logo'
 import { Campo } from '../componentes/Campo'
 import { Tecla } from '../componentes/Tecla'
 import { colores } from '../tema/tokens'
@@ -49,9 +50,9 @@ export function Entrar() {
           color: 'rail.text',
         }}
       >
-        <Typography component="p" sx={{ fontSize: 36, lineHeight: 1.1, fontWeight: 400 }}>
-          InnovAccess
-        </Typography>
+        <Box>
+          <Logo alto={56} placa={{ pad: '8px' }} />
+        </Box>
         <Typography component="p" sx={{ fontSize: 22, lineHeight: 1.35, maxWidth: 360 }}>
           Caja, TAGs y vigencia de accesos para privadas.
         </Typography>

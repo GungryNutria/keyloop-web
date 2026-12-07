@@ -113,7 +113,7 @@ export function Buscador({ campo, movil = false, onCerrar, topResultados = 56 }:
                 sx={{
                   display: 'flex', justifyContent: 'space-between', gap: 3, alignItems: 'center', px: 2.5, py: 2, cursor: 'pointer', borderRadius: 1, minHeight: { xs: movil ? 56 : 44, md: 'auto' },
                   ...(movil ? { bgcolor: 'background.paper', borderRadius: 0, borderBottom: 1, borderBottomColor: 'hairline' } : {}),
-                  borderLeft: 3, borderLeftColor: i === indice ? 'primary.main' : 'transparent', bgcolor: i === indice ? 'rgba(15, 95, 85, 0.10)' : movil ? 'background.paper' : 'transparent',
+                  borderLeft: 3, borderLeftColor: i === indice ? 'primary.main' : 'transparent', bgcolor: i === indice ? 'rgba(56, 88, 144, 0.10)' : movil ? 'background.paper' : 'transparent',
                 }}
               >
                 <Box sx={{ minWidth: 0 }}>
