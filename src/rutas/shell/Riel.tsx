@@ -96,7 +96,6 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
             Salir
           </Button>
         </Box>
-        <Typography sx={{ fontSize: 13, color: colores.railTextMuted }}>Keyloop</Typography>
       </Box>
     </>
   )
