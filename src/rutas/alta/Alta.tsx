@@ -186,7 +186,7 @@ export function Alta() {
     </Box>
   )
 
-  if (!sesion || (rol !== 'cajero' && rol !== 'supervisor' && rol !== 'administrador')) return <SinPermiso pantalla="Dar de alta" rol={rol ?? 'operador'} />
+  if (!sesion || (rol !== 'cajero' && rol !== 'supervisor' && rol !== 'administrador')) return <SinPermiso pantalla="Dar de alta" rol={rol ?? 'cajero'} />
   const aCobro = () => navegar('/alta/cobrar', { state: { alta: alta() } })
   const error = mensajeDe(guardar.error)
   // En móvil y tableta, Atrás y Siguiente van en la barra fija de abajo (UX-D7); `form` liga Siguiente a su formulario.
