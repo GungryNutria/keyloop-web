@@ -51,6 +51,8 @@ interface Fila {
   mesesPropuestos: number
   vigenteHasta: string
   anualidad: { desde: string; hasta: string }
+  /** Meses vencidos que van antes de la anualidad (REQ-59); sin ellos la API responde 422 ADEUDO_PENDIENTE. */
+  vencidas: { desde: string; meses: number } | null
 }
 
 const filaDe = (r: Propuesta['renglones'][number]): Fila => ({
@@ -65,7 +67,8 @@ const filaDe = (r: Propuesta['renglones'][number]): Fila => ({
   meses: r.meses,
   mesesPropuestos: r.meses,
   vigenteHasta: r.vigenteHastaSugerida ?? '',
-  anualidad: r.anualidad as { desde: string; hasta: string },
+  anualidad: { desde: r.anualidad.desde, hasta: r.anualidad.hasta },
+  vencidas: r.anualidad.vencidas?.desde && r.anualidad.vencidas.meses ? { desde: r.anualidad.vencidas.desde, meses: r.anualidad.vencidas.meses } : null,
 })
 
 // Talón del cobro (DESIGN.md): banda con guilloché solo en pantalla, renglones por TAG y el total como la cifra más grande.
@@ -94,7 +97,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
               <span>{textoDeRenglon(r, r.tipo === 'nuevo_tag' ? numeroNuevoTag : r.tipo === 'reposicion' ? numerosReposicion?.[reposicion++] : undefined)}{r.tipo === 'mensual' && r.numero && numerosReposicion?.includes(r.numero) ? ' · se aplica al TAG anterior' : ''}</span>
               <span style={MONO}>{formatoMoneda(r.importeCentavos)}</span>
             </Box>
-            {r.numero && (() => {
+            {r.numero && vista.renglones.findLastIndex((x) => x.numero === r.numero) === i && (() => {
               const t = vista.tags.find((x) => x.numero === r.numero)
               return t ? <Typography variant="body2" color="text.secondary">Pagado hasta {formatoMes(t.pagadoHastaNuevo)} · {t.estadoNuevo}</Typography> : null
             })()}
@@ -190,12 +193,17 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     ...(alta ? { alta: { ...(alta.titular ? { titular: alta.titular } : {}), ...(alta.vehiculos?.length ? { vehiculos: alta.vehiculos } : {}), tags: alta.tags } } : {}),
     metodo,
     // Con reposición los meses empiezan en 0: sin meses no hay renglón de mensualidad.
-    renglones: filas.filter((f) => f.esquema !== 'mensual' || f.meses > 0).map((f) => ({
-      ...(f.tagId ? { tagId: f.tagId } : { tagIndiceAlta: f.altaIndice! }),
-      esquema: f.esquema,
-      ...(f.esquema === 'mensual' ? { meses: f.meses } : {}),
-      ...(f.esquema === 'ciclo' && f.vigenteHasta ? { vigenteHasta: f.vigenteHasta } : {}),
-    })),
+    renglones: filas.filter((f) => f.esquema !== 'mensual' || f.meses > 0).flatMap((f) => {
+      const tag = f.tagId ? { tagId: f.tagId } : { tagIndiceAlta: f.altaIndice! }
+      // La anualidad lleva primero los meses vencidos como mensualidades (REQ-59).
+      const vencidas = f.esquema === 'anual' && f.vencidas ? [{ ...tag, esquema: 'mensual' as const, desde: f.vencidas.desde, meses: f.vencidas.meses }] : []
+      return [...vencidas, {
+        ...tag,
+        esquema: f.esquema,
+        ...(f.esquema === 'mensual' ? { meses: f.meses } : {}),
+        ...(f.esquema === 'ciclo' && f.vigenteHasta ? { vigenteHasta: f.vigenteHasta } : {}),
+      }]
+    }),
     ...(nuevoTag || portaTag || Object.keys(reponiendo).length > 0
       ? {
           extras: {
@@ -289,7 +297,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   useAtajo('cobro-descuento', () => selectorDescuento.current?.focus())
 
   const porTag = (numero: string) => ({
-    renglon: vista?.renglones.find((r) => r.numero === numero && r.tipo !== 'reposicion'),
+    // Un TAG con anualidad y adeudo lleva dos renglones: lo que cobra la tarjeta es la suma.
+    importe: vista?.renglones.filter((r) => r.numero === numero && r.tipo !== 'reposicion').reduce<number | null>((s, r) => (s ?? 0) + r.importeCentavos, null),
     tag: vista?.tags.find((t) => t.numero === numero),
   })
   const aplicables = (descuentos.data ?? []).filter((d) => d.activo)
@@ -320,7 +329,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         <Box sx={{ display: 'grid', gap: 3, mt: 2 }}>
           {filas.length === 0 && <Typography color="text.secondary">No hay TAGs por cobrar en este ticket.</Typography>}
           {filas.map((f, i) => {
-            const { renglon, tag } = porTag(f.numero)
+            const { importe, tag } = porTag(f.numero)
             const repone = !!f.tagId && f.tagId in reponiendo
             const hasta = f.esquema === 'mensual' && f.desdeMes && f.meses > 0 ? sumarMeses(f.desdeMes, f.meses - 1) : null
             const tira = <TiraDeMeses pagadoHasta={tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={f.estadoActual as 'OK'} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? f.anualidad : null} />
@@ -344,7 +353,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                     <EstadoCobranza estado={f.estadoActual as 'OK'} />
                     {tag && <><span aria-hidden="true">›</span><EstadoCobranza estado={tag.estadoNuevo as 'OK'} /></>}
                   </Box>
-                  <span style={{ ...MONO, whiteSpace: 'nowrap', gridRow: 1, gridColumn: -2 }}>{renglon ? formatoMoneda(renglon.importeCentavos) : '—'}</span>
+                  <span style={{ ...MONO, whiteSpace: 'nowrap', gridRow: 1, gridColumn: -2 }}>{importe != null ? formatoMoneda(importe) : '—'}</span>
                 </Box>
                 {f.esquema === 'ciclo' ? (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 2, flexWrap: 'wrap' }}>
@@ -360,6 +369,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                     meses={f.meses}
                     minimo={repone ? 0 : 1}
                     anual={f.esquema === 'anual'}
+                    vencidas={f.esquema === 'anual' ? f.vencidas : null}
                     periodo={f.esquema === 'anual' ? { desde: f.anualidad.desde, hasta: f.anualidad.hasta } : f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : null}
                     tira={tira}
                     sinPeriodo={repone ? 'Sin mensualidades: solo se cobra la reposición.' : undefined}
@@ -367,7 +377,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                     onAnualidad={() => cambiar(i, f.esquema === 'anual' ? { esquema: f.original } : { esquema: 'anual' })}
                   />
                 )}
-                {bajoMd && renglon && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Mensualidad {formatoMoneda(renglon.importeCentavos)}</Typography>}
+                {bajoMd && importe != null && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{f.esquema === 'anual' ? 'Anualidad' : 'Mensualidad'} {formatoMoneda(importe)}</Typography>}
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 1, flexWrap: 'wrap' }}>
                   {repone && f.esquema === 'mensual' && hasta && <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 100%' }}>Los meses se aplican al TAG anterior {f.numero}, que se cancela al activar el nuevo.</Typography>}
                   {f.tagId && (
@@ -489,7 +499,7 @@ export function Cobro() {
     if (config.isPending || (idFicha && ficha.isPending)) return <Cargando />
     const filas: Fila[] = alta.tags.map((t, i) => ({
       clave: `alta-${i}`, tagId: null, altaIndice: i, numero: t.numero, estadoActual: 'SIN_PAGO', original: 'mensual', esquema: 'mensual',
-      desdeMes: hoy, meses: 1, mesesPropuestos: 1, vigenteHasta: '', anualidad: { desde: hoy, hasta: sumarMeses(hoy, 11) },
+      desdeMes: hoy, meses: 1, mesesPropuestos: 1, vigenteHasta: '', anualidad: { desde: hoy, hasta: sumarMeses(hoy, 11) }, vencidas: null,
     }))
     return <FormCobro titularId={alta.titularId} nombre={alta.nombre} filas={filas} avisos={[]} alta={alta} tipo={tipo} />
   }

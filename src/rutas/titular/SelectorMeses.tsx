@@ -3,6 +3,7 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import type { ReactNode } from 'react'
 import { formatoMes } from '../../lib/formato'
+import { sumarMeses } from '../../lib/meses'
 
 /** Meses sueltos que se pueden cobrar a la vez por TAG (hoy un valor del cliente: la API no lo expone). */
 export const TOPE_MESES = 12
@@ -22,6 +23,8 @@ interface Props {
   anual: boolean
   /** Primer mes que se cobra (el siguiente al pagado hasta) y, si hay mensualidades, el último. */
   periodo: { desde: string; hasta: string } | null
+  /** Con anualidad: los meses vencidos que se cobran antes de ella. */
+  vencidas?: { desde: string; meses: number } | null
   /** La tira de meses va en el renglón de detalle, arriba del texto. */
   tira: ReactNode
   /** Frase del renglón de detalle cuando no hay periodo que decir (p. ej. solo reposición). */
@@ -35,15 +38,16 @@ const PRESIONADO = { bgcolor: 'primary.main', color: 'primary.contrastText', bor
 
 // FX-3 (spec 003): el grupo de control no se mueve. Medidas fijas (ancho y alto), sin condicionales por valor;
 // lo único que crece es el detalle, en su propio renglón y con alto fijo (corta dentro de él).
-export function SelectorMeses({ numero, conAnualidad, meses, minimo, anual, periodo, tira, sinPeriodo, onMeses, onAnualidad }: Props) {
+export function SelectorMeses({ numero, conAnualidad, meses, minimo, anual, periodo, vencidas, tira, sinPeriodo, onMeses, onAnualidad }: Props) {
   const enTope = meses >= TOPE_MESES
   const atajo = (n: number) => (
     <Button key={n} variant="outlined" aria-pressed={!anual && meses === n} onClick={() => onMeses(n)} sx={{ ...BOTON, ...(!anual && meses === n ? PRESIONADO : {}) }}>
       {n}
     </Button>
   )
-  const base = periodo ? `${periodoDe(periodo.desde, periodo.hasta)} · Pagado hasta ${formatoMes(periodo.hasta)}` : (sinPeriodo ?? '')
-  const tope = !anual && enTope ? ` · Tope: ${TOPE_MESES} meses adelante` : ''
+  const antes = anual && vencidas ? `${periodoDe(vencidas.desde, sumarMeses(vencidas.desde, vencidas.meses - 1))} ${vencidas.meses === 1 ? 'vencido' : 'vencidos'} + anualidad ` : ''
+  const base = periodo ? `${antes}${periodoDe(periodo.desde, periodo.hasta)} · Pagado hasta ${formatoMes(periodo.hasta)}` : (sinPeriodo ?? '')
+  const tope = !anual && enTope ? ` · Tope: ${TOPE_MESES} meses por ticket` : ''
   return (
     <>
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 3, rowGap: 2, mt: 2 }}>

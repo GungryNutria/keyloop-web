@@ -80,7 +80,7 @@ for (const [medida, viewport] of [['1366 x 768', { width: 1366, height: 768 }], 
       await atajos(page, '10000001').getByRole('button', { name: '6', exact: true }).click()
       expect(await alto()).toEqual(antes)
       for (let i = 0; i < 6; i++) await mas(page, '10000001').click()
-      await expect(tarjeta(page, '10000001')).toContainText('Tope: 12 meses adelante')
+      await expect(tarjeta(page, '10000001')).toContainText('Tope: 12 meses por ticket')
       expect(await alto()).toEqual(antes)
     })
   })
@@ -140,7 +140,7 @@ test.describe('Texto y atajos (AC-UX-6, AC-17)', () => {
     await atajos(page, '10000001').getByRole('button', { name: '6', exact: true }).click()
     for (let i = 0; i < 6; i++) await mas(page, '10000001').click()
     await expect(mas(page, '10000001')).toBeDisabled()
-    await expect(tarjeta(page, '10000001')).toContainText('nov 2026 a oct 2027 · Pagado hasta oct 2027 · Tope: 12 meses adelante')
+    await expect(tarjeta(page, '10000001')).toContainText('nov 2026 a oct 2027 · Pagado hasta oct 2027 · Tope: 12 meses por ticket')
     await expect(tarjeta(page, '10000001').getByRole('alert')).toHaveCount(0)
   })
 
@@ -159,5 +159,34 @@ test.describe('Texto y atajos (AC-UX-6, AC-17)', () => {
     await menos(page, '10000002').focus()
     await page.keyboard.press('ArrowUp')
     await expect(cuenta(page, '10000002')).toContainText('4 meses')
+  })
+})
+
+test.describe('Anualidad con adeudo (REQ-59)', () => {
+  test('el TAG con atraso manda primero los meses vencidos; la tarjeta, el detalle y el talón dicen lo mismo', async ({ page }) => {
+    await abrirCobro(page)
+    const pedido = page.waitForRequest((r) => r.url().includes('/cobro/vista-previa') && (r.postData() ?? '').includes('"anual"') && (r.postData() ?? '').includes('"desde":"2026-09"'))
+    await atajos(page, '10000002').getByRole('button', { name: 'Anualidad' }).click()
+    const cuerpo = (await pedido).postDataJSON() as { renglones: { tagId: string; esquema: string; desde?: string; meses?: number }[] }
+    expect(cuerpo.renglones.filter((r) => r.tagId === 'tm2')).toEqual([
+      { tagId: 'tm2', esquema: 'mensual', desde: '2026-09', meses: 2 },
+      { tagId: 'tm2', esquema: 'anual' },
+    ])
+    const t2 = tarjeta(page, '10000002')
+    await expect(t2).toContainText('sep 2026 a oct 2026 vencidos + anualidad nov 2026 a oct 2027 · Pagado hasta oct 2027')
+    await expect(t2).toContainText('$1,170.00') // 2 vencidos + 11 meses cobrados de la anualidad, a $90
+    const talon = page.getByRole('region', { name: 'Vista previa del cobro' })
+    await expect(talon).toContainText('TAG 10000002 · Mensualidades sep–oct 2026 (2)')
+    await expect(talon).toContainText('TAG 10000002 · Anualidad nov 2026–oct 2027')
+    await expect(talon.getByText('Pagado hasta oct 2027')).toHaveCount(1) // una vez por TAG, en su último renglón
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('sin adeudo la anualidad va sola y la tarjeta suma su importe', async ({ page }) => {
+    await abrirCobro(page)
+    await atajos(page, '10000001').getByRole('button', { name: 'Anualidad' }).click()
+    await expect(tarjeta(page, '10000001')).toContainText('nov 2026 a oct 2027 · Pagado hasta oct 2027')
+    await expect(tarjeta(page, '10000001')).toContainText('$990.00')
+    await expect(tarjeta(page, '10000001')).not.toContainText('vencido')
   })
 })
