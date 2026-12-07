@@ -115,6 +115,8 @@ export class ApiFalsa {
   autorizable = true
   /** Nombre del titular en la propuesta de cobro; `null` es María Ejemplo. */
   nombreDeCobro: string | null = null
+  /** Estados de cobranza de los TAGs de la propuesta (tm1, tm2, tm3); `null` es MOROSO y SUSPENDER. Los OK traen el mes siguiente. */
+  estadosDePropuesta: string[] | null = null
   /** Ticket 't0' anulado, con quién lo pidió y quién lo autorizó. */
   t0Anulado = false
   /** Lo que responde GET /titulares/sin-telefono (003, REQ-16). */
@@ -410,15 +412,18 @@ export class ApiFalsa {
         // Hoy es nov 2026: la anualidad arranca este mes y, si hay atraso, lo vencido va antes (REQ-59).
         anualidad: { vencidas: desdeMes < '2026-11' ? { desde: desdeMes, meses: 2 } : null, desde: '2026-11', hasta: '2027-10' },
       })
-      return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones: [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)], avisos: [] })
+      const renglones = this.estadosDePropuesta
+        ? this.estadosDePropuesta.map((e, i) => renglon(`tm${i + 1}`, `1000000${i + 1}`, e, e === 'OK' ? '2026-12' : '2026-11', 1))
+        : [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)]
+      return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones, avisos: [] })
     }
     if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') return this.json(ruta, 200, this.vistaPrevia(req.postDataJSON() as CuerpoCobro))
     return undefined
   }
 
   private vistaPrevia(b: CuerpoCobro) {
-    const numeros: Record<string, string> = { tm1: '10000001', tm2: '10000002' }
-    const desdes: Record<string, string> = { tm1: '2026-11', tm2: '2026-09' }
+    const numeros: Record<string, string> = { tm1: '10000001', tm2: '10000002', tm3: '10000003' }
+    const desdes: Record<string, string> = { tm1: '2026-11', tm2: '2026-09', tm3: '2026-11' }
     const sumar = (mes: string, n: number) => {
       const [a, m] = mes.split('-').map(Number) as [number, number]
       const i = a * 12 + (m - 1) + n
