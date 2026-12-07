@@ -18,9 +18,12 @@ const RENGLONES = 6
 const CARACTERES = 40
 const ESPERA_MS = 400
 
-/** Recorta lo escrito o pegado al límite del rollo: sin renglones de más ni renglones largos. */
+// La impresora del ticket (y la API) solo aceptan Latin-1: letras con acento, números y signos comunes; no emojis.
+const FUERA_DE_LATIN1 = /[^\x20-\xFF\r\n]/g
+
+/** Recorta lo escrito o pegado al límite del rollo: sin renglones de más ni renglones largos, y sin lo que no se imprime. */
 function ajustar(texto: string): string {
-  return texto.replace(/\r\n?/g, '\n').split('\n').slice(0, RENGLONES).map((r) => r.slice(0, CARACTERES)).join('\n')
+  return texto.replace(FUERA_DE_LATIN1, '').replace(/\r\n?/g, '\n').split('\n').slice(0, RENGLONES).map((r) => r.slice(0, CARACTERES)).join('\n')
 }
 const renglonesUsados = (texto: string) => (texto.trim() === '' ? 0 : texto.trimEnd().split('\n').length)
 const soloDigitos = (t: string) => limpiarCelular(t).replace(/-/g, '')
@@ -56,6 +59,7 @@ function FormTicket({ textoGuardado, telefonoGuardado }: { textoGuardado: string
   const idContador = useId()
   const [texto, setTexto] = useState(textoGuardado)
   const [telefono, setTelefono] = useState(telefonoGuardado)
+  const [sinImprimir, setSinImprimir] = useState(false)
   const digitos = soloDigitos(telefono)
   const telefonoMalo = digitos !== '' && !celularValido(digitos)
   const usados = renglonesUsados(texto)
@@ -78,14 +82,17 @@ function FormTicket({ textoGuardado, telefonoGuardado }: { textoGuardado: string
           multiline
           minRows={RENGLONES}
           value={texto}
-          onChange={(e) => { setTexto(ajustar(e.target.value)); guardar.reset() }}
+          onChange={(e) => { setSinImprimir(new RegExp(FUERA_DE_LATIN1).test(e.target.value)); setTexto(ajustar(e.target.value)); guardar.reset() }}
           slotProps={{ htmlInput: { 'aria-describedby': idContador, style: { textAlign: 'center' } } }}
         />
         <Typography id={idContador} variant="body2" color="text.secondary" sx={{ mt: 1 }}>
           {usados === 0 ? 'Sin espacio publicitario: el ticket no lo imprime.' : `${usados} de ${RENGLONES} renglones`} · máximo {CARACTERES} caracteres por renglón
         </Typography>
         <Typography role="status" variant="body2" sx={{ mt: 0.5, minHeight: 20 }}>
-          {lleno ? `Llegaste al límite de ${RENGLONES} renglones: es lo que cabe en el rollo.` : ''}
+          {[
+            lleno ? `Llegaste al límite de ${RENGLONES} renglones: es lo que cabe en el rollo.` : '',
+            sinImprimir ? 'Se quitaron emojis o símbolos que la impresora del ticket no imprime. Usa letras, números y acentos.' : '',
+          ].filter(Boolean).join(' ')}
         </Typography>
 
         {/* La ayuda del teléfono va igual que los demás textos de ayuda del formulario: letra body2, sin sangría y a todo el ancho. */}
