@@ -1,4 +1,4 @@
-import { celularValido, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
+import { errorCelular, limpiarCelular, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 
 // Datos opcionales que la caja puede completar en línea (REQ-129), con su etiqueta, su control y su validación.
 export type CampoCompletable =
@@ -15,7 +15,7 @@ export const TENENCIAS: [string, string][] = [['propietario', 'Propietario'], ['
 export const NIVELES: [string, string][] = [['kinder', 'Kinder'], ['primaria', 'Primaria'], ['secundaria', 'Secundaria']]
 
 export const CAMPOS: Record<CampoCompletable, Definicion> = {
-  celular: { etiqueta: 'celular', guardado: 'Celular guardado' },
+  celular: { etiqueta: 'teléfono', guardado: 'Teléfono guardado' },
   correo: { etiqueta: 'correo', guardado: 'Correo guardado' },
   tenencia: { etiqueta: 'tenencia', guardado: 'Tenencia guardada', opciones: TENENCIAS },
   razonSocial: { etiqueta: 'razón social', guardado: 'Razón social guardada' },
@@ -30,7 +30,7 @@ export const CAMPOS: Record<CampoCompletable, Definicion> = {
 export function validarCampo(campo: CampoCompletable, crudo: string): { valor: string } | { error: string } {
   const v = crudo.trim()
   if (!v) return { error: 'Escribe el dato o cancela.' }
-  if (campo === 'celular') return celularValido(v) ? { valor: limpiarCelular(v) } : { error: MSG_CELULAR }
+  if (campo === 'celular') return errorCelular(v) ? { error: errorCelular(v)! } : { valor: limpiarCelular(v) }
   if (campo === 'correo') {
     const c = normalizarCorreo(v)
     return c ? { valor: c } : { error: MSG_CORREO }
