@@ -4,6 +4,9 @@ import type { Page, Route } from '@playwright/test'
 // con las personas del escenario ficticio F1. No toca una API real ni una base de datos.
 
 const EMPRESA = { id: 'e1', nombre: 'Accesos Demo' }
+/** Logo de prueba de 2:1 (no 5:1) para comprobar que el riel no lo deforma. */
+const LOGO_2A1 = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" fill="#385890"/></svg>'
+
 const PRIVADAS = {
   norte: { id: '11111111-1111-4111-8111-111111111111', nombre: 'Demo Norte' },
   sur: { id: '22222222-2222-4222-8222-222222222222', nombre: 'Demo Sur' },
@@ -106,6 +109,8 @@ export class ApiFalsa {
   solicitudesPendientes = 1
   /** Tipo de la solicitud pendiente: `activacion_reposicion` es de legado (la API ya no la aprueba). */
   tipoSolicitud = 'anulacion'
+  /** Logo propio de cada privada (SVG): el que se sube en Configuración. */
+  logos: Partial<Record<keyof typeof PRIVADAS, string>> = {}
   /** `autorizable` de cada solicitud pendiente (la API lo decide por usuario). */
   autorizable = true
   /** Nombre del titular en la propuesta de cobro; `null` es María Ejemplo. */
@@ -136,7 +141,7 @@ export class ApiFalsa {
       usuario: { id: p.id, nombre: p.nombre, rol: p.rol },
       empresa: EMPRESA,
       privadas: [...p.privadas.map((k) => PRIVADAS[k]), ...(p.rol === 'administrador' ? this.privadasNuevas : [])],
-      privadaActiva: this.activa ? { ...PRIVADAS[this.activa], tieneLogo: false } : null,
+      privadaActiva: this.activa ? { ...PRIVADAS[this.activa], tieneLogo: !!this.logos[this.activa] } : null,
       requiereElegirPrivada: p.privadas.length > 1 && this.activa === null,
     }
   }
@@ -172,7 +177,18 @@ export class ApiFalsa {
         return this.json(ruta, 200, this.vista())
       }
 
-      if (url.pathname === '/api/v1/configuracion/logo') return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'Sin logo.' })
+      if (url.pathname === '/api/v1/configuracion/logo' && metodo === 'GET') {
+        const propio = this.activa ? this.logos[this.activa] : undefined
+        if (!propio) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'Sin logo.' })
+        return ruta.fulfill({ status: 200, contentType: 'image/svg+xml', body: propio })
+      }
+      if (url.pathname === '/api/v1/configuracion/logo') {
+        if (!this.activa) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'Sin logo.' })
+        // Subir guarda un logo de 2:1 (no 5:1) para la privada activa; quitar lo borra.
+        if (metodo === 'PUT') this.logos[this.activa] = LOGO_2A1
+        else delete this.logos[this.activa]
+        return ruta.fulfill({ status: 204 })
+      }
 
       if (!this.persona || this.vencida) return this.noAutenticado(ruta)
       if (this.exigirElegir && url.pathname !== '/api/v1/sesion') {
