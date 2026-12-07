@@ -143,6 +143,7 @@ export function Confirmacion() {
             <Button variant="outlined" onClick={imprimir} sx={{ gap: 2 }}>
               Reimprimir <Tecla>Alt R</Tecla>
             </Button>
+            <Button variant="text" onClick={descargarCarta}>Descargar PDF carta</Button>
           </>
         )}
         {t.estado === 'vigente' && !pendiente && !anulando && (

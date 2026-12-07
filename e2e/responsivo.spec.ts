@@ -432,6 +432,24 @@ test.describe('Cobro (AC-UX-86)', () => {
     expect((await carta).suggestedFilename()).toBe('ticket-101-carta.pdf')
     await pedida
   })
+
+  test('AC-33: en 1366 la confirmación ofrece Descargar PDF carta debajo de Reimprimir', async ({ page }) => {
+    soloEn('chromium')
+    await arrancar(page)
+    await entrarComo(page, 'caja.norte')
+    await page.goto('/titular/maria/cobrar')
+    await page.getByRole('button', { name: 'Confirmar' }).click()
+    await expect(page).toHaveURL(/\/ticket\/t1$/)
+    const reimprimir = page.getByRole('button', { name: /Reimprimir/ })
+    const botonCarta = page.getByRole('button', { name: 'Descargar PDF carta' })
+    const [r, c] = [await reimprimir.boundingBox(), await botonCarta.boundingBox()]
+    expect(c!.y).toBeGreaterThan(r!.y + r!.height - 1)
+    const carta = page.waitForEvent('download')
+    const pedida = page.waitForRequest((q) => q.url().endsWith('/api/v1/tickets/t1/pdf?formato=carta'))
+    await botonCarta.click()
+    expect((await carta).suggestedFilename()).toBe('ticket-101-carta.pdf')
+    await pedida
+  })
 })
 
 test.describe('Táctil (AC-UX-87)', () => {
