@@ -17,7 +17,7 @@ import { VacioDeDato } from '../../componentes/FaltaDato'
 import { Panel } from '../../componentes/Panel'
 import { Tecla } from '../../componentes/Tecla'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
-import { celularValido, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
+import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { NIVELES, TENENCIAS } from '../titular/campos'
@@ -118,7 +118,9 @@ export function Alta() {
     const nuevos: Errores = {}
     if (paso === 1) {
       if (!d.nombre.trim()) nuevos['alta-nombre'] = 'Falta el nombre.'
-      if (d.celular.trim() && !celularValido(d.celular)) nuevos['alta-celular'] = MSG_CELULAR
+      // FX-6: obligatorio salvo en visita programada y personal especial; capturado, se valida siempre.
+      if (d.celular.trim()) { const m = errorCelular(d.celular); if (m) nuevos['alta-celular'] = m }
+      else if (!SIN_COBRO.includes(tipo)) nuevos['alta-celular'] = MSG_CELULAR
       if (d.correo.trim() && !normalizarCorreo(d.correo)) nuevos['alta-correo'] = MSG_CORREO
       if (tipo === 'residente' && !unidad) nuevos['alta-unidad'] = 'Elige la unidad o crea una.'
     }
@@ -162,7 +164,7 @@ export function Alta() {
   )
   const resumen = () => (
     <Box component="dl" sx={{ display: 'grid', gap: 1, m: 0 }}>
-      {fila('Celular', d.celular.trim(), { marcar: celularMarcado, texto: 'Sin celular' })}
+      {fila('Teléfono', d.celular.trim(), { marcar: celularMarcado, texto: 'Sin teléfono' })}
       {fila('Correo', d.correo.trim(), { marcar: false, texto: 'Sin correo' })}
       {tipo === 'residente' && fila('Tenencia', TENENCIAS.find(([v]) => v === d.tenencia)?.[1] ?? '', { marcar: true, texto: '' })}
       {tipo === 'proveedor' && fila('Razón social', d.razonSocial.trim(), { marcar: true, texto: '' })}
@@ -232,7 +234,7 @@ export function Alta() {
                 </Box>
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
                   <Campo etiqueta="Nombre" id="alta-nombre" autoFocus value={d.nombre} onChange={poner('nombre')} error={!!errores['alta-nombre']} helperText={errores['alta-nombre']} />
-                  <Campo etiqueta="Celular (opcional, 10 dígitos)" id="alta-celular" inputMode="numeric" value={d.celular} onChange={poner('celular')} error={!!errores['alta-celular']} helperText={errores['alta-celular']} />
+                  <Campo etiqueta={SIN_COBRO.includes(tipo) ? 'Teléfono (opcional)' : 'Teléfono'} id="alta-celular" inputMode="numeric" value={d.celular} onChange={poner('celular')} error={!!errores['alta-celular']} helperText={errores['alta-celular']} />
                   <Campo etiqueta="Correo (opcional)" id="alta-correo" value={d.correo} onChange={poner('correo')} placeholder="nombre@correo.example" error={!!errores['alta-correo']} helperText={errores['alta-correo']} />
                   {tipo === 'residente' && (
                     <Campo etiqueta="Tenencia (opcional)" select value={d.tenencia} onChange={poner('tenencia')} slotProps={{ select: { displayEmpty: true } }}>

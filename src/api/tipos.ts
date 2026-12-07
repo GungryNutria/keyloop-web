@@ -340,6 +340,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titulares/sin-telefono": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TitularesController_sinTelefono_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titulares/{id}": {
         parameters: {
             query?: never;
@@ -1347,6 +1363,7 @@ export interface components {
             tipo: "residente" | "proveedor" | "escolar" | "visita_programada" | "personal_especial";
             nombre: string;
             celular: string | null;
+            telefonoProvisional: boolean;
             correo: string | null;
             /** @enum {string} */
             estado: "activo" | "baja";
@@ -1365,6 +1382,16 @@ export interface components {
             tags: components["schemas"]["TagVistaDto"][];
             ultimosTickets: components["schemas"]["TicketResumenDto"][];
             datosFiscales: components["schemas"]["DatosFiscalesVistaDto"][];
+        };
+        TitularSinTelefonoDto: {
+            id: string;
+            nombre: string;
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar";
+            unidad: {
+                id: string;
+                clave: string;
+            };
         };
         EditarTitularDto: {
             nombre?: string;
@@ -2703,6 +2730,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TitularesController_sinTelefono_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularSinTelefonoDto"][];
                 };
             };
         };

@@ -23,7 +23,7 @@ import { Campo } from '../../componentes/Campo'
 import { DialogoMotivo } from '../../componentes/DialogoMotivo'
 import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
-import { celularValido, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
+import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoAdministrativo, EstadoCobranza } from '../../componentes/Indicadores'
 import { ListaDeTarjetas, TarjetaDeLista, type AccionDeTarjeta } from '../../componentes/Tarjetas'
@@ -131,7 +131,7 @@ export function FichaTitular() {
     <ValorCompletable campo={campo} clave={campo} valor={valor} marcar={opciones.marcar} textoVacio={opciones.textoVacio}
       puedeCompletar={puedeCompletar && (opciones.completar ?? true)} onGuardar={(v) => completarTitular.mutateAsync({ [campo]: v })} onConflicto={releer} />
   )
-  // Visita programada y personal especial: el celular vacío se lee "Sin celular", sin ícono ni acción (REQ-126).
+  // Visita programada y personal especial: el teléfono vacío se lee "Sin teléfono", sin ícono ni acción (REQ-126).
   const celularMarcado = f.tipo !== 'visita_programada' && f.tipo !== 'personal_especial'
   // `reserva`: la fila tiene un Completar a la derecha; se le deja su lugar para que no tape el valor.
   type Par = { etiqueta: string; clave: string; nodo: ReactNode; reserva: boolean }
@@ -139,7 +139,7 @@ export function FichaTitular() {
     etiqueta, clave, nodo: dato(clave, valor, opciones), reserva: !valor && puedeCompletar && (opciones.completar ?? true),
   })
   const datos: Par[] = [
-    par('Celular', 'celular', f.celular, { marcar: celularMarcado, textoVacio: 'Sin celular', completar: celularMarcado }),
+    par('Teléfono', 'celular', f.celular, { marcar: celularMarcado, textoVacio: 'Sin teléfono', completar: celularMarcado }),
     ...(f.tipo === 'residente' ? [par('Tenencia', 'tenencia', f.tenencia, { marcar: true })] : []),
     ...(f.tipo === 'proveedor' ? [par('Razón social', 'razonSocial', f.razonSocial, { marcar: true })] : []),
     ...(f.tipo === 'escolar' ? [
@@ -421,6 +421,9 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
   const [celular, setCelular] = useState(ficha.celular ?? '')
   const [correo, setCorreo] = useState(ficha.correo ?? '')
   const [errores, setErrores] = useState<{ celular?: string; correo?: string }>({})
+  // FX-6: obligatorio salvo en visita programada y personal especial; con teléfono provisional se avisa al abrir.
+  const exigeTelefono = ficha.tipo !== 'visita_programada' && ficha.tipo !== 'personal_especial'
+  const provisional = ficha.telefonoProvisional
   const guardar = useMutation({
     // Vacío es null: la API lo entiende como "quitar el dato" (REQ-52).
     mutationFn: () => exigir(api.PATCH('/api/v1/titulares/{id}', { params: { path: { id: ficha.id } }, body: { nombre: nombre.trim(), celular: celular.trim() ? limpiarCelular(celular) : null, correo: correo.trim() ? normalizarCorreo(correo) : null } })),
@@ -428,10 +431,12 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
   })
   const enviar = () => {
     const e: typeof errores = {}
-    if (celular.trim() && !celularValido(celular)) e.celular = MSG_CELULAR
+    if (celular.trim()) e.celular = errorCelular(celular) ?? undefined
+    else if (exigeTelefono || provisional) e.celular = MSG_CELULAR
     if (correo.trim() && !normalizarCorreo(correo)) e.correo = MSG_CORREO
     setErrores(e)
-    if (!e.celular && !e.correo) guardar.mutate()
+    if (e.celular) document.getElementById('editar-celular')?.focus()
+    else if (!e.correo) guardar.mutate()
   }
   const completo = useDialogoCompleto()
   return (
@@ -439,7 +444,11 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
       <TituloDeDialogo id="editar-titular" onCerrar={onCerrar}>Editar a {ficha.nombre}</TituloDeDialogo>
       <DialogContent sx={{ display: 'grid', gap: 3, pt: 1, alignContent: 'start' }}>
         <Campo etiqueta="Nombre" autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} />
-        <Campo etiqueta="Celular (opcional, 10 dígitos)" inputMode="numeric" value={celular} onChange={(e) => setCelular(e.target.value)} error={!!errores.celular} helperText={errores.celular} />
+        <Box>
+          {provisional && <Typography id="editar-celular-aviso" sx={{ mb: 1.5 }}>Este titular no tiene teléfono registrado. Para guardar cualquier cambio, escriba su teléfono.</Typography>}
+          <Campo etiqueta={exigeTelefono ? 'Teléfono' : 'Teléfono (opcional)'} id="editar-celular" inputMode="numeric" value={celular} onChange={(e) => setCelular(e.target.value)} error={!!errores.celular} helperText={errores.celular}
+            slotProps={provisional ? { htmlInput: { 'aria-describedby': errores.celular ? 'editar-celular-aviso editar-celular-helper-text' : 'editar-celular-aviso' } } : undefined} />
+        </Box>
         <Campo etiqueta="Correo (opcional)" value={correo} onChange={(e) => setCorreo(e.target.value)} error={!!errores.correo} helperText={errores.correo} />
         {mensajeDe(guardar.error) && <Typography role="alert" color="error">{mensajeDe(guardar.error)}</Typography>}
       </DialogContent>
