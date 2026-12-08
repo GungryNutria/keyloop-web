@@ -120,3 +120,46 @@ test('Error de la vista previa: se dice y se puede reintentar', async ({ page })
   const graves = (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
   expect(graves).toEqual([])
 })
+
+// AC-50 (REQ-51): "Imprimir prueba" manda a imprimir el PDF de la vista previa vigente; no crea ticket ni toca otra API.
+// Chromium sin cabeza no imprime ni carga PDF en iframes: se cuentan los iframes ocultos de imprimirPdf que llegan a print().
+test('AC-50: Imprimir prueba imprime la vista previa vigente, sin crear ticket, y se deshabilita al cargar o fallar', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __impresiones: number }
+    w.__impresiones = 0
+    const imprimieron = new Set<HTMLIFrameElement>()
+    const ocultos = new WeakSet<HTMLIFrameElement>()
+    Object.defineProperty(HTMLIFrameElement.prototype, 'src', {
+      configurable: true,
+      get: () => '',
+      set(this: HTMLIFrameElement) { if (this.getAttribute('aria-hidden') === 'true') { ocultos.add(this); setTimeout(() => this.dispatchEvent(new Event('load')), 0) } },
+    })
+    Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
+      configurable: true,
+      get(this: HTMLIFrameElement) { return ocultos.has(this) ? { focus: () => {}, print: () => { imprimieron.add(this); w.__impresiones = imprimieron.size } } : null },
+    })
+  })
+  const api = await entrarComo(page, 'admin.demo')
+  await page.goto('/configuracion/ticket')
+  const boton = page.getByRole('button', { name: 'Imprimir prueba' })
+  await expect(page.getByTitle('Vista previa del ticket de 80 mm')).toBeVisible()
+  await expect(boton).toBeEnabled()
+  const antes = api.peticiones.length
+  await boton.click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __impresiones: number }).__impresiones)).toBe(1)
+  expect(api.peticiones.slice(antes)).toEqual([])
+  expect(api.parchesConfig).toEqual([])
+
+  // Con la vista previa cargando (se está escribiendo) el botón se deshabilita.
+  await publicidad(page).fill('OTRO TEXTO')
+  await expect(boton).toBeDisabled()
+  await expect(boton).toBeEnabled()
+
+  // Con error, también.
+  api.vistaPreviaFalla = true
+  await publicidad(page).fill('FALLA')
+  await expect(page.getByText('No se pudo generar la vista previa.')).toBeVisible()
+  await expect(boton).toBeDisabled()
+  const graves = (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+  expect(graves).toEqual([])
+})

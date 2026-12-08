@@ -53,7 +53,7 @@ async function abrir(page: Page, api: ApiFalsa, ficha: ReturnType<typeof mariaV2
   await page.setViewportSize(medida)
   api.titulares.set('maria', ficha as never)
   await page.goto('/titular/maria')
-  await expect(page.getByRole('heading', { level: 1, name: 'María Ejemplo' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: String((ficha as { nombre?: string }).nombre ?? 'María Ejemplo') })).toBeVisible()
 }
 
 const sinDesborde = async (page: Page) =>

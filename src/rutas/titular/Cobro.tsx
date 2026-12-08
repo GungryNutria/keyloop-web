@@ -70,6 +70,16 @@ const filaDe = (r: Propuesta['renglones'][number]): Fila => ({
   vencidas: r.anualidad.vencidas?.desde && r.anualidad.vencidas.meses ? { desde: r.anualidad.vencidas.desde, meses: r.anualidad.vencidas.meses } : null,
 })
 
+const DEBEN = ['MOROSO', 'SUSPENDER', 'SIN_PAGO']
+// REQ-49: desde "Reponer" el ticket trae solo los TAGs que deben. El TAG que se repone conserva su tarjeta (ahí se escribe el
+// número nuevo), con 0 meses si está al corriente: sin meses no genera renglón.
+const filasDe = (renglones: Propuesta['renglones'], reponer?: string): Fila[] =>
+  !reponer ? renglones.map(filaDe)
+    : renglones.filter((r) => r.tagId === reponer || DEBEN.includes(r.estadoActual)).map((r) => {
+      const fila = filaDe(r)
+      return DEBEN.includes(r.estadoActual) ? fila : { ...fila, esquema: 'mensual', meses: 0 }
+    })
+
 // Talón del cobro (DESIGN.md): banda con guilloché solo en pantalla, renglones por TAG y el total como la cifra más grande.
 function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar, compacto, numeroNuevoTag, numerosReposicion, ayudaNumero, efectos, puedeIntentar }: {
   vista: VistaPrevia | undefined; cargando: boolean; error: string | null; metodo: string; onConfirmar: () => void
@@ -619,5 +629,5 @@ export function Cobro() {
   if (propuesta.isError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   const p = propuesta.data
-  return <FormCobro key={propuesta.dataUpdatedAt} titularId={id} nombre={p.nombre} filas={p.renglones.map(filaDe)} avisos={p.avisos} reponerInicial={state?.reponer} tipo={tipo} ficha={ficha.data} />
+  return <FormCobro key={propuesta.dataUpdatedAt} titularId={id} nombre={p.nombre} filas={filasDe(p.renglones, state?.reponer)} avisos={p.avisos} reponerInicial={state?.reponer} tipo={tipo} ficha={ficha.data} />
 }
