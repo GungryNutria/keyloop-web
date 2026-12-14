@@ -363,7 +363,10 @@ test.describe('Cobro (AC-UX-86)', () => {
     // (1) ningún atajo visible.
     // innerText no incluye lo que está oculto: ningún atajo ("Alt S", "Alt M", "Alt A") a la vista.
     expect(await page.evaluate(() => /\bAlt\b/.test(document.body.innerText))).toBe(false)
-    await expect(page.getByLabel('Descuento', { exact: true })).toBeVisible()
+    // Spec 006 (mockup 07): el descuento es un botón a todo el ancho, de 44 px y sin pista de tecla.
+    const agregarDescuento = page.getByRole('group', { name: 'Descuento' }).getByRole('button', { name: 'Agregar descuento', exact: true })
+    await expect(agregarDescuento).toBeVisible()
+    expect((await agregarDescuento.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     // (2) "Extras" arriba y las casillas apiladas en filas de 44 px.
     const extras = page.getByRole('group', { name: 'Extras' })
     const titulo = (await extras.getByText('Extras', { exact: true }).boundingBox())!
@@ -537,7 +540,7 @@ test.describe('Solo escritorio (AC-UX-89)', () => {
         await page.goto(ruta)
         await expect(page.getByRole('heading', { name: 'Esta pantalla es para escritorio' })).toBeVisible()
       }
-      const pedidas = api.peticiones.filter((p) => /\/api\/v1\/(configuracion$|tarifas|descuentos|ciclos|usuarios|calles|importaciones|cargas|plataforma)/.test(p))
+      const pedidas = api.peticiones.filter((p) => /\/api\/v1\/(configuracion$|tarifas|ciclos|usuarios|calles|importaciones|cargas|plataforma)/.test(p))
       expect(pedidas).toEqual([])
       await menu(page).click()
       for (const seccion of ['Carga al panel', 'Configuración']) {

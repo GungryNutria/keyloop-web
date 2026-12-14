@@ -23,7 +23,10 @@ const marco = { display: 'inline-flex', alignItems: 'center', gap: 0.5, minHeigh
 const titulo = (s: Solicitud, total?: number) =>
   s.tipo === 'anulacion' ? `Anulación del ticket ${s.ticketFolio ?? ''}${total !== undefined ? ` · ${formatoMoneda(total)}` : ''}`
   : s.tipo === 'activacion_reposicion' ? `Activación del TAG repuesto ${s.tagNumero ?? ''}`
-  : 'Descuento libre'
+  : `Descuento de ${formatoMoneda(s.montoCentavos ?? 0)} · ticket ${s.ticketFolio ?? ''}`
+
+const anulado = (s: Solicitud) => s.tipo === 'descuento_libre' && s.ticketEstado === 'anulado'
+const ESQUEMA: Record<string, string> = { mensual: 'Mensualidad', anual: 'Anualidad', ciclo: 'Ciclo escolar' }
 
 const nombreDe = (t?: TicketDetalle) => (t?.titular as { nombre?: string } | undefined)?.nombre
 
@@ -102,14 +105,18 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
                 <Box>
                   <Typography sx={{ fontWeight: 700 }}>{titulo(s, t?.totalCentavos)}</Typography>
                   <Typography variant="body2" color="text.secondary">
-                    Pidió {s.solicitadaPor.nombre} · {hace(s.creadaEn)}
+                    {s.tipo === 'descuento_libre' ? 'Cobró' : 'Pidió'} {s.solicitadaPor.nombre} · {hace(s.creadaEn)}
                     {s.tipo === 'anulacion' && <> · Motivo: {s.motivo}</>}
-                    {nombreDe(t) && s.tipo === 'anulacion' && <> · {nombreDe(t)}</>}
+                    {nombreDe(t) && s.tipo !== 'activacion_reposicion' && <> · {nombreDe(t)}</>}
+                    {s.tipo === 'descuento_libre' && <> · Justificación: {s.motivo}</>}
                   </Typography>
                 </Box>
-                {noAutoriza(s)
-                  ? <Box component="span" sx={marco}>Lo autoriza el administrador</Box>
-                  : <Box component="span" sx={marco}><ScheduleIcon sx={{ fontSize: 14 }} aria-hidden="true" /> POR AUTORIZAR</Box>}
+                <Box sx={{ display: 'grid', gap: 1, justifyItems: 'end', alignSelf: 'flex-start' }}>
+                  {noAutoriza(s)
+                    ? <Box component="span" sx={marco}>Lo autoriza el administrador</Box>
+                    : <Box component="span" sx={marco}><ScheduleIcon sx={{ fontSize: 14 }} aria-hidden="true" /> POR AUTORIZAR</Box>}
+                  {anulado(s) && <Box component="span" sx={{ ...marco, borderColor: 'error.main', color: 'error.main' }}>TICKET ANULADO</Box>}
+                </Box>
               </Box>
             )
           })}
@@ -155,12 +162,17 @@ function Detalle({ s, ticket, ajena, onResuelta }: { s: Solicitud; ticket?: Tick
           {s.ticketFolio !== null && ticket && <Typography>Cobro de la reposición: folio {s.ticketFolio}, {formatoMoneda(ticket.totalCentavos)}</Typography>}
         </>
       )}
-      <Typography>Motivo: {s.motivo}</Typography>
-      <Typography>Pidió {s.solicitadaPor.nombre} {hace(s.creadaEn)}</Typography>
+      {s.tipo === 'descuento_libre' && <DetalleDescuento s={s} ticket={ticket} />}
+      {s.tipo !== 'descuento_libre' && (
+        <>
+          <Typography>Motivo: {s.motivo}</Typography>
+          <Typography>Pidió {s.solicitadaPor.nombre} {hace(s.creadaEn)}</Typography>
+        </>
+      )}
       <Typography variant="body2" color="text.secondary" sx={{ my: 2 }}>
         {s.tipo === 'anulacion' && 'Al aprobar: el ticket queda ANULADO y cada TAG queda como se dice arriba. Al rechazar: el ticket sigue vigente.'}
         {s.tipo === 'activacion_reposicion' && 'Solicitud de legado: la reposición ya se activa al cobrarla, así que no se aprueba aquí. Al rechazar: el nuevo no se activa y el anterior sigue como estaba.'}
-        {s.tipo === 'descuento_libre' && 'El descuento libre llega en una fase posterior.'}
+        {s.tipo === 'descuento_libre' && 'Al aprobar: queda revisado. Al rechazar: el cobro no cambia y queda como reporte rechazado.'}
       </Typography>
       {ajena ? (
         <Typography role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, p: 2 }}>Lo autoriza el administrador: nadie autoriza lo que pidió o lo que cobró.</Typography>
@@ -178,6 +190,45 @@ function Detalle({ s, ticket, ajena, onResuelta }: { s: Solicitud; ticket?: Tick
       )}
       {error && <Typography role="alert" color="error" sx={{ mt: 2 }}>{error}</Typography>}
     </Box>
+  )
+}
+
+// Spec 006 (mockups 11 a 13): qué se descontó, a qué TAGs, por qué y quién cobró; si el ticket se anuló, se dice arriba.
+function DetalleDescuento({ s, ticket }: { s: Solicitud; ticket?: TicketDetalle }) {
+  const tags = s.descuento?.tags ?? []
+  const esquemaDe = (tagId: string) => ESQUEMA[ticket?.renglones.findLast((r) => r.tagId === tagId && r.tipo in ESQUEMA)?.tipo ?? ''] ?? ''
+  const dt = { color: 'text.secondary' } as const
+  return (
+    <>
+      {anulado(s) && (
+        <Box role="note" sx={{ border: 2, borderColor: 'error.main', borderRadius: 1.5, p: 2, mb: 2 }}>
+          <Typography color="error" sx={{ fontWeight: 700 }}>Ticket anulado</Typography>
+          <Typography variant="body2">El ticket se anuló después del cobro. La solicitud sigue pendiente para dejar registro del descuento.</Typography>
+        </Box>
+      )}
+      {ticket && <Typography>Folio {s.ticketFolio} · {nombreDe(ticket)} · Total {formatoMoneda(ticket.totalCentavos)} · {formatoFechaHora(ticket.fecha)}</Typography>}
+      <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', columnGap: 3, rowGap: 1, my: 2, '& dd': { m: 0 } }}>
+        <Typography component="dt" sx={dt}>Alcance</Typography>
+        <Typography component="dd">{s.descuento?.alcance === 'tags' ? 'Por TAG' : 'Del total'}</Typography>
+        {tags.length > 0 && (
+          <>
+            <Typography component="dt" sx={dt}>TAGs</Typography>
+            <Box component="dd">
+              {tags.map((t) => (
+                <Box key={t.tagId} sx={{ display: 'flex', justifyContent: 'space-between', gap: 3, maxWidth: 320 }}>
+                  <span><span style={MONO}>{t.numero}</span>{esquemaDe(t.tagId) && ` · ${esquemaDe(t.tagId)}`}</span>
+                  <span style={{ ...MONO, whiteSpace: 'nowrap' }}>−{formatoMoneda(t.montoCentavos)}</span>
+                </Box>
+              ))}
+            </Box>
+          </>
+        )}
+        <Typography component="dt" sx={dt}>Justificación</Typography>
+        <Typography component="dd">{s.motivo}</Typography>
+        <Typography component="dt" sx={dt}>Cobró</Typography>
+        <Typography component="dd">{s.solicitadaPor.nombre} · {hace(s.creadaEn)}</Typography>
+      </Box>
+    </>
   )
 }
 

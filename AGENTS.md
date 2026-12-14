@@ -9,6 +9,7 @@ Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG 
 - `src/rutas/` — `router.tsx` y pantallas por dominio; hooks de datos en `rutas/*/datos.ts`.
 - `src/componentes/` — UI compartida. `src/lib/` — utilidades puras. `src/tema/` — tema MUI y tokens.
 - `e2e/` — Playwright con API simulada (`api-falsa.ts`); `e2e/real/` contra la API real con F1 (ver README).
+- `docs/diseno/NNN/` — mockups aprobados por spec (puerta de diseño).
 - `scripts/` — `api-tipos.mjs` (genera tipos) y `verificar-textos-dist.mjs` (textos prohibidos en `dist/`).
 
 ## Commands
@@ -42,6 +43,7 @@ Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG 
 - `npm run test:e2e` corre todo `e2e/`, incluido `e2e/real/`, que exige la API real con F1 sembrado → Do instead: corre los specs de API simulada por ruta, o `e2e/real` solo con la API levantada (README).
 - `fetch` crudo (PDF de tickets, logo, `lib/descarga.ts`) queda fuera del tipado y del middleware 401/409 → Do instead: usa el cliente tipado `api`; para binarios reutiliza `descargarArchivo` y no agregues `fetch` crudo nuevo.
 - Un texto prohibido en el bundle rompe `calidad` cuando sus variables están activas → Do instead: corre `verificar-textos-dist.mjs` con `VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true` sobre `dist/` antes de abrir PR.
+- Un cambio de DTO de entrada en keyloop-api rompe la web desplegada (`forbidNonWhitelisted`) → Do instead: despliega API y web en la misma ventana, primero la API.
 - TypeScript está fijado en ~5.9 (typescript-eslint y openapi-typescript no soportan 6/7) → Do instead: no lo subas sin confirmar soporte de ambos.
 
 ## Review

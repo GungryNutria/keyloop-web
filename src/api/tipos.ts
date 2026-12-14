@@ -1665,10 +1665,18 @@ export interface components {
             reposicion?: components["schemas"]["ReposicionDto"][];
             portaTag?: number;
         };
-        DescuentoBorradorDto: {
+        DescuentoTagDto: {
             /** Format: uuid */
-            descuentoId?: string;
-            libre?: Record<string, never>;
+            tagId?: string;
+            tagIndiceAlta?: number;
+            montoCentavos: number;
+        };
+        DescuentoBorradorDto: {
+            /** @enum {string} */
+            alcance: "total" | "tags";
+            montoCentavos?: number;
+            tags?: components["schemas"]["DescuentoTagDto"][];
+            motivo?: string;
         };
         AjusteDto: {
             montoCentavos: number;
@@ -1750,6 +1758,17 @@ export interface components {
             };
             pagadoHasta: string | null;
         };
+        DescuentoTagTicketDto: {
+            tagId: string;
+            numero: string;
+            montoCentavos: number;
+        };
+        DescuentoTicketDto: {
+            /** @enum {string} */
+            alcance: "tags" | "total";
+            motivo: string;
+            tags: components["schemas"]["DescuentoTagTicketDto"][];
+        };
         TicketCreadoDto: {
             renglones: components["schemas"]["RenglonVistaDto"][];
             tags: components["schemas"]["TagResultadoDto"][];
@@ -1765,6 +1784,8 @@ export interface components {
             folio: number;
             estado: string;
             tagsCreados: components["schemas"]["TagCreadoDto"][];
+            descuento: components["schemas"]["DescuentoTicketDto"] | null;
+            solicitudDescuentoId: string | null;
         };
         TicketFilaDto: {
             id: string;
@@ -1831,6 +1852,7 @@ export interface components {
                 id: string;
                 nombre: string;
             };
+            descuento: components["schemas"]["DescuentoTicketDto"] | null;
         };
         VistaPreviaTicketDto: {
             textoPublicitario?: string | null;
@@ -1869,6 +1891,16 @@ export interface components {
             solicitudId: string;
             regresos: components["schemas"]["RegresoDto"][];
         };
+        DescuentoTagSolicitudDto: {
+            tagId: string;
+            numero: string;
+            montoCentavos: number;
+        };
+        DescuentoSolicitudDto: {
+            /** @enum {string} */
+            alcance: "tags" | "total";
+            tags: components["schemas"]["DescuentoTagSolicitudDto"][];
+        };
         PersonaDto: {
             id: string;
             nombre: string;
@@ -1876,13 +1908,16 @@ export interface components {
         SolicitudDto: {
             id: string;
             /** @enum {string} */
-            tipo: "activacion_reposicion" | "anulacion" | "descuento_libre";
+            tipo: "activacion_reposicion" | "descuento_libre" | "anulacion";
             /** @enum {string} */
             estado: "pendiente" | "rechazada" | "aprobada";
             ticketId: string | null;
             ticketFolio: number | null;
+            ticketEstado: string | null;
             tagId: string | null;
             tagNumero: string | null;
+            montoCentavos: number | null;
+            descuento: components["schemas"]["DescuentoSolicitudDto"] | null;
             motivo: string;
             solicitadaPor: components["schemas"]["PersonaDto"];
             resueltaPor: components["schemas"]["PersonaDto"] | null;
