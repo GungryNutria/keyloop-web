@@ -1,5 +1,3 @@
-import { ZONA_POR_OMISION } from './formato'
-
 // Los meses viajan como "2026-12" (contrato de la API). Aquí solo se les suma y se comparan.
 
 export const aIndice = (mes: string): number => {
@@ -20,9 +18,3 @@ export function rangoDeMeses(desde: string, hasta: string): string[] {
   return salida
 }
 
-/** El mes de hoy en la zona de la privada, como "AAAA-MM". */
-export function mesDeHoy(zona: string = ZONA_POR_OMISION, ahora: Date = new Date()): string {
-  const partes = new Intl.DateTimeFormat('en-US', { timeZone: zona, year: 'numeric', month: '2-digit' }).formatToParts(ahora)
-  const v = (t: string) => partes.find((p) => p.type === t)?.value ?? ''
-  return `${v('year')}-${v('month')}`
-}

@@ -2,7 +2,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import Typography from '@mui/material/Typography'
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Tecla } from './Tecla'
 
 /** Tarjeta blanca con título, la unidad de composición de las pantallas de administración. */
@@ -36,6 +36,7 @@ export function Panel({ titulo, children, destacado, ...resto }: { titulo?: stri
 export function PanelConfirmar({
   titulo,
   filas,
+  advertencia,
   nota,
   cargando,
   error,
@@ -45,6 +46,8 @@ export function PanelConfirmar({
 }: {
   titulo: string
   filas?: [string, string][]
+  /** Consecuencia que hay que leer antes de guardar; Guardar la anuncia con `aria-describedby`. */
+  advertencia?: { titulo: string; cuerpo: string }
   nota: string
   cargando?: boolean
   error?: string | null
@@ -52,6 +55,7 @@ export function PanelConfirmar({
   onVolver: () => void
   textoConfirmar?: string
 }) {
+  const idAdvertencia = useId()
   return (
     <Panel titulo={titulo} destacado aria-label={titulo}>
       {filas?.map(([k, v]) => (
@@ -62,6 +66,13 @@ export function PanelConfirmar({
           {v}
         </Typography>
       ))}
+      {advertencia && (
+        // Sin colores de cobranza: es la consecuencia del cambio, no el estado de un TAG.
+        <Box role="note" id={idAdvertencia} sx={{ mt: 3, px: 3, py: 2, border: 1, borderColor: 'text.primary', borderRadius: 1 }}>
+          <Typography sx={{ fontWeight: 700 }}>{advertencia.titulo}</Typography>
+          <Typography>{advertencia.cuerpo}</Typography>
+        </Box>
+      )}
       <Typography sx={{ mt: 3 }}>{nota}</Typography>
       {error && (
         <Typography role="alert" color="error" sx={{ mt: 2 }}>
@@ -73,7 +84,7 @@ export function PanelConfirmar({
           Volver
         </Button>
         {/* El foco inicial no va en la acción que confirma (patrón de confirmaciones, AC-UX-10). */}
-        <Button variant="contained" onClick={onConfirmar} disabled={cargando} sx={{ gap: 2 }}>
+        <Button variant="contained" onClick={onConfirmar} disabled={cargando} sx={{ gap: 2 }} aria-describedby={advertencia ? idAdvertencia : undefined}>
           {cargando ? <CircularProgress size={18} color="inherit" aria-label="Guardando" /> : textoConfirmar}
           <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
         </Button>

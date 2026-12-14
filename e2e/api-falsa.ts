@@ -75,6 +75,13 @@ export function fichaDeMaria(): Ficha {
   }
 }
 
+/** Como `periodoDe` de keyloop-api@dbf4083 (core/meses.ts): el mes de `hoy − (D − 1)` días. */
+export function periodoDe(hoy: string, diaInicio: number): string {
+  const f = new Date(`${hoy}T00:00:00Z`)
+  f.setUTCDate(f.getUTCDate() + 1 - diaInicio)
+  return f.toISOString().slice(0, 7)
+}
+
 const IVA_BP = 1600
 const PRECIO_MES = 9000
 
@@ -134,6 +141,12 @@ export class ApiFalsa {
   /** Ticket de la privada (REQ-34): lo que guarda PATCH /configuracion, lo que pide la vista previa y si esta falla. */
   ticketConfig: { textoPublicitario: string | null; telefonoEmergencia: string | null } = { textoPublicitario: '¡¡ ANÚNCIATE AQUÍ (DEMO) !!', telefonoEmergencia: '8710000099' }
   parchesConfig: Record<string, unknown>[] = []
+  /** Cobranza de la privada (spec 007): lo que guarda PATCH /configuracion y devuelve GET. */
+  cobranza = { mesesGracia: 1, diasAviso: 5, diaInicioPeriodo: 1 }
+  /** El "hoy" de la privada (KEYLOOP_HOY en la API real); de él y del día de inicio sale `periodoEnCurso`. */
+  hoyPrivada = '2026-11-28'
+  /** Si es true, PATCH /configuracion rechaza el día con el 400 de la API (la web ya valida 1 a 28; así se prueba el camino del error). */
+  rechazarDia = false
   vistasPrevias: Record<string, unknown>[] = []
   vistaPreviaFalla = false
   /** Cuerpo del último POST /tickets: el ticket t1 se arma con lo que de verdad se cobró (renglones, descuento y total). */
@@ -262,6 +275,15 @@ export class ApiFalsa {
     })
   }
 
+  /** GET y PATCH /configuracion responden la configuración completa, como keyloop-api. */
+  private configuracion() {
+    return {
+      privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', ...this.cobranza, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: this.ticketConfig.textoPublicitario, telefonoEmergencia: this.ticketConfig.telefonoEmergencia,
+      categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' },
+      logo: { origen: 'ninguno' }, zonaHoraria: 'America/Monterrey', hoy: this.hoyPrivada, periodoEnCurso: periodoDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo),
+    }
+  }
+
   private error400(ruta: Route, campo: string, mensaje: string) {
     return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje, campos: [{ campo, codigo: 'INVALIDO', mensaje }] })
   }
@@ -386,10 +408,21 @@ export class ApiFalsa {
     if (camino === '/api/v1/configuracion' && metodo === 'PATCH') {
       const b = req.postDataJSON() as Record<string, unknown>
       this.parchesConfig.push(b)
+      if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      // Como el ValidationPipe de keyloop-api@dbf4083: 400 VALIDACION con `campos`; el día trae su propio mensaje.
+      const invalido = (campo: 'mesesGracia' | 'diasAviso' | 'diaInicioPeriodo', min: number, max: number, mensaje = `El campo "${campo}" no es válido.`) => {
+        if (!(campo in b)) return []
+        const v = b[campo]
+        const codigo = !Number.isInteger(v) ? 'isInt' : (v as number) < min ? 'min' : (v as number) > max || (campo === 'diaInicioPeriodo' && this.rechazarDia) ? 'max' : null
+        return codigo ? [{ campo, codigo, mensaje }] : []
+      }
+      const campos = [...invalido('mesesGracia', 0, 12), ...invalido('diasAviso', 0, 60), ...invalido('diaInicioPeriodo', 1, 28, 'El día de inicio del periodo va del 1 al 28.')]
+      if (campos.length) return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos })
       if (typeof b.telefonoEmergencia === 'string' && b.telefonoEmergencia !== '' && !/^\d{10}$/.test(b.telefonoEmergencia)) return this.error400(ruta, 'telefonoEmergencia', 'telefonoEmergencia debe tener 10 dígitos')
+      for (const k of ['mesesGracia', 'diasAviso', 'diaInicioPeriodo'] as const) if (k in b) this.cobranza[k] = b[k] as number
       if ('textoPublicitario' in b) this.ticketConfig.textoPublicitario = (b.textoPublicitario as string) || null
       if ('telefonoEmergencia' in b) this.ticketConfig.telefonoEmergencia = (b.telefonoEmergencia as string) || null
-      return this.json(ruta, 200, {})
+      return this.json(ruta, 200, this.configuracion())
     }
     if (camino === '/api/v1/configuracion/ticket/vista-previa' && metodo === 'POST') {
       this.vistasPrevias.push(req.postDataJSON() as Record<string, unknown>)
@@ -397,11 +430,7 @@ export class ApiFalsa {
       return ruta.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' })
     }
     if (camino === '/api/v1/configuracion' && metodo === 'GET') {
-      return this.json(ruta, 200, {
-        privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', mesesGracia: 1, diasAviso: 5, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: this.ticketConfig.textoPublicitario, telefonoEmergencia: this.ticketConfig.telefonoEmergencia,
-        categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' },
-        logo: { origen: 'ninguno' }, zonaHoraria: 'America/Monterrey', hoy: '2026-11-28',
-      })
+      return this.json(ruta, 200, this.configuracion())
     }
     if (camino === '/api/v1/tarifas/vigente') {
       return this.json(ruta, 200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: PRECIO_MES, mensualProveedor: PRECIO_MES, mensualPersonalEspecial: 0, cicloEscolar: 0, nuevoTag: 20000, reposicion: 15000, portaTag: 3000, anualidadMesesCobrados: 11, ivaBp: IVA_BP })

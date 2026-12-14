@@ -1294,6 +1294,7 @@ export interface components {
             nombre: string;
             mesesGracia: number;
             diasAviso: number;
+            diaInicioPeriodo: number;
             /** @enum {string} */
             formatoTicket: "carta" | "80mm";
             textoAgradecimiento: string | null;
@@ -1307,6 +1308,7 @@ export interface components {
             logo: components["schemas"]["LogoOrigenDto"];
             zonaHoraria: string;
             hoy: string;
+            periodoEnCurso: string;
         };
         CategoriasCargaDto: {
             organizacion?: {
@@ -1319,6 +1321,7 @@ export interface components {
         EditarConfiguracionDto: {
             mesesGracia?: number;
             diasAviso?: number;
+            diaInicioPeriodo?: number;
             /** @enum {string} */
             formatoTicket?: "carta" | "80mm";
             textoAgradecimiento?: string;

@@ -44,6 +44,7 @@ Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG 
 - `fetch` crudo (PDF de tickets, logo, `lib/descarga.ts`) queda fuera del tipado y del middleware 401/409 → Do instead: usa el cliente tipado `api`; para binarios reutiliza `descargarArchivo` y no agregues `fetch` crudo nuevo.
 - Un texto prohibido en el bundle rompe `calidad` cuando sus variables están activas → Do instead: corre `verificar-textos-dist.mjs` con `VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true` sobre `dist/` antes de abrir PR.
 - Un cambio de DTO de entrada en keyloop-api rompe la web desplegada (`forbidNonWhitelisted`) → Do instead: despliega API y web en la misma ventana, primero la API.
+- El mes en curso depende del día de inicio del periodo de la privada (spec 007), no del calendario → Do instead: usa `config.periodoEnCurso` de `GET /configuracion`; nunca el reloj del navegador (`new Date()`) para meses de cobranza.
 - TypeScript está fijado en ~5.9 (typescript-eslint y openapi-typescript no soportan 6/7) → Do instead: no lo subas sin confirmar soporte de ambos.
 
 ## Review

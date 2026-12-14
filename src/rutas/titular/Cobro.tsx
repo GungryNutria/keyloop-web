@@ -24,7 +24,7 @@ import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import { formatoMes, formatoMoneda } from '../../lib/formato'
 import { textoDeRenglon } from '../../lib/renglones'
 import { useBajoMd } from '../../lib/medidas'
-import { mesDeHoy, sumarMeses } from '../../lib/meses'
+import { sumarMeses } from '../../lib/meses'
 import { exigir } from '../../sesion/sesion'
 import { esSinTarifa, mensajeDe, useConfiguracion, useTarifa, type MetodoPago } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
@@ -190,16 +190,17 @@ interface EntradaCobro {
   tipo?: string
   /** Vehículos del titular: van en el encabezado de cada TAG y en el selector del TAG nuevo. */
   ficha?: Ficha
+  /** Periodo en curso de la privada ("AAAA-MM"), de `config.periodoEnCurso`: ancla los meses al día de inicio, no al reloj de la caja (spec 007, R-7). */
+  hoy: string
 }
 
 const vehiculoDeTag = (v: { descripcion: string | null; placas: string | null } | null | undefined) => [v?.descripcion, v?.placas].filter(Boolean).join(' · ')
 const MARCO = { display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', bgcolor: 'action.hover' } as const
 
-function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha }: EntradaCobro) {
+function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy }: EntradaCobro) {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   const clientes = useQueryClient()
-  const hoy = mesDeHoy()
   const tarifa = useTarifa()
   const config = useConfiguracion()
   const [filas, setFilas] = useState(filasIniciales)
@@ -686,7 +687,6 @@ export function Cobro() {
   })
   const config = useConfiguracion()
   const tarifa = useTarifa()
-  const hoy = mesDeHoy()
   // Los atajos dependen del tipo: el del alta ya lo trae; en los demás casos sale de la ficha.
   const idFicha = alta ? (alta.titular ? undefined : alta.titularId) : id
   const ficha = useFicha(idFicha ?? '', !!idFicha)
@@ -695,16 +695,18 @@ export function Cobro() {
   if (esSinTarifa(tarifa.error)) return <SinPrecios />
   if (alta) {
     if (config.isPending || (idFicha && ficha.isPending)) return <Cargando />
+    if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
+    const hoy = config.data.periodoEnCurso
     const filas: Fila[] = alta.tags.map((t, i) => ({
       clave: `alta-${i}`, tagId: null, altaIndice: i, numero: t.numero, estadoActual: 'SIN_PAGO', original: 'mensual', esquema: 'mensual',
       desdeMes: hoy, meses: 1, vigenteHasta: '', anualidad: { desde: hoy, hasta: sumarMeses(hoy, 11) }, vencidas: null,
     }))
-    return <FormCobro titularId={alta.titularId} nombre={alta.nombre} filas={filas} avisos={[]} alta={alta} tipo={tipo} ficha={ficha.data} />
+    return <FormCobro titularId={alta.titularId} nombre={alta.nombre} filas={filas} avisos={[]} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} />
   }
   if (!id) return <Navigate to="/" replace />
   if (propuesta.isPending || config.isPending || ficha.isPending) return <Cargando />
   if (propuesta.isError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   const p = propuesta.data
-  return <FormCobro key={propuesta.dataUpdatedAt} titularId={id} nombre={p.nombre} filas={filasDe(p.renglones, state?.reponer)} avisos={p.avisos} reponerInicial={state?.reponer} tipo={tipo} ficha={ficha.data} />
+  return <FormCobro key={propuesta.dataUpdatedAt} titularId={id} nombre={p.nombre} filas={filasDe(p.renglones, state?.reponer)} avisos={p.avisos} reponerInicial={state?.reponer} tipo={tipo} ficha={ficha.data} hoy={config.data.periodoEnCurso} />
 }

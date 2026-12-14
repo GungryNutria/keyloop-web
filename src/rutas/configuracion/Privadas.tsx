@@ -84,7 +84,7 @@ function NuevaPrivada({ privadas, onListo }: { privadas: { id: string; nombre: s
       </Panel>
       <Panel titulo="Al copiar la configuración">
         <Typography variant="subtitle2" color="primary">Se copia</Typography>
-        <Typography>Precios, tasa de IVA, ciclos escolares, meses de gracia, días de aviso, métodos de pago, textos de agradecimiento y publicitario, teléfono de emergencia y categorías de la carga.</Typography>
+        <Typography>Precios, tasa de IVA, ciclos escolares, meses de gracia, días de aviso, día de inicio del periodo, métodos de pago, textos de agradecimiento y publicitario, teléfono de emergencia y categorías de la carga.</Typography>
         <Typography variant="subtitle2" color="error" sx={{ mt: 2 }}>No se copia</Typography>
         <Typography>Titulares, unidades, calles, TAGs, marbetes, tickets y folios.</Typography>
       </Panel>
