@@ -531,6 +531,8 @@ export class ApiFalsa {
     }
     if (camino === '/api/v1/tickets' && metodo === 'POST') {
       if (this.redCaida) return ruta.abort('failed')
+      const errorVehiculos = this.errorDeVehiculos(req.postDataJSON() as CuerpoCobro)
+      if (errorVehiculos) return this.json(ruta, 400, errorVehiculos)
       this.tickets.push(req.postDataJSON())
       const cuerpo = req.postDataJSON() as CuerpoCobro
       const errorDescuento = this.errorDeDescuento(cuerpo)
@@ -581,6 +583,8 @@ export class ApiFalsa {
     }
     if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') {
       const cuerpo = req.postDataJSON() as CuerpoCobro
+      const errorVehiculos = this.errorDeVehiculos(cuerpo)
+      if (errorVehiculos) return this.json(ruta, 400, errorVehiculos)
       const errorDescuento = this.errorDeDescuento(cuerpo)
       return errorDescuento ? this.json(ruta, 422, errorDescuento) : this.json(ruta, 200, this.vistaPrevia(cuerpo))
     }
@@ -625,6 +629,20 @@ export class ApiFalsa {
       tags: mensuales.filter((r) => r.numero && mensuales.findLast((x) => x.numero === r.numero) === r).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' ? r.hastaMes : '2026-11' })),
       subtotalCentavos: sinIva - descuento, ajusteCentavos: 0, descuentoCentavos: descuento, extrasCentavos: extras, totalSinIvaCentavos: sinIva - descuento, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva - descuento + iva,
     }
+  }
+
+  /**
+   * Vehículos nuevos del cobro como keyloop-api: el ValidationPipe (marca hasta 80, placas hasta 20) responde con su texto
+   * genérico; sin marca ni placas, `validarVehiculos` de titulares.service. Ambos 400 VALIDACION con `campos`.
+   */
+  private errorDeVehiculos(b: CuerpoCobro) {
+    const vs = b.alta?.vehiculos ?? []
+    const largos = vs.flatMap((v, i) => (['marcaModelo', 'placas'] as const)
+      .filter((k) => (v[k]?.length ?? 0) > (k === 'marcaModelo' ? 80 : 20))
+      .map((k) => { const campo = `alta.vehiculos.${i}.${k}`; return { campo, codigo: 'maxLength', mensaje: `El campo "${campo}" no es válido.` } }))
+    const campos = largos.length ? largos
+      : vs.flatMap((v, i) => (v.marcaModelo?.trim() || v.placas?.trim() ? [] : [{ campo: `vehiculos.${i}`, codigo: 'invalido', mensaje: 'Escribe la marca o las placas, o quita el vehículo.' }]))
+    return campos.length ? { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos } : null
   }
 
   /** Topes del descuento libre como keyloop-api (spec 006, R-3): 422 con `detalles`; un TAG del alta va por `tagIndiceAlta`. */
