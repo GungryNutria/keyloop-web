@@ -117,9 +117,9 @@ export function Calles() {
               <TableHead>
                 <TableRow>
                   <TableCell>Nombre</TableCell>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>Clave corta</TableCell>
-                  <TableCell align="right">Unidades</TableCell>
-                  <TableCell align="right">Acciones</TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap', px: 2 }}>Clave corta</TableCell>
+                  <TableCell align="right" sx={{ px: 2 }}>Unidades</TableCell>
+                  <TableCell align="right" sx={{ pl: 2 }}>Acciones</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -129,19 +129,21 @@ export function Calles() {
                   const marcada = enEdicion || enMovimiento
                   return (
                     <TableRow key={c.id} sx={marcada ? { bgcolor: 'action.selected' } : undefined}>
+                      {/* El nombre es la única columna que se parte: los botones de Acciones sin ancho mínimo y las demás columnas con menos
+                          aire, para que quepa en una línea a 1366 px (frame 01). */}
                       <TableCell sx={marcada ? { fontWeight: 700 } : undefined}>{c.nombre}</TableCell>
-                      <TableCell sx={MONO}>{c.claveCorta}</TableCell>
-                      <TableCell align="right" sx={MONO}>{c.unidades}</TableCell>
-                      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                      <TableCell sx={{ ...MONO, px: 2 }}>{c.claveCorta}</TableCell>
+                      <TableCell align="right" sx={{ ...MONO, px: 2 }}>{c.unidades}</TableCell>
+                      <TableCell align="right" sx={{ whiteSpace: 'nowrap', pl: 2 }}>
                         {marcada ? (
                           <Typography component="span" variant="body2" color="text.secondary">{enEdicion ? 'Editando' : 'Moviendo unidades'}</Typography>
                         ) : (
                           <>
                             {c.unidades > 0 && (
-                              <Button variant="text" size="small" data-mover-calle={c.id} aria-label={`Mover unidades de la calle ${c.nombre}`} onClick={() => abrirMover(c, false)}>Mover unidades</Button>
+                              <Button variant="text" size="small" data-mover-calle={c.id} aria-label={`Mover unidades de la calle ${c.nombre}`} onClick={() => abrirMover(c, false)} sx={{ minWidth: 0, px: 2 }}>Mover unidades</Button>
                             )}
-                            <Button variant="text" size="small" data-editar-calle={c.id} aria-label={`Editar la calle ${c.nombre}`} onClick={() => abrirEdicion(c)}>Editar</Button>
-                            <Button variant="text" size="small" color="error" data-eliminar-calle={c.id} aria-label={`Eliminar la calle ${c.nombre}`} onClick={() => abrirEliminar(c)} sx={{ ml: 1 }}>Eliminar</Button>
+                            <Button variant="text" size="small" data-editar-calle={c.id} aria-label={`Editar la calle ${c.nombre}`} onClick={() => abrirEdicion(c)} sx={{ minWidth: 0, px: 2, ml: 1 }}>Editar</Button>
+                            <Button variant="text" size="small" color="error" data-eliminar-calle={c.id} aria-label={`Eliminar la calle ${c.nombre}`} onClick={() => abrirEliminar(c)} sx={{ minWidth: 0, px: 2, ml: 1 }}>Eliminar</Button>
                           </>
                         )}
                       </TableCell>

@@ -181,6 +181,9 @@ test.describe('AC-5: mover unidades', () => {
     await expect(page.getByRole('button', { name: 'Mover unidades de la calle Robles' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Mover unidades de la calle Calle Uno' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Mover unidades de la calle Paseo de los Fresnos' })).toHaveCount(0)
+    // A 1366 px el nombre más largo cabe en una línea (frame 01): un solo rectángulo de texto.
+    const lineas = await fila(page, 'Paseo de los Fresnos').getByRole('cell').first().evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length })
+    expect(lineas).toBe(1)
     await sinViolacionesGraves(page)
   })
 
@@ -286,5 +289,25 @@ test.describe('AC-5: mover unidades', () => {
     await expect(alerta).toHaveText('Algunas unidades chocan con claves que ya existen: no se movió nada.')
     await expect(alerta.getByRole('listitem')).toHaveCount(0)
     await expect(alerta).toBeFocused()
+  })
+
+  test('404 del destino (ya no está activo): alerta con el mensaje de la API, el select vuelve a "Elige la calle" y se refresca la lista', async ({ page }) => {
+    const api = await abrirCalles(page, CON_UNIDADES)
+    await page.getByRole('button', { name: 'Mover unidades de la calle Robles' }).click()
+    const panel = panelMover(page, 'Robles')
+    // La región viva de la vista previa ya está montada antes de elegir, para que el lector la anuncie.
+    await expect(panel.locator('[aria-live="polite"]')).toBeAttached()
+    await expect(panel.locator('[aria-live="polite"]')).toHaveText('')
+    await expect(panel.locator('[aria-live="polite"]')).not.toHaveCSS('display', 'contents')
+    await elegirDestino(page, panel, 'Paseo de los Fresnos (FRE)')
+    // Alguien elimina la calle destino mientras el panel está abierto.
+    api.calles = api.calles.filter((c) => c.id !== 'c3')
+    await panel.getByRole('button', { name: /^Mover 3 unidades/ }).click()
+    await expect(panel.getByRole('alert')).toHaveText('No se encontró lo que buscas.')
+    await expect(panel.getByRole('combobox', { name: 'Mover a' })).toHaveText('Elige la calle')
+    await expect(panel.getByRole('button', { name: /^Mover 3 unidades/ })).toBeDisabled()
+    await expect(fila(page, 'Paseo de los Fresnos')).toHaveCount(0)
+    expect(api.transferencias).toEqual([{ id: 'c2', cuerpo: { calleDestinoId: 'c3', darDeBaja: false } }])
+    await expect(fila(page, 'Robles').getByRole('cell').nth(2)).toHaveText('3')
   })
 })

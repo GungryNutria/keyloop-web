@@ -479,7 +479,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         {ficha?.nota && <Box sx={{ mb: 3 }}><NotaDelTitular nota={ficha.nota} /></Box>}
         {avisos.map((a) => (
           <Typography key={a.tagId} role="note" variant="body2" color="text.secondary">
-            El TAG {a.numero} no se cobra: {{ SACADO: 'está SACADO', SIN_COBRO: 'es sin cobro', CANCELADO: 'está CANCELADO', PENDIENTE_ACTIVAR: 'está sin activar' }[a.motivo]}.
+            El TAG {a.numero} no se cobra: {{ SACADO: 'está SACADO', SIN_COBRO: 'es sin cobro', CANCELADO: 'está CANCELADO', PENDIENTE_ACTIVAR: 'está sin activar', CUBIERTO_POR_CASA: 'lo cubre su casa' }[a.motivo]}.
           </Typography>
         ))}
 

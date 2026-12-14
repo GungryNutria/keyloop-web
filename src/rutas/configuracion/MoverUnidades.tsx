@@ -73,19 +73,22 @@ export function MoverUnidades({ calle, calles, desdeEliminar, onCancelar, onMovi
         }}
         onKeyDown={(e) => { if (e.key === 'Escape') onCancelar() }} sx={{ display: 'grid', gap: 3 }}>
         <Typography>{introMover(n, calle.nombre)}</Typography>
-        <Campo etiqueta="Mover a" id="mover-destino" select autoFocus value={destinoId} disabled={opciones.length === 0}
-          onChange={(e) => { setDestinoId(e.target.value); limpiar() }}
-          helperText={opciones.length === 0 ? 'No hay otra calle. Agrega una en Nueva calle y vuelve aquí.' : !destino ? `Calles activas de esta privada, sin ${calle.nombre}.` : undefined}
-          slotProps={{ select: { displayEmpty: true } }}>
-          <MenuItem value="" disabled>Elige la calle</MenuItem>
-          {opciones.map((c) => <MenuItem key={c.id} value={c.id}>{`${c.nombre} (${c.claveCorta})`}</MenuItem>)}
-        </Campo>
-        <Box aria-live="polite" sx={destino ? { px: 3, py: 2, bgcolor: 'background.default', border: 1, borderColor: 'hairline', borderRadius: 1 } : { display: 'contents' }}>
-          {destino && (
-            <Typography sx={{ fontWeight: 700 }}>
-              Las claves cambian de <Clave>{`${calle.claveCorta}-…`}</Clave> a <Clave>{`${destino.claveCorta}-…`}</Clave>
-            </Typography>
-          )}
+        {/* La región viva de la vista previa queda siempre montada (el lector anuncia al elegir); vacía no ocupa lugar. */}
+        <Box>
+          <Campo etiqueta="Mover a" id="mover-destino" select autoFocus value={destinoId} disabled={opciones.length === 0}
+            onChange={(e) => { setDestinoId(e.target.value); limpiar() }}
+            helperText={opciones.length === 0 ? 'No hay otra calle. Agrega una en Nueva calle y vuelve aquí.' : !destino ? `Calles activas de esta privada, sin ${calle.nombre}.` : undefined}
+            slotProps={{ select: { displayEmpty: true } }}>
+            <MenuItem value="" disabled>Elige la calle</MenuItem>
+            {opciones.map((c) => <MenuItem key={c.id} value={c.id}>{`${c.nombre} (${c.claveCorta})`}</MenuItem>)}
+          </Campo>
+          <Box aria-live="polite" sx={destino ? { mt: 3, px: 3, py: 2, bgcolor: 'background.default', border: 1, borderColor: 'hairline', borderRadius: 1 } : undefined}>
+            {destino && (
+              <Typography sx={{ fontWeight: 700 }}>
+                Las claves cambian de <Clave>{`${calle.claveCorta}-…`}</Clave> a <Clave>{`${destino.claveCorta}-…`}</Clave>
+              </Typography>
+            )}
+          </Box>
         </Box>
         {/* La ayuda queda bajo la etiqueta, alineada con el texto y no con la casilla. */}
         <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', alignItems: 'center', ml: '-11px' }}>
