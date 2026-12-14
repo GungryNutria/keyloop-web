@@ -24,7 +24,7 @@ function Ficha({ guardar, conflicto }: { guardar: (c: string, v: string) => Prom
             <ValorCompletable campo="celular" clave="celular" valor={celular} marcar puedeCompletar onConflicto={conflicto ?? (() => undefined)}
               onGuardar={async (v) => { await guardar('celular', v); setCelular(v) }} />
           </dd>
-          <dt>Tenencia</dt>
+          <dt>Residente</dt>
           <dd>
             <ValorCompletable campo="tenencia" clave="tenencia" valor={tenencia} marcar puedeCompletar onConflicto={() => undefined}
               onGuardar={async (v) => { await guardar('tenencia', v); setTenencia(v) }} />
@@ -49,14 +49,14 @@ describe('Completar en línea', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Completar teléfono' }))
     await userEvent.keyboard('871 000 0060{Enter}')
     await waitFor(() => expect(guardar).toHaveBeenCalledWith('celular', '8710000060'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Completar tenencia' })).toBe(document.activeElement))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Completar tipo de residente' })).toBe(document.activeElement))
     expect(screen.queryByRole('button', { name: 'Completar teléfono' })).toBeNull()
   })
 
   it('al guardar el último dato, el foco va a la acción principal', async () => {
     render(<Ficha guardar={vi.fn().mockResolvedValue(undefined)} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Completar tenencia' }))
-    await userEvent.selectOptions(screen.getByLabelText('tenencia'), 'inquilino')
+    await userEvent.click(screen.getByRole('button', { name: 'Completar tipo de residente' }))
+    await userEvent.selectOptions(screen.getByLabelText('tipo de residente'), 'inquilino')
     await userEvent.keyboard('{Enter}')
     await waitFor(() => expect(screen.getByText('Inquilino')).toBeTruthy())
     await userEvent.click(screen.getByRole('button', { name: 'Completar teléfono' }))

@@ -62,7 +62,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/shell.spec.ts e2e/contrasena.spec.ts e2e/opcionales.spec.ts e2e/responsivo.spec.ts e2e/contratos.spec.ts e2e/privadas.spec.ts e2e/ruta.spec.ts e2e/selector-meses.spec.ts e2e/ficha-encabezado.spec.ts e2e/tags-baja.spec.ts e2e/telefono.spec.ts e2e/tag-nuevo.spec.ts e2e/ticket-config.spec.ts e2e/riel-logo.spec.ts e2e/ficha-v2.spec.ts e2e/reponer-deudores.spec.ts
+      - run: npx playwright test e2e/shell.spec.ts e2e/contrasena.spec.ts e2e/opcionales.spec.ts e2e/responsivo.spec.ts e2e/contratos.spec.ts e2e/privadas.spec.ts e2e/ruta.spec.ts e2e/selector-meses.spec.ts e2e/ficha-encabezado.spec.ts e2e/tags-baja.spec.ts e2e/telefono.spec.ts e2e/tag-nuevo.spec.ts e2e/ticket-config.spec.ts e2e/riel-logo.spec.ts e2e/ficha-v2.spec.ts e2e/reponer-deudores.spec.ts e2e/calles.spec.ts e2e/agregar-tag.spec.ts e2e/nota.spec.ts
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

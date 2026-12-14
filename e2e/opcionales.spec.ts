@@ -37,7 +37,7 @@ test.describe('ficha con datos vacíos (AC-UX-77, AC-123)', () => {
 
     // El lector de pantalla dice "Celular: Falta dato": término y definición, con el ícono oculto.
     await expect(dd(page, 'Teléfono')).toContainText('Falta dato')
-    await expect(dd(page, 'Tenencia')).toContainText('Falta dato')
+    await expect(dd(page, 'Residente')).toContainText('Falta dato')
     await expect(dd(page, 'Correo')).toContainText('Sin correo')
     await expect(page.getByRole('list', { name: 'Vehículos' })).toContainText('Auto Demo')
     await expect(page.getByRole('list', { name: 'Vehículos' })).toContainText('Placas: Falta dato')
@@ -46,7 +46,7 @@ test.describe('ficha con datos vacíos (AC-UX-77, AC-123)', () => {
     await expect(page.getByRole('button', { name: 'Agregar TAG' })).toHaveCount(1)
     await sinViolacionesGraves(page)
 
-    // Celular: 9 dígitos se rechazan junto al campo; uno válido se guarda con Enter y el foco pasa a Completar tenencia.
+    // Celular: 9 dígitos se rechazan junto al campo; uno válido se guarda con Enter y el foco pasa a Completar tipo de residente.
     await page.getByRole('button', { name: 'Completar teléfono' }).click()
     await expect(page.getByRole('textbox', { name: 'teléfono' })).toBeFocused()
     await page.keyboard.type('871000006')
@@ -56,17 +56,17 @@ test.describe('ficha con datos vacíos (AC-UX-77, AC-123)', () => {
     await page.keyboard.press('Enter')
     await expect(page.getByRole('status').filter({ hasText: 'Teléfono guardado' })).toBeVisible()
     await expect(dd(page, 'Teléfono')).toHaveText('8710000060')
-    await expect(page.getByRole('button', { name: 'Completar tenencia' })).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Completar tipo de residente' })).toBeFocused()
     expect(api.completados[0]).toEqual({ ruta: '/api/v1/titulares/rosa/completar', cuerpo: { celular: '8710000060' } })
 
-    // Tenencia es una lista; Esc cancela sin cambios y devuelve el foco a Completar.
-    await page.getByRole('button', { name: 'Completar tenencia' }).click()
+    // Tipo de residente es una lista; Esc cancela sin cambios y devuelve el foco a Completar.
+    await page.getByRole('button', { name: 'Completar tipo de residente' }).click()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('button', { name: 'Completar tenencia' })).toBeFocused()
-    await page.getByRole('button', { name: 'Completar tenencia' }).click()
-    await page.getByLabel('tenencia', { exact: true }).selectOption('inquilino')
+    await expect(page.getByRole('button', { name: 'Completar tipo de residente' })).toBeFocused()
+    await page.getByRole('button', { name: 'Completar tipo de residente' }).click()
+    await page.getByLabel('tipo de residente', { exact: true }).selectOption('inquilino')
     await page.keyboard.press('Enter')
-    await expect(dd(page, 'Tenencia')).toHaveText('Inquilino')
+    await expect(dd(page, 'Residente')).toHaveText('Inquilino')
     await expect(page.getByRole('button', { name: 'Completar correo' })).toBeFocused()
 
     // Un correo sin formato se rechaza; Esc cancela. Las placas son lo último de la ficha: el foco va a la acción principal.
@@ -126,7 +126,7 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
     await page.goto('/alta')
     await expect(page.getByLabel('Teléfono')).toBeVisible()
     await expect(page.getByLabel('Correo (opcional)')).toBeVisible()
-    await expect(page.getByLabel('Tenencia (opcional)')).toBeVisible()
+    await expect(page.getByLabel('Tipo de residente (opcional)')).toBeVisible()
     await page.getByLabel('Nombre', { exact: true }).fill('Rosa Pendiente')
     await page.getByLabel('Teléfono').fill('5555550102')
     await page.getByLabel('Unidad (obligatoria)').fill('uno')
@@ -152,7 +152,7 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
     // El resumen marca lo que falta sin detener nada, y Guardar no abre el cobro.
     await expect(page.getByRole('heading', { name: 'Resumen antes de guardar' })).toBeVisible()
     await expect(dd(page, 'Teléfono')).toHaveText('5555550102')
-    await expect(dd(page, 'Tenencia')).toHaveText('Falta dato')
+    await expect(dd(page, 'Residente')).toHaveText('Falta dato')
     await expect(page.getByText(/^Sin TAG: se guarda sin cobro\./)).toBeVisible()
     await expect(page.getByRole('button', { name: /^Completar/ })).toHaveCount(0)
     await sinViolacionesGraves(page)

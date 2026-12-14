@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="es-MX"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPEC 004 · mockups UX (T-3)</title>
+<style>
+@font-face{font-family:AHN;src:url(fuentes/next-400.woff2);font-weight:400}
+@font-face{font-family:AHN;src:url(fuentes/next-600.woff2);font-weight:600}
+@font-face{font-family:AHN;src:url(fuentes/next-700.woff2);font-weight:700}
+@font-face{font-family:AHM;src:url(fuentes/mono-500.woff2);font-weight:500}
+:root{--rail:#203860;--railText:#E6ECF5;--primary:#385890;--paper:#F3F5F8;--surface:#fff;--ink:#161C26;--muted:#4A5361;--hair:#CBD3DE;--input:#7A8494;--error:#B3261E;--falta:#7A4F00}
+*{box-sizing:border-box}
+body{margin:0;font-family:AHN,system-ui,sans-serif;font-size:15px;line-height:1.45;color:var(--ink);background:var(--paper)}
+.pantalla{display:none;min-height:100vh}
+.pantalla.on{display:flex}
+.rail{width:232px;background:var(--rail);color:var(--railText);padding:16px;flex-shrink:0;font-size:14px}
+.rail b{display:block;margin-bottom:24px;font-size:16px}
+.rail div{padding:8px 12px;border-radius:6px;margin-bottom:2px}
+.rail .act{background:#2E4C7E}
+main{flex:1;padding:24px;min-width:0;display:flex;flex-direction:column}
+.movil .rail{display:none}
+.movil main{padding:16px}
+.barra-movil{display:none}
+.movil .barra-movil{display:block;background:var(--rail);color:#fff;padding:12px 16px;margin:-16px -16px 16px;font-weight:600}
+.ruta{font-size:13px;color:var(--muted);margin-bottom:4px}
+.ruta a{color:var(--primary);text-decoration:none}
+h1{font-size:20px;font-weight:700;line-height:1.25;margin:0}
+.sub{font-size:14px;color:var(--muted);margin:2px 0 12px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--hair);margin-bottom:16px;font-size:15px}
+.tabs span{padding:8px 12px;color:var(--muted)}
+.tabs .sel{color:var(--primary);border-bottom:2px solid var(--primary);font-weight:600}
+.panel{background:var(--surface);border:1px solid var(--hair);border-radius:6px;padding:16px;margin:1px}
+.panel.dest{border:2px solid var(--primary);box-shadow:0 4px 16px rgba(22,28,38,.18);margin:0}
+.panel h2{font-size:15px;font-weight:700;margin:0 0 12px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+.col{display:grid;gap:16px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-size:13px;font-weight:600;color:var(--muted);text-align:left;padding:8px;border-bottom:1px solid var(--hair)}
+td{padding:6px 8px;border-bottom:1px solid var(--hair);height:40px}
+td.acc{text-align:right;white-space:nowrap}
+.mono{font-family:AHM,monospace;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;border-radius:6px;font:600 15px AHN;border:1px solid var(--primary);color:var(--primary);background:transparent}
+.btn.cont{background:var(--primary);color:#fff}
+.btn.txt{border-color:transparent;padding:0 8px;height:28px;font-size:14px}
+.btn.txt.err{color:var(--error)}
+.btn.dis{opacity:.45}
+.tecla{font-size:11px;border:1px solid currentColor;border-radius:3px;padding:0 4px;line-height:16px}
+.fila-btn{display:flex;gap:12px;justify-content:flex-end}
+.campo label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.input{border:1px solid var(--input);border-radius:6px;height:40px;padding:8px 12px;background:#fff;display:flex;align-items:center;justify-content:space-between}
+.input.foco{outline:2px solid var(--primary);border-color:var(--primary)}
+.input.err{border-color:var(--error)}
+.input.area{height:auto;min-height:96px;align-items:flex-start}
+.input .ph{color:#7A8494}
+.helper{font-size:12px;color:var(--muted);margin:4px 12px 0}
+.helper.err{color:var(--error)}
+.helper.der{text-align:right}
+.alerta{color:var(--error);font-size:15px}
+.form{display:grid;gap:12px}
+.ayuda{font-size:14px;color:var(--muted)}
+/* Ficha */
+.sup{background:var(--surface);border:1px solid var(--hair);border-radius:6px}
+.cabecera{padding:16px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.movil .cabecera{flex-direction:column;align-items:stretch;gap:8px}
+.sec-h{display:flex;justify-content:space-between;align-items:center;padding:0 16px;min-height:36px}
+.movil .sec-h{min-height:44px}
+.sec-h h2{font-size:16px;font-weight:700;margin:0}
+.fdl{margin:0}
+.ffila{display:flex;align-items:center;gap:12px;padding:0 16px;min-height:44px;border-top:1px solid var(--hair);position:relative}
+.movil .ffila{min-height:48px}
+.ffila dt{color:var(--muted);width:112px;flex-shrink:0}
+.movil .ffila dt{width:96px}
+.ffila dd{margin:0;flex:1;min-width:0}
+.completar{position:absolute;right:8px;color:var(--primary);font-weight:600;font-size:14px}
+.falta{color:var(--falta);font-weight:600}
+.dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.movil .dos{grid-template-columns:minmax(0,1fr);gap:16px}
+.pila{display:grid;gap:12px;max-width:1100px;width:100%;grid-template-columns:minmax(0,1fr)}
+.movil .pila{gap:16px}
+/* Nota */
+.nota{background:var(--surface);border:1px solid var(--primary);border-left:4px solid var(--primary);border-radius:6px;padding:8px 16px 12px 12px;display:flex;gap:12px;align-items:flex-start}
+.nota .ico{width:20px;height:20px;color:var(--primary);flex-shrink:0;margin-top:2px}
+.nota .cuerpo{flex:1;min-width:0}
+.nota .et{font-size:13px;font-weight:700;color:var(--primary);letter-spacing:.02em;display:block;margin-top:2px}
+.nota .txt{font-size:16px;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
+.nota .btn.txt{flex-shrink:0}
+.movil .nota{flex-wrap:wrap}
+.movil .nota .cuerpo{flex-basis:calc(100% - 32px)}
+.movil .nota .btn.txt{margin-left:32px;height:44px}
+.movil .cobro > div{min-width:0}
+/* Cobro */
+.cobro{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start}
+.movil .cobro{grid-template-columns:minmax(0,1fr)}
+.tarjeta{background:var(--surface);border:1px solid var(--hair);border-radius:6px;padding:12px}
+.chip{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;font-size:13px;font-weight:600}
+.talon{background:var(--surface);border:1px solid var(--hair);border-radius:6px;overflow:hidden}
+.guil{height:44px;background:repeating-linear-gradient(45deg,#E9EEF5 0 2px,#fff 2px 8px);border-bottom:1px solid var(--hair);padding:12px 16px;font-weight:700;color:var(--primary)}
+.talon .c{padding:16px;display:grid;gap:6px}
+.lin{display:flex;justify-content:space-between}
+.cifra{font-family:AHM,monospace;font-size:28px;font-weight:600}
+.extras{background:var(--surface);border:1px solid var(--hair);border-radius:6px;padding:12px;margin-top:12px;display:grid;gap:12px}
+.marca{position:absolute;top:4px;right:8px;font:600 11px AHN;color:#fff;background:#B3261E;padding:2px 6px;border-radius:3px;opacity:.85}
+.marca.zona{background:#6B4E00}
+.barra{position:sticky;bottom:-16px;margin:auto -16px -16px;padding:12px 16px;background:#fff;border-top:1px solid var(--hair);box-shadow:0 -2px 8px rgba(22,28,38,.1);display:flex;justify-content:space-between;align-items:center}
+.tagbloque{border-top:1px solid var(--hair);padding-top:12px;display:grid;gap:12px}
+.tagbloque:first-of-type{border-top:0;padding-top:0}
+.tagbloque h3{margin:0;font-size:13px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.c2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.movil .c2{grid-template-columns:minmax(0,1fr)}
+.menu{background:#fff;border-radius:6px;box-shadow:0 6px 20px rgba(22,28,38,.22);padding:6px 0;font-size:15px;width:100%}
+.menu div{padding:8px 14px}
+.menu .s{background:#E9EEF5}
+.menu .sep{border-top:1px solid var(--hair);margin:4px 0;padding:0}
+.velo{position:fixed;inset:0;background:rgba(22,28,38,.45);display:flex;align-items:center;justify-content:center}
+.dialogo{background:#fff;border-radius:8px;width:444px;box-shadow:0 12px 32px rgba(0,0,0,.3)}
+.dialogo .t{font-weight:700;font-size:20px;padding:16px 24px 8px}
+.dialogo .b{padding:4px 24px 16px;display:grid;gap:12px}
+.dialogo .p{padding:0 16px 16px;display:flex;justify-content:flex-end;gap:12px}
+.movil .velo{align-items:stretch;width:360px;right:auto}
+.movil .dialogo .b{align-content:start}
+.movil .dialogo{width:100%;border-radius:0;display:flex;flex-direction:column}
+.movil .dialogo .t{display:flex;align-items:center;gap:4px;min-height:56px;padding:0 8px}
+.movil .dialogo .b{flex:1}
+.movil .dialogo .p{border-top:1px solid var(--hair);padding:12px 16px}
+.movil .dialogo .p .btn{flex:1;justify-content:center;height:48px}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute"><symbol id="nota" viewBox="0 0 24 24"><path fill="currentColor" d="M19 5v9h-5v5H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h10l6-6V5c0-1.1-.9-2-2-2zm-7 11H7v-2h5v2zm5-4H7V8h10v2z"/></symbol></svg>
+
+<!-- ===================== CALLES: lista ===================== -->
+<div class="pantalla" id="calles-lista">
+<nav class="rail"><b>InnovAccess</b><div>Caja</div><div>Solicitudes</div><div>Carga al panel</div><div>Reportes</div><div class="act">Configuración</div></nav>
+<main>
+<div class="ruta"><a>Configuración</a> › Calles</div>
+<h1>Configuración · Calles</h1>
+<div class="sub">Las calles son de Privada Demo; con ellas se arman las claves de las unidades.</div>
+<div class="tabs"><span>Precios</span><span>Descuentos</span><span>Ciclos</span><span>Cobranza</span><span>Logo</span><span>Ticket</span><span class="sel">Calles</span><span>Usuarios</span><span>Privadas</span><span>Importar</span></div>
+<div class="grid2">
+ <div class="col"><div class="panel"><h2>Calles</h2>
+  <table aria-label="Calles"><thead><tr><th>Nombre</th><th>Clave corta</th><th style="text-align:right">Acciones</th></tr></thead><tbody>
+  <tr><td>Calle Uno</td><td class="mono">UNO</td><td class="acc"><span class="btn txt">Editar</span><span class="btn txt err">Eliminar</span></td></tr>
+  <tr><td>Robles</td><td class="mono">ROB</td><td class="acc"><span class="btn txt">Editar</span><span class="btn txt err">Eliminar</span></td></tr>
+  <tr><td>Paseo de los Fresnos</td><td class="mono">FRE</td><td class="acc"><span class="btn txt">Editar</span><span class="btn txt err">Eliminar</span></td></tr>
+  </tbody></table>
+  <div class="ayuda" style="margin-top:8px">Solo se elimina una calle sin unidades. La clave corta no cambia si la calle ya tiene unidades.</div>
+ </div></div>
+ <div class="panel"><h2>Nueva calle</h2><div class="form">
+  <div class="campo"><label>Nombre</label><div class="input"></div></div>
+  <div class="campo"><label>Clave corta (para la clave de la unidad)</label><div class="input"></div></div>
+  <span class="btn cont dis" style="justify-content:center">Agregar calle</span></div></div>
+</div></main></div>
+
+<!-- ===================== CALLES: editar con 409 ===================== -->
+<div class="pantalla" id="calles-editar">
+<nav class="rail"><b>InnovAccess</b><div>Caja</div><div>Solicitudes</div><div>Carga al panel</div><div>Reportes</div><div class="act">Configuración</div></nav>
+<main>
+<div class="ruta"><a>Configuración</a> › Calles</div>
+<h1>Configuración · Calles</h1>
+<div class="sub">Las calles son de Privada Demo; con ellas se arman las claves de las unidades.</div>
+<div class="tabs"><span>Precios</span><span>Descuentos</span><span>Ciclos</span><span>Cobranza</span><span>Logo</span><span>Ticket</span><span class="sel">Calles</span><span>Usuarios</span><span>Privadas</span><span>Importar</span></div>
+<div class="grid2">
+ <div class="col"><div class="panel"><h2>Calles</h2>
+  <table><thead><tr><th>Nombre</th><th>Clave corta</th><th style="text-align:right">Acciones</th></tr></thead><tbody>
+  <tr><td>Calle Uno</td><td class="mono">UNO</td><td class="acc"><span class="btn txt">Editar</span><span class="btn txt err">Eliminar</span></td></tr>
+  <tr style="background:#E9EEF5"><td><b>Robles</b></td><td class="mono">ROB</td><td class="acc"><span class="ayuda">Editando</span></td></tr>
+  <tr><td>Paseo de los Fresnos</td><td class="mono">FRE</td><td class="acc"><span class="btn txt">Editar</span><span class="btn txt err">Eliminar</span></td></tr>
+  </tbody></table>
+  <div class="ayuda" style="margin-top:8px">Solo se elimina una calle sin unidades. La clave corta no cambia si la calle ya tiene unidades.</div>
+ </div></div>
+ <div class="panel dest"><h2>Editar la calle Robles</h2><div class="form">
+  <div class="campo"><label>Nombre</label><div class="input">Robles</div></div>
+  <div class="campo"><label>Clave corta (para la clave de la unidad)</label><div class="input err foco">RBL</div>
+   <div class="helper err" role="alert">La calle Robles tiene 3 unidades; no se puede cambiar su clave corta. El nombre sí se puede cambiar.</div></div>
+  <div class="fila-btn"><span class="btn">Cancelar <span class="tecla">Esc</span></span><span class="btn cont">Guardar cambios <span class="tecla">Enter</span></span></div></div></div>
+</div></main></div>
+
+<!-- ===================== CALLES: eliminar con 409 ===================== -->
+<div class="pantalla" id="calles-eliminar">
+<nav class="rail"><b>InnovAccess</b><div>Caja</div><div>Solicitudes</div><div>Carga al panel</div><div>Reportes</div><div class="act">Configuración</div></nav>
+<main>
+<div class="ruta"><a>Configuración</a> › Calles</div>
+<h1>Configuración · Calles</h1>
+<div class="sub">Las calles son de Privada Demo; con ellas se arman las claves de las unidades.</div>
+<div class="tabs"><span>Precios</span><span>Descuentos</span><span>Ciclos</span><span>Cobranza</span><span>Logo</span><span>Ticket</span><span class="sel">Calles</span><span>Usuarios</span><span>Privadas</span><span>Importar</span></div>
+<div class="grid2">
+ <div class="col"><div class="panel"><h2>Calles</h2>
+  <table><thead><tr><th>Nombre</th><th>Clave corta</th><th style="text-align:right">Acciones</th></tr></thead><tbody>
+  <tr><td>Calle Uno</td><td class="mono">UNO</td><td class="acc"><span class="btn txt">Editar</span><span class="btn txt err">Eliminar</span></td></tr>
+  <tr><td>Robles</td><td class="mono">ROB</td><td class="acc"><span class="btn txt">Editar</span><span class="btn txt err">Eliminar</span></td></tr>
+  <tr><td>Paseo de los Fresnos</td><td class="mono">FRE</td><td class="acc"><span class="btn txt">Editar</span><span class="btn txt err">Eliminar</span></td></tr>
+  </tbody></table>
+  <div class="ayuda" style="margin-top:8px">Solo se elimina una calle sin unidades. La clave corta no cambia si la calle ya tiene unidades.</div>
+ </div>
+ <div class="panel dest"><h2>Eliminar la calle Robles</h2>
+  <div>Deja de aparecer aquí y al crear unidades. Se puede crear otra calle con el mismo nombre.</div>
+  <div class="alerta" role="alert" style="margin-top:8px">La calle Robles tiene 3 unidades; no se puede eliminar. Solo se elimina una calle sin unidades.</div>
+  <div class="fila-btn" style="margin-top:16px"><span class="btn" style="outline:2px solid var(--primary);outline-offset:2px">Volver</span><span class="btn cont">Eliminar <span class="tecla">Enter</span></span></div>
+ </div></div>
+ <div class="panel"><h2>Nueva calle</h2><div class="form">
+  <div class="campo"><label>Nombre</label><div class="input"></div></div>
+  <div class="campo"><label>Clave corta (para la clave de la unidad)</label><div class="input"></div></div>
+  <span class="btn cont dis" style="justify-content:center">Agregar calle</span></div></div>
+</div></main></div>
+
+<!-- ===================== FICHA con nota ===================== -->
+<div class="pantalla" id="ficha">
+<nav class="rail"><b>InnovAccess</b><div class="act">Caja</div><div>Solicitudes</div><div>Carga al panel</div><div>Reportes</div><div>Configuración</div></nav>
+<main><div class="barra-movil">InnovAccess · Caja</div>
+<div class="pila">
+ <div class="sup cabecera"><div><div class="ruta"><a>Caja</a> › María Ejemplo</div><h1>María Ejemplo · Residente</h1>
+   <div style="display:flex;gap:6px;align-items:center;min-height:44px"><span style="color:var(--muted)">Unidad</span><span class="mono" style="color:var(--primary);font-size:14px;font-weight:600">UNO-A-102 ›</span></div></div>
+   <div class="acciones-cab" style="display:flex;gap:8px;align-items:center"><span class="btn" style="height:44px">Editar</span><span class="btn cont solo-esc">Cobrar <span class="tecla">F2</span></span><span class="btn" style="width:44px;height:44px;padding:0;justify-content:center">⋮</span></div></div>
+ <section class="nota" role="note" aria-labelledby="nota-et"><svg class="ico" aria-hidden="true"><use href="#nota"/></svg>
+  <div class="cuerpo"><span class="et" id="nota-et">Nota del titular</span><div class="txt">Paga el día 15 con transferencia. El TAG del Versa se reporta perdido seguido: confirmar placas antes de reponer.</div></div>
+  <span class="btn txt" style="height:32px">Editar nota</span></section>
+ <div class="dos">
+  <section class="sup"><div class="sec-h"><h2>Datos</h2></div>
+   <dl class="fdl">
+    <div class="ffila"><dt>Teléfono</dt><dd class="mono">5555550101</dd></div>
+    <div class="ffila"><dt>Residente</dt><dd>Propietario</dd></div>
+    <div class="ffila"><dt>Correo</dt><dd>maria.ejemplo@ejemplo.test</dd></div>
+   </dl></section>
+  <section class="sup"><div class="sec-h"><h2>Vehículos (2)</h2></div>
+   <div class="ffila"><div><b>Nissan Versa</b><div class="mono" style="font-size:14px">ABC-123</div></div></div>
+   <div class="ffila"><div><b>Chevrolet Aveo</b><div class="mono" style="font-size:14px">XYZ-456</div></div></div></section>
+ </div>
+ <section class="sup"><div class="sec-h"><h2>TAGs (2)</h2><span class="btn txt">Agregar TAG</span></div>
+  <div class="ffila"><span class="mono">10000001</span>&nbsp;·&nbsp;Nissan Versa&nbsp;<span class="chip" style="background:#E3F2E8;color:#1B5E34">OK</span></div></section>
+</div>
+<div class="barra solo-movil" style="display:none"><span></span><span class="btn cont" style="flex:1;justify-content:center;height:48px">Cobrar <span class="tecla">F2</span></span></div>
+</main></div>
+
+<!-- ===================== FICHA sin nota ===================== -->
+<div class="pantalla" id="ficha-sin-nota">
+<nav class="rail"><b>InnovAccess</b><div class="act">Caja</div><div>Solicitudes</div><div>Carga al panel</div><div>Reportes</div><div>Configuración</div></nav>
+<main><div class="barra-movil">InnovAccess · Caja</div>
+<div class="pila">
+ <div class="sup cabecera"><div><div class="ruta"><a>Caja</a> › María Ejemplo</div><h1>María Ejemplo · Residente</h1>
+   <div style="display:flex;gap:6px;align-items:center;min-height:44px"><span style="color:var(--muted)">Unidad</span><span class="mono" style="color:var(--primary);font-size:14px;font-weight:600">UNO-A-102 ›</span></div></div>
+   <div style="display:flex;gap:8px;align-items:center"><span class="btn cont">Cobrar <span class="tecla">F2</span></span></div></div>
+ <div class="dos">
+  <section class="sup"><div class="sec-h"><h2>Datos</h2><span class="btn txt" style="outline:2px dashed #6B4E00;outline-offset:1px">Agregar nota</span></div>
+   <dl class="fdl">
+    <div class="ffila"><dt>Teléfono</dt><dd class="mono">5555550101</dd></div>
+    <div class="ffila"><dt>Residente</dt><dd><span class="falta">⚠ Falta dato</span></dd><span class="completar">Completar</span></div>
+    <div class="ffila"><dt>Correo</dt><dd style="color:var(--muted)">Sin correo</dd></div>
+   </dl></section>
+  <section class="sup"><div class="sec-h"><h2>Vehículos (1)</h2></div>
+   <div class="ffila"><div><b>Nissan Versa</b><div class="mono" style="font-size:14px">ABC-123</div></div></div></section>
+ </div>
+</div></main></div>
+
+<!-- ===================== DIÁLOGO nota ===================== -->
+<div class="pantalla" id="dialogo-nota">
+<nav class="rail"><b>InnovAccess</b><div class="act">Caja</div></nav>
+<main><div class="sup cabecera"><div><h1>María Ejemplo · Residente</h1></div></div>
+<div class="velo"><div class="dialogo" role="dialog" aria-labelledby="dn">
+ <div class="t" id="dn"><span class="x" style="display:none">✕</span>Nota de María Ejemplo</div>
+ <div class="b">
+  <div class="ayuda">La ve la caja al cobrar. Para quitarla, borra el texto y guarda.</div>
+  <div class="campo"><label>Nota (máximo 300 caracteres)</label>
+   <div class="input area foco">Paga el día 15 con transferencia. El TAG del Versa se reporta perdido seguido: confirmar placas antes de reponer.|</div>
+   <div class="helper der" aria-live="polite">112 de 300</div></div>
+ </div>
+ <div class="p"><span class="btn">Cancelar</span><span class="btn cont">Guardar</span></div>
+</div></div></main></div>
+
+<!-- ===================== AGREGAR TAG ===================== -->
+<div class="pantalla" id="agregar-tag">
+<nav class="rail"><b>InnovAccess</b><div class="act">Caja</div><div>Solicitudes</div><div>Carga al panel</div><div>Reportes</div><div>Configuración</div></nav>
+<main><div class="barra-movil">InnovAccess · Caja</div>
+<div style="max-width:640px;width:100%"><div class="panel"><div class="form">
+ <div><div class="ruta"><a>Caja</a> › <a>María Ejemplo</a> › Agregar TAG</div><h1>Agregar TAG a María Ejemplo</h1></div>
+ <div class="ayuda" style="font-size:15px">Los TAGs nuevos y sus vehículos nuevos se dan de alta junto con su cobro; si no se confirma, no se guarda nada.</div>
+ <div class="tagbloque" role="group" aria-labelledby="t1"><h3 id="t1">TAG 1</h3>
+  <div class="c2">
+   <div class="campo"><label>Número de TAG 1 (8 dígitos)</label><div class="input mono">10000888</div></div>
+   <div class="campo"><label>Vehículo del TAG 1 (opcional)</label><div class="input">Nuevo vehículo (marca o placas) <span>▾</span></div></div>
+  </div>
+  <div class="c2">
+   <div class="campo"><label>Marca y modelo</label><div class="input err foco"></div><div class="helper err" role="alert">Escribe la marca o las placas, o elige otro vehículo.</div></div>
+   <div class="campo"><label>Placas</label><div class="input err"></div></div>
+  </div>
+ </div>
+ <div class="tagbloque" role="group" aria-labelledby="t2"><h3 id="t2">TAG 2</h3>
+  <div class="c2">
+   <div class="campo"><label>Número de TAG 2 (8 dígitos)</label><div class="input mono">10000889</div></div>
+   <div class="campo"><label>Vehículo del TAG 2 (opcional)</label><div class="input">Nissan Versa · ABC-123 <span>▾</span></div></div>
+  </div>
+ </div>
+ <div><span class="btn txt" style="font-size:15px">+ Agregar otro TAG</span></div>
+ <div class="fila-btn"><span class="btn">Cancelar <span class="tecla">Esc</span></span><span class="btn cont">Cobrar <span class="tecla">Enter</span></span></div>
+</div></div></div></main></div>
+
+<!-- ===================== AGREGAR TAG: menú abierto ===================== -->
+<div class="pantalla" id="agregar-tag-menu">
+<nav class="rail"><b>InnovAccess</b><div class="act">Caja</div><div>Solicitudes</div><div>Carga al panel</div><div>Reportes</div><div>Configuración</div></nav>
+<main><div class="barra-movil">InnovAccess · Caja</div>
+<div style="max-width:640px;width:100%"><div class="panel"><div class="form">
+ <div><div class="ruta"><a>Caja</a> › <a>María Ejemplo</a> › Agregar TAG</div><h1>Agregar TAG a María Ejemplo</h1></div>
+ <div class="ayuda" style="font-size:15px">Los TAGs nuevos y sus vehículos nuevos se dan de alta junto con su cobro; si no se confirma, no se guarda nada.</div>
+ <div class="tagbloque" role="group" aria-labelledby="t1b"><h3 id="t1b">TAG 1</h3>
+  <div class="c2">
+   <div class="campo"><label>Número de TAG 1 (8 dígitos)</label><div class="input mono">10000888</div></div>
+   <div class="campo" style="position:relative"><label>Vehículo del TAG 1 (opcional)</label><div class="input foco">Sin vehículo <span>▾</span></div>
+    <div class="menu" role="listbox" style="position:absolute;top:66px;left:0;z-index:3">
+     <div>Sin vehículo</div><div class="s">Nissan Versa · ABC-123</div><div>Chevrolet Aveo · XYZ-456</div><div class="sep"></div><div>Nuevo vehículo (marca o placas)</div></div></div>
+  </div>
+ </div>
+ <div style="height:120px"></div>
+</div></div></div></main></div>
+
+<!-- ===================== COBRO con nota ===================== -->
+<div class="pantalla" id="cobro">
+<nav class="rail"><b>InnovAccess</b><div class="act">Caja</div><div>Solicitudes</div><div>Carga al panel</div><div>Reportes</div><div>Configuración</div></nav>
+<main><div class="barra-movil">InnovAccess · Caja</div>
+<div class="cobro">
+ <div style="min-width:0;position:relative">
+  <div style="display:flex;justify-content:space-between"><div><div class="ruta"><a>Caja</a> › <a>María Ejemplo</a> › Cobro</div><h1>Cobro</h1></div><span class="btn txt solo-movil" style="display:none">Cancelar</span></div>
+  <div class="sub">Un ticket es de un solo titular. Ya trae sus 2 TAGs que deben, con los meses propuestos.</div>
+  <section class="nota" role="note" aria-labelledby="nota-cobro" style="position:relative;margin-bottom:12px"><svg class="ico" aria-hidden="true"><use href="#nota"/></svg>
+   <div class="cuerpo"><span class="et" id="nota-cobro">Nota del titular</span><div class="txt">Paga el día 15 con transferencia. El TAG del Versa se reporta perdido seguido: confirmar placas antes de reponer.</div></div>
+   <span class="marca">SPEC 004 · nota</span></section>
+  <div style="display:grid;gap:12px">
+   <div class="tarjeta"><div class="lin"><span class="mono">10000001</span><span>Nissan Versa · ABC-123 <span class="chip" style="background:#FFE2CC;color:#8A3B00">MOROSO</span> › <span class="chip" style="background:#E3F2E8;color:#1B5E34">OK</span></span><span class="mono">$400.00</span></div>
+    <div class="ayuda" style="margin-top:8px">Meses: 2 · oct 2026 – nov 2026</div></div>
+   <div class="tarjeta"><div class="lin"><span class="mono">10000002</span><span>Chevrolet Aveo · XYZ-456 <span class="chip" style="background:#E3F2E8;color:#1B5E34">OK</span></span><span class="mono">$200.00</span></div>
+    <div class="ayuda" style="margin-top:8px">Meses: 1 · dic 2026</div></div>
+  </div>
+  <div class="extras" style="position:relative"><span class="marca zona">SPEC 006 · descuento (no tocar)</span>
+   <div class="ayuda">Extras · Agregar TAG nuevo · Porta tag suelto</div>
+   <div class="ayuda">Descuento · Ajuste · Motivo · Método</div></div>
+ </div>
+ <div class="talon solo-esc" style="position:relative"><span class="marca zona">SPEC 006 · talón (no tocar)</span><div class="guil">Vista previa del cobro</div><div class="c">
+  <div class="lin"><span>10000001 · 2 meses</span><span class="mono">$400.00</span></div>
+  <div class="lin"><span>10000002 · 1 mes</span><span class="mono">$200.00</span></div>
+  <div class="lin" style="border-top:1px solid var(--hair);padding-top:8px"><b>Total</b><span class="cifra">$600.00</span></div>
+  <span class="btn cont" style="justify-content:center;margin-top:8px">Confirmar <span class="tecla">Enter</span></span></div></div>
+</div>
+<div class="barra solo-movil" style="display:none"><div><div style="font-size:13px;font-weight:600">Total</div><div class="cifra" style="font-size:24px">$600.00</div></div><span class="btn cont" style="height:48px;min-width:140px;justify-content:center">Confirmar</span></div>
+</main></div>
+
+<script>
+const [id, modo] = location.hash.slice(1).split(':')
+document.getElementById(id || 'calles-lista').classList.add('on')
+if (modo === 'movil') {
+  document.body.classList.add('movil'); document.body.style.width = '360px'; document.body.style.overflow = 'hidden'
+  document.querySelectorAll('.solo-movil').forEach(e => e.style.display = 'flex')
+  document.querySelectorAll('.solo-esc').forEach(e => e.style.display = 'none')
+  document.querySelectorAll('.dialogo .x').forEach(e => e.style.display = 'inline-flex')
+}
+</script>
+</body></html>

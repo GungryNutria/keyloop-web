@@ -91,7 +91,7 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
     await expect(demo).toContainText('Placas:')
     await expect(demo).toContainText('Falta dato')
     await expect(demo.getByRole('button', { name: 'Completar placas del Auto Demo' })).toBeVisible()
-    await expect(page.getByText('Falta dato')).toHaveCount(2) // Tenencia y las placas de Auto Demo
+    await expect(page.getByText('Falta dato')).toHaveCount(2) // Residente y las placas de Auto Demo
     await expect(page.getByText('Placas:')).toHaveCount(1)
     for (const t of await items.allInnerTexts()) expect(t.trim()).not.toMatch(/[·•]$/)
     const antes = await items.allInnerTexts()
