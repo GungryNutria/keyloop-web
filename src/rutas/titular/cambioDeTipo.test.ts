@@ -80,3 +80,48 @@ describe('cobraComo y pideTelefono', () => {
     expect(pideTelefono({ celular: null, telefonoProvisional: true }, 'personal_especial')).toBe(false)
   })
 })
+
+describe('efectosDelCambio en una privada por casa (spec 008, P-15)', () => {
+  const casa = (pagadoHasta: string | null, estado: string) => ({ clave: 'UNO-A-102', pagadoHasta, estado })
+
+  it('a residente, casa en MOROSO: quedan cubiertos con el pagado de la casa y sin adeudo anterior por TAG', () => {
+    const f = ficha('visita_programada', [tag('2026-08', { sinCobro: true, adeudoPrevio: { desde: '2026-09', hasta: '2026-10', meses: 2 } }), tag(null, { sinCobro: true })])
+    expect(efectosDelCambio(f, 'residente', 0, HOY, { destino: casa('2026-11', 'MOROSO'), actual: null })).toEqual([
+      'Sus 2 TAGs quedan cubiertos por la casa UNO-A-102 y toman su pagado hasta: nov 2026.',
+      'No se cobra adeudo anterior por TAG: desde hoy se paga solo la cuota de la casa.',
+      'La casa está en MOROSO: sus TAGs quedan igual y siguen en la siguiente carga al panel. En la carga pasan al grupo de Residente.',
+    ])
+  })
+
+  it('a residente, casa sin pagos y un solo TAG; antes de elegir la unidad, una sola línea', () => {
+    const f = ficha('proveedor', [tag('2026-12')])
+    expect(efectosDelCambio(f, 'residente', 0, HOY, { destino: casa(null, 'SIN_PAGO'), actual: null })).toEqual([
+      'Su TAG queda cubierto por la casa UNO-A-102, que todavía no tiene pagos.',
+      'Queda SIN PAGO y sale de la siguiente carga al panel hasta que se pague la cuota de la casa. En la carga pasa al grupo de Residente.',
+    ])
+    expect(efectosDelCambio(f, 'residente', 0, HOY, { destino: null, actual: null })).toEqual(['Al elegir la unidad verás cómo queda con la cuota de su casa.'])
+    expect(efectosDelCambio(f, 'residente', 0, HOY, { destino: casa('2026-12', 'OK'), actual: null })[1])
+      .toBe('La casa está al corriente: su TAG entra en la siguiente carga al panel. En la carga pasa al grupo de Residente.')
+  })
+
+  it('residente → proveedor: deja la casa con su pagado y paga por TAG; la casa sigue con los demás', () => {
+    const f = ficha('residente', [tag('2026-11'), tag('2026-11')], { tenencia: 'propietario' })
+    expect(efectosDelCambio(f, 'proveedor', 0, HOY, { destino: null, actual: { ...casa('2026-11', 'MOROSO'), otrosResidentes: true } })).toEqual([
+      'Sus 2 TAGs dejan de estar cubiertos por la casa UNO-A-102 y conservan su pagado hasta: nov 2026.',
+      'Desde este mes cada TAG se cobra como Proveedor, con su propia mensualidad.',
+      'La cuota de la casa sigue cubriendo a los demás residentes de UNO-A-102.',
+      'En la carga al panel pasan al grupo de Proveedor.',
+      'Se quita el tipo de residente (Propietario).',
+    ])
+  })
+
+  it('residente → visita (sin cobro): deja la casa y siguen las líneas de siempre', () => {
+    const f = ficha('residente', [tag('2026-11')])
+    expect(efectosDelCambio(f, 'visita_programada', 0, HOY, { destino: null, actual: { ...casa('2026-11', 'OK'), otrosResidentes: false } })).toEqual([
+      'Su TAG deja de estar cubierto por la casa UNO-A-102 y conserva su pagado hasta: nov 2026.',
+      'Su TAG deja de cobrarse desde hoy.',
+      'Su TAG entra en la siguiente carga al panel aunque deba meses, ahora como Visita programada.',
+      'Lo pagado y los tickets emitidos no cambian.',
+    ])
+  })
+})

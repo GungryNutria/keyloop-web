@@ -5,7 +5,7 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import MenuItem from '@mui/material/MenuItem'
 import Typography from '@mui/material/Typography'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
@@ -15,12 +15,17 @@ import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../comp
 import { errorCelular, limpiarCelular, MSG_CELULAR } from '../../lib/validar'
 import { exigir } from '../../sesion/sesion'
 import { SelectorUnidad, type UnidadElegida } from '../alta/Unidad'
-import { mensajeDe, useTarifa } from '../configuracion/datos'
-import { efectosDelCambio, pideTelefono, type TipoTitular } from './cambioDeTipo'
+import { mensajeDe, useConfiguracion, useTarifa } from '../configuracion/datos'
+import { esPorCasa } from '../../lib/casa'
+import { efectosDelCambio, pideTelefono, type CambioEnCasa, type TipoTitular } from './cambioDeTipo'
 import { TENENCIAS } from './campos'
 import { TIPO_TITULAR, type Ficha } from './datos'
 
 const MOTIVO_MAXIMO = 300
+
+/** La ficha de una unidad (con su casa en una privada por casa, spec 008); misma clave que la Ficha de unidad. */
+const useUnidad = (id: string | undefined) =>
+  useQuery({ queryKey: ['unidad', id], queryFn: () => exigir(api.GET('/api/v1/unidades/{id}', { params: { path: { id: id! } } })), enabled: !!id })
 const ID = {
   tipo: 'cambiar-tipo-nuevo',
   unidad: 'cambiar-tipo-unidad',
@@ -60,7 +65,18 @@ export function CambiarTipo({ ficha, periodoEnCurso, onCerrar, onCambiado }: { f
   // Si la ficha se releyó (422 TIPO_SIN_CAMBIO) y el elegido ya es el actual, vuelve a pedirse.
   const elegido = destino && destino !== ficha.tipo ? destino : ''
   const conTelefono = !!elegido && pideTelefono(ficha, elegido)
-  const efectos = elegido ? efectosDelCambio(ficha, elegido, tarifa.data?.mensualPersonalEspecial ?? null, periodoEnCurso) : []
+  // Spec 008 (P-15): en una privada por casa, "Qué cambia" depende de la casa de la unidad elegida o de la que deja.
+  const porCasa = esPorCasa(useConfiguracion().data)
+  const casaDestino = useUnidad(porCasa && elegido === 'residente' ? unidad?.id : undefined).data?.casa
+  const actual = useUnidad(porCasa && ficha.casa ? ficha.casa.unidadId : undefined).data
+  const enCasa: CambioEnCasa | undefined = !porCasa ? undefined : {
+    destino: casaDestino ? { clave: casaDestino.clave, pagadoHasta: casaDestino.pagadoHasta, estado: casaDestino.estadoCobranza } : null,
+    actual: ficha.casa ? {
+      clave: ficha.casa.clave, pagadoHasta: ficha.casa.pagadoHasta, estado: ficha.casa.estadoCobranza,
+      otrosResidentes: !!actual?.titulares.some((t) => t.id !== ficha.id && t.tipo === 'residente' && t.estado === 'activo'),
+    } : null,
+  }
+  const efectos = elegido ? efectosDelCambio(ficha, elegido, tarifa.data?.mensualPersonalEspecial ?? null, periodoEnCurso, enCasa) : []
 
   const cambiar = useMutation({
     mutationFn: (body: components['schemas']['ConvertirTipoDto']) =>

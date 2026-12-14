@@ -17,6 +17,16 @@ export function textoDeRegreso(r: Regreso): string {
   return `${r.numero} regresa a pagado hasta ${mes(r.pagadoHasta)}`
 }
 
+/**
+ * Spec 008 (R-6): si el ticket pagó la cuota de una casa, al anularlo la casa regresa a lo que tenía y sus TAGs con ella:
+ * "La casa UNO-A-102 regresa a pagado hasta nov 2026 y sus TAGs con ella."; `null` si el ticket no lleva cuota.
+ */
+export function textoDeRegresoDeCasa(renglones: { tipo: string; unidadClave?: string; pagadoHastaAnterior?: string | null }[]): string | null {
+  const cuota = renglones.find((r) => r.tipo === 'cuota_unidad' && r.unidadClave)
+  if (!cuota) return null
+  return `La casa ${cuota.unidadClave} ${cuota.pagadoHastaAnterior ? `regresa a pagado hasta ${formatoMes(cuota.pagadoHastaAnterior)}` : 'queda sin pagos'} y sus TAGs con ella.`
+}
+
 export const claveSolicitudes = ['solicitudes'] as const
 
 /** Lista de la privada activa. Cajero: solo las suyas (lo fuerza la API). `mias` es para supervisor y administrador. */

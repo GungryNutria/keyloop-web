@@ -1,0 +1,156 @@
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Typography from '@mui/material/Typography'
+import type { ReactNode } from 'react'
+import type { components } from '../../api/tipos'
+import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
+import { EstadoCobranza } from '../../componentes/Indicadores'
+import { TiraDeMeses } from '../../componentes/TiraDeMeses'
+import { casaDebe } from '../../lib/casa'
+import { formatoMes, formatoMoneda } from '../../lib/formato'
+import { sumarMeses } from '../../lib/meses'
+import { SelectorMeses, TOPE_MESES } from './SelectorMeses'
+
+const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
+
+export type TagCubierto = components['schemas']['TagCubiertoDto']
+
+/** La casa del titular en una privada por casa (spec 008): su cuota sustituye a las tarjetas por TAG de los residentes. */
+export interface CasaDelCobro {
+  clave: string
+  /** "AAAA-MM"; nulo si la casa nunca ha pagado (P-6). */
+  pagadoHasta: string | null
+  estadoActual: string
+  /** Primer mes que se cobraría: el siguiente al pagado por la casa (o el periodo en curso). */
+  desdeMes: string
+  /** Meses propuestos; 0 si el ticket no cobra la cuota por omisión (casa al corriente, D-9). */
+  meses: number
+  precioUnitarioCentavos: number
+  tagsCubiertos: TagCubierto[]
+}
+
+const vehiculoDe = (t: TagCubierto) => [t.vehiculo?.descripcion, t.vehiculo?.placas].filter(Boolean).join(' · ')
+export const NOTA_SIN_PAGOS = 'La casa todavía no tiene pagos: con un TAG nuevo se cobra al menos 1 mes de cuota.'
+
+// Spec 008 (pantalla 4, frames 11 a 17): la tarjeta "Cuota de la casa <clave>". Sin anualidad (P-10); los TAGs cubiertos solo se
+// listan (D-5): sin meses, sin importe y sin Quitar; "Reponer" solo en los del titular que cobra.
+export function CuotaCasaCobro({ casa, meses, hoy, despues, importe, exigeCuota, propios, reponiendo, campoReposicion, onMeses, onReponer }: {
+  casa: CasaDelCobro
+  meses: number
+  /** Periodo en curso de la privada ("AAAA-MM"). */
+  hoy: string
+  /** Cómo queda la casa con este ticket, de la vista previa. */
+  despues: { estadoNuevo: string } | undefined
+  /** Lo que cobra la cuota en este ticket (renglón `cuota_unidad`), o `null` mientras calcula. */
+  importe: number | null
+  /** P-6: la casa no tiene pagos y el ticket vende un TAG: no se baja de 1 mes ni se quita. */
+  exigeCuota: boolean
+  /** Ids de los TAGs del titular que cobra que se pueden reponer. */
+  propios: Set<string>
+  reponiendo: Record<string, string>
+  campoReposicion: (tagId: string, numero: string) => ReactNode
+  onMeses: (n: number) => void
+  onReponer: (tagId: string) => void
+}) {
+  const conCuota = meses > 0
+  const hasta = conCuota ? sumarMeses(casa.desdeMes, meses - 1) : null
+  const idNota = `nota-cuota-${casa.clave}`
+  const idCubiertos = `cubiertos-${casa.clave}`
+  const alCorriente = !casaDebe(casa.estadoActual)
+  const tira = <TiraDeMeses pagadoHasta={casa.pagadoHasta} hoy={hoy} estado={casa.estadoActual as 'OK'} porCobrar={hasta ? { desde: casa.desdeMes, hasta } : null} />
+  const cobrarMeses = () => {
+    onMeses(1)
+    setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Un mes más de cuota"]')?.focus(), 0)
+  }
+  return (
+    <Box
+      role="group"
+      aria-label={`Cuota de la casa ${casa.clave}`}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (!conCuota || (e.target as HTMLElement).closest('input, textarea, select, [role=combobox]')) return
+        if (e.key === 'ArrowUp' && meses < TOPE_MESES) { e.preventDefault(); onMeses(meses + 1) }
+        else if (e.key === 'ArrowDown' && meses > 1) { e.preventDefault(); onMeses(meses - 1) }
+      }}
+      sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, scrollMarginBottom: '200px' }}
+    >
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', md: 'auto minmax(0, 1fr) auto' }, columnGap: 2, rowGap: 1, alignItems: 'center' }}>
+        <span>Cuota de la casa <span style={MONO}>{casa.clave}</span></span>
+        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', justifyContent: { md: 'flex-end' }, gridRow: { xs: 2, md: 1 }, gridColumn: { xs: '1 / -1', md: 2 } }}>
+          <EstadoCobranza estado={casa.estadoActual as 'OK'} />
+          {conCuota && despues && <><span aria-hidden="true">›</span><EstadoCobranza estado={despues.estadoNuevo as 'OK'} /></>}
+        </Box>
+        <span style={{ ...MONO, whiteSpace: 'nowrap', gridRow: 1, gridColumn: -2 }}>{conCuota && importe != null ? formatoMoneda(importe) : '—'}</span>
+      </Box>
+      {conCuota ? (
+        <>
+          <SelectorMeses
+            numero="la cuota de la casa"
+            etiquetas={{ menos: 'Un mes menos de cuota', mas: 'Un mes más de cuota' }}
+            describeMenos={exigeCuota ? idNota : undefined}
+            conAnualidad={false}
+            meses={meses}
+            anual={false}
+            periodo={hasta ? { desde: casa.desdeMes, hasta } : null}
+            tira={tira}
+            onMeses={onMeses}
+            onAnualidad={() => {}}
+          />
+          {exigeCuota && (
+            <Typography id={idNota} role="note" variant="body2" sx={{ mt: 2, px: 2, py: 1.5, border: 1, borderColor: 'text.primary', borderRadius: 1 }}>{NOTA_SIN_PAGOS}</Typography>
+          )}
+          <Box sx={{ mt: 1 }}>
+            <Button variant="text" size="small" disabled={exigeCuota} aria-describedby={exigeCuota ? idNota : undefined} onClick={() => onMeses(0)} aria-label="Quitar la cuota de la casa del ticket">Quitar</Button>
+          </Box>
+        </>
+      ) : (
+        <Box sx={{ mt: 2 }}>
+          {tira}
+          <Typography variant="body2" sx={{ mt: 1 }}>
+            {alCorriente && casa.pagadoHasta ? `Al corriente: pagado hasta ${formatoMes(casa.pagadoHasta)}. ` : `${casa.pagadoHasta ? `Pagado hasta ${formatoMes(casa.pagadoHasta)}` : 'Sin pagos'}. `}
+            No se cobra cuota en este ticket.
+          </Typography>
+          <Button variant="outlined" onClick={cobrarMeses} sx={{ mt: 2, minHeight: { xs: 44, md: 36 } }}>Cobrar meses de cuota</Button>
+        </Box>
+      )}
+
+      <Box sx={{ borderTop: 1, borderColor: 'hairline', mt: 2, pt: 2 }}>
+        <Typography id={idCubiertos} component="h3" sx={{ fontSize: 14, fontWeight: 700 }}>TAGs cubiertos ({casa.tagsCubiertos.length})</Typography>
+        <Typography variant="body2" color="text.secondary">
+          {casa.tagsCubiertos.length > 0 ? 'Se pagan con la cuota de la casa; no llevan meses propios.' : 'Ningún TAG cubierto todavía. El TAG nuevo de este ticket será el primero.'}
+        </Typography>
+        {casa.tagsCubiertos.length > 0 && (
+          <Box component="ul" aria-labelledby={idCubiertos} sx={{ m: 0, mt: 1, p: 0, listStyle: 'none' }}>
+            {casa.tagsCubiertos.map((t) => {
+              const propio = propios.has(t.tagId)
+              const repone = t.tagId in reponiendo
+              return (
+                <Box component="li" key={t.tagId} sx={{ borderTop: 1, borderColor: 'hairline', py: 1 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', minHeight: 40 }}>
+                    <span style={MONO}>{t.numero}</span>
+                    <Typography variant="body2" component="span" sx={{ flex: '1 1 auto', minWidth: 0 }}>
+                      {vehiculoDe(t)}
+                      {!propio && <Box component="span" sx={{ color: 'text.secondary' }}>{vehiculoDe(t) ? ' · ' : ''}de {t.titular}</Box>}
+                    </Typography>
+                    <CubiertoPorCasa />
+                    {/* Las etiquetas quedan en columna aunque la fila no lleve Reponer (TAG de otro titular). */}
+                    {propios.size > 0 && (
+                      <Box sx={{ width: 96, display: 'flex', justifyContent: 'flex-end' }}>
+                        {propio && (
+                          <Button variant="text" size="small" aria-pressed={repone} onClick={() => onReponer(t.tagId)} sx={{ minHeight: { xs: 44, md: 32 } }}>
+                            {repone ? 'No reponer' : 'Reponer'}
+                          </Button>
+                        )}
+                      </Box>
+                    )}
+                  </Box>
+                  {repone && <Box sx={{ mt: 1, mb: 1, maxWidth: { md: 360 } }}>{campoReposicion(t.tagId, t.numero)}</Box>}
+                </Box>
+              )
+            })}
+          </Box>
+        )}
+      </Box>
+    </Box>
+  )
+}
