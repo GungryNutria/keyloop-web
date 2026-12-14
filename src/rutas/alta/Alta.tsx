@@ -23,8 +23,9 @@ import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { NIVELES, TENENCIAS } from '../titular/campos'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
-import { NUMERO_DE_TAG, type AltaPayload, type BorradorAlta, type CrearTitular, type TagNuevo, type VehiculoNuevo } from './datos'
+import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CrearUnidad, SelectorUnidad, type UnidadElegida } from './Unidad'
+import { CamposVehiculoNuevo, MAX_MARCA_MODELO, MAX_PLACAS, SelectorVehiculo } from './VehiculoDelTag'
 
 type Tipo = Ficha['tipo']
 const SIN_COBRO: Tipo[] = ['visita_programada', 'personal_especial']
@@ -274,8 +275,9 @@ export function Alta() {
                 {vehiculos.map((v, i) => (
                   <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr auto' }, gap: 3, alignItems: 'start' }}>
                     <Campo etiqueta={`Marca y modelo del vehículo ${i + 1} (opcional)`} id={`alta-veh-${i}`} value={v.marcaModelo} onChange={(e) => setVehiculos(vehiculos.map((x, k) => (k === i ? { ...x, marcaModelo: e.target.value } : x)))}
-                      error={!!errores[`alta-veh-${i}`]} helperText={errores[`alta-veh-${i}`]} />
-                    <Campo etiqueta={`Placas del vehículo ${i + 1} (opcional)`} value={v.placas} onChange={(e) => setVehiculos(vehiculos.map((x, k) => (k === i ? { ...x, placas: e.target.value } : x)))} error={!!errores[`alta-veh-${i}`]} />
+                      error={!!errores[`alta-veh-${i}`]} helperText={errores[`alta-veh-${i}`]} slotProps={{ htmlInput: { maxLength: MAX_MARCA_MODELO } }} />
+                    <Campo etiqueta={`Placas del vehículo ${i + 1} (opcional)`} value={v.placas} onChange={(e) => setVehiculos(vehiculos.map((x, k) => (k === i ? { ...x, placas: e.target.value } : x)))} error={!!errores[`alta-veh-${i}`]}
+                      slotProps={{ htmlInput: { maxLength: MAX_PLACAS } }} />
                     <Button variant="text" onClick={() => quitarVehiculo(i)} aria-label={`Quitar vehículo ${i + 1}`} sx={{ mt: { xs: 0, md: 6 }, justifySelf: 'start' }}>Quitar</Button>
                   </Box>
                 ))}
@@ -330,11 +332,7 @@ export function Alta() {
   )
 }
 
-/** Un TAG de "Agregar TAG": su número y su vehículo (vacío, el id de uno del titular o `nuevo`). */
-interface TagPorAgregar { numero: string; vehiculo: string; marcaModelo: string; placas: string }
-const TAG_VACIO: TagPorAgregar = { numero: '', vehiculo: '', marcaModelo: '', placas: '' }
-const VEHICULO_NUEVO = 'nuevo'
-const MSG_VEHICULO_NUEVO = 'Escribe la marca o las placas, o elige otro vehículo.'
+const TAG_VACIO: TagConVehiculo = { numero: '', vehiculo: '', marcaModelo: '', placas: '' }
 
 // "Agregar TAG" desde la ficha (SPEC 004, mockups 09 a 11): los números nuevos y sus vehículos nuevos van al cobro,
 // que los da de alta en el ticket; si el cobro no se confirma, no se crea nada.
@@ -342,13 +340,13 @@ export function AgregarTag() {
   const { id = '' } = useParams()
   const navegar = useNavigate()
   const ficha = useFicha(id)
-  const [tags, setTags] = useState<TagPorAgregar[]>([TAG_VACIO])
+  const [tags, setTags] = useState<TagConVehiculo[]>([TAG_VACIO])
   const [errores, setErrores] = useState<Errores>({})
   useEffect(() => enfocarPrimero(errores), [errores])
   if (ficha.isPending) return <Cargando />
   if (ficha.isError) return <ErrorConReintento error={ficha.error} onReintentar={() => void ficha.refetch()} />
   const vehiculosDelTitular = ficha.data.vehiculos
-  const cambiar = (i: number, cambio: Partial<TagPorAgregar>) => setTags(tags.map((x, k) => (k === i ? { ...x, ...cambio } : x)))
+  const cambiar = (i: number, cambio: Partial<TagConVehiculo>) => setTags(tags.map((x, k) => (k === i ? { ...x, ...cambio } : x)))
 
   async function seguir(e: FormEvent) {
     e.preventDefault()
@@ -362,21 +360,12 @@ export function AgregarTag() {
         const dueno = r?.resultados.find((x) => x.tipo === 'tag' && x.exacta)
         if (dueno) nuevos[`agregar-tag-${t.i}`] = `Este TAG ya es de ${dueno.titularNombre ?? 'otro titular'}.`
       }
-      if (t.vehiculo === VEHICULO_NUEVO && !t.marcaModelo.trim() && !t.placas.trim()) nuevos[`agregar-veh-${t.i}`] = MSG_VEHICULO_NUEVO
+      if (faltaVehiculoNuevo(t)) nuevos[`agregar-veh-${t.i}`] = MSG_VEHICULO_NUEVO
     }
     setErrores(nuevos)
     if (Object.keys(nuevos).length > 0) return
     // El vehículo nuevo viaja en el borrador del ticket (`alta.vehiculos` + `vehiculoIndice`): se crea con el cobro.
-    const vehiculos: VehiculoNuevo[] = []
-    const tagsDelAlta: TagNuevo[] = llenos.map((t) => {
-      if (t.vehiculo === VEHICULO_NUEVO) {
-        const marcaModelo = t.marcaModelo.trim()
-        const placas = t.placas.trim()
-        vehiculos.push({ ...(marcaModelo ? { marcaModelo } : {}), ...(placas ? { placas } : {}) })
-        return { numero: t.numero, vehiculoIndice: vehiculos.length - 1 }
-      }
-      return t.vehiculo ? { numero: t.numero, vehiculoId: t.vehiculo } : { numero: t.numero }
-    })
+    const { vehiculos, tags: tagsDelAlta } = tagsConVehiculos(llenos)
     const alta: AltaPayload = { nombre: ficha.data!.nombre, titularId: id, ...(vehiculos.length ? { vehiculos } : {}), tags: tagsDelAlta }
     navegar(`/titular/${id}/cobrar`, { state: { alta } })
   }
@@ -397,22 +386,10 @@ export function AgregarTag() {
                 <Campo etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`agregar-tag-${i}`} autoFocus={i === 0} inputMode="numeric" value={t.numero}
                   onChange={(e) => cambiar(i, { numero: e.target.value.replace(/\D/g, '').slice(0, 8) })}
                   error={!!errores[`agregar-tag-${i}`]} helperText={errores[`agregar-tag-${i}`]} />
-                <Campo etiqueta={`Vehículo del TAG ${i + 1} (opcional)`} select value={t.vehiculo} slotProps={{ select: { displayEmpty: true } }}
-                  onChange={(e) => cambiar(i, { vehiculo: e.target.value })}>
-                  {/* El filete antes de "Nuevo vehículo" va como borde del renglón anterior: un separador dentro del Select sería una opción más. */}
-                  <MenuItem value="" divider={vehiculosDelTitular.length === 0}>Sin vehículo</MenuItem>
-                  {vehiculosDelTitular.map((v, k) => (
-                    <MenuItem key={v.id} value={v.id} divider={k === vehiculosDelTitular.length - 1}>{[v.marcaModelo, v.placas].filter(Boolean).join(' · ') || 'Vehículo sin datos'}</MenuItem>
-                  ))}
-                  <MenuItem value={VEHICULO_NUEVO}>Nuevo vehículo (marca o placas)</MenuItem>
-                </Campo>
+                <SelectorVehiculo etiqueta={`Vehículo del TAG ${i + 1} (opcional)`} valor={t.vehiculo} vehiculos={vehiculosDelTitular} onCambio={(vehiculo) => cambiar(i, { vehiculo })} />
               </Box>
               {t.vehiculo === VEHICULO_NUEVO && (
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 3, alignItems: 'start' }}>
-                  <Campo etiqueta="Marca y modelo" id={`agregar-veh-${i}`} value={t.marcaModelo} onChange={(e) => cambiar(i, { marcaModelo: e.target.value })}
-                    error={!!errores[`agregar-veh-${i}`]} helperText={errores[`agregar-veh-${i}`]} />
-                  <Campo etiqueta="Placas" value={t.placas} onChange={(e) => cambiar(i, { placas: e.target.value })} error={!!errores[`agregar-veh-${i}`]} />
-                </Box>
+                <CamposVehiculoNuevo id={`agregar-veh-${i}`} marcaModelo={t.marcaModelo} placas={t.placas} error={errores[`agregar-veh-${i}`]} onCambio={(c) => cambiar(i, c)} />
               )}
             </Box>
           ))}

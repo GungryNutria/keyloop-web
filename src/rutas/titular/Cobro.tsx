@@ -3,7 +3,6 @@ import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
 import CircularProgress from '@mui/material/CircularProgress'
 import FormControlLabel from '@mui/material/FormControlLabel'
-import MenuItem from '@mui/material/MenuItem'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
@@ -29,7 +28,8 @@ import { exigir } from '../../sesion/sesion'
 import { esSinTarifa, mensajeDe, useConfiguracion, useTarifa, type MetodoPago } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
-import { NUMERO_DE_TAG, type AltaPayload } from '../alta/datos'
+import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type TagConVehiculo } from '../alta/datos'
+import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
 import { useDuenosDeTags, useFicha, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
 import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type DescuentoAplicado, type TagElegible } from './descuento'
 import { DialogoDescuento } from './DialogoDescuento'
@@ -54,8 +54,9 @@ interface Fila {
   anualidad: { desde: string; hasta: string }
   /** Meses vencidos que van antes de la anualidad (REQ-59); sin ellos la API responde 422 ADEUDO_PENDIENTE. */
   vencidas: { desde: string; meses: number } | null
-  /** Solo en la tarjeta de un TAG nuevo de un titular existente (FX-4): el número se escribe en la tarjeta. */
-  nuevo?: { vehiculoId: string; porta: boolean }
+  /** Solo en la tarjeta de un TAG nuevo de un titular existente (FX-4): el número se escribe en la tarjeta. El vehículo es
+   * vacío, el id de uno del titular o `VEHICULO_NUEVO` con su marca y placas (SPEC 004): se crea con el ticket. */
+  nuevo?: Omit<TagConVehiculo, 'numero'> & { porta: boolean }
 }
 
 const filaDe = (r: Propuesta['renglones'][number]): Fila => ({
@@ -255,6 +256,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     }
   }
   const incompleto = entradas.some((e) => estadoDe(e) !== 'ok')
+  const conVehiculo = (f: Fila): TagConVehiculo => ({ ...f.nuevo!, numero: f.numero })
+  // Vehículo nuevo sin marca ni placas: no viaja en la vista previa y no deja confirmar (mismo mensaje que "Agregar TAG").
+  const faltaVehiculo = nuevos.some((f) => faltaVehiculoNuevo(conVehiculo(f)))
   // Vacío o a medias, la vista previa calcula igual y marca el renglón "sin número"; con 8 dígitos el servidor valida dueño y repetido,
   // así que hasta que se sepa que están libres no se pregunta.
   const sinCalculo = entradas.some((e) => { const st = estadoDe(e); return st !== 'ok' && st !== 'vacio' && st !== 'parcial' })
@@ -278,7 +282,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     const portas = nv.filter((f) => f.nuevo!.porta).length + (portaTag ? 1 : 0)
     const alAlta = alta
       ? { ...(alta.titular ? { titular: alta.titular } : {}), ...(alta.vehiculos?.length ? { vehiculos: alta.vehiculos } : {}), tags: alta.tags }
-      : nv.length ? { tags: nv.map((f) => ({ numero: f.numero, ...(f.nuevo!.vehiculoId ? { vehiculoId: f.nuevo!.vehiculoId } : {}) })) } : null
+      : nv.length ? (() => { const a = tagsConVehiculos(nv.map(conVehiculo)); return { ...(a.vehiculos.length ? { vehiculos: a.vehiculos } : {}), tags: a.tags } })() : null
     const cantidadNuevos = alta ? (nuevoTag ? alta.tags.length : 0) : nv.length
     return {
       ...(titularId ? { titularId } : {}),
@@ -373,10 +377,15 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
 
   // Con un número vacío o inválido no se guarda: el foco va al primer campo pendiente y el mensaje dice qué falta (FX-4 paso 4).
   const intentarConfirmar = () => {
-    if (incompleto) {
+    if (incompleto || faltaVehiculo) {
       setIntento(true)
-      const primero = entradas.find((e) => { const st = estadoDe(e); return st !== 'ok' && st !== 'buscando' })
-      if (primero) document.getElementById(`numero-${primero.id}`)?.focus()
+      // El primer campo pendiente en el orden de las tarjetas: el número y, después, la marca del vehículo nuevo.
+      const pendientes = filas.flatMap((f) => {
+        const entrada = entradas.find((e) => e.id === (f.nuevo ? f.clave : `repone-${f.tagId}`))
+        const numero = entrada && estadoDe(entrada) !== 'ok' && estadoDe(entrada) !== 'buscando' ? [`numero-${entrada.id}`] : []
+        return [...numero, ...(f.nuevo && faltaVehiculoNuevo(conVehiculo(f)) ? [`vehiculo-${f.clave}`] : [])]
+      })
+      if (pendientes[0]) document.getElementById(pendientes[0])?.focus()
       return
     }
     if (vista && !calculando && !vistaPrevia.isError && !confirmar.isPending) confirmar.mutate()
@@ -445,7 +454,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     const clave = `nuevo-${contadorNuevos.current++}`
     setFilas((fs) => [...fs, {
       clave, tagId: null, altaIndice: null, numero: '', estadoActual: 'SIN_PAGO', original: 'mensual', esquema: 'mensual', desdeMes: hoy, meses: 1,
-      vigenteHasta: '', anualidad: { desde: hoy, hasta: sumarMeses(hoy, 11) }, vencidas: null, nuevo: { vehiculoId: '', porta: false },
+      vigenteHasta: '', anualidad: { desde: hoy, hasta: sumarMeses(hoy, 11) }, vencidas: null, nuevo: { vehiculo: '', marcaModelo: '', placas: '', porta: false },
     }])
   }
   const cambiarNuevo = (i: number, cambio: Partial<NonNullable<Fila['nuevo']>>) => setFilas((fs) => fs.map((f, k) => (k === i ? { ...f, nuevo: { ...f.nuevo!, ...cambio } } : f)))
@@ -482,8 +491,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             const entrada = f.nuevo ? { id: f.clave, numero: f.numero } : repone ? { id: `repone-${f.tagId}`, numero: reponiendo[f.tagId!]! } : null
             const errorNumero = entrada ? textoDeNumero(entrada) : null
             const posicionNuevo = f.nuevo ? nuevos.indexOf(f) + 1 : 0
-            const elegido = f.nuevo ? ficha?.vehiculos.find((v) => v.id === f.nuevo!.vehiculoId) : undefined
+            const elegido = !f.nuevo ? undefined
+              : f.nuevo.vehiculo === VEHICULO_NUEVO ? { marcaModelo: f.nuevo.marcaModelo.trim(), placas: f.nuevo.placas.trim() }
+              : ficha?.vehiculos.find((v) => v.id === f.nuevo!.vehiculo)
             const vehiculo = f.nuevo ? vehiculoDeTag(elegido && { descripcion: elegido.marcaModelo, placas: elegido.placas }) : vehiculoDeTag(ficha?.tags.find((t) => t.id === f.tagId)?.vehiculo)
+            const errorVehiculo = f.nuevo && intento && faltaVehiculoNuevo(conVehiculo(f)) ? MSG_VEHICULO_NUEVO : undefined
             const hasta = f.esquema === 'mensual' && f.desdeMes && f.meses > 0 ? sumarMeses(f.desdeMes, f.meses - 1) : null
             const tira = <TiraDeMeses pagadoHasta={tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={f.estadoActual as 'OK'} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? f.anualidad : null} />
             // El campo del número: el de un TAG nuevo y el de la reposición son el mismo (FX-4 y FX-5). Enter sin número no guarda.
@@ -529,11 +541,13 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                 {f.nuevo && (
                   <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr) auto' }, gap: 2, alignItems: 'start', mt: 2 }}>
                     {campoNumero}
-                    <Campo etiqueta="Vehículo (opcional)" select value={f.nuevo.vehiculoId} slotProps={{ select: { displayEmpty: true } }} onChange={(e) => cambiarNuevo(i, { vehiculoId: e.target.value })}>
-                      <MenuItem value="">Sin vehículo</MenuItem>
-                      {(ficha?.vehiculos ?? []).map((v) => <MenuItem key={v.id} value={v.id}>{[v.marcaModelo, v.placas].filter(Boolean).join(' · ') || 'Vehículo sin datos'}</MenuItem>)}
-                    </Campo>
+                    <SelectorVehiculo etiqueta="Vehículo (opcional)" valor={f.nuevo.vehiculo} vehiculos={ficha?.vehiculos ?? []} onCambio={(vehiculo) => cambiarNuevo(i, { vehiculo })} />
                     <Button variant="text" size="small" onClick={() => { setFilas((fs) => fs.filter((_, k) => k !== i)); botonAgregar.current?.focus({ preventScroll: true }) }} aria-label={`Quitar el TAG nuevo ${posicionNuevo} del ticket`} sx={{ mt: { md: 3.5 } }}>Quitar</Button>
+                    {/* Marca bajo Número y Placas bajo Vehículo: misma rejilla, mismo gap y mismo corte en md que la fila de arriba.
+                        Quitar va antes en el DOM para que el orden de tabulación siga al visual. */}
+                    {f.nuevo.vehiculo === VEHICULO_NUEVO && (
+                      <CamposVehiculoNuevo enRejillaDelPadre id={`vehiculo-${f.clave}`} marcaModelo={f.nuevo.marcaModelo} placas={f.nuevo.placas} error={errorVehiculo} onCambio={(c) => cambiarNuevo(i, c)} />
+                    )}
                   </Box>
                 )}
                 {repone && <Box sx={{ mt: 2, maxWidth: { md: 360 } }}>{campoNumero}</Box>}
@@ -633,7 +647,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         numeroNuevoTag={alta ? alta.tags.map((t) => t.numero).join(', ') : nuevos.map((f) => f.numero).join(', ')}
         numerosReposicion={Object.keys(reponiendo).map((id) => filas.find((f) => f.tagId === id)?.numero ?? '')}
         efectos={Object.entries(reponiendo).filter(([, n]) => NUMERO_DE_TAG.test(n)).map(([id, n]) => `Al confirmar: ${n} queda activo y ${filas.find((f) => f.tagId === id)?.numero ?? ''} se cancela (sale en la siguiente carga; sácalo a mano de los paneles si no se espera a la carga).`)}
-        puedeIntentar={incompleto}
+        puedeIntentar={incompleto || faltaVehiculo}
         descuento={resumenDescuento && { etiqueta: resumenDescuento.etiqueta, montoCentavos: montoDescuento, onEditar: () => setDialogoDescuento(true), onQuitar: quitarDescuento }}
       />
     </Box>
@@ -663,7 +677,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ '@media (max-height: 359.95px)': { display: 'none' } }}>{sinFactura}</Typography>
           </Box>
-          <Button variant="contained" disabled={(!vista && !incompleto) || calculando || confirmar.isPending || vistaPrevia.isError} onClick={intentarConfirmar} sx={{ minHeight: 48, minWidth: 140, flexShrink: 0 }}>
+          <Button variant="contained" disabled={(!vista && !incompleto && !faltaVehiculo) || calculando || confirmar.isPending || vistaPrevia.isError} onClick={intentarConfirmar} sx={{ minHeight: 48, minWidth: 140, flexShrink: 0 }}>
             {confirmar.isPending ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : errorDeRed ? 'Reintentar' : 'Confirmar'}
           </Button>
         </Box>
