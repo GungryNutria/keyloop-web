@@ -1,0 +1,50 @@
+# AGENTS.md
+
+## Purpose
+Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG en privadas. Consume `keyloop-api` por el mismo origen (`/api`). Nunca lleva datos reales: pruebas solo con el escenario ficticio F1.
+
+## Repo map
+- `src/api/` — cliente `openapi-fetch` con middleware (401/409), errores de la API y `tipos.ts` (generado).
+- `src/sesion/` — sesión, privada activa y navegación por rol.
+- `src/rutas/` — `router.tsx` y pantallas por dominio; hooks de datos en `rutas/*/datos.ts`.
+- `src/componentes/` — UI compartida. `src/lib/` — utilidades puras. `src/tema/` — tema MUI y tokens.
+- `e2e/` — Playwright con API simulada (`api-falsa.ts`); `e2e/real/` contra la API real con F1 (ver README).
+- `scripts/` — `api-tipos.mjs` (genera tipos) y `verificar-textos-dist.mjs` (textos prohibidos en `dist/`).
+
+## Commands
+- Instalar: `npm ci` (Node >=22.12; CI usa 24)
+- Dev: `npm run dev` (`/api` va a la API local; ver README)
+- Build: `npm run build` (`tsc -b && vite build`)
+- Typecheck: `npm run typecheck` · Lint: `npm run lint`
+- Test (targeted): `npx vitest run <ruta>` · Test (full): `npm test`
+- E2E (targeted): `npx playwright test e2e/<spec>.spec.ts` (la primera vez: `npx playwright install chromium`)
+- Tipos de la API: `npm run api:tipos -- <url o archivo openapi.json>`
+
+## Required checks
+| Check | CI job | Local command | Owner |
+|---|---|---|---|
+| lint, tipos, Vitest, build | `calidad` | `npm run lint && npm run typecheck && npm test && npm run build` | specialist |
+| textos prohibidos en dist/ | `calidad` | `VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true node scripts/verificar-textos-dist.mjs dist` (tras `npm run build`) | specialist |
+| E2E Playwright y axe (API simulada) | `e2e` | `npx playwright test <lista de specs de ci.yml>` | Tester |
+| gitleaks (historial completo) | `gitleaks` | n/a | CI-only |
+
+## Conventions
+- Todo en español: archivos, símbolos, rutas y textos de UI (es-MX, zona America/Monterrey). Los errores se muestran con el `mensaje` de la API.
+- Componentes PascalCase `.tsx`, utilidades camelCase `.ts`, pruebas unitarias co-ubicadas `*.test.ts(x)`.
+- Datos: TanStack Query + `exigir(api.METHOD('/api/v1/...'))` (`exigir` en `src/sesion/sesion.ts`, `api` en `src/api/cliente.ts`).
+- Puerta de diseño: las pantallas se construyen solo con el diseño aprobado.
+- Ramas: `feat/NNN-tN-<slug>` y `ci/NNN-<slug>` (NNN = spec, tN = tarea); también hay ramas sin número (`fix/cobro-movil`, `feat/campos-opcionales`). PRs a `develop`; `main` es producción.
+- Commits: Conventional Commits en español con scope, citando REQ/AC/T-n (`feat(ticket): … (REQ-51, AC-50)`).
+
+## Gotchas
+- `src/api/tipos.ts` es generado (ESLint lo ignora) → Do instead: regenéralo con `npm run api:tipos` desde el `openapi.json` de keyloop-api y cita en el commit la rama/commit de origen; nunca lo edites a mano.
+- `ci.yml` corre una lista explícita de specs e2e; un spec nuevo no corre en CI por sí solo → Do instead: agrégalo a la lista del job `e2e` en la misma PR.
+- `npm run test:e2e` corre todo `e2e/`, incluido `e2e/real/`, que exige la API real con F1 sembrado → Do instead: corre los specs de API simulada por ruta, o `e2e/real` solo con la API levantada (README).
+- `fetch` crudo (PDF de tickets, logo, `lib/descarga.ts`) queda fuera del tipado y del middleware 401/409 → Do instead: usa el cliente tipado `api`; para binarios reutiliza `descargarArchivo` y no agregues `fetch` crudo nuevo.
+- Un texto prohibido en el bundle rompe `calidad` cuando sus variables están activas → Do instead: corre `verificar-textos-dist.mjs` con `VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true` sobre `dist/` antes de abrir PR.
+- TypeScript está fijado en ~5.9 (typescript-eslint y openapi-typescript no soportan 6/7) → Do instead: no lo subas sin confirmar soporte de ambos.
+
+## Review
+- Textos de UI en español y sin datos reales; pantallas nuevas con diseño aprobado.
+- Cambios de contrato vía `api:tipos`, no a mano; nada de `fetch` crudo nuevo sin justificación.
+- Spec e2e nuevo añadido a la lista de `ci.yml`.
