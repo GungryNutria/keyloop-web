@@ -28,7 +28,7 @@ import { useAviso } from '../../componentes/Avisos'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { Ruta } from '../../componentes/Ruta'
 import { exigir, useSesion } from '../../sesion/sesion'
-import { mensajeDe } from '../configuracion/datos'
+import { mensajeDe, useConfiguracion } from '../configuracion/datos'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoAdministrativo, EstadoCobranza } from '../../componentes/Indicadores'
@@ -38,7 +38,6 @@ import { Tecla } from '../../componentes/Tecla'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import { formatoAdeudo, formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { useAnchoMinimo, useBajoMd, useBajoSm } from '../../lib/medidas'
-import { mesDeHoy } from '../../lib/meses'
 import { colores } from '../../tema/tokens'
 import { useAtajo } from '../shell/Shell'
 import { CambiarTipo } from './CambiarTipo'
@@ -192,7 +191,7 @@ export function FichaTitular() {
     mutationFn: ({ vid, d }: { vid: string; d: components['schemas']['CompletarVehiculoDto'] }) => exigir(api.POST('/api/v1/vehiculos/{id}/completar', { params: { path: { id: vid } }, body: d })),
     onSuccess: (nueva) => clientes.setQueryData(['titular', id], nueva),
   })
-  const hoy = mesDeHoy()
+  const config = useConfiguracion()
   const bajoMd = useBajoMd()
   const bajoSm = useBajoSm()
   // La tabla de TAGs (6 columnas) no cabe por debajo de 1280 px: hasta ahí, tarjetas (UX-D7).
@@ -200,16 +199,20 @@ export function FichaTitular() {
   const sinTagGuardado = !!(useLocation().state as { sinTag?: boolean } | null)?.sinTag
   const puedeCobrar = !!ficha.data && ficha.data.estado === 'activo' && ficha.data.tags.some((t) => t.estadoAdmin === 'activo' && !t.sinCobro)
   // Sin esperar a que cargue la ficha: la pantalla de cobro trae su propia propuesta y avisa si no hay nada que cobrar.
-  const cargada = !!ficha.data
+  // La ficha se pinta cuando llegan ella y la configuración (el periodo en curso de la tira); antes no hay botón que enfocar.
+  const cargada = !!ficha.data && !!config.data
   // Recién guardado sin TAG (FX-9): el foco queda en Agregar TAG, la acción que sigue.
   useEffect(() => {
     if (sinTagGuardado && cargada) document.querySelector<HTMLElement>('[data-accion-principal]')?.focus()
   }, [sinTagGuardado, cargada])
   useAtajo('cobrar', () => { if (!ficha.data || puedeCobrar) navegar(`/titular/${id}/cobrar`) })
 
-  if (ficha.isPending) return <Cargando />
+  if (ficha.isPending || config.isPending) return <Cargando />
   if (ficha.isError) return <ErrorConReintento error={ficha.error} onReintentar={() => void ficha.refetch()} />
+  if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   const f = ficha.data
+  // El periodo en curso lo da la API anclado al día de inicio de la privada, no el reloj de la caja (spec 007, R-7).
+  const hoy = config.data.periodoEnCurso
 
   const puedeCompletar = f.estado === 'activo'
   // REQ-21: "TAGs" lleva los activos y los SACADOS (y el legado pendiente); los CANCELADOS van aparte.
@@ -523,7 +526,7 @@ export function FichaTitular() {
           placeholder="Por qué se da de baja" cargando={baja.isPending} error={mensajeDe(baja.error)} onConfirmar={(m) => baja.mutate(m)} onCerrar={() => setAccion(null)} />
       )}
       {accion === 'tipo' && (
-        <CambiarTipo ficha={f} onCerrar={() => { setAccion(null); aMasAcciones() }}
+        <CambiarTipo ficha={f} periodoEnCurso={hoy} onCerrar={() => { setAccion(null); aMasAcciones() }}
           onCambiado={(nueva) => {
             clientes.setQueryData(['titular', id], nueva)
             setAccion(null)

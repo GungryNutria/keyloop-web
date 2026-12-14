@@ -13,7 +13,6 @@ import type { components } from '../../api/tipos'
 import { Campo } from '../../componentes/Campo'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { errorCelular, limpiarCelular, MSG_CELULAR } from '../../lib/validar'
-import { mesDeHoy } from '../../lib/meses'
 import { exigir } from '../../sesion/sesion'
 import { SelectorUnidad, type UnidadElegida } from '../alta/Unidad'
 import { mensajeDe, useTarifa } from '../configuracion/datos'
@@ -41,8 +40,9 @@ function enfocarPrimero(errores: Errores) {
   if (primero) setTimeout(() => document.getElementById(ID[primero])?.focus(), 0)
 }
 
-/** "Cambiar tipo de X" (SPEC 005, R-9; mockups 03 a 09): solo lo abre el administrador desde "Más acciones". */
-export function CambiarTipo({ ficha, onCerrar, onCambiado }: { ficha: Ficha; onCerrar: () => void; onCambiado: (f: Ficha) => void }) {
+/** "Cambiar tipo de X" (SPEC 005, R-9; mockups 03 a 09): solo lo abre el administrador desde "Más acciones".
+ * `periodoEnCurso` es el de `GET /configuracion` (spec 007, R-7), no el reloj de la caja. */
+export function CambiarTipo({ ficha, periodoEnCurso, onCerrar, onCambiado }: { ficha: Ficha; periodoEnCurso: string; onCerrar: () => void; onCambiado: (f: Ficha) => void }) {
   const clientes = useQueryClient()
   const unidadActual = ficha.unidad ? { id: ficha.unidad.id, clave: ficha.unidad.clave } : null
   const [destino, setDestino] = useState<TipoTitular | ''>('')
@@ -60,7 +60,7 @@ export function CambiarTipo({ ficha, onCerrar, onCambiado }: { ficha: Ficha; onC
   // Si la ficha se releyó (422 TIPO_SIN_CAMBIO) y el elegido ya es el actual, vuelve a pedirse.
   const elegido = destino && destino !== ficha.tipo ? destino : ''
   const conTelefono = !!elegido && pideTelefono(ficha, elegido)
-  const efectos = elegido ? efectosDelCambio(ficha, elegido, tarifa.data?.mensualPersonalEspecial ?? null, mesDeHoy()) : []
+  const efectos = elegido ? efectosDelCambio(ficha, elegido, tarifa.data?.mensualPersonalEspecial ?? null, periodoEnCurso) : []
 
   const cambiar = useMutation({
     mutationFn: (body: components['schemas']['ConvertirTipoDto']) =>

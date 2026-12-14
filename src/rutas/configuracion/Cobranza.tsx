@@ -2,7 +2,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { api } from '../../api/cliente'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
@@ -10,52 +10,77 @@ import { Panel, PanelConfirmar } from '../../componentes/Panel'
 import { useAviso } from '../../componentes/Avisos'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe, useConfiguracion } from './datos'
+import { cambiosDeCobranza, diaValido, textoAviso, textoPeriodo, type ValoresCobranza } from './textosCobranza'
 
 const entero = (t: string) => (/^\d+$/.test(t.trim()) ? Number(t) : null)
+const NUMERO_A_LA_DERECHA = { style: { textAlign: 'right' } } as const
 
-// Captura B6. El conteo de TAGs que cambian de estado (D-7) llega en la E2 con `POST /configuracion/impacto`.
-function FormCobranza({ gracia, aviso }: { gracia: number; aviso: number }) {
+const ADVERTENCIA_DIA = (dia: number) => ({
+  titulo: 'Cambiar el día mueve los vencimientos al instante.',
+  cuerpo: `Al guardar, el vencimiento, el aviso, la morosidad y la suspensión de todos los TAGs de esta privada se cuentan desde el día ${dia}. Lo pagado no se toca: cada TAG sigue pagado hasta el mismo periodo, pero algunos pueden cambiar de estado y entrar o salir de la carga al panel.`,
+})
+
+// Captura B6 y spec 007. El conteo de TAGs que cambian de estado (D-7) llega en la E2 con `POST /configuracion/impacto`.
+function FormCobranza({ guardado, periodoEnCurso }: { guardado: ValoresCobranza; periodoEnCurso: string }) {
   const clientes = useQueryClient()
-  const [g, setG] = useState(String(gracia))
-  const [a, setA] = useState(String(aviso))
+  const [d, setD] = useState(String(guardado.diaInicioPeriodo))
+  const [g, setG] = useState(String(guardado.mesesGracia))
+  const [a, setA] = useState(String(guardado.diasAviso))
   const [revisando, setRevisando] = useState(false)
   const avisar = useAviso()
+  const idDia = useId()
+  const idAyudaDia = useId()
+  const dn = diaValido(d)
   const gn = entero(g)
   const an = entero(a)
-  const cambia = (gn !== null && gn !== gracia) || (an !== null && an !== aviso)
+  const valido = dn !== null && gn !== null && an !== null
+  const cambios = valido ? cambiosDeCobranza(guardado, { diaInicioPeriodo: dn, mesesGracia: gn, diasAviso: an }) : []
+  const cambiaDia = cambios.find((c) => c.clave === 'diaInicioPeriodo')
+  // Los textos se leen con el borrador; si el día escrito no es válido, con el guardado.
+  const dia = dn ?? guardado.diaInicioPeriodo
 
   const guardar = useMutation({
-    mutationFn: () => exigir(api.PATCH('/api/v1/configuracion', { body: { mesesGracia: gn!, diasAviso: an! } })),
+    // Solo viajan los campos que cambian: la bitácora de la API registra antes/después de esos.
+    mutationFn: () => exigir(api.PATCH('/api/v1/configuracion', { body: Object.fromEntries(cambios.map((c) => [c.clave, c.despues])) as Partial<ValoresCobranza> })),
     onSuccess: () => { void clientes.invalidateQueries({ queryKey: ['configuracion'] }); setRevisando(false); avisar('Cobranza guardada. Solo cambia esta privada.') },
   })
+  const editar = (fijar: (v: string) => void) => (e: { target: { value: string } }) => { fijar(e.target.value); setRevisando(false) }
 
   return (
     <Box sx={{ display: 'grid', gap: 4, maxWidth: 640 }}>
       <Panel titulo="Cobranza">
-        <Box sx={{ display: 'flex', gap: 3 }}>
+        <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>
+          <Box sx={{ width: { xs: '100%', md: 200 } }}>
+            <Campo id={idDia} etiqueta="Día de inicio del periodo" type="number" value={d} error={dn === null} helperText={dn === null ? 'Escribe un día del 1 al 28.' : undefined}
+              onChange={editar(setD)}
+              slotProps={{ htmlInput: { ...NUMERO_A_LA_DERECHA, min: 1, max: 28, 'aria-describedby': dn === null ? `${idDia}-helper-text ${idAyudaDia}` : idAyudaDia } }} />
+          </Box>
           <Box sx={{ width: { xs: '100%', md: 160 } }}>
             <Campo etiqueta="Meses de gracia" type="number" value={g} error={gn === null} helperText={gn === null ? 'Escribe un entero, 0 o más.' : undefined}
-              onChange={(e) => { setG(e.target.value); setRevisando(false)}} slotProps={{ htmlInput: { style: { textAlign: 'right' } } }} />
+              onChange={editar(setG)} slotProps={{ htmlInput: NUMERO_A_LA_DERECHA }} />
           </Box>
           <Box sx={{ width: { xs: '100%', md: 160 } }}>
             <Campo etiqueta="Días de aviso" type="number" value={a} error={an === null} helperText={an === null ? 'Escribe un entero, 0 o más.' : undefined}
-              onChange={(e) => { setA(e.target.value); setRevisando(false)}} slotProps={{ htmlInput: { style: { textAlign: 'right' } } }} />
+              onChange={editar(setA)} slotProps={{ htmlInput: NUMERO_A_LA_DERECHA }} />
           </Box>
         </Box>
-        <Typography sx={{ mt: 3 }}>
-          Con {gn ?? gracia} {gn === 1 ? 'mes' : 'meses'} de gracia, un TAG con {gn === 0 ? 'cualquier' : `hasta ${gn ?? gracia}`} {gn === 1 ? 'mes' : 'meses'} de atraso queda en MOROSO y sigue en la carga; con más atraso pasa a SUSPENDER y sale.
-        </Typography>
+        <Typography id={idAyudaDia} sx={{ mt: 3 }}>{textoPeriodo(dia, periodoEnCurso)}</Typography>
         <Typography sx={{ mt: 2 }}>
-          Con {an ?? aviso} días de aviso, un TAG que vence este mes o en los próximos {an ?? aviso} días queda en AVISAR.
+          Con {gn ?? guardado.mesesGracia} {gn === 1 ? 'mes' : 'meses'} de gracia, un TAG con {gn === 0 ? 'cualquier' : `hasta ${gn ?? guardado.mesesGracia}`} {gn === 1 ? 'mes' : 'meses'} de atraso queda en MOROSO y sigue en la carga; con más atraso pasa a SUSPENDER y sale.
         </Typography>
-        <Button variant="contained" sx={{ mt: 3 }} disabled={gn === null || an === null || !cambia} onClick={() => setRevisando(true)}>
+        <Typography sx={{ mt: 2 }}>{textoAviso(an ?? guardado.diasAviso, dia)}</Typography>
+        <Button variant="contained" sx={{ mt: 3 }} disabled={cambios.length === 0} onClick={() => setRevisando(true)}>
           Revisar cambio
         </Button>
       </Panel>
-      {revisando && gn !== null && an !== null && (
+      {revisando && cambios.length > 0 && (
         <PanelConfirmar
-          titulo={`Confirmar cambio: ${gn !== gracia ? `meses de gracia de ${gracia} a ${gn}` : `días de aviso de ${aviso} a ${an}`}`}
-          nota="Cambia el estado de cobranza de los TAGs de esta privada y, con él, quién entra a la carga al panel. Solo cambia esta privada."
+          titulo={cambios.length === 1
+            ? `Confirmar cambio: ${cambios[0]!.etiqueta.toLowerCase()} de ${cambios[0]!.antes} a ${cambios[0]!.despues}`
+            : `Confirmar ${cambios.length} cambios`}
+          filas={cambios.length > 1 ? cambios.map((c) => [c.etiqueta, `de ${c.antes} a ${c.despues}`]) : undefined}
+          advertencia={cambiaDia ? ADVERTENCIA_DIA(cambiaDia.despues) : undefined}
+          nota={cambiaDia ? 'Solo cambia esta privada.' : 'Cambia el estado de cobranza de los TAGs de esta privada y, con él, quién entra a la carga al panel. Solo cambia esta privada.'}
           cargando={guardar.isPending}
           error={mensajeDe(guardar.error)}
           onConfirmar={() => guardar.mutate()}
@@ -70,5 +95,12 @@ export function Cobranza() {
   const config = useConfiguracion()
   if (config.isPending) return <Cargando />
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
-  return <FormCobranza key={config.dataUpdatedAt} gracia={config.data.mesesGracia} aviso={config.data.diasAviso} />
+  const c = config.data
+  return (
+    <FormCobranza
+      key={config.dataUpdatedAt}
+      guardado={{ diaInicioPeriodo: c.diaInicioPeriodo, mesesGracia: c.mesesGracia, diasAviso: c.diasAviso }}
+      periodoEnCurso={c.periodoEnCurso}
+    />
+  )
 }
