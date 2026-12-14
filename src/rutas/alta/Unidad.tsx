@@ -17,7 +17,14 @@ export interface UnidadElegida {
 }
 
 // Campo "Unidad (obligatoria)" de la captura B1: se busca por clave o texto ("torre b 204") entre las unidades existentes.
-export function SelectorUnidad({ elegida, onElegir, error }: { elegida: UnidadElegida | null; onElegir: (u: UnidadElegida | null) => void; error?: string }) {
+// También lo usa "Cambiar tipo" (SPEC 005), que no crea unidades: de ahí el `id` y el texto sin resultados propios.
+export function SelectorUnidad({ elegida, onElegir, error, id = 'alta-unidad', sinResultados = 'Ninguna unidad coincide. Créala a la derecha.' }: {
+  elegida: UnidadElegida | null
+  onElegir: (u: UnidadElegida | null) => void
+  error?: string
+  id?: string
+  sinResultados?: string
+}) {
   const [texto, setTexto] = useState('')
   const [consulta, setConsulta] = useState('')
   useEffect(() => {
@@ -42,11 +49,13 @@ export function SelectorUnidad({ elegida, onElegir, error }: { elegida: UnidadEl
       </Box>
     )
   }
+  const abierta = consulta.length >= 2
   return (
-    <Box>
-      <Campo etiqueta="Unidad (obligatoria)" id="alta-unidad" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Clave o texto: UNO-B-204, torre b 204"
+    // Esc con la lista abierta solo la cierra (dentro de un diálogo, no lo cierra a él).
+    <Box onKeyDown={(e) => { if (e.key === 'Escape' && abierta) { e.stopPropagation(); setConsulta('') } }}>
+      <Campo etiqueta="Unidad (obligatoria)" id={id} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Clave o texto: UNO-B-204, torre b 204"
         error={!!error} helperText={error} inputMode="search" />
-      {consulta.length >= 2 && (
+      {abierta && (
         <Box role="listbox" aria-label="Unidades" sx={{ border: 1, borderColor: 'hairline', borderRadius: 1.5, mt: 1, bgcolor: 'background.paper' }}>
           {buscar.isFetching && <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>Buscando…</Typography>}
           {unidades.map((u) => (
@@ -56,7 +65,7 @@ export function SelectorUnidad({ elegida, onElegir, error }: { elegida: UnidadEl
               {u.titulo}{u.domicilio ? ` · ${u.domicilio}` : ''}
             </Box>
           ))}
-          {!buscar.isFetching && unidades.length === 0 && <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>Ninguna unidad coincide. Créala a la derecha.</Typography>}
+          {!buscar.isFetching && unidades.length === 0 && <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{sinResultados}</Typography>}
         </Box>
       )}
     </Box>

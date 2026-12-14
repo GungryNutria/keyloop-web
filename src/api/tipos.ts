@@ -452,6 +452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titulares/{id}/tipo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TitularesController_convertirTipo_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titulares/{id}/vehiculos": {
         parameters: {
             query?: never;
@@ -1344,6 +1360,11 @@ export interface components {
             id: string;
             numero: string;
         };
+        AdeudoPrevioDto: {
+            desde: string;
+            hasta: string;
+            meses: number;
+        };
         TagVistaDto: {
             id: string;
             numero: string;
@@ -1359,6 +1380,7 @@ export interface components {
             bajaEn: string | null;
             reemplazaA: components["schemas"]["TagRelacionadoDto"] | null;
             reemplazadoPor: components["schemas"]["TagRelacionadoDto"] | null;
+            adeudoPrevio: components["schemas"]["AdeudoPrevioDto"] | null;
         };
         TitularEnUnidadDto: {
             id: string;
@@ -1533,6 +1555,15 @@ export interface components {
             nota?: string | null;
         };
         BajaDto: {
+            motivo?: string;
+        };
+        ConvertirTipoDto: {
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar" | "visita_programada" | "personal_especial";
+            /** Format: uuid */
+            unidadId?: string;
+            tenencia?: string;
+            celular?: string;
             motivo?: string;
         };
         CrearVehiculoDto: {
@@ -3042,6 +3073,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BajaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TitularesController_convertirTipo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvertirTipoDto"];
             };
         };
         responses: {
