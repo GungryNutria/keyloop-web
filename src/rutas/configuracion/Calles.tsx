@@ -18,12 +18,13 @@ import { Panel, PanelConfirmar } from '../../componentes/Panel'
 import { Tecla } from '../../componentes/Tecla'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from './datos'
+import { MoverUnidades, type Transferencia } from './MoverUnidades'
+import { avisoMovidas, unidadesTexto } from './textosCalles'
 
 type Calle = components['schemas']['CalleDto']
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const normalizarClave = (c: string) => c.trim().toUpperCase()
-const unidadesTexto = (n: number) => `${n} ${n === 1 ? 'unidad' : 'unidades'}`
 const esConUnidades = (error: unknown) => error instanceof ErrorDeApi && error.error.codigo === 'CALLE_CON_UNIDADES'
 
 /** `detalles.unidades` del 409 CALLE_CON_UNIDADES; `undefined` si el error es otro o no trae el número. */
@@ -35,9 +36,14 @@ function unidadesDe(error: unknown): number | undefined {
 
 const enfocar = (selector: string) => setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(), 0)
 const botonEditar = (c: Calle) => `[data-editar-calle="${c.id}"]`
+const botonMover = (c: Calle) => `[data-mover-calle="${c.id}"]`
+const botonEliminar = (c: Calle) => `[data-eliminar-calle="${c.id}"]`
+// Consultas que muestran la clave o el domicilio de una unidad: cambian al mover las unidades de calle (SPEC 009).
+const CONSULTAS_CON_CLAVE = [['calles'], ['busqueda'], ['unidades-buscar'], ['unidad'], ['titular'], ['sin-telefono'], ['ticket']]
 
 // Catálogo de calles (SPEC 004, mockups 01 a 03): la unidad (UNO-B-204) se arma con la clave corta de la calle.
 // Solo se elimina una calle sin unidades y su clave no cambia si ya tiene unidades (la API responde 409).
+// SPEC 009: "Mover unidades" pasa todas las unidades a otra calle (y opcionalmente la elimina), mockups 01 a 07.
 export function Calles() {
   const lista = useQuery({ queryKey: ['calles'], queryFn: () => exigir(api.GET('/api/v1/calles')) })
   const clientes = useQueryClient()
@@ -46,6 +52,7 @@ export function Calles() {
   const [clave, setClave] = useState('')
   const [editando, setEditando] = useState<Calle | null>(null)
   const [eliminando, setEliminando] = useState<Calle | null>(null)
+  const [moviendo, setMoviendo] = useState<{ calle: Calle; desdeEliminar: boolean } | null>(null)
   const refrescar = () => clientes.invalidateQueries({ queryKey: ['calles'] })
 
   const crear = useMutation({
@@ -61,6 +68,8 @@ export function Calles() {
       // La fila ya no existe: el foco va al primer campo de Nueva calle.
       enfocar('#calle-nueva-nombre')
     },
+    // Lista vieja: la calle ya tenía unidades; se refresca para que la fila muestre el número real.
+    onError: (e) => { if (esConUnidades(e)) void refrescar() },
   })
 
   // El foco inicial de la confirmación va a Volver (el primer botón), no a la acción que elimina.
@@ -72,13 +81,30 @@ export function Calles() {
   if (lista.isPending) return <Cargando />
   if (lista.isError) return <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} />
 
-  const abrirEdicion = (c: Calle) => { setEliminando(null); eliminar.reset(); setEditando(c) }
-  const abrirEliminar = (c: Calle) => { setEditando(null); eliminar.reset(); setEliminando(c) }
+  const abrirEdicion = (c: Calle) => { setEliminando(null); setMoviendo(null); eliminar.reset(); setEditando(c) }
+  const abrirEliminar = (c: Calle) => { setEditando(null); setMoviendo(null); eliminar.reset(); setEliminando(c) }
+  const abrirMover = (c: Calle, desdeEliminar: boolean) => { setEditando(null); setEliminando(null); eliminar.reset(); setMoviendo({ calle: c, desdeEliminar }) }
   const cerrarEdicion = (c: Calle) => { setEditando(null); enfocar(botonEditar(c)) }
+  const cerrarMover = () => {
+    if (!moviendo) return
+    setMoviendo(null)
+    enfocar(moviendo.desdeEliminar ? botonEliminar(moviendo.calle) : botonMover(moviendo.calle))
+  }
+  const movidas = async (r: Transferencia) => {
+    await Promise.all(CONSULTAS_CON_CLAVE.map((queryKey) => clientes.invalidateQueries({ queryKey })))
+    setMoviendo(null)
+    avisar(avisoMovidas(r.unidades.length, r.origen.nombre, r.destino, r.origenEnBaja))
+    // Con baja la fila ya no existe (como Eliminar); sin baja, la fila ya no tiene "Mover unidades".
+    enfocar(r.origenEnBaja ? '#calle-nueva-nombre' : botonEditar(r.origen))
+  }
   const n = unidadesDe(eliminar.error)
   const errorEliminar = eliminando && n !== undefined
     ? `La calle ${eliminando.nombre} tiene ${unidadesTexto(n)}; no se puede eliminar. Solo se elimina una calle sin unidades.`
     : mensajeDe(eliminar.error)
+  // Con unidades, Eliminar no intenta la baja: ofrece moverlas y eliminar después (P2). N viene de la lista o del 409.
+  const nAtajo = n ?? eliminando?.unidades ?? 0
+  // La fila en movimiento toma el conteo fresco de la lista (tras un 409 de lista vieja, el del 409).
+  const origen = moviendo && { ...moviendo.calle, ...lista.data.find((c) => c.id === moviendo.calle.id) }
 
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
@@ -91,24 +117,31 @@ export function Calles() {
               <TableHead>
                 <TableRow>
                   <TableCell>Nombre</TableCell>
-                  <TableCell>Clave corta</TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>Clave corta</TableCell>
+                  <TableCell align="right">Unidades</TableCell>
                   <TableCell align="right">Acciones</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {lista.data.map((c) => {
                   const enEdicion = editando?.id === c.id
+                  const enMovimiento = moviendo?.calle.id === c.id
+                  const marcada = enEdicion || enMovimiento
                   return (
-                    <TableRow key={c.id} sx={enEdicion ? { bgcolor: 'action.selected' } : undefined}>
-                      <TableCell sx={enEdicion ? { fontWeight: 700 } : undefined}>{c.nombre}</TableCell>
+                    <TableRow key={c.id} sx={marcada ? { bgcolor: 'action.selected' } : undefined}>
+                      <TableCell sx={marcada ? { fontWeight: 700 } : undefined}>{c.nombre}</TableCell>
                       <TableCell sx={MONO}>{c.claveCorta}</TableCell>
+                      <TableCell align="right" sx={MONO}>{c.unidades}</TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                        {enEdicion ? (
-                          <Typography component="span" variant="body2" color="text.secondary">Editando</Typography>
+                        {marcada ? (
+                          <Typography component="span" variant="body2" color="text.secondary">{enEdicion ? 'Editando' : 'Moviendo unidades'}</Typography>
                         ) : (
                           <>
+                            {c.unidades > 0 && (
+                              <Button variant="text" size="small" data-mover-calle={c.id} aria-label={`Mover unidades de la calle ${c.nombre}`} onClick={() => abrirMover(c, false)}>Mover unidades</Button>
+                            )}
                             <Button variant="text" size="small" data-editar-calle={c.id} aria-label={`Editar la calle ${c.nombre}`} onClick={() => abrirEdicion(c)}>Editar</Button>
-                            <Button variant="text" size="small" color="error" aria-label={`Eliminar la calle ${c.nombre}`} onClick={() => abrirEliminar(c)} sx={{ ml: 1 }}>Eliminar</Button>
+                            <Button variant="text" size="small" color="error" data-eliminar-calle={c.id} aria-label={`Eliminar la calle ${c.nombre}`} onClick={() => abrirEliminar(c)} sx={{ ml: 1 }}>Eliminar</Button>
                           </>
                         )}
                       </TableCell>
@@ -119,18 +152,21 @@ export function Calles() {
             </Table>
           )}
           <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-            Solo se elimina una calle sin unidades. La clave corta no cambia si la calle ya tiene unidades.
+            Solo se elimina una calle sin unidades; si tiene, primero muévelas a otra calle. La clave corta no cambia si la calle ya tiene unidades.
           </Typography>
         </Panel>
         {eliminando && (
           <Box data-confirmar-calle>
             <PanelConfirmar
               titulo={`Eliminar la calle ${eliminando.nombre}`}
-              nota="Deja de aparecer aquí y al crear unidades. Se puede crear otra calle con el mismo nombre."
-              textoConfirmar="Eliminar"
+              nota={eliminando.unidades > 0
+                ? `La calle ${eliminando.nombre} tiene ${unidadesTexto(eliminando.unidades)}: no se puede eliminar así. Muévelas a otra calle y se elimina después.`
+                : 'Deja de aparecer aquí y al crear unidades. Se puede crear otra calle con el mismo nombre.'}
+              textoConfirmar={nAtajo > 0 ? `Mover sus ${unidadesTexto(nAtajo)} y eliminar` : 'Eliminar'}
+              teclaEnter={nAtajo === 0}
               cargando={eliminar.isPending}
               error={errorEliminar}
-              onConfirmar={() => eliminar.mutate(eliminando)}
+              onConfirmar={() => (nAtajo > 0 ? abrirMover({ ...eliminando, unidades: nAtajo }, true) : eliminar.mutate(eliminando))}
               onVolver={() => { const c = eliminando; setEliminando(null); eliminar.reset(); enfocar(botonEditar(c)) }}
             />
           </Box>
@@ -143,6 +179,15 @@ export function Calles() {
           calle={editando}
           onCancelar={() => cerrarEdicion(editando)}
           onGuardada={async () => { await refrescar(); avisar('Calle guardada'); cerrarEdicion(editando) }}
+        />
+      ) : origen ? (
+        <MoverUnidades
+          key={origen.id}
+          calle={origen}
+          calles={lista.data}
+          desdeEliminar={moviendo.desdeEliminar}
+          onCancelar={cerrarMover}
+          onMovidas={movidas}
         />
       ) : (
         <Panel titulo="Nueva calle">
