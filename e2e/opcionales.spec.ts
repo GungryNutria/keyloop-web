@@ -176,6 +176,9 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
     await page.keyboard.press('Enter')
     await page.keyboard.press('Enter') // Agregar vehículo
     await expect(page.getByLabel(/^Marca y modelo del vehículo 1/)).toBeFocused()
+    // Los topes de VehiculoNuevoDto (80 y 20): no se puede escribir de más (spec 004, F2).
+    await expect(page.getByLabel(/^Marca y modelo del vehículo 1/)).toHaveAttribute('maxlength', '80')
+    await expect(page.getByLabel(/^Placas del vehículo 1/)).toHaveAttribute('maxlength', '20')
     await page.getByRole('button', { name: /^Siguiente/ }).click()
     await expect(page.getByText('Escriba la marca o las placas, o quite este vehículo.')).toBeVisible()
     await expect(page.getByLabel(/^Marca y modelo del vehículo 1/)).toBeFocused()
