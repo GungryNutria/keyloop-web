@@ -292,6 +292,22 @@ export interface paths {
         patch: operations["CallesController_editar_v1"];
         trace?: never;
     };
+    "/api/v1/calles/{id}/baja": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CallesController_baja_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/unidades": {
         parameters: {
             query?: never;
@@ -398,6 +414,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["TitularesController_completar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/nota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["TitularesController_nota_v1"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1434,6 +1466,7 @@ export interface components {
             nivel: string | null;
             dependenciaMotivo: string | null;
             comentarios: string | null;
+            nota: string | null;
             unidad: components["schemas"]["UnidadResumenDto"] | null;
             vehiculos: components["schemas"]["VehiculoVistaDto"][];
             tags: components["schemas"]["TagVistaDto"][];
@@ -1495,6 +1528,9 @@ export interface components {
             escuela?: string | null;
             alumno?: string | null;
             nivel?: string | null;
+        };
+        NotaTitularDto: {
+            nota?: string | null;
         };
         BajaDto: {
             motivo?: string;
@@ -2741,6 +2777,27 @@ export interface operations {
             };
         };
     };
+    CallesController_baja_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalleDto"];
+                };
+            };
+        };
+    };
     UnidadesController_crear_v1: {
         parameters: {
             query?: never;
@@ -2935,6 +2992,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CompletarTitularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TitularesController_nota_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotaTitularDto"];
             };
         };
         responses: {

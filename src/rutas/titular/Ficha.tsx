@@ -23,6 +23,7 @@ import type { components } from '../../api/tipos'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { DialogoMotivo } from '../../componentes/DialogoMotivo'
+import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { Ruta } from '../../componentes/Ruta'
 import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
@@ -164,7 +165,7 @@ export function FichaTitular() {
   const rol = useSesion().data?.usuario.rol
   const supervisa = rol === 'supervisor' || rol === 'administrador'
   const clientes = useQueryClient()
-  const [accion, setAccion] = useState<{ tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' | 'activar' } | 'baja' | 'editar' | null>(null)
+  const [accion, setAccion] = useState<{ tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' | 'activar' } | 'baja' | 'editar' | 'nota' | null>(null)
   const refrescar = () => { void clientes.invalidateQueries({ queryKey: ['titular', id] }); setAccion(null) }
   const estado = useMutation({
     mutationFn: ({ tag, tipo, motivo }: { tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' | 'activar'; motivo: string }) =>
@@ -221,7 +222,7 @@ export function FichaTitular() {
   })
   const datos: Par[] = [
     par('Teléfono', 'celular', f.celular, { marcar: celularMarcado, textoVacio: 'Sin teléfono', completar: celularMarcado }),
-    ...(f.tipo === 'residente' ? [par('Tenencia', 'tenencia', f.tenencia, { marcar: true })] : []),
+    ...(f.tipo === 'residente' ? [par('Residente', 'tenencia', f.tenencia, { marcar: true })] : []),
     ...(f.tipo === 'proveedor' ? [par('Razón social', 'razonSocial', f.razonSocial, { marcar: true })] : []),
     ...(f.tipo === 'escolar' ? [
       par('Escuela', 'escuela', f.escuela, { marcar: true }),
@@ -282,8 +283,12 @@ export function FichaTitular() {
         </Box>
       </Box>
 
+      {/* SPEC 004: la nota va entre la cabecera y la rejilla; de un titular en baja solo se lee. */}
+      <NotaDelTitular nota={f.nota} accion={activo && <Button variant="text" size="small" data-editar-nota onClick={() => setAccion('nota')} sx={{ minHeight: { xs: 44, md: 32 } }}>Editar nota</Button>} />
+
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: 'inherit', alignItems: 'start' }}>
-        <Seccion id="sec-datos" titulo="Datos">
+        <Seccion id="sec-datos" titulo="Datos"
+          accion={!f.nota && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} data-agregar-nota onClick={() => setAccion('nota')} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar nota</Button> : undefined}>
           <Box component="dl" sx={{ m: 0 }}>
             {datos.map((d) => (
               <Box key={d.clave} sx={{ ...FILA, ...(d.reserva ? { pr: 28 } : {}) }}>
@@ -480,7 +485,7 @@ export function FichaTitular() {
         </Seccion>
       )}
       </Box>
-      {accion && accion !== 'baja' && accion !== 'editar' && (
+      {accion && accion !== 'baja' && accion !== 'editar' && accion !== 'nota' && (
         <DialogoMotivo
           titulo={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar', activar: 'Activar' }[accion.tipo]} el TAG ${accion.tag.numero}`}
           texto={{
@@ -502,6 +507,15 @@ export function FichaTitular() {
           placeholder="Por qué se da de baja" cargando={baja.isPending} error={mensajeDe(baja.error)} onConfirmar={(m) => baja.mutate(m)} onCerrar={() => setAccion(null)} />
       )}
       {accion === 'editar' && <EditarTitular ficha={f} onCerrar={() => setAccion(null)} onGuardado={refrescar} />}
+      {accion === 'nota' && (
+        <DialogoNota ficha={f} onCerrar={() => setAccion(null)}
+          onGuardada={(nueva) => {
+            clientes.setQueryData(['titular', id], nueva)
+            setAccion(null)
+            // Al guardar, "Agregar nota" pasa a ser "Editar nota" (o al revés si se borró): el foco va al que quede.
+            setTimeout(() => document.querySelector<HTMLElement>('[data-editar-nota], [data-agregar-nota]')?.focus(), 0)
+          }} />
+      )}
     </Box>
     {bajoMd && cobrar && <BarraDeAccion>{cobrar}</BarraDeAccion>}
     </>
@@ -547,6 +561,37 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
       <DialogActions sx={pieDeFormulario}>
         <Button variant="outlined" onClick={onCerrar}>Cancelar</Button>
         <Button variant="contained" disabled={!nombre.trim() || guardar.isPending} onClick={enviar}>Guardar</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
+
+type FichaCargada = NonNullable<ReturnType<typeof useFicha>['data']>
+const NOTA_MAXIMO = 300
+
+/** "Nota de X" (SPEC 004, mockups 07 y 08): la ve la caja al cobrar; si se guarda vacía, se borra. */
+function DialogoNota({ ficha, onCerrar, onGuardada }: { ficha: FichaCargada; onCerrar: () => void; onGuardada: (f: FichaCargada) => void }) {
+  const [nota, setNota] = useState(ficha.nota ?? '')
+  const guardar = useMutation({
+    mutationFn: () => exigir(api.PUT('/api/v1/titulares/{id}/nota', { params: { path: { id: ficha.id } }, body: { nota: nota.trim() } })),
+    onSuccess: onGuardada,
+  })
+  const completo = useDialogoCompleto()
+  return (
+    <Dialog open onClose={onCerrar} maxWidth="xs" fullWidth fullScreen={completo} aria-labelledby="dialogo-nota">
+      <TituloDeDialogo id="dialogo-nota" onCerrar={onCerrar}>Nota de {ficha.nombre}</TituloDeDialogo>
+      <DialogContent sx={{ display: 'grid', gap: 3, pt: 1, alignContent: 'start' }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>La ve la caja al cobrar. Para quitarla, borra el texto y guarda.</Typography>
+        <Box>
+          <Campo etiqueta="Nota (máximo 300 caracteres)" autoFocus multiline minRows={3} value={nota} onChange={(e) => setNota(e.target.value)}
+            slotProps={{ htmlInput: { maxLength: NOTA_MAXIMO, 'aria-describedby': 'dialogo-nota-contador' } }} />
+          <Typography id="dialogo-nota-contador" aria-live="polite" sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'right', mt: 1, mx: 3 }}>{nota.length} de {NOTA_MAXIMO}</Typography>
+        </Box>
+        {mensajeDe(guardar.error) && <Typography role="alert" color="error">{mensajeDe(guardar.error)}</Typography>}
+      </DialogContent>
+      <DialogActions sx={pieDeFormulario}>
+        <Button variant="outlined" onClick={onCerrar}>Cancelar</Button>
+        <Button variant="contained" disabled={guardar.isPending} onClick={() => guardar.mutate()}>Guardar</Button>
       </DialogActions>
     </Dialog>
   )

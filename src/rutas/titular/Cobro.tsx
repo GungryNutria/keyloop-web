@@ -28,6 +28,7 @@ import { mesDeHoy, sumarMeses } from '../../lib/meses'
 import { exigir } from '../../sesion/sesion'
 import { esSinTarifa, mensajeDe, useConfiguracion, useDescuentos, useTarifa, type MetodoPago } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
+import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { NUMERO_DE_TAG, type AltaPayload } from '../alta/datos'
 import { useDuenosDeTags, useFicha, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
 import { periodoDe, SelectorMeses, TOPE_MESES } from './SelectorMeses'
@@ -412,6 +413,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
           Un ticket es de un solo titular. Ya trae {filas.length === 1 ? 'su TAG' : `sus ${filas.length} TAGs`} que {filas.length === 1 ? 'debe' : 'deben'}, con los meses propuestos.
         </Typography>
+        {ficha?.nota && <Box sx={{ mb: 3 }}><NotaDelTitular nota={ficha.nota} /></Box>}
         {avisos.map((a) => (
           <Typography key={a.tagId} role="note" variant="body2" color="text.secondary">
             El TAG {a.numero} no se cobra: {{ SACADO: 'está SACADO', SIN_COBRO: 'es sin cobro', CANCELADO: 'está CANCELADO', PENDIENTE_ACTIVAR: 'está sin activar' }[a.motivo]}.
