@@ -37,6 +37,18 @@ export function formatoMes(iso: string): string {
   return `${nombreMes(mes)} ${anio}`
 }
 
+/**
+ * Adeudo anterior de un TAG (SPEC 005, R-7): "sep–nov 2026 (3 meses)", "sep 2026 (1 mes)" o, si cruza de año,
+ * "nov 2026–ene 2027 (3 meses)". La raya es U+2013.
+ */
+export function formatoAdeudo({ desde, hasta, meses }: { desde: string; hasta: string; meses: number }): string {
+  const a = partesDeFecha(desde)
+  const b = partesDeFecha(hasta)
+  const rango = a.anio === b.anio && a.mes === b.mes ? formatoMes(desde)
+    : a.anio === b.anio ? `${nombreMes(a.mes)}–${formatoMes(hasta)}` : `${formatoMes(desde)}–${formatoMes(hasta)}`
+  return `${rango} (${meses} ${meses === 1 ? 'mes' : 'meses'})`
+}
+
 /** Un instante con zona (p. ej. el `creadoEn` de un ticket) → "5 dic 2026, 14:30" en la zona de la privada. */
 export function formatoFechaHora(instante: string | Date, zona: string = ZONA_POR_OMISION): string {
   const fecha = typeof instante === 'string' ? new Date(instante) : instante
