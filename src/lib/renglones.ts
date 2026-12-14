@@ -31,6 +31,8 @@ export function textoDeRenglon(r: Renglon, numeroDeExtra?: string): string {
       return `${tag}Ciclo escolar${r.vigenteHasta ? ` hasta ${formatoMes(r.vigenteHasta)}` : ''}`
     case 'nuevo_tag':
       return conNumero('TAG nuevo')
+    case 'cuota_unidad':
+      return `${textoDeCuotas(r)}${r.desdeMes && r.hastaMes ? ` · ${r.desdeMes === r.hastaMes ? formatoMes(r.desdeMes) : rango(r.desdeMes, r.hastaMes)}` : ''}`
     case 'porta_tag':
       return 'Porta tag'
     case 'reposicion':
@@ -38,4 +40,10 @@ export function textoDeRenglon(r: Renglon, numeroDeExtra?: string): string {
       if (r.sinNumero) return `Reposición de ${numeroDeExtra ?? 'TAG'} (sin número)`
       return numeroDeExtra && r.numero ? `Reposición de TAG ${numeroDeExtra} → ${r.numero}` : r.numero ? `Reposición · TAG nuevo ${r.numero}` : 'Reposición de TAG'
   }
+}
+
+/** Spec 008 (P-17): "3 cuotas de la casa UNO-A-102" ("1 cuota de la casa …"), sin el periodo. */
+export function textoDeCuotas(r: Pick<Renglon, 'mesesCobrados' | 'mesesCubiertos' | 'cantidad' | 'unidadClave'>): string {
+  const n = r.mesesCobrados ?? r.mesesCubiertos ?? r.cantidad
+  return `${n} ${n === 1 ? 'cuota' : 'cuotas'} de la casa${r.unidadClave ? ` ${r.unidadClave}` : ''}`
 }

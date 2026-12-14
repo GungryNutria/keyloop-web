@@ -16,6 +16,7 @@ import { descargarArchivo } from '../../lib/descarga'
 import { formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { imprimirTicket } from '../../lib/impresion'
 import { textoDeRenglon } from '../../lib/renglones'
+import { casaDebe, textoDeTagEnConfirmacion } from '../../lib/casa'
 import { useBajoMd } from '../../lib/medidas'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
@@ -32,7 +33,7 @@ export function Confirmacion() {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   const ticket = useTicket(id)
-  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados']; solicitudDescuentoId?: string | null } | null }
+  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados']; solicitudDescuentoId?: string | null; casa?: { estadoNuevo: string; pagadoHastaNuevo: string | null } | null } | null }
   // Con `state` el ticket acaba de cobrarse (imprime solo); sin él es "Ver ticket" desde la ficha.
   const nuevo = state !== null
   // Qué pasó con cada TAG sale de la respuesta del cobro: solo se conoce al llegar de cobrar (REQ-26, REQ-28).
@@ -115,10 +116,10 @@ export function Confirmacion() {
             </Box>
           )}
           <Typography sx={{ my: 2 }}>{titular.nombre}</Typography>
-          {creados.length > 0 && (
+          {(t.casa ? creados.filter((c) => c.origen !== 'nuevo') : creados).length > 0 && (
             <Box component="section" aria-label="Qué pasó con cada TAG" sx={{ borderTop: 1, borderBottom: 1, borderColor: 'hairline', py: 2, my: 2, display: 'grid', gap: 1.5 }}>
               <Typography variant="subtitle2" component="h2">Qué pasó con cada TAG</Typography>
-              {creados.flatMap((c) => {
+              {(t.casa ? creados.filter((c) => c.origen !== 'nuevo') : creados).flatMap((c) => {
                 const nuevoTag = t.tags.find((x) => x.numero === c.numero)
                 const hasta = (c.pagadoHasta ?? nuevoTag?.pagadoHastaNuevo) ? `Pagado hasta ${formatoMes((c.pagadoHasta ?? nuevoTag?.pagadoHastaNuevo)!)}` : 'Sin pago'
                 return [
@@ -126,7 +127,11 @@ export function Confirmacion() {
                     <Typography>
                       <span style={MONO}>{c.numero}</span> · {c.origen === 'nuevo' ? 'TAG nuevo · activo' : `activo · Reemplaza a ${c.reemplazaA?.numero ?? ''}`}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">{hasta}{c.origen === 'nuevo' ? ' · entra en la siguiente carga' : ''}</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {/* Spec 008 (P-7): plástico sin cuota; el TAG nace con el estado de su casa (suspendida: no entra en la carga). */}
+                      {c.origen === 'nuevo' && state?.casa ? textoDeTagEnConfirmacion(null, state.casa.estadoNuevo, state.casa.pagadoHastaNuevo)
+                        : `${hasta}${c.origen === 'nuevo' ? ' · entra en la siguiente carga' : ''}`}
+                    </Typography>
                   </Box>,
                   ...(c.reemplazaA ? [
                     <Box key={`${c.tagId}-anterior`}>
@@ -144,9 +149,10 @@ export function Confirmacion() {
             const tag = t.tags.find((x) => x.tagId === r.tagId)
             return (
               <Box key={i} sx={{ mb: 2 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                {/* El importe nunca se parte (360 px): la descripción es la que pasa a otra línea. */}
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
                   <span>{textoDeRenglon(r)}</span>
-                  <span style={MONO}>{formatoMoneda(r.importeCentavos)}</span>
+                  <span style={{ ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(r.importeCentavos)}</span>
                 </Box>
                 {tag && (
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
@@ -154,6 +160,15 @@ export function Confirmacion() {
                     <EstadoCobranza estado={tag.estadoNuevo as 'OK'} />
                   </Box>
                 )}
+                {r.tipo === 'cuota_unidad' && t.casa && (
+                  <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+                    <Typography variant="body2" color="text.secondary">
+                      Casa: {t.casa.pagadoHastaAnterior ? `pagado hasta ${formatoMes(t.casa.pagadoHastaAnterior)}` : 'sin pagos'} → {t.casa.pagadoHastaNuevo ? formatoMes(t.casa.pagadoHastaNuevo) : '—'} · ahora
+                    </Typography>
+                    <EstadoCobranza estado={t.casa.estadoNuevo as 'OK'} />
+                  </Box>
+                )}
+                {r.tipo === 'nuevo_tag' && t.casa && <Typography variant="body2" color="text.secondary">Plástico · cubierto por la casa</Typography>}
               </Box>
             )
           })}
@@ -168,6 +183,8 @@ export function Confirmacion() {
             <Typography variant="cifra" component="span">{formatoMoneda(t.totalCentavos)}</Typography>
           </Box>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{t.metodo} · sin factura</Typography>
+          {/* Spec 008 (frame 18): después del total, cómo quedan los TAGs con la casa. */}
+          {t.casa && <TagsDeLaCasa casa={t.casa} titularId={titular.id} creados={creados.filter((c) => c.origen === 'nuevo')} />}
         </Box>
       </Box>
 
@@ -195,7 +212,13 @@ export function Confirmacion() {
         {anulando && (
           <Box component="section" aria-label={`Solicitar anulación del ticket ${t.folio}`} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, boxShadow: 8 }}>
             <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 1 }}>Solicitar anulación del ticket {t.folio}</Typography>
-            {creados.length > 0 ? (
+            {t.casa ? (
+              // Spec 008 (R-6): la casa regresa con su cuota y sus TAGs con ella; los plásticos de este ticket se cancelan.
+              <>
+                <Typography>Si se autoriza, la casa {t.casa.clave} {t.casa.pagadoHastaAnterior ? `regresa a pagado hasta ${formatoMes(t.casa.pagadoHastaAnterior)}` : 'queda sin pagos'} y sus TAGs con ella.</Typography>
+                {creados.filter((c) => c.origen === 'nuevo').map((c) => <Typography key={c.numero}><span style={MONO}>{c.numero}</span> se cancelará.</Typography>)}
+              </>
+            ) : creados.length > 0 ? (
               <>
                 {/* REQ-29: lo que pasará con cada TAG que este ticket creó o repuso. */}
                 <Typography>Si se autoriza:</Typography>
@@ -247,5 +270,46 @@ export function Confirmacion() {
       </BarraDeAccion>
     )}
     </>
+  )
+}
+
+type CasaDelTicket = NonNullable<TicketCreado['casa']>
+
+// Spec 008 (pantalla 5): en lugar de "Qué pasó con cada TAG", los TAGs que cubre la casa (también los de otro titular, P-9) y los
+// plásticos de este ticket, todos con el pagado de la casa.
+function TagsDeLaCasa({ casa, titularId, creados }: { casa: CasaDelTicket; titularId?: string; creados: TicketCreado['tagsCreados'] }) {
+  const nuevos = creados.filter((c) => !casa.tagsCubiertos.some((x) => x.numero === c.numero))
+  const total = casa.tagsCubiertos.length + nuevos.length
+  const cambio = casa.estadoActual !== casa.estadoNuevo
+  const vehiculo = (v: CasaDelTicket['tagsCubiertos'][number]['vehiculo']) => v?.descripcion ?? ''
+  return (
+    <Box component="section" aria-labelledby="tags-de-la-casa" sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 3 }}>
+      <Typography id="tags-de-la-casa" variant="subtitle2" component="h2">
+        {casaDebe(casa.estadoNuevo) ? 'TAGs de la casa' : 'TAGs al corriente con la casa'} ({total})
+      </Typography>
+      <Box component="ul" aria-labelledby="tags-de-la-casa" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 1.5, mt: 1 }}>
+        {casa.tagsCubiertos.map((x) => (
+          <Box component="li" key={x.tagId}>
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={MONO}>{x.numero}</span>
+              <Typography component="span">{vehiculo(x.vehiculo)}{x.titularId !== titularId && <Box component="span" sx={{ color: 'text.secondary' }}>{vehiculo(x.vehiculo) ? ' · ' : ''}de {x.titular}</Box>}</Typography>
+              {cambio && <><EstadoCobranza estado={casa.estadoActual as 'OK'} /><span aria-hidden="true">›</span></>}
+              <EstadoCobranza estado={casa.estadoNuevo as 'OK'} />
+            </Box>
+            <Typography variant="body2" color="text.secondary">{textoDeTagEnConfirmacion(casa.estadoActual, casa.estadoNuevo, casa.pagadoHastaNuevo)}</Typography>
+          </Box>
+        ))}
+        {nuevos.map((c) => (
+          <Box component="li" key={c.tagId}>
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={MONO}>{c.numero}</span>
+              <Typography component="span">nuevo</Typography>
+              <EstadoCobranza estado={casa.estadoNuevo as 'OK'} />
+            </Box>
+            <Typography variant="body2" color="text.secondary">{textoDeTagEnConfirmacion(null, casa.estadoNuevo, casa.pagadoHastaNuevo)}</Typography>
+          </Box>
+        ))}
+      </Box>
+    </Box>
   )
 }

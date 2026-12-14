@@ -1,0 +1,20 @@
+<!doctype html><html lang="es-MX"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>008 · 06 Error al guardar</title><link rel="stylesheet" href="base.css"></head>
+<body><div class="app" style="height:auto;min-height:100vh;overflow:visible"><nav class="riel" aria-label="Navegación"><div class="blk"><div class="k">Privada</div><b>Privada Los Encinos</b></div>
+<div class="it">Caja <span class="k">F2</span></div><div class="it">Alta <span class="k">Alt N</span></div><div class="it">Solicitudes <span class="k">F8</span></div><div class="it">Tickets</div><div class="it">Reportes</div><div class="it on">Configuración</div></nav><main class="main" style="overflow:visible;"><div class="ruta"><a>Configuración</a> › Cobranza</div><h1>Configuración · Cobranza</h1>
+<div class="sec" style="margin-bottom:12px">Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.</div>
+<div class="tabs" role="tablist" aria-label="Configuración"><span>Precios</span><span>Ciclos</span><span class="on">Cobranza</span><span>Logo</span><span>Ticket</span><span>Calles</span><span>Usuarios</span><span>Privadas</span><span>Importar</span></div><div style="display:grid;gap:16px;max-width:640px"><section class="panel" aria-labelledby="modalidad-t"><h2 id="modalidad-t">Modalidad de cobro</h2>
+<div class="opcs" role="radiogroup" aria-labelledby="modalidad-t">
+<div class="opc" role="radio" aria-checked="false">
+<span class="rad"></span><div><b>Por TAG</b><div class="b2 muted">Cada TAG paga su propia mensualidad.</div></div></div>
+<div class="opc on" role="radio" aria-checked="true">
+<span class="rad on"></span><div><b>Por casa</b><div class="b2 muted">Cada casa paga una cuota mensual fija que cubre los TAGs de sus residentes. Un TAG nuevo de la casa se cobra solo por el plástico. Proveedores, escolares, personal especial y visitas siguen pagando por TAG.</div></div></div>
+</div>
+<p class="b2 muted" style="margin-top:8px">Solo el administrador cambia la modalidad. La cuota mensual por casa se captura en Precios.</p>
+<span class="btn con" style="margin-top:12px" >Revisar cambio</span></section><section class="panel dest" aria-label="Confirmar cambio: modalidad de cobro de Por TAG a Por casa"><h2>Confirmar cambio: modalidad de cobro de Por TAG a Por casa</h2>
+<div style="display:flex;gap:12px"><span class="muted" style="min-width:64px">Cuota</span><span>Cuota mensual por casa: $600.00 (en Precios)</span></div>
+<div class="adv" role="note" id="adv-modalidad"><b>12 casas tienen TAGs con pagos distintos; cada casa arrancará con el más reciente.</b><div>Al guardar, cada casa queda pagada hasta el mes más reciente entre los TAGs de sus residentes y todos esos TAGs toman esa fecha: los que iban atrasados quedan al corriente con su casa. Desde ese momento la caja cobra la cuota de la casa y los TAGs de residentes ya no pagan mensualidad propia.</div></div>
+<p style="margin-top:12px">Proveedores, escolares, personal especial y visitas siguen pagando por TAG. Los tickets ya emitidos no cambian. Solo cambia esta privada.</p>
+<p class="e" role="alert" style="margin-top:8px">No tienes permiso para cambiar la modalidad de cobro.</p>
+<div class="acc"><span class="btn out foco">Volver</span><span class="btn con" aria-describedby="adv-modalidad">Guardar <kbd>Enter</kbd></span></div></section></div><div class="ann" aria-hidden="true">06 · Error de la API dentro del panel (role=alert), con su mensaje. Volver y Guardar siguen activos.</div></main></div></body></html>
