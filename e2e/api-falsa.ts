@@ -56,7 +56,7 @@ export function fichaDeJose(): Ficha {
 export function fichaDeMaria(): Ficha {
   const tag = (id: string, numero: string, pagadoHasta: string, estadoCobranza: string, mesesAtraso: number, vehiculo: { id: string; descripcion: string; placas: string }) => ({
     id, numero, pagadoHasta, estadoCobranza, mesesAtraso, estadoAdmin: 'activo', sinCobro: false, vehiculo,
-    motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null,
+    motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null, adeudoPrevio: null,
   })
   return {
     id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', celular: null, telefonoProvisional: false, correo: 'maria@ejemplo.test', estado: 'activo', motivoBaja: null,
@@ -83,6 +83,8 @@ export function periodoDe(hoy: string, diaInicio: number): string {
 }
 
 const IVA_BP = 1600
+const aIndice = (mes: string) => Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7)) - 1
+const deIndice = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
 const PRECIO_MES = 9000
 
 export class ApiFalsa {
@@ -143,8 +145,8 @@ export class ApiFalsa {
   parchesConfig: Record<string, unknown>[] = []
   /** Cobranza de la privada (spec 007): lo que guarda PATCH /configuracion y devuelve GET. */
   cobranza = { mesesGracia: 1, diasAviso: 5, diaInicioPeriodo: 1 }
-  /** El "hoy" de la privada (KEYLOOP_HOY en la API real); de él y del día de inicio sale `periodoEnCurso`. */
-  hoyPrivada = '2026-11-28'
+  /** El "hoy" de la privada (KEYLOOP_HOY en la API real, 2026-12-05 en su arnés); de él y del día de inicio salen `periodoEnCurso` y el de la conversión de tipo. */
+  hoyPrivada = '2026-12-05'
   /** Si es true, PATCH /configuracion rechaza el día con el 400 de la API (la web ya valida 1 a 28; así se prueba el camino del error). */
   rechazarDia = false
   vistasPrevias: Record<string, unknown>[] = []
@@ -166,6 +168,12 @@ export class ApiFalsa {
   callesDeBaja: string[] = []
   /** Cuerpos recibidos por PUT /titulares/:id/nota, con el id. */
   notas: { id: string; cuerpo: unknown }[] = []
+  /** Cuerpos recibidos por POST /titulares/:id/tipo (SPEC 005), con el id. */
+  conversiones: { id: string; cuerpo: Record<string, unknown> }[] = []
+  /** Si no es null, la siguiente conversión responde este error (403, red caída) en vez de convertir. */
+  fallaConversion: { estado: number; cuerpo: Record<string, unknown> } | 'red' | null = null
+  /** `sin_cobro_desde` de cada TAG convertido (la vista no lo expone; sirve para el adeudo anterior). */
+  private sinCobroDesde = new Map<string, string>()
 
   private vista() {
     const p = this.persona!
@@ -333,6 +341,8 @@ export class ApiFalsa {
       f.nota = texto || null
       return this.json(ruta, 200, f)
     }
+    const tipo = /^\/api\/v1\/titulares\/([^/]+)\/tipo$/.exec(ruta_)
+    if (tipo && metodo === 'POST') return this.convertirTipo(ruta, tipo[1]!, (req.postDataJSON() ?? {}) as Record<string, unknown>)
     if (ruta_ === '/api/v1/busqueda' && metodo === 'GET') {
       // Solo la unidad del escenario: lo que el alta necesita para elegir el domicilio del residente.
       const q = (new URL(req.url()).searchParams.get('q') ?? '').toLowerCase()
@@ -399,6 +409,63 @@ export class ApiFalsa {
       return this.json(ruta, 200, f)
     }
     return undefined
+  }
+
+  /**
+   * Como `convertirTipo` de keyloop-api (SPEC 005, R-1 a R-7) con el periodo en curso de la privada (spec 007): solo el administrador; 404, 409 en baja,
+   * 422 sin cambio o sin motivo, 400 VALIDACION (teléfono exigido o provisional, tenencia, residente sin unidad). Recalcula
+   * `sinCobro` de los TAGs no cancelados; al dejar de cobrarse queda OK con su adeudo anterior y al volver salta el tramo especial.
+   */
+  private convertirTipo(ruta: Route, id: string, b: Record<string, unknown>) {
+    this.conversiones.push({ id, cuerpo: b })
+    const falla = this.fallaConversion
+    this.fallaConversion = null
+    if (falla === 'red') return ruta.abort('failed')
+    if (falla) return this.json(ruta, falla.estado, falla.cuerpo)
+    if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+    const f = this.titulares.get(id)
+    if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+    if (f.estado === 'baja') return this.json(ruta, 409, { codigo: 'TITULAR_EN_BAJA', mensaje: 'El titular está dado de baja: no se puede cambiar su tipo.' })
+    const destino = String(b.tipo)
+    if (destino === f.tipo) return this.json(ruta, 422, { codigo: 'TIPO_SIN_CAMBIO', mensaje: 'El titular ya es de ese tipo.' })
+    const lleno = (x: unknown) => typeof x === 'string' && x.trim() !== ''
+    if (!lleno(b.motivo)) return this.json(ruta, 422, { codigo: 'MOTIVO_REQUERIDO', mensaje: 'El cambio de tipo necesita un motivo.' })
+    // Sin celular en el cuerpo se valida el que tiene: el provisional cuenta como ausente.
+    const campos: { campo: string; codigo: string; mensaje: string }[] = []
+    const telefono = this.errorDeTelefono(lleno(b.celular) ? b.celular : f.telefonoProvisional ? null : f.celular, destino)
+    if (telefono) campos.push({ campo: 'celular', codigo: 'invalido', mensaje: telefono })
+    if (lleno(b.tenencia) && !['propietario', 'inquilino'].includes(String(b.tenencia))) campos.push({ campo: 'tenencia', codigo: 'invalido', mensaje: 'La tenencia es propietario o inquilino.' })
+    if (destino === 'residente' && !b.unidadId && !f.unidad) campos.push({ campo: 'unidadId', codigo: 'invalido', mensaje: 'Un residente necesita su unidad.' })
+    if (campos.length) return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos })
+    const exige = ['residente', 'proveedor', 'escolar'].includes(destino)
+    if (lleno(b.celular)) Object.assign(f, { celular: b.celular, telefonoProvisional: false })
+    else if (f.telefonoProvisional && !exige) f.telefonoProvisional = false
+    f.tenencia = destino !== 'residente' ? null : b.tenencia !== undefined ? (b.tenencia as string) || null : f.tenencia
+    if (b.unidadId) f.unidad = { id: String(b.unidadId), clave: b.unidadId === 'u102' ? 'UNO-A-102' : 'UNO-A-101' }
+    f.tipo = destino
+    // Tarifa simulada: personal especial a $0, así que no se cobra; la visita nunca.
+    const sinCobro = destino === 'visita_programada' || destino === 'personal_especial'
+    const periodo = periodoDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo)
+    const hoy = aIndice(periodo)
+    for (const t of f.tags as Record<string, unknown>[]) {
+      if (t.estadoAdmin === 'cancelado' || t.sinCobro === sinCobro) continue
+      const p = t.pagadoHasta as string | null
+      if (sinCobro) {
+        this.sinCobroDesde.set(String(t.id), periodo)
+        const meses = p === null ? 0 : hoy - 1 - aIndice(p)
+        Object.assign(t, { sinCobro, estadoCobranza: 'OK', mesesAtraso: 0, adeudoPrevio: meses > 0 ? { desde: deIndice(aIndice(p!) + 1), hasta: deIndice(hoy - 1), meses } : null })
+        continue
+      }
+      // pagadoHastaAlReconvertir: se salta el tramo sin cobro no pagado; la deuda previa conserva sus meses.
+      // Un TAG que ya venía sin cobro en la ficha: su conversión fue el mes siguiente al fin de su adeudo anterior.
+      const previo = t.adeudoPrevio as { hasta: string } | null
+      const desde = this.sinCobroDesde.get(String(t.id)) ?? (previo ? deIndice(aIndice(previo.hasta) + 1) : undefined)
+      this.sinCobroDesde.delete(String(t.id))
+      const nuevo = p === null ? null : deIndice(aIndice(p) + Math.max(0, hoy - (desde ? Math.max(aIndice(desde), aIndice(p) + 1) : aIndice(p) + 1)))
+      const atraso = nuevo === null ? 0 : Math.max(0, hoy - aIndice(nuevo))
+      Object.assign(t, { sinCobro, pagadoHasta: nuevo, adeudoPrevio: null, mesesAtraso: atraso, estadoCobranza: nuevo === null ? 'SIN_PAGO' : atraso === 0 ? 'OK' : atraso === 1 ? 'MOROSO' : 'SUSPENDER' })
+    }
+    return this.json(ruta, 200, f)
   }
 
   /** Caja: configuración, propuesta y vista previa del cobro, tickets, solicitudes y unidad (lo que usa el responsivo). */

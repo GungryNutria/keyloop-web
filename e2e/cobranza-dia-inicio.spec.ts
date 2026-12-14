@@ -108,7 +108,7 @@ test.describe('Spec 007: día de inicio del periodo (AC-9)', () => {
     await expect(panel(page).getByRole('alert')).toHaveCount(0)
     await expect(revisar(page)).toBeEnabled()
     expect(await ayudas(page)).toEqual([
-      'Cada periodo va del 15 al 15 del mes siguiente y lleva el nombre del mes en que empieza. Por ejemplo, nov 2026 va del 15 nov 2026 al 15 dic 2026; desde el 16 ya hay atraso.',
+      PERIODO_D15_DIC, // el ejemplo usa el periodo en curso con el día guardado (D=1, hoy 2026-12-05): dic 2026
       GRACIA_1,
       'Con 5 días de aviso, un TAG que vence el día 15 o en los próximos 5 días queda en AVISAR.',
     ])
@@ -143,7 +143,7 @@ test.describe('Spec 007: día de inicio del periodo (AC-9)', () => {
     await expect(page.getByText('Cobranza guardada. Solo cambia esta privada.')).toBeVisible()
     expect(api.parchesConfig).toEqual([{ diaInicioPeriodo: 15 }])
     await expect(confirmacion(page)).toHaveCount(0)
-    // Lo vuelve a leer de la API: 2026-11-28 con D=15 cae en el periodo de noviembre.
+    // Lo vuelve a leer de la API: 2026-12-05 con D=15 cae en el periodo de noviembre (con D=1 era diciembre).
     await expect(dia(page)).toHaveValue('15')
     await expect(revisar(page)).toBeDisabled()
     expect((await ayudas(page))[0]).toContain('Por ejemplo, nov 2026 va del 15 nov 2026 al 15 dic 2026')

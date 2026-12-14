@@ -18,7 +18,7 @@ async function entrar(page: Page) {
   return api
 }
 
-const base = { motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null, sinCobro: false }
+const base = { motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null, sinCobro: false, adeudoPrevio: null }
 const vehiculo = (id: string, descripcion: string, placas: string) => ({ id: `v-${id}`, descripcion, placas })
 
 /** María después de reponer 10000002 por 10000777 (AC-24), con un TAG SACADO. */
