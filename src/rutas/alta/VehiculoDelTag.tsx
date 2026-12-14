@@ -22,14 +22,23 @@ export function SelectorVehiculo({ etiqueta, valor, vehiculos, onCambio }: {
   )
 }
 
-/** Marca y modelo + Placas del vehículo nuevo. El error va en los dos campos; el texto y el foco, en Marca y modelo (`id`). */
-export function CamposVehiculoNuevo({ id, marcaModelo, placas, error, onCambio }: {
+/** Topes de `VehiculoNuevoDto` en keyloop-api: con ellos el cajero nunca ve el error técnico de longitud. */
+export const MAX_MARCA_MODELO = 80
+export const MAX_PLACAS = 20
+
+/**
+ * Marca y modelo + Placas del vehículo nuevo. El error va en los dos campos; el texto y el foco, en Marca y modelo (`id`).
+ * `enRejillaDelPadre`: los dos campos son celdas de la rejilla de quien lo usa (la tarjeta del cobro) y se alinean con ella.
+ */
+export function CamposVehiculoNuevo({ id, marcaModelo, placas, error, onCambio, enRejillaDelPadre = false }: {
   id: string; marcaModelo: string; placas: string; error?: string; onCambio: (cambio: { marcaModelo?: string; placas?: string }) => void
+  enRejillaDelPadre?: boolean
 }) {
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 3, alignItems: 'start' }}>
-      <Campo etiqueta="Marca y modelo" id={id} value={marcaModelo} onChange={(e) => onCambio({ marcaModelo: e.target.value })} error={!!error} helperText={error} />
-      <Campo etiqueta="Placas" value={placas} onChange={(e) => onCambio({ placas: e.target.value })} error={!!error} />
+    <Box sx={enRejillaDelPadre ? { display: 'contents' } : { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 3, alignItems: 'start' }}>
+      <Campo etiqueta="Marca y modelo" id={id} value={marcaModelo} onChange={(e) => onCambio({ marcaModelo: e.target.value })} error={!!error} helperText={error}
+        slotProps={{ htmlInput: { maxLength: MAX_MARCA_MODELO } }} />
+      <Campo etiqueta="Placas" value={placas} onChange={(e) => onCambio({ placas: e.target.value })} error={!!error} slotProps={{ htmlInput: { maxLength: MAX_PLACAS } }} />
     </Box>
   )
 }

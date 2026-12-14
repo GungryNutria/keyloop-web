@@ -119,15 +119,65 @@ test('vehículo nuevo sin marca ni placas no confirma: el error va en Marca y mo
   expect((api.tickets[0] as { alta: unknown }).alta).toEqual({ vehiculos: [{ placas: 'NUE-001' }], tags: [{ numero: '10000888', vehiculoIndice: 0 }] })
 })
 
-test('marca de más de 80 caracteres: el talón muestra el error de la API, como al venir de "Agregar TAG"', async ({ page }) => {
+test('Marca y Placas tienen los topes de la API (80 y 20): no se escribe de más y el POST lleva lo que cabe', async ({ page }) => {
+  // Con `maxlength` el error de longitud de la API ya no es alcanzable desde la pantalla; la api-falsa lo sigue validando.
   const api = await abrirCobro(page)
   await agregarTag(page, 1, '10000888')
   await elegirVehiculo(page, 1, NUEVO_VEHICULO)
-  await tarjeta(page, 1).getByLabel('Marca y modelo').fill('M'.repeat(81))
-  await expect(talon(page).getByRole('alert')).toHaveText('El campo "alta.vehiculos.0.marcaModelo" no es válido.')
-  await expect(confirmar(page)).toBeDisabled()
-  expect(api.tickets).toHaveLength(0)
-  await tarjeta(page, 1).getByLabel('Marca y modelo').fill('M'.repeat(80))
+  const marca = tarjeta(page, 1).getByLabel('Marca y modelo')
+  const placas = tarjeta(page, 1).getByLabel('Placas')
+  await expect(marca).toHaveAttribute('maxlength', '80')
+  await expect(placas).toHaveAttribute('maxlength', '20')
+  await marca.click()
+  await page.keyboard.type('M'.repeat(85))
+  await placas.click()
+  await page.keyboard.type('P'.repeat(25))
+  await expect(marca).toHaveValue('M'.repeat(80))
+  await expect(placas).toHaveValue('P'.repeat(20))
   await expect(talon(page).getByRole('alert')).toHaveCount(0)
-  await expect(confirmar(page)).toBeEnabled()
+  await confirmar(page).click()
+  await expect(page).toHaveURL(/\/ticket\/t1/)
+  expect((api.tickets[0] as { alta: unknown }).alta).toEqual({ vehiculos: [{ marcaModelo: 'M'.repeat(80), placas: 'P'.repeat(20) }], tags: [{ numero: '10000888', vehiculoIndice: 0 }] })
+})
+
+test('Confirmar con una reposición y un TAG nuevo pendientes lleva el foco en orden visual', async ({ page }) => {
+  await abrirCobro(page)
+  // La reposición (tarjeta de 10000002) va antes que el TAG nuevo, que se agrega al final.
+  await page.getByRole('group', { name: 'TAG 10000002' }).getByRole('button', { name: 'Reponer', exact: true }).click()
+  await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
+  await elegirVehiculo(page, 1, NUEVO_VEHICULO)
+  const repone = page.getByLabel('Número del TAG nuevo que repone al 10000002 (8 dígitos)')
+  const numeroNuevo = tarjeta(page, 1).getByLabel(NUMERO)
+  const marca = tarjeta(page, 1).getByLabel('Marca y modelo')
+  await page.getByRole('heading', { level: 1 }).click()
+  await confirmar(page).click()
+  await expect(repone).toBeFocused()
+  await repone.fill('10000889')
+  await page.getByRole('heading', { level: 1 }).click()
+  await confirmar(page).click()
+  await expect(numeroNuevo).toBeFocused()
+  await numeroNuevo.fill('10000888')
+  await page.getByRole('heading', { level: 1 }).click()
+  await confirmar(page).click()
+  await expect(marca).toBeFocused()
+})
+
+test('Marca queda bajo Número y Placas bajo Vehículo; sin espacio para dos columnas, todo apilado', async ({ page }) => {
+  await abrirCobro(page)
+  await agregarTag(page, 1, '10000888')
+  await elegirVehiculo(page, 1, NUEVO_VEHICULO)
+  const caja = async (etiqueta: string) => (await tarjeta(page, 1).getByLabel(etiqueta, { exact: true }).boundingBox())!
+  const [numero, vehiculo, marca, placas] = [await caja(NUMERO), await caja('Vehículo (opcional)'), await caja('Marca y modelo'), await caja('Placas')]
+  expect(Math.abs(marca.x - numero.x)).toBeLessThan(1)
+  expect(Math.abs(marca.width - numero.width)).toBeLessThan(1)
+  expect(Math.abs(placas.x - vehiculo.x)).toBeLessThan(1)
+  expect(Math.abs(placas.width - vehiculo.width)).toBeLessThan(1)
+  expect(placas.y).toBeCloseTo(marca.y, 0)
+  // 800 px (entre sm y md): Número y Vehículo van apilados, y Marca y Placas también.
+  await page.setViewportSize({ width: 800, height: 900 })
+  const [n2, v2, m2, p2] = [await caja(NUMERO), await caja('Vehículo (opcional)'), await caja('Marca y modelo'), await caja('Placas')]
+  expect(v2.y).toBeGreaterThan(n2.y + n2.height)
+  expect(m2.y).toBeGreaterThan(v2.y + v2.height)
+  expect(p2.y).toBeGreaterThan(m2.y + m2.height)
+  expect(Math.abs(p2.x - m2.x)).toBeLessThan(1)
 })

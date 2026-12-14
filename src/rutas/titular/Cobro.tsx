@@ -543,11 +543,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                     {campoNumero}
                     <SelectorVehiculo etiqueta="Vehículo (opcional)" valor={f.nuevo.vehiculo} vehiculos={ficha?.vehiculos ?? []} onCambio={(vehiculo) => cambiarNuevo(i, { vehiculo })} />
                     <Button variant="text" size="small" onClick={() => { setFilas((fs) => fs.filter((_, k) => k !== i)); botonAgregar.current?.focus({ preventScroll: true }) }} aria-label={`Quitar el TAG nuevo ${posicionNuevo} del ticket`} sx={{ mt: { md: 3.5 } }}>Quitar</Button>
-                  </Box>
-                )}
-                {f.nuevo?.vehiculo === VEHICULO_NUEVO && (
-                  <Box sx={{ mt: 2 }}>
-                    <CamposVehiculoNuevo id={`vehiculo-${f.clave}`} marcaModelo={f.nuevo.marcaModelo} placas={f.nuevo.placas} error={errorVehiculo} onCambio={(c) => cambiarNuevo(i, c)} />
+                    {/* Marca bajo Número y Placas bajo Vehículo: misma rejilla, mismo gap y mismo corte en md que la fila de arriba.
+                        Quitar va antes en el DOM para que el orden de tabulación siga al visual. */}
+                    {f.nuevo.vehiculo === VEHICULO_NUEVO && (
+                      <CamposVehiculoNuevo enRejillaDelPadre id={`vehiculo-${f.clave}`} marcaModelo={f.nuevo.marcaModelo} placas={f.nuevo.placas} error={errorVehiculo} onCambio={(c) => cambiarNuevo(i, c)} />
+                    )}
                   </Box>
                 )}
                 {repone && <Box sx={{ mt: 2, maxWidth: { md: 360 } }}>{campoNumero}</Box>}

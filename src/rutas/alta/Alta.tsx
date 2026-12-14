@@ -25,7 +25,7 @@ import { NIVELES, TENENCIAS } from '../titular/campos'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CrearUnidad, SelectorUnidad, type UnidadElegida } from './Unidad'
-import { CamposVehiculoNuevo, SelectorVehiculo } from './VehiculoDelTag'
+import { CamposVehiculoNuevo, MAX_MARCA_MODELO, MAX_PLACAS, SelectorVehiculo } from './VehiculoDelTag'
 
 type Tipo = Ficha['tipo']
 const SIN_COBRO: Tipo[] = ['visita_programada', 'personal_especial']
@@ -275,8 +275,9 @@ export function Alta() {
                 {vehiculos.map((v, i) => (
                   <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr auto' }, gap: 3, alignItems: 'start' }}>
                     <Campo etiqueta={`Marca y modelo del vehículo ${i + 1} (opcional)`} id={`alta-veh-${i}`} value={v.marcaModelo} onChange={(e) => setVehiculos(vehiculos.map((x, k) => (k === i ? { ...x, marcaModelo: e.target.value } : x)))}
-                      error={!!errores[`alta-veh-${i}`]} helperText={errores[`alta-veh-${i}`]} />
-                    <Campo etiqueta={`Placas del vehículo ${i + 1} (opcional)`} value={v.placas} onChange={(e) => setVehiculos(vehiculos.map((x, k) => (k === i ? { ...x, placas: e.target.value } : x)))} error={!!errores[`alta-veh-${i}`]} />
+                      error={!!errores[`alta-veh-${i}`]} helperText={errores[`alta-veh-${i}`]} slotProps={{ htmlInput: { maxLength: MAX_MARCA_MODELO } }} />
+                    <Campo etiqueta={`Placas del vehículo ${i + 1} (opcional)`} value={v.placas} onChange={(e) => setVehiculos(vehiculos.map((x, k) => (k === i ? { ...x, placas: e.target.value } : x)))} error={!!errores[`alta-veh-${i}`]}
+                      slotProps={{ htmlInput: { maxLength: MAX_PLACAS } }} />
                     <Button variant="text" onClick={() => quitarVehiculo(i)} aria-label={`Quitar vehículo ${i + 1}`} sx={{ mt: { xs: 0, md: 6 }, justifySelf: 'start' }}>Quitar</Button>
                   </Box>
                 ))}
