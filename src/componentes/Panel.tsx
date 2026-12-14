@@ -43,6 +43,7 @@ export function PanelConfirmar({
   onConfirmar,
   onVolver,
   textoConfirmar = 'Guardar',
+  teclaEnter = true,
   sinListo,
   enfocarVolver,
 }: {
@@ -56,6 +57,8 @@ export function PanelConfirmar({
   onConfirmar: () => void
   onVolver: () => void
   textoConfirmar?: string
+  /** Sin la tecla Enter cuando la acción no confirma sino que abre otro panel (SPEC 009, atajo de Eliminar). */
+  teclaEnter?: boolean
   /** Falta un dato para confirmar (p. ej. un conteo que se está pidiendo): Guardar queda deshabilitado, sin spinner. */
   sinListo?: boolean
   /** Al abrir, el foco va a Volver (AC-UX-10: nunca a la acción que confirma). */
@@ -92,7 +95,7 @@ export function PanelConfirmar({
         {/* El foco inicial no va en la acción que confirma (patrón de confirmaciones, AC-UX-10). */}
         <Button variant="contained" onClick={onConfirmar} disabled={cargando || sinListo} sx={{ gap: 2 }} aria-describedby={advertencia ? idAdvertencia : undefined}>
           {cargando ? <CircularProgress size={18} color="inherit" aria-label="Guardando" /> : textoConfirmar}
-          <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
+          {teclaEnter && <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>}
         </Button>
       </Box>
     </Panel>

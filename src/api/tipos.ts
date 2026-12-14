@@ -324,6 +324,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calles/{id}/transferir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CallesController_transferir_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/unidades": {
         parameters: {
             query?: never;
@@ -1367,6 +1383,7 @@ export interface components {
             id: string;
             nombre: string;
             claveCorta: string;
+            unidades: number;
         };
         CrearCalleDto: {
             nombre: string;
@@ -1375,6 +1392,22 @@ export interface components {
         EditarCalleDto: {
             nombre?: string;
             claveCorta?: string;
+        };
+        TransferirCalleDto: {
+            /** Format: uuid */
+            calleDestinoId: string;
+            darDeBaja?: boolean;
+        };
+        UnidadTransferidaDto: {
+            id: string;
+            claveAntes: string;
+            claveDespues: string;
+        };
+        TransferenciaCalleDto: {
+            origen: components["schemas"]["CalleDto"];
+            destino: components["schemas"]["CalleDto"];
+            unidades: components["schemas"]["UnidadTransferidaDto"][];
+            origenEnBaja: boolean;
         };
         CrearUnidadDto: {
             /** Format: uuid */
@@ -2969,6 +3002,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalleDto"];
+                };
+            };
+        };
+    };
+    CallesController_transferir_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferirCalleDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferenciaCalleDto"];
                 };
             };
         };
