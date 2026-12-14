@@ -22,7 +22,7 @@ const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVarian
 
 // Spec 006 (mockups 02, 03, 04 y 08): el cajero arma el descuento libre. Al aplicar se pregunta a la vista previa;
 // un 422 del descuento se muestra en su campo y el diálogo sigue abierto.
-export function DialogoDescuento({ elegibles, soloReposicion, inicial, probar, onAplicar, onCerrar }: {
+export function DialogoDescuento({ elegibles, soloReposicion, inicial, probar, onAplicar, onCerrar, ayudaPorTag }: {
   elegibles: TagElegible[]
   /** Números de los TAGs del ticket que solo llevan reposición: no pueden tener descuento. */
   soloReposicion: string[]
@@ -31,6 +31,8 @@ export function DialogoDescuento({ elegibles, soloReposicion, inicial, probar, o
   probar: (d: DescuentoAplicado) => Promise<unknown>
   onAplicar: (d: DescuentoAplicado) => void
   onCerrar: () => void
+  /** Spec 008 (P-12): en privada por casa, por qué Por TAG no aplica a la cuota de la casa. */
+  ayudaPorTag?: string
 }) {
   const completo = useDialogoCompleto()
   const [alcance, setAlcance] = useState<Alcance>(inicial?.alcance ?? 'total')
@@ -107,8 +109,9 @@ export function DialogoDescuento({ elegibles, soloReposicion, inicial, probar, o
             <Typography variant="subtitle2" id="descuento-alcance" sx={{ mb: 1 }}>Alcance</Typography>
             <ToggleButtonGroup exclusive size="small" color="primary" fullWidth={completo} value={alcance} aria-labelledby="descuento-alcance" onChange={(_, v: Alcance | null) => v && cambiarAlcance(v)}>
               <ToggleButton value="total" sx={{ textTransform: 'none', height: { xs: 44, sm: 36 }, px: 4 }}>Del total</ToggleButton>
-              <ToggleButton value="tags" disabled={elegibles.length === 0} sx={{ textTransform: 'none', height: { xs: 44, sm: 36 }, px: 4 }}>Por TAG</ToggleButton>
+              <ToggleButton value="tags" disabled={elegibles.length === 0} aria-describedby={ayudaPorTag ? 'descuento-ayuda-por-tag' : undefined} sx={{ textTransform: 'none', height: { xs: 44, sm: 36 }, px: 4 }}>Por TAG</ToggleButton>
             </ToggleButtonGroup>
+            {ayudaPorTag && <Typography id="descuento-ayuda-por-tag" variant="body2" color="text.secondary" sx={{ mt: 1 }}>{ayudaPorTag}</Typography>}
           </Box>
           <Box sx={{ maxWidth: { sm: 320 } }}>
             <CampoMonto

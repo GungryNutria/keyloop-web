@@ -15,6 +15,8 @@ import { Panel, PanelConfirmar } from '../../componentes/Panel'
 import { formatoMoneda } from '../../lib/formato'
 import { useAviso } from '../../componentes/Avisos'
 import { exigir } from '../../sesion/sesion'
+import { esPorCasa } from '../../lib/casa'
+import { colores } from '../../tema/tokens'
 import { esSinTarifa, mensajeDe, useConfiguracion, useTarifa, type MetodoPago, type Tarifa } from './datos'
 
 type Precios = Omit<Tarifa, 'id' | 'vigenteDesde'>
@@ -29,10 +31,20 @@ const MONTOS: { campo: keyof Precios; etiqueta: string }[] = [
   { campo: 'portaTag', etiqueta: 'Porta tag' },
 ]
 
-const TODOS: (keyof Precios)[] = [...MONTOS.map((m) => m.campo), 'anualidadMesesCobrados', 'ivaBp']
+// Spec 008 (D-2): la cuota de la casa solo existe en una privada por casa, primero en la lista. En por TAG no viaja (la API la copia
+// de la tarifa vigente, R-3) y la pantalla queda igual que antes.
+const CUOTA_CASA = { campo: 'mensualUnidad', etiqueta: 'Cuota mensual por casa' } as const
+const montosDe = (porCasa: boolean) => (porCasa ? [CUOTA_CASA, ...MONTOS] : MONTOS)
+const todosDe = (porCasa: boolean): (keyof Precios)[] => [...montosDe(porCasa).map((m) => m.campo), 'anualidadMesesCobrados', 'ivaBp']
+/** Ayudas que solo se ven en una privada por casa (spec 008, pantalla 3). */
+const AYUDA_POR_CASA: Partial<Record<keyof Precios, string>> = {
+  mensualUnidad: 'Una sola cuota para todas las casas.',
+  mensualResidente: 'No se cobra mientras la privada sea por casa; se usa si regresa a Por TAG.',
+  nuevoTag: 'En una casa, un TAG nuevo cobra solo este plástico.',
+}
 
 const ETIQUETA: Record<string, string> = {
-  ...Object.fromEntries(MONTOS.map((m) => [m.campo, m.etiqueta])),
+  ...Object.fromEntries(montosDe(true).map((m) => [m.campo, m.etiqueta])),
   anualidadMesesCobrados: 'Anualidad · meses que se cobran de 12',
   ivaBp: 'Tasa de IVA',
 }
@@ -42,8 +54,9 @@ const comoTexto = (campo: keyof Precios, v: number) =>
 
 // Captura B5. Un cambio pide revisar el antes y el después, y desde cuándo aplica (REQ-94).
 // Con `tarifa` nula la privada aún no tiene precios: se capturan los primeros, sin "antes".
-function FormPrecios({ tarifa }: { tarifa: Tarifa | null }) {
+function FormPrecios({ tarifa, porCasa }: { tarifa: Tarifa | null; porCasa: boolean }) {
   const clientes = useQueryClient()
+  const TODOS = todosDe(porCasa)
   const [vals, setVals] = useState<Record<keyof Precios, number | null>>(() =>
     Object.fromEntries(TODOS.map((c) => [c, tarifa?.[c] ?? null])) as Record<keyof Precios, number | null>,
   )
@@ -75,16 +88,29 @@ function FormPrecios({ tarifa }: { tarifa: Tarifa | null }) {
           Esta privada aún no tiene precios. Captúralos para poder cobrar.
         </Typography>
       )}
+      {porCasa && (
+        <Typography sx={{ mb: 3 }}>Esta privada cobra <b>por casa</b>: la cuota de cada casa cubre los TAGs de sus residentes.</Typography>
+      )}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 4, maxWidth: 640 }}>
-        {MONTOS.map((m) => (
-          <CampoMonto key={m.campo} etiqueta={m.etiqueta} valor={vals[m.campo]} onCambio={(c) => { setVals({ ...vals, [m.campo]: c }); setRevisando(false) }} />
-        ))}
+        {montosDe(porCasa).map((m) => {
+          const campo = (
+            <CampoMonto key={m.campo} etiqueta={m.etiqueta} valor={vals[m.campo]} helperText={porCasa ? AYUDA_POR_CASA[m.campo] : undefined}
+              onCambio={(c) => { setVals({ ...vals, [m.campo]: c }); setRevisando(false) }} />
+          )
+          // Cuota guardada en $0.00: las casas no pagan cuota hasta que se capture (no bloquea).
+          return m.campo === 'mensualUnidad' && tarifa && tarifa.mensualUnidad === 0 ? (
+            <Box key={m.campo}>
+              {campo}
+              <Typography role="status" sx={{ mt: 1, color: colores.faltaDato, fontWeight: 600 }}>La cuota está en $0.00: las casas no pagan cuota hasta que la captures.</Typography>
+            </Box>
+          ) : campo
+        })}
         <Campo
           etiqueta={ETIQUETA.anualidadMesesCobrados!}
           type="number"
           value={meses ?? ''}
           error={mesesMal}
-          helperText={mesesMal ? 'Escribe un número entero de 1 a 12.' : 'La anualidad cubre 12 meses; esto es cuántos se cobran.'}
+          helperText={mesesMal ? 'Escribe un número entero de 1 a 12.' : porCasa ? 'Solo para TAGs que pagan su mensualidad; la cuota de la casa se cobra por meses.' : 'La anualidad cubre 12 meses; esto es cuántos se cobran.'}
           onChange={(e) => { setVals({ ...vals, anualidadMesesCobrados: e.target.value === '' ? null : Number(e.target.value) }); setRevisando(false) }}
         />
         <Campo
@@ -208,7 +234,7 @@ export function Precios() {
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.4fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
-      <FormPrecios key={tarifa.data?.id ?? 'nueva'} tarifa={tarifa.data ?? null} />
+      <FormPrecios key={`${tarifa.data?.id ?? 'nueva'}-${config.data.modalidadCobro}`} tarifa={tarifa.data ?? null} porCasa={esPorCasa(config.data)} />
       <MetodosDePago key={config.dataUpdatedAt} {...config.data.metodosPago} />
     </Box>
   )

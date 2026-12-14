@@ -15,7 +15,7 @@ import { formatoFechaHora, formatoMoneda } from '../../lib/formato'
 import { exigir, type SesionVista } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import type { TicketDetalle } from '../titular/datos'
-import { claveSolicitudes, hace, textoDeRegreso, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
+import { claveSolicitudes, hace, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const marco = { display: 'inline-flex', alignItems: 'center', gap: 0.5, minHeight: 24, px: 1.5, border: 1, borderColor: 'text.secondary', borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', alignSelf: 'flex-start' } as const
@@ -149,6 +149,7 @@ function Detalle({ s, ticket, ajena, onResuelta }: { s: Solicitud; ticket?: Tick
       {s.tipo === 'anulacion' && ticket && (
         <>
           <Typography>Folio {s.ticketFolio} · {nombreDe(ticket)} · {formatoMoneda(ticket.totalCentavos)} · {formatoFechaHora(ticket.fecha)}</Typography>
+          {textoDeRegresoDeCasa(ticket.renglones) && <Typography>{textoDeRegresoDeCasa(ticket.renglones)}</Typography>}
           {s.regresos.length > 0
             ? s.regresos.map((r) => <Typography key={r.tagId}><span style={MONO}>{r.numero}</span>{textoDeRegreso(r).slice(r.numero.length)}</Typography>)
             : ticket.tags.map((t) => (

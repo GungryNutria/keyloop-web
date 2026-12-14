@@ -6,7 +6,7 @@ import { useId, type ReactNode } from 'react'
 import { Tecla } from './Tecla'
 
 /** Tarjeta blanca con título, la unidad de composición de las pantallas de administración. */
-export function Panel({ titulo, children, destacado, ...resto }: { titulo?: string; children: ReactNode; destacado?: boolean; 'aria-label'?: string }) {
+export function Panel({ titulo, idTitulo, children, destacado, ...resto }: { titulo?: string; /** Id del h2, para `aria-labelledby` de un grupo del panel. */ idTitulo?: string; children: ReactNode; destacado?: boolean; 'aria-label'?: string }) {
   return (
     <Box
       component="section"
@@ -23,7 +23,7 @@ export function Panel({ titulo, children, destacado, ...resto }: { titulo?: stri
       }}
     >
       {titulo && (
-        <Typography variant="h2" component="h2" sx={{ fontSize: 15, fontWeight: 700, mb: 3 }}>
+        <Typography id={idTitulo} variant="h2" component="h2" sx={{ fontSize: 15, fontWeight: 700, mb: 3 }}>
           {titulo}
         </Typography>
       )}
@@ -44,9 +44,11 @@ export function PanelConfirmar({
   onVolver,
   textoConfirmar = 'Guardar',
   teclaEnter = true,
+  sinListo,
+  enfocarVolver,
 }: {
   titulo: string
-  filas?: [string, string][]
+  filas?: [string, ReactNode][]
   /** Consecuencia que hay que leer antes de guardar; Guardar la anuncia con `aria-describedby`. */
   advertencia?: { titulo: string; cuerpo: string }
   nota: string
@@ -57,6 +59,10 @@ export function PanelConfirmar({
   textoConfirmar?: string
   /** Sin la tecla Enter cuando la acción no confirma sino que abre otro panel (SPEC 009, atajo de Eliminar). */
   teclaEnter?: boolean
+  /** Falta un dato para confirmar (p. ej. un conteo que se está pidiendo): Guardar queda deshabilitado, sin spinner. */
+  sinListo?: boolean
+  /** Al abrir, el foco va a Volver (AC-UX-10: nunca a la acción que confirma). */
+  enfocarVolver?: boolean
 }) {
   const idAdvertencia = useId()
   return (
@@ -83,11 +89,11 @@ export function PanelConfirmar({
         </Typography>
       )}
       <Box sx={{ display: 'flex', gap: 3, mt: 4, justifyContent: 'flex-end' }}>
-        <Button variant="outlined" onClick={onVolver}>
+        <Button variant="outlined" onClick={onVolver} autoFocus={enfocarVolver}>
           Volver
         </Button>
         {/* El foco inicial no va en la acción que confirma (patrón de confirmaciones, AC-UX-10). */}
-        <Button variant="contained" onClick={onConfirmar} disabled={cargando} sx={{ gap: 2 }} aria-describedby={advertencia ? idAdvertencia : undefined}>
+        <Button variant="contained" onClick={onConfirmar} disabled={cargando || sinListo} sx={{ gap: 2 }} aria-describedby={advertencia ? idAdvertencia : undefined}>
           {cargando ? <CircularProgress size={18} color="inherit" aria-label="Guardando" /> : textoConfirmar}
           {teclaEnter && <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>}
         </Button>
