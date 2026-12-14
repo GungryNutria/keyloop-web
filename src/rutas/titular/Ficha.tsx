@@ -4,6 +4,7 @@ import MoreVertIcon from '@mui/icons-material/MoreVert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
+import Divider from '@mui/material/Divider'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import IconButton from '@mui/material/IconButton'
@@ -23,9 +24,11 @@ import type { components } from '../../api/tipos'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { DialogoMotivo } from '../../componentes/DialogoMotivo'
+import { useAviso } from '../../componentes/Avisos'
+import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { Ruta } from '../../componentes/Ruta'
 import { exigir, useSesion } from '../../sesion/sesion'
-import { mensajeDe } from '../configuracion/datos'
+import { mensajeDe, useConfiguracion } from '../configuracion/datos'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoAdministrativo, EstadoCobranza } from '../../componentes/Indicadores'
@@ -33,11 +36,11 @@ import { ListaDeTarjetas, TarjetaDeLista, type AccionDeTarjeta } from '../../com
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { Tecla } from '../../componentes/Tecla'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
-import { formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
+import { formatoAdeudo, formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { useAnchoMinimo, useBajoMd, useBajoSm } from '../../lib/medidas'
-import { mesDeHoy } from '../../lib/meses'
 import { colores } from '../../tema/tokens'
 import { useAtajo } from '../shell/Shell'
+import { CambiarTipo } from './CambiarTipo'
 import { ValorCompletable } from './Completar'
 import type { CampoCompletable } from './campos'
 import { entraEnLaCarga, TIPO_TITULAR, useFicha, type TagVista } from './datos'
@@ -140,8 +143,8 @@ function TagsDadosDeBaja({ tags, enTarjetas }: { tags: TagVista[]; enTarjetas: b
 /** "Reemplaza a 10000002" en la línea secundaria del TAG nuevo. */
 const reemplazaA = (t: TagVista) => (t.reemplazaA ? `Reemplaza a ${t.reemplazaA.numero}` : null)
 
-/** "Más acciones del titular": 44 × 44. "Dar de baja" va al final, en color de error. */
-function MenuDelTitular({ onBaja }: { onBaja: () => void }) {
+/** "Más acciones del titular": 44 × 44. "Cambiar tipo" solo para el administrador (SPEC 005); "Dar de baja" va al final, en color de error. */
+function MenuDelTitular({ onBaja, onCambiarTipo }: { onBaja: () => void; onCambiarTipo?: () => void }) {
   const [ancla, setAncla] = useState<HTMLElement | null>(null)
   return (
     <>
@@ -150,6 +153,10 @@ function MenuDelTitular({ onBaja }: { onBaja: () => void }) {
         <MoreVertIcon aria-hidden="true" />
       </IconButton>
       <Menu anchorEl={ancla} open={!!ancla} onClose={() => setAncla(null)}>
+        {onCambiarTipo && [
+          <MenuItem key="tipo" onClick={() => { setAncla(null); onCambiarTipo() }}>Cambiar tipo</MenuItem>,
+          <Divider key="sep" />,
+        ]}
         <MenuItem onClick={() => { setAncla(null); onBaja() }} sx={{ color: 'error.main' }}>Dar de baja</MenuItem>
       </Menu>
     </>
@@ -164,7 +171,8 @@ export function FichaTitular() {
   const rol = useSesion().data?.usuario.rol
   const supervisa = rol === 'supervisor' || rol === 'administrador'
   const clientes = useQueryClient()
-  const [accion, setAccion] = useState<{ tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' | 'activar' } | 'baja' | 'editar' | null>(null)
+  const [accion, setAccion] = useState<{ tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' | 'activar' } | 'baja' | 'editar' | 'nota' | 'tipo' | null>(null)
+  const avisar = useAviso()
   const refrescar = () => { void clientes.invalidateQueries({ queryKey: ['titular', id] }); setAccion(null) }
   const estado = useMutation({
     mutationFn: ({ tag, tipo, motivo }: { tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' | 'activar'; motivo: string }) =>
@@ -183,7 +191,7 @@ export function FichaTitular() {
     mutationFn: ({ vid, d }: { vid: string; d: components['schemas']['CompletarVehiculoDto'] }) => exigir(api.POST('/api/v1/vehiculos/{id}/completar', { params: { path: { id: vid } }, body: d })),
     onSuccess: (nueva) => clientes.setQueryData(['titular', id], nueva),
   })
-  const hoy = mesDeHoy()
+  const config = useConfiguracion()
   const bajoMd = useBajoMd()
   const bajoSm = useBajoSm()
   // La tabla de TAGs (6 columnas) no cabe por debajo de 1280 px: hasta ahí, tarjetas (UX-D7).
@@ -191,16 +199,20 @@ export function FichaTitular() {
   const sinTagGuardado = !!(useLocation().state as { sinTag?: boolean } | null)?.sinTag
   const puedeCobrar = !!ficha.data && ficha.data.estado === 'activo' && ficha.data.tags.some((t) => t.estadoAdmin === 'activo' && !t.sinCobro)
   // Sin esperar a que cargue la ficha: la pantalla de cobro trae su propia propuesta y avisa si no hay nada que cobrar.
-  const cargada = !!ficha.data
+  // La ficha se pinta cuando llegan ella y la configuración (el periodo en curso de la tira); antes no hay botón que enfocar.
+  const cargada = !!ficha.data && !!config.data
   // Recién guardado sin TAG (FX-9): el foco queda en Agregar TAG, la acción que sigue.
   useEffect(() => {
     if (sinTagGuardado && cargada) document.querySelector<HTMLElement>('[data-accion-principal]')?.focus()
   }, [sinTagGuardado, cargada])
   useAtajo('cobrar', () => { if (!ficha.data || puedeCobrar) navegar(`/titular/${id}/cobrar`) })
 
-  if (ficha.isPending) return <Cargando />
+  if (ficha.isPending || config.isPending) return <Cargando />
   if (ficha.isError) return <ErrorConReintento error={ficha.error} onReintentar={() => void ficha.refetch()} />
+  if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   const f = ficha.data
+  // El periodo en curso lo da la API anclado al día de inicio de la privada, no el reloj de la caja (spec 007, R-7).
+  const hoy = config.data.periodoEnCurso
 
   const puedeCompletar = f.estado === 'activo'
   // REQ-21: "TAGs" lleva los activos y los SACADOS (y el legado pendiente); los CANCELADOS van aparte.
@@ -221,7 +233,7 @@ export function FichaTitular() {
   })
   const datos: Par[] = [
     par('Teléfono', 'celular', f.celular, { marcar: celularMarcado, textoVacio: 'Sin teléfono', completar: celularMarcado }),
-    ...(f.tipo === 'residente' ? [par('Tenencia', 'tenencia', f.tenencia, { marcar: true })] : []),
+    ...(f.tipo === 'residente' ? [par('Residente', 'tenencia', f.tenencia, { marcar: true })] : []),
     ...(f.tipo === 'proveedor' ? [par('Razón social', 'razonSocial', f.razonSocial, { marcar: true })] : []),
     ...(f.tipo === 'escolar' ? [
       par('Escuela', 'escuela', f.escuela, { marcar: true }),
@@ -245,8 +257,9 @@ export function FichaTitular() {
     ...(supervisa && t.estadoAdmin === 'sacado' ? [{ etiqueta: 'Reintegrar', nombre: `Reintegrar el TAG ${t.numero}`, onClick: () => setAccion({ tag: t, tipo: 'reintegrar' }) }] : []),
     ...(supervisa && (t.estadoAdmin === 'activo' || t.estadoAdmin === 'sacado') ? [{ etiqueta: 'Cancelar', nombre: `Cancelar el TAG ${t.numero}`, onClick: () => setAccion({ tag: t, tipo: 'cancelar' }), peligro: true }] : []),
   ]
-  // Hoy "Dar de baja" es la única opción del menú; "Cambiar unidad" no existe en esta ficha todavía.
+  // Supervisor: solo "Dar de baja"; el administrador además "Cambiar tipo" (SPEC 005, R-9). El cajero no ve el menú.
   const hayMenu = supervisa && activo
+  const aMasAcciones = () => setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Más acciones del titular"]')?.focus(), 0)
 
   return (
     <>
@@ -278,12 +291,16 @@ export function FichaTitular() {
           {supervisa && activo && <Button variant="outlined" onClick={() => setAccion('editar')} sx={{ minHeight: 44 }}>Editar</Button>}
           {/* Sin TAGs no hay nada que cobrar: Cobrar no aparece y Agregar TAG, la acción principal, vive en la sección de TAGs. */}
           {!bajoMd && cobrar}
-          {hayMenu && <MenuDelTitular onBaja={() => setAccion('baja')} />}
+          {hayMenu && <MenuDelTitular onBaja={() => setAccion('baja')} onCambiarTipo={rol === 'administrador' ? () => setAccion('tipo') : undefined} />}
         </Box>
       </Box>
 
+      {/* SPEC 004: la nota va entre la cabecera y la rejilla; de un titular en baja solo se lee. */}
+      <NotaDelTitular nota={f.nota} accion={activo && <Button variant="text" size="small" data-editar-nota onClick={() => setAccion('nota')} sx={{ minHeight: { xs: 44, md: 32 } }}>Editar nota</Button>} />
+
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: 'inherit', alignItems: 'start' }}>
-        <Seccion id="sec-datos" titulo="Datos">
+        <Seccion id="sec-datos" titulo="Datos"
+          accion={!f.nota && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} data-agregar-nota onClick={() => setAccion('nota')} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar nota</Button> : undefined}>
           <Box component="dl" sx={{ m: 0 }}>
             {datos.map((d) => (
               <Box key={d.clave} sx={{ ...FILA, ...(d.reserva ? { pr: 28 } : {}) }}>
@@ -350,6 +367,7 @@ export function FichaTitular() {
                   pares={[
                     ...(t.vehiculo ? [['Vehículo', t.vehiculo.descripcion] as [string, string]] : []),
                     ['Atraso', t.mesesAtraso > 0 ? `${t.mesesAtraso} ${t.mesesAtraso === 1 ? 'mes' : 'meses'} de atraso` : 'Al corriente'],
+                    ...(t.adeudoPrevio ? [['Adeudo anterior', formatoAdeudo(t.adeudoPrevio)] as [string, string]] : []),
                     ['Próxima carga', entraEnLaCarga(t) ? 'Entra en la carga' : 'Sale de la carga'],
                   ]}
                   acciones={accionesDe(t)}
@@ -388,6 +406,12 @@ export function FichaTitular() {
                       <span>{t.pagadoHasta ? formatoMes(t.pagadoHasta) : 'Sin pagos'}</span>
                       <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} />
                     </Box>
+                    {/* SPEC 005 (R-7): lo que debía al dejar de cobrarse; solo se ve. Tinta normal, sin color de cobranza. */}
+                    {t.adeudoPrevio && (
+                      <Box sx={{ fontSize: 13, lineHeight: '18px', mt: 0.5, whiteSpace: 'nowrap' }}>
+                        <Box component="span" sx={{ color: 'text.secondary' }}>Adeudo anterior:</Box> {formatoAdeudo(t.adeudoPrevio)}
+                      </Box>
+                    )}
                   </TableCell>
                   <TableCell>{t.mesesAtraso > 0 ? `${t.mesesAtraso} ${t.mesesAtraso === 1 ? 'mes' : 'meses'}` : 'Sin atraso'}</TableCell>
                   <TableCell>{entraEnLaCarga(t) ? 'Entra en la carga' : 'Sale de la carga'}</TableCell>
@@ -480,7 +504,7 @@ export function FichaTitular() {
         </Seccion>
       )}
       </Box>
-      {accion && accion !== 'baja' && accion !== 'editar' && (
+      {typeof accion === 'object' && accion !== null && (
         <DialogoMotivo
           titulo={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar', activar: 'Activar' }[accion.tipo]} el TAG ${accion.tag.numero}`}
           texto={{
@@ -501,7 +525,25 @@ export function FichaTitular() {
         <DialogoMotivo titulo={`Dar de baja a ${f.nombre}`} texto="El titular deja de aparecer en la búsqueda normal; su historial se conserva." etiquetaAccion="Dar de baja"
           placeholder="Por qué se da de baja" cargando={baja.isPending} error={mensajeDe(baja.error)} onConfirmar={(m) => baja.mutate(m)} onCerrar={() => setAccion(null)} />
       )}
+      {accion === 'tipo' && (
+        <CambiarTipo ficha={f} periodoEnCurso={hoy} onCerrar={() => { setAccion(null); aMasAcciones() }}
+          onCambiado={(nueva) => {
+            clientes.setQueryData(['titular', id], nueva)
+            setAccion(null)
+            avisar('Tipo cambiado')
+            aMasAcciones()
+          }} />
+      )}
       {accion === 'editar' && <EditarTitular ficha={f} onCerrar={() => setAccion(null)} onGuardado={refrescar} />}
+      {accion === 'nota' && (
+        <DialogoNota ficha={f} onCerrar={() => setAccion(null)}
+          onGuardada={(nueva) => {
+            clientes.setQueryData(['titular', id], nueva)
+            setAccion(null)
+            // Al guardar, "Agregar nota" pasa a ser "Editar nota" (o al revés si se borró): el foco va al que quede.
+            setTimeout(() => document.querySelector<HTMLElement>('[data-editar-nota], [data-agregar-nota]')?.focus(), 0)
+          }} />
+      )}
     </Box>
     {bajoMd && cobrar && <BarraDeAccion>{cobrar}</BarraDeAccion>}
     </>
@@ -547,6 +589,37 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
       <DialogActions sx={pieDeFormulario}>
         <Button variant="outlined" onClick={onCerrar}>Cancelar</Button>
         <Button variant="contained" disabled={!nombre.trim() || guardar.isPending} onClick={enviar}>Guardar</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
+
+type FichaCargada = NonNullable<ReturnType<typeof useFicha>['data']>
+const NOTA_MAXIMO = 300
+
+/** "Nota de X" (SPEC 004, mockups 07 y 08): la ve la caja al cobrar; si se guarda vacía, se borra. */
+function DialogoNota({ ficha, onCerrar, onGuardada }: { ficha: FichaCargada; onCerrar: () => void; onGuardada: (f: FichaCargada) => void }) {
+  const [nota, setNota] = useState(ficha.nota ?? '')
+  const guardar = useMutation({
+    mutationFn: () => exigir(api.PUT('/api/v1/titulares/{id}/nota', { params: { path: { id: ficha.id } }, body: { nota: nota.trim() } })),
+    onSuccess: onGuardada,
+  })
+  const completo = useDialogoCompleto()
+  return (
+    <Dialog open onClose={onCerrar} maxWidth="xs" fullWidth fullScreen={completo} aria-labelledby="dialogo-nota">
+      <TituloDeDialogo id="dialogo-nota" onCerrar={onCerrar}>Nota de {ficha.nombre}</TituloDeDialogo>
+      <DialogContent sx={{ display: 'grid', gap: 3, pt: 1, alignContent: 'start' }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>La ve la caja al cobrar. Para quitarla, borra el texto y guarda.</Typography>
+        <Box>
+          <Campo etiqueta="Nota (máximo 300 caracteres)" autoFocus multiline minRows={3} value={nota} onChange={(e) => setNota(e.target.value)}
+            slotProps={{ htmlInput: { maxLength: NOTA_MAXIMO, 'aria-describedby': 'dialogo-nota-contador' } }} />
+          <Typography id="dialogo-nota-contador" aria-live="polite" sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'right', mt: 1, mx: 3 }}>{nota.length} de {NOTA_MAXIMO}</Typography>
+        </Box>
+        {mensajeDe(guardar.error) && <Typography role="alert" color="error">{mensajeDe(guardar.error)}</Typography>}
+      </DialogContent>
+      <DialogActions sx={pieDeFormulario}>
+        <Button variant="outlined" onClick={onCerrar}>Cancelar</Button>
+        <Button variant="contained" disabled={guardar.isPending} onClick={() => guardar.mutate()}>Guardar</Button>
       </DialogActions>
     </Dialog>
   )

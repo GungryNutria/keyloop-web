@@ -41,7 +41,7 @@ export function fichaDeRosa(): Ficha {
   return {
     id: 'rosa', tipo: 'residente', nombre: 'Rosa Pendiente', celular: null, telefonoProvisional: false, correo: null, estado: 'activo', motivoBaja: null,
     tenencia: null, razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
-    dependenciaMotivo: null, comentarios: null, unidad: { id: 'u102', clave: 'UNO-A-102' },
+    dependenciaMotivo: null, comentarios: null, nota: null, unidad: { id: 'u102', clave: 'UNO-A-102' },
     vehiculos: [{ id: 'v1', marcaModelo: 'Auto Demo', placas: null, marbete: null }],
     tags: [], ultimosTickets: [], datosFiscales: [],
   }
@@ -56,12 +56,12 @@ export function fichaDeJose(): Ficha {
 export function fichaDeMaria(): Ficha {
   const tag = (id: string, numero: string, pagadoHasta: string, estadoCobranza: string, mesesAtraso: number, vehiculo: { id: string; descripcion: string; placas: string }) => ({
     id, numero, pagadoHasta, estadoCobranza, mesesAtraso, estadoAdmin: 'activo', sinCobro: false, vehiculo,
-    motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null,
+    motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null, adeudoPrevio: null,
   })
   return {
     id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', celular: null, telefonoProvisional: false, correo: 'maria@ejemplo.test', estado: 'activo', motivoBaja: null,
     tenencia: 'propietario', razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
-    dependenciaMotivo: null, comentarios: null, unidad: { id: 'u101', clave: 'UNO-A-101' },
+    dependenciaMotivo: null, comentarios: null, nota: null, unidad: { id: 'u101', clave: 'UNO-A-101' },
     vehiculos: [
       { id: 'vm1', marcaModelo: 'Versa gris', placas: 'ABC-123', marbete: null },
       { id: 'vm2', marcaModelo: 'Aveo rojo', placas: 'XYZ-456', marbete: null },
@@ -75,7 +75,16 @@ export function fichaDeMaria(): Ficha {
   }
 }
 
+/** Como `periodoDe` de keyloop-api@dbf4083 (core/meses.ts): el mes de `hoy − (D − 1)` días. */
+export function periodoDe(hoy: string, diaInicio: number): string {
+  const f = new Date(`${hoy}T00:00:00Z`)
+  f.setUTCDate(f.getUTCDate() + 1 - diaInicio)
+  return f.toISOString().slice(0, 7)
+}
+
 const IVA_BP = 1600
+const aIndice = (mes: string) => Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7)) - 1
+const deIndice = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
 const PRECIO_MES = 9000
 
 export class ApiFalsa {
@@ -134,8 +143,37 @@ export class ApiFalsa {
   /** Ticket de la privada (REQ-34): lo que guarda PATCH /configuracion, lo que pide la vista previa y si esta falla. */
   ticketConfig: { textoPublicitario: string | null; telefonoEmergencia: string | null } = { textoPublicitario: '¡¡ ANÚNCIATE AQUÍ (DEMO) !!', telefonoEmergencia: '8710000099' }
   parchesConfig: Record<string, unknown>[] = []
+  /** Cobranza de la privada (spec 007): lo que guarda PATCH /configuracion y devuelve GET. */
+  cobranza = { mesesGracia: 1, diasAviso: 5, diaInicioPeriodo: 1 }
+  /** El "hoy" de la privada (KEYLOOP_HOY en la API real, 2026-12-05 en su arnés); de él y del día de inicio salen `periodoEnCurso` y el de la conversión de tipo. */
+  hoyPrivada = '2026-12-05'
+  /** Si es true, PATCH /configuracion rechaza el día con el 400 de la API (la web ya valida 1 a 28; así se prueba el camino del error). */
+  rechazarDia = false
   vistasPrevias: Record<string, unknown>[] = []
   vistaPreviaFalla = false
+  /** Cuerpo del último POST /tickets: el ticket t1 se arma con lo que de verdad se cobró (renglones, descuento y total). */
+  cobrado: CuerpoCobro | null = null
+  /** Monto, justificación y TAGs de la solicitud `descuento_libre` pendiente. */
+  solicitudDescuento = { montoCentavos: 5000, motivo: 'Convenio de pago puntual', alcance: 'tags', tags: [{ tagId: 'tm1', numero: '10000001', montoCentavos: 5000 }] }
+  /** Ids de las solicitudes aprobadas con POST /solicitudes/:id/aprobar. */
+  aprobadas: string[] = []
+  /** Calles activas (SPEC 004): GET /calles solo devuelve estas; la baja las quita. */
+  calles: { id: string; nombre: string; claveCorta: string }[] = [{ id: 'c1', nombre: 'Calle Uno', claveCorta: 'UNO' }]
+  /** Unidades activas por calle: con alguna, la baja y el cambio de clave corta dan 409 CALLE_CON_UNIDADES. */
+  unidadesPorCalle: Record<string, number> = {}
+  /** Si es true, el 409 CALLE_CON_UNIDADES llega sin `detalles.unidades` (la web usa el `mensaje`). */
+  sinDetalleUnidades = false
+  /** Cuerpos recibidos por PATCH /calles/:id y los ids de POST /calles/:id/baja, en orden. */
+  callesEditadas: { id: string; cuerpo: Record<string, unknown> }[] = []
+  callesDeBaja: string[] = []
+  /** Cuerpos recibidos por PUT /titulares/:id/nota, con el id. */
+  notas: { id: string; cuerpo: unknown }[] = []
+  /** Cuerpos recibidos por POST /titulares/:id/tipo (SPEC 005), con el id. */
+  conversiones: { id: string; cuerpo: Record<string, unknown> }[] = []
+  /** Si no es null, la siguiente conversión responde este error (403, red caída) en vez de convertir. */
+  fallaConversion: { estado: number; cuerpo: Record<string, unknown> } | 'red' | null = null
+  /** `sin_cobro_desde` de cada TAG convertido (la vista no lo expone; sirve para el adeudo anterior). */
+  private sinCobroDesde = new Map<string, string>()
 
   private vista() {
     const p = this.persona!
@@ -245,6 +283,15 @@ export class ApiFalsa {
     })
   }
 
+  /** GET y PATCH /configuracion responden la configuración completa, como keyloop-api. */
+  private configuracion() {
+    return {
+      privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', ...this.cobranza, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: this.ticketConfig.textoPublicitario, telefonoEmergencia: this.ticketConfig.telefonoEmergencia,
+      categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' },
+      logo: { origen: 'ninguno' }, zonaHoraria: 'America/Monterrey', hoy: this.hoyPrivada, periodoEnCurso: periodoDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo),
+    }
+  }
+
   private error400(ruta: Route, campo: string, mensaje: string) {
     return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje, campos: [{ campo, codigo: 'INVALIDO', mensaje }] })
   }
@@ -260,7 +307,42 @@ export class ApiFalsa {
   /** Titulares y su "completar" (REQ-129): solo escribe lo vacío; un dato ya capturado da 409 y no se escribe nada. */
   private titularesApi(ruta: Route, ruta_: string, metodo: string): Promise<void> | undefined {
     const req = ruta.request()
-    if (ruta_ === '/api/v1/calles' && metodo === 'GET') return this.json(ruta, 200, [{ id: 'c1', nombre: 'Calle Uno', claveCorta: 'UNO' }])
+    if (ruta_ === '/api/v1/calles' && metodo === 'GET') return this.json(ruta, 200, this.calles)
+    const calle = /^\/api\/v1\/calles\/([^/]+)(\/baja)?$/.exec(ruta_)
+    if (calle && ((metodo === 'PATCH' && !calle[2]) || (metodo === 'POST' && calle[2]))) {
+      // Como keyloop-api (SPEC 004, R-1 y R-2): solo el administrador; con unidades activas, ni baja ni cambio de clave.
+      if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      const c = this.calles.find((x) => x.id === calle[1])
+      if (!c) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      const unidades = this.unidadesPorCalle[c.id] ?? 0
+      const conUnidades = (mensaje: string) => this.json(ruta, 409, { codigo: 'CALLE_CON_UNIDADES', mensaje, ...(this.sinDetalleUnidades ? {} : { detalles: { unidades } }) })
+      if (calle[2]) {
+        this.callesDeBaja.push(c.id)
+        if (unidades > 0) return conUnidades(`La calle tiene ${unidades} unidades: no se puede eliminar.`)
+        this.calles = this.calles.filter((x) => x !== c)
+        return this.json(ruta, 200, c)
+      }
+      const b = (req.postDataJSON() ?? {}) as Record<string, unknown>
+      this.callesEditadas.push({ id: c.id, cuerpo: b })
+      if (typeof b.claveCorta === 'string' && b.claveCorta !== c.claveCorta && unidades > 0) return conUnidades(`La calle tiene ${unidades} unidades: no se puede cambiar su clave corta.`)
+      Object.assign(c, b)
+      return this.json(ruta, 200, c)
+    }
+    const nota = /^\/api\/v1\/titulares\/([^/]+)\/nota$/.exec(ruta_)
+    if (nota && metodo === 'PUT') {
+      // Como keyloop-api (R-6): los tres roles; vacío es null; más de 300 es 400; titular en baja, 409.
+      const f = this.titulares.get(nota[1]!)
+      if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      const b = (req.postDataJSON() ?? {}) as { nota?: string | null }
+      this.notas.push({ id: nota[1]!, cuerpo: b })
+      if (f.estado === 'baja') return this.json(ruta, 409, { codigo: 'TITULAR_EN_BAJA', mensaje: 'El titular está dado de baja: no se puede cambiar su nota.' })
+      const texto = (b.nota ?? '').trim()
+      if ([...texto].length > 300) return this.error400(ruta, 'nota', 'La nota admite hasta 300 caracteres.')
+      f.nota = texto || null
+      return this.json(ruta, 200, f)
+    }
+    const tipo = /^\/api\/v1\/titulares\/([^/]+)\/tipo$/.exec(ruta_)
+    if (tipo && metodo === 'POST') return this.convertirTipo(ruta, tipo[1]!, (req.postDataJSON() ?? {}) as Record<string, unknown>)
     if (ruta_ === '/api/v1/busqueda' && metodo === 'GET') {
       // Solo la unidad del escenario: lo que el alta necesita para elegir el domicilio del residente.
       const q = (new URL(req.url()).searchParams.get('q') ?? '').toLowerCase()
@@ -329,6 +411,63 @@ export class ApiFalsa {
     return undefined
   }
 
+  /**
+   * Como `convertirTipo` de keyloop-api (SPEC 005, R-1 a R-7) con el periodo en curso de la privada (spec 007): solo el administrador; 404, 409 en baja,
+   * 422 sin cambio o sin motivo, 400 VALIDACION (teléfono exigido o provisional, tenencia, residente sin unidad). Recalcula
+   * `sinCobro` de los TAGs no cancelados; al dejar de cobrarse queda OK con su adeudo anterior y al volver salta el tramo especial.
+   */
+  private convertirTipo(ruta: Route, id: string, b: Record<string, unknown>) {
+    this.conversiones.push({ id, cuerpo: b })
+    const falla = this.fallaConversion
+    this.fallaConversion = null
+    if (falla === 'red') return ruta.abort('failed')
+    if (falla) return this.json(ruta, falla.estado, falla.cuerpo)
+    if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+    const f = this.titulares.get(id)
+    if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+    if (f.estado === 'baja') return this.json(ruta, 409, { codigo: 'TITULAR_EN_BAJA', mensaje: 'El titular está dado de baja: no se puede cambiar su tipo.' })
+    const destino = String(b.tipo)
+    if (destino === f.tipo) return this.json(ruta, 422, { codigo: 'TIPO_SIN_CAMBIO', mensaje: 'El titular ya es de ese tipo.' })
+    const lleno = (x: unknown) => typeof x === 'string' && x.trim() !== ''
+    if (!lleno(b.motivo)) return this.json(ruta, 422, { codigo: 'MOTIVO_REQUERIDO', mensaje: 'El cambio de tipo necesita un motivo.' })
+    // Sin celular en el cuerpo se valida el que tiene: el provisional cuenta como ausente.
+    const campos: { campo: string; codigo: string; mensaje: string }[] = []
+    const telefono = this.errorDeTelefono(lleno(b.celular) ? b.celular : f.telefonoProvisional ? null : f.celular, destino)
+    if (telefono) campos.push({ campo: 'celular', codigo: 'invalido', mensaje: telefono })
+    if (lleno(b.tenencia) && !['propietario', 'inquilino'].includes(String(b.tenencia))) campos.push({ campo: 'tenencia', codigo: 'invalido', mensaje: 'La tenencia es propietario o inquilino.' })
+    if (destino === 'residente' && !b.unidadId && !f.unidad) campos.push({ campo: 'unidadId', codigo: 'invalido', mensaje: 'Un residente necesita su unidad.' })
+    if (campos.length) return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos })
+    const exige = ['residente', 'proveedor', 'escolar'].includes(destino)
+    if (lleno(b.celular)) Object.assign(f, { celular: b.celular, telefonoProvisional: false })
+    else if (f.telefonoProvisional && !exige) f.telefonoProvisional = false
+    f.tenencia = destino !== 'residente' ? null : b.tenencia !== undefined ? (b.tenencia as string) || null : f.tenencia
+    if (b.unidadId) f.unidad = { id: String(b.unidadId), clave: b.unidadId === 'u102' ? 'UNO-A-102' : 'UNO-A-101' }
+    f.tipo = destino
+    // Tarifa simulada: personal especial a $0, así que no se cobra; la visita nunca.
+    const sinCobro = destino === 'visita_programada' || destino === 'personal_especial'
+    const periodo = periodoDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo)
+    const hoy = aIndice(periodo)
+    for (const t of f.tags as Record<string, unknown>[]) {
+      if (t.estadoAdmin === 'cancelado' || t.sinCobro === sinCobro) continue
+      const p = t.pagadoHasta as string | null
+      if (sinCobro) {
+        this.sinCobroDesde.set(String(t.id), periodo)
+        const meses = p === null ? 0 : hoy - 1 - aIndice(p)
+        Object.assign(t, { sinCobro, estadoCobranza: 'OK', mesesAtraso: 0, adeudoPrevio: meses > 0 ? { desde: deIndice(aIndice(p!) + 1), hasta: deIndice(hoy - 1), meses } : null })
+        continue
+      }
+      // pagadoHastaAlReconvertir: se salta el tramo sin cobro no pagado; la deuda previa conserva sus meses.
+      // Un TAG que ya venía sin cobro en la ficha: su conversión fue el mes siguiente al fin de su adeudo anterior.
+      const previo = t.adeudoPrevio as { hasta: string } | null
+      const desde = this.sinCobroDesde.get(String(t.id)) ?? (previo ? deIndice(aIndice(previo.hasta) + 1) : undefined)
+      this.sinCobroDesde.delete(String(t.id))
+      const nuevo = p === null ? null : deIndice(aIndice(p) + Math.max(0, hoy - (desde ? Math.max(aIndice(desde), aIndice(p) + 1) : aIndice(p) + 1)))
+      const atraso = nuevo === null ? 0 : Math.max(0, hoy - aIndice(nuevo))
+      Object.assign(t, { sinCobro, pagadoHasta: nuevo, adeudoPrevio: null, mesesAtraso: atraso, estadoCobranza: nuevo === null ? 'SIN_PAGO' : atraso === 0 ? 'OK' : atraso === 1 ? 'MOROSO' : 'SUSPENDER' })
+    }
+    return this.json(ruta, 200, f)
+  }
+
   /** Caja: configuración, propuesta y vista previa del cobro, tickets, solicitudes y unidad (lo que usa el responsivo). */
   private cajaApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
     const req = ruta.request()
@@ -336,10 +475,21 @@ export class ApiFalsa {
     if (camino === '/api/v1/configuracion' && metodo === 'PATCH') {
       const b = req.postDataJSON() as Record<string, unknown>
       this.parchesConfig.push(b)
+      if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      // Como el ValidationPipe de keyloop-api@dbf4083: 400 VALIDACION con `campos`; el día trae su propio mensaje.
+      const invalido = (campo: 'mesesGracia' | 'diasAviso' | 'diaInicioPeriodo', min: number, max: number, mensaje = `El campo "${campo}" no es válido.`) => {
+        if (!(campo in b)) return []
+        const v = b[campo]
+        const codigo = !Number.isInteger(v) ? 'isInt' : (v as number) < min ? 'min' : (v as number) > max || (campo === 'diaInicioPeriodo' && this.rechazarDia) ? 'max' : null
+        return codigo ? [{ campo, codigo, mensaje }] : []
+      }
+      const campos = [...invalido('mesesGracia', 0, 12), ...invalido('diasAviso', 0, 60), ...invalido('diaInicioPeriodo', 1, 28, 'El día de inicio del periodo va del 1 al 28.')]
+      if (campos.length) return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos })
       if (typeof b.telefonoEmergencia === 'string' && b.telefonoEmergencia !== '' && !/^\d{10}$/.test(b.telefonoEmergencia)) return this.error400(ruta, 'telefonoEmergencia', 'telefonoEmergencia debe tener 10 dígitos')
+      for (const k of ['mesesGracia', 'diasAviso', 'diaInicioPeriodo'] as const) if (k in b) this.cobranza[k] = b[k] as number
       if ('textoPublicitario' in b) this.ticketConfig.textoPublicitario = (b.textoPublicitario as string) || null
       if ('telefonoEmergencia' in b) this.ticketConfig.telefonoEmergencia = (b.telefonoEmergencia as string) || null
-      return this.json(ruta, 200, {})
+      return this.json(ruta, 200, this.configuracion())
     }
     if (camino === '/api/v1/configuracion/ticket/vista-previa' && metodo === 'POST') {
       this.vistasPrevias.push(req.postDataJSON() as Record<string, unknown>)
@@ -347,16 +497,11 @@ export class ApiFalsa {
       return ruta.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' })
     }
     if (camino === '/api/v1/configuracion' && metodo === 'GET') {
-      return this.json(ruta, 200, {
-        privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', mesesGracia: 1, diasAviso: 5, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: this.ticketConfig.textoPublicitario, telefonoEmergencia: this.ticketConfig.telefonoEmergencia,
-        categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' },
-        logo: { origen: 'ninguno' }, zonaHoraria: 'America/Monterrey', hoy: '2026-11-28',
-      })
+      return this.json(ruta, 200, this.configuracion())
     }
     if (camino === '/api/v1/tarifas/vigente') {
       return this.json(ruta, 200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: PRECIO_MES, mensualProveedor: PRECIO_MES, mensualPersonalEspecial: 0, cicloEscolar: 0, nuevoTag: 20000, reposicion: 15000, portaTag: 3000, anualidadMesesCobrados: 11, ivaBp: IVA_BP })
     }
-    if (camino === '/api/v1/descuentos') return this.json(ruta, 200, [])
     const estadoDeTag = /^\/api\/v1\/tags\/([^/]+)\/estado$/.exec(camino)
     if (estadoDeTag && metodo === 'POST') {
       this.estadosDeTag.push({ id: estadoDeTag[1]!, cuerpo: req.postDataJSON() })
@@ -365,10 +510,20 @@ export class ApiFalsa {
     if (camino === '/api/v1/solicitudes') {
       const pendientes = url.searchParams.get('estado') === 'pendiente' ? this.solicitudesPendientes : 0
       const items = Array.from({ length: pendientes }, (_, i) => ({
-        id: `s${i}`, tipo: this.tipoSolicitud, estado: 'pendiente', ticketId: 't0', ticketFolio: 100, tagId: null, tagNumero: this.tipoSolicitud === 'anulacion' ? null : '10000777', motivo: 'Cobro duplicado',
+        id: `s${i}`, tipo: this.tipoSolicitud, estado: 'pendiente', ticketId: 't0', ticketFolio: 100, tagId: null, tagNumero: this.tipoSolicitud === 'activacion_reposicion' ? '10000777' : null,
+        ticketEstado: this.t0Anulado ? 'anulado' : 'vigente',
+        ...(this.tipoSolicitud === 'descuento_libre'
+          ? { montoCentavos: this.solicitudDescuento.montoCentavos, motivo: this.solicitudDescuento.motivo, descuento: { alcance: this.solicitudDescuento.alcance, tags: this.solicitudDescuento.tags } }
+          : { montoCentavos: null, motivo: 'Cobro duplicado', descuento: null }),
         solicitadaPor: { id: 'u1', nombre: 'caja.norte' }, regresos: this.regresos, autorizable: this.autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-11-28T15:00:00.000Z',
       }))
       return this.json(ruta, 200, { items, pendientes })
+    }
+    const aprobar = /^\/api\/v1\/solicitudes\/([^/]+)\/aprobar$/.exec(camino)
+    if (aprobar && metodo === 'POST') {
+      this.aprobadas.push(aprobar[1]!)
+      this.solicitudesPendientes = 0
+      return this.json(ruta, 200, {})
     }
     if (camino === '/api/v1/tickets' && metodo === 'GET') {
       const fila = (id: string, folio: number, total: number) => ({ id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z', titular: 'María Ejemplo', cajeroId: 'u1', cajeroNombre: 'caja.norte', metodo: 'efectivo', totalCentavos: total, privada: PRIVADAS.norte })
@@ -378,11 +533,18 @@ export class ApiFalsa {
       if (this.redCaida) return ruta.abort('failed')
       this.tickets.push(req.postDataJSON())
       const cuerpo = req.postDataJSON() as CuerpoCobro
+      const errorDescuento = this.errorDeDescuento(cuerpo)
+      if (errorDescuento) return this.json(ruta, 422, errorDescuento)
+      this.cobrado = cuerpo
       const tagsCreados = [
         ...(cuerpo.alta?.tags ?? []).map((t, i) => ({ tagId: `n${i}`, numero: t.numero, origen: 'nuevo', reemplazaA: null, pagadoHasta: '2026-11' })),
         ...(cuerpo.extras?.reposicion ?? []).map((r, i) => ({ tagId: `r${i}`, numero: r.numeroNuevo, origen: 'reposicion', reemplazaA: { tagId: r.tagAnteriorId, numero: r.tagAnteriorId === 'tm2' ? '10000002' : '10000001' }, pagadoHasta: '2026-10' })),
       ]
-      return this.json(ruta, 201, { ...this.detalleDeTicket('t1', 101), tagsCreados })
+      return this.json(ruta, 201, {
+        ...this.detalleDeTicket('t1', 101), tagsCreados,
+        descuento: cuerpo.descuento ? { alcance: cuerpo.descuento.alcance, motivo: cuerpo.descuento.motivo, tags: [] } : null,
+        solicitudDescuentoId: cuerpo.descuento ? 'sd1' : null,
+      })
     }
     if (camino === '/api/v1/cargas/vista-previa' && metodo === 'POST') {
       return this.json(ruta, 200, {
@@ -417,7 +579,11 @@ export class ApiFalsa {
         : [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)]
       return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones, avisos: [] })
     }
-    if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') return this.json(ruta, 200, this.vistaPrevia(req.postDataJSON() as CuerpoCobro))
+    if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') {
+      const cuerpo = req.postDataJSON() as CuerpoCobro
+      const errorDescuento = this.errorDeDescuento(cuerpo)
+      return errorDescuento ? this.json(ruta, 422, errorDescuento) : this.json(ruta, 200, this.vistaPrevia(cuerpo))
+    }
     return undefined
   }
 
@@ -452,23 +618,48 @@ export class ApiFalsa {
     const sinIva = renglones.reduce((a, r) => a + r.importeCentavos, 0)
     // El IVA solo aplica con factura (REQ-102); estos cobros son sin factura.
     const iva = 0
+    const d = b.descuento
+    const descuento = !d ? 0 : d.alcance === 'total' ? d.montoCentavos ?? 0 : (d.tags ?? []).reduce((a, t) => a + t.montoCentavos, 0)
     return {
       renglones,
       tags: mensuales.filter((r) => r.numero && mensuales.findLast((x) => x.numero === r.numero) === r).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' ? r.hastaMes : '2026-11' })),
-      subtotalCentavos: sinIva, ajusteCentavos: 0, descuentoCentavos: 0, extrasCentavos: extras, totalSinIvaCentavos: sinIva, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva + iva,
+      subtotalCentavos: sinIva - descuento, ajusteCentavos: 0, descuentoCentavos: descuento, extrasCentavos: extras, totalSinIvaCentavos: sinIva - descuento, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva - descuento + iva,
     }
   }
 
+  /** Topes del descuento libre como keyloop-api (spec 006, R-3): 422 con `detalles`; un TAG del alta va por `tagIndiceAlta`. */
+  private errorDeDescuento(b: CuerpoCobro) {
+    const d = b.descuento
+    if (!d) return null
+    if (!d.motivo?.trim()) return { codigo: 'MOTIVO_REQUERIDO', mensaje: 'El descuento necesita una justificación.' }
+    const base = this.vistaPrevia({ ...b, descuento: undefined })
+    const lineas = (b.renglones ?? []).map((r, i) => ({ r, importe: base.renglones[i]!.importeCentavos }))
+    if (d.alcance === 'tags') {
+      for (const t of d.tags ?? []) {
+        const ref = t.tagId ? { tagId: t.tagId } : { tagIndiceAlta: t.tagIndiceAlta }
+        const tope = lineas.filter(({ r }) => (t.tagId ? r.tagId === t.tagId : r.tagIndiceAlta === t.tagIndiceAlta)).reduce((a, x) => a + x.importe, 0)
+        if (tope === 0) return { codigo: 'DESCUENTO_TAG_INVALIDO', mensaje: 'Cada TAG con descuento debe pagar mensualidad, anualidad o ciclo en este ticket, y una sola vez.', detalles: ref }
+        if (t.montoCentavos > tope) return { codigo: 'DESCUENTO_EXCEDE', mensaje: 'El descuento del TAG pasa de lo que paga ese TAG.', detalles: { ...ref, maximoCentavos: tope } }
+      }
+    }
+    const total = d.alcance === 'total' ? d.montoCentavos ?? 0 : (d.tags ?? []).reduce((a, t) => a + t.montoCentavos, 0)
+    const maximo = base.totalSinIvaCentavos - 1
+    if (total > maximo) return { codigo: 'DESCUENTO_EXCEDE', mensaje: 'El descuento no puede dejar el total del ticket en cero.', detalles: { maximoCentavos: maximo } }
+    return null
+  }
+
   private detalleDeTicket(id: string, folio: number) {
+    const cuerpo = id === 't1' && this.cobrado ? this.cobrado : { renglones: [{ tagId: 'tm1', meses: 1 }] }
     return {
-      ...this.vistaPrevia({ renglones: [{ tagId: 'tm1', meses: 1 }] }), id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z',
+      ...this.vistaPrevia(cuerpo), id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z',
       titular: { id: 'maria', nombre: 'María Ejemplo' }, cajero: { id: 'u1', nombre: 'caja.norte' }, metodo: 'efectivo', referencia: null, observaciones: null, anuladoEn: null, anuladoMotivo: null,
     }
   }
 }
 
 interface CuerpoCobro {
-  alta?: { tags?: { numero: string; vehiculoId?: string }[] }
+  alta?: { vehiculos?: { marcaModelo?: string; placas?: string }[]; tags?: { numero: string; vehiculoId?: string; vehiculoIndice?: number }[] }
   renglones?: { tagId?: string; tagIndiceAlta?: number; esquema?: string; desde?: string; meses?: number }[]
   extras?: { nuevoTag?: number; portaTag?: number; reposicion?: { tagAnteriorId: string; numeroNuevo: string }[] }
+  descuento?: { alcance: 'total' | 'tags'; montoCentavos?: number; tags?: { tagId?: string; tagIndiceAlta?: number; montoCentavos: number }[]; motivo?: string }
 }

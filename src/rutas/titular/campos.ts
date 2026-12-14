@@ -17,7 +17,7 @@ export const NIVELES: [string, string][] = [['kinder', 'Kinder'], ['primaria', '
 export const CAMPOS: Record<CampoCompletable, Definicion> = {
   celular: { etiqueta: 'teléfono', guardado: 'Teléfono guardado' },
   correo: { etiqueta: 'correo', guardado: 'Correo guardado' },
-  tenencia: { etiqueta: 'tenencia', guardado: 'Tenencia guardada', opciones: TENENCIAS },
+  tenencia: { etiqueta: 'tipo de residente', guardado: 'Tipo de residente guardado', opciones: TENENCIAS },
   razonSocial: { etiqueta: 'razón social', guardado: 'Razón social guardada' },
   escuela: { etiqueta: 'escuela', guardado: 'Escuela guardada' },
   alumno: { etiqueta: 'alumno', guardado: 'Alumno guardado' },

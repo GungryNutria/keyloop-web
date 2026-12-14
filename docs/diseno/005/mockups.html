@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="es-MX"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPEC 005 · mockups UX (T-2) · Cambiar tipo y adeudo anterior</title>
+<style>
+@font-face{font-family:AHN;src:url(https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible-next@5/files/atkinson-hyperlegible-next-latin-400-normal.woff2);font-weight:400}
+@font-face{font-family:AHN;src:url(https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible-next@5/files/atkinson-hyperlegible-next-latin-600-normal.woff2);font-weight:600}
+@font-face{font-family:AHN;src:url(https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible-next@5/files/atkinson-hyperlegible-next-latin-700-normal.woff2);font-weight:700}
+@font-face{font-family:AHM;src:url(https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible-mono@5/files/atkinson-hyperlegible-mono-latin-500-normal.woff2);font-weight:500}
+:root{--rail:#203860;--railText:#E6ECF5;--primary:#385890;--paper:#F3F5F8;--surface:#fff;--ink:#161C26;--muted:#4A5361;--hair:#CBD3DE;--input:#7A8494;--error:#B3261E;--falta:#7A4F00}
+*{box-sizing:border-box}
+body{margin:0;font-family:AHN,system-ui,sans-serif;font-size:15px;line-height:1.45;color:var(--ink);background:var(--paper)}
+.pantalla{display:none;min-height:100vh}
+.pantalla.on{display:flex}
+.rail{width:232px;background:var(--rail);color:var(--railText);padding:16px;flex-shrink:0;font-size:14px}
+.rail b{display:block;margin-bottom:24px;font-size:16px}
+.rail div{padding:8px 12px;border-radius:6px;margin-bottom:2px}
+.rail .act{background:#2E4C7E}
+main{flex:1;padding:24px;min-width:0;display:flex;flex-direction:column;position:relative}
+.movil .rail{display:none}
+.movil main{padding:16px 16px 96px}
+.barra-movil{display:none}
+.movil .barra-movil{display:block;background:var(--rail);color:#fff;padding:12px 16px;margin:-16px -16px 16px;font-weight:600}
+.ruta{font-size:13px;color:var(--muted);margin-bottom:4px}
+.ruta a{color:var(--primary)}
+h1{font-size:20px;font-weight:700;line-height:1.25;margin:0}
+.mono{font-family:AHM,monospace;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;border-radius:6px;font:600 15px AHN;border:1px solid var(--primary);color:var(--primary);background:transparent;white-space:nowrap}
+.btn.cont{background:var(--primary);color:#fff}
+.btn.txt{border-color:transparent;padding:0 8px;height:28px;font-size:14px}
+.btn.txt.err{color:var(--error)}
+.btn.dis{opacity:.45}
+.tecla{font-size:11px;border:1px solid currentColor;border-radius:3px;padding:0 4px;line-height:16px}
+.sup{background:var(--surface);border:1px solid var(--hair);border-radius:6px}
+.cabecera{padding:16px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.movil .cabecera{flex-direction:column;align-items:stretch;gap:8px}
+.sec-h{display:flex;justify-content:space-between;align-items:center;padding:0 16px;min-height:36px}
+.movil .sec-h{min-height:44px}
+.movil .sintabla .sec-h{padding:0}
+.sec-h h2{font-size:16px;font-weight:700;margin:0}
+.fdl{margin:0}
+.ffila{display:flex;align-items:center;gap:12px;padding:0 16px;min-height:44px;border-top:1px solid var(--hair);position:relative}
+.movil .ffila{min-height:48px}
+.ffila dt{color:var(--muted);width:112px;flex-shrink:0}
+.movil .ffila dt{width:96px}
+.ffila dd{margin:0;flex:1;min-width:0}
+.dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.movil .dos{grid-template-columns:minmax(0,1fr);gap:16px}
+.pila{display:grid;gap:12px;max-width:1100px;width:100%;grid-template-columns:minmax(0,1fr)}
+.movil .pila{gap:16px}
+.movil .sintabla{background:transparent;border:0}
+/* Tabla de TAGs (Ficha real a >=1280: 7 columnas, renglón 48) */
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:14px;font-weight:600;color:var(--ink);text-align:left;padding:8px;border-bottom:1px solid var(--hair);border-top:1px solid var(--hair);white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid var(--hair);height:48px;vertical-align:middle}
+td.nw{white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.chip{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
+.ok{background:#E3F2E8;color:#1B5E34}
+.sus{background:#FBE0DE;color:#8C1D18}
+.tira{display:inline-flex;gap:2px;vertical-align:middle}
+.tira i{width:16px;height:20px;border-radius:2px;border:1px solid var(--hair);display:block}
+.tira i.p{background:var(--primary);border:0}
+.tira i.h{border:2px solid var(--ink)}
+.sec2{display:block;font-size:13px;line-height:18px;margin-top:2px;white-space:normal}
+.sec2 .e{color:var(--muted)}
+/* Indicador de adeudo anterior: tinta normal, sin color de cobranza (reservado a la píldora). */
+.adeudo{display:block;font-size:13px;line-height:18px;margin-top:2px;white-space:nowrap}
+.adeudo .e{color:var(--muted)}
+/* Tarjetas (TarjetaDeLista) */
+.tarjetas{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.tarjeta{background:var(--surface);border:1px solid var(--hair);border-radius:6px;padding:12px}
+.tarjeta .enc{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.tarjeta dl{margin:8px 0 0;display:grid;gap:4px}
+.tarjeta dl div{display:flex;justify-content:space-between;gap:12px}
+.tarjeta dt{color:var(--muted)}
+.tarjeta dd{margin:0;text-align:right}
+.tarjeta .acc{display:flex;gap:8px;margin-top:8px}
+.tarjeta .acc .btn{height:44px}
+/* Menú */
+.menu{position:absolute;background:#fff;border-radius:6px;box-shadow:0 6px 20px rgba(22,28,38,.22);padding:6px 0;font-size:15px;min-width:180px;z-index:5}
+.menu div{padding:8px 16px;min-height:36px;display:flex;align-items:center}
+.menu .s{background:#E9EEF5;outline:2px solid var(--primary);outline-offset:-2px}
+.menu .err{color:var(--error)}
+.menu .sep{border-top:1px solid var(--hair);margin:4px 0;padding:0;min-height:0}
+.movil .menu div{min-height:48px}
+.movil .menu div.sep{min-height:0}
+/* Diálogo */
+.velo{position:fixed;inset:0;background:rgba(22,28,38,.45);display:flex;align-items:center;justify-content:center;z-index:9}
+.dialogo{background:#fff;border-radius:8px;width:600px;max-height:calc(100vh - 64px);box-shadow:0 12px 32px rgba(0,0,0,.3);display:flex;flex-direction:column}
+.dialogo .t{font-weight:700;font-size:20px;padding:16px 24px 8px;flex-shrink:0}
+.dialogo .b{padding:4px 24px 16px;display:grid;gap:12px;overflow:auto;align-content:start}
+.dialogo .p{padding:0 16px 16px;display:flex;justify-content:flex-end;gap:12px;flex-shrink:0}
+.movil .velo{align-items:stretch;width:360px;right:auto;background:#fff}
+.movil .dialogo{width:100%;border-radius:0;max-height:none;box-shadow:none}
+.movil .dialogo .t{display:flex;align-items:center;gap:4px;min-height:56px;padding:0 8px}
+.movil .dialogo .t .x{display:inline-flex !important;width:44px;height:44px;align-items:center;justify-content:center;font-size:18px}
+.movil .dialogo .b{flex:1;padding:4px 16px 16px}
+.movil .dialogo .p{border-top:1px solid var(--hair);padding:12px 16px}
+.movil .dialogo .p .btn{flex:1;justify-content:center;height:48px}
+.actual{font-size:15px;color:var(--muted)}
+.actual b{color:var(--ink)}
+.campo label{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+.input{border:1px solid var(--input);border-radius:6px;min-height:40px;padding:8px 12px;background:#fff;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.movil .input{min-height:48px}
+.input.foco{outline:2px solid var(--primary);border-color:var(--primary)}
+.input.err{border-color:var(--error);outline:1px solid var(--error)}
+.input.area{min-height:64px;align-items:flex-start}
+.input .ph{color:#7A8494}
+.input .car{color:var(--muted);font-size:12px}
+.helper{font-size:13px;color:var(--muted);margin:4px 12px 0}
+.helper.err{color:var(--error)}
+.helper.der{text-align:right}
+.c2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.movil .c2{grid-template-columns:minmax(0,1fr)}
+.elegida{display:flex;align-items:center;gap:8px;min-height:40px}
+.listbox{background:#fff;border-radius:6px;box-shadow:0 6px 20px rgba(22,28,38,.22);padding:6px 0;margin-top:4px}
+.listbox div{padding:8px 12px;min-height:36px}
+.listbox .s{background:#E9EEF5}
+.listbox .dis{color:var(--muted)}
+/* "Qué cambia": superficie neutra (paper + filete); ni color de cobranza ni de error. */
+.efectos{background:var(--paper);border:1px solid var(--hair);border-radius:6px;padding:12px 16px}
+.efectos h3{margin:0 0 4px;font-size:14px;font-weight:700}
+.efectos ul{margin:0;padding-left:20px;display:grid;gap:4px}
+.alerta{color:var(--error);font-size:15px}
+/* Aviso (Snackbar) */
+.aviso{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:6px;padding:10px 16px;font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.3);display:flex;gap:8px;align-items:center;white-space:nowrap}
+.movil .aviso{bottom:84px}
+.barra{display:none}
+.movil .barra{display:flex;position:fixed;bottom:0;left:0;width:360px;padding:12px 16px;background:#fff;border-top:1px solid var(--hair);box-shadow:0 -2px 8px rgba(22,28,38,.1)}
+.marca{position:absolute;top:4px;right:8px;font:600 11px AHN;color:#fff;background:#6B4E00;padding:2px 6px;border-radius:3px;opacity:.9;z-index:20}
+</style></head>
+<body>
+
+<!-- ================= 01 FICHA (admin): menú con "Cambiar tipo" ================= -->
+<div class="pantalla" id="ficha-menu">
+<nav class="rail"><b>InnovAccess</b><div class="act">Caja</div><div>Solicitudes</div><div>Carga al panel</div><div>Reportes</div><div>Configuración</div></nav>
+<main><div class="barra-movil">InnovAccess · Caja</div>
+<div class="pila">
+ <div class="sup cabecera" style="position:relative"><div><div class="ruta"><a>Caja</a> › María Ejemplo</div><h1>María Ejemplo · Residente</h1>
+   <div style="display:flex;gap:6px;align-items:center;min-height:44px"><span style="color:var(--muted)">Unidad</span><span class="mono" style="color:var(--primary);font-size:14px;font-weight:600">UNO-A-102 ›</span></div></div>
+   <div style="display:flex;gap:8px;align-items:center"><span class="btn" style="height:44px">Editar</span><span class="btn cont solo-esc">Cobrar <span class="tecla">F2</span></span><span class="btn" style="width:44px;height:44px;padding:0;justify-content:center;outline:2px solid var(--primary);outline-offset:2px">⋮</span></div>
+   <div class="menu" role="menu" style="right:16px;top:72px"><div class="s" role="menuitem">Cambiar tipo</div><div class="sep"></div><div class="err" role="menuitem">Dar de baja</div></div>
+ </div>
+ <div class="dos">
+  <section class="sup"><div class="sec-h"><h2>Datos</h2></div>
+   <dl class="fdl">
+    <div class="ffila"><dt>Teléfono</dt><dd class="mono">5555550101</dd></div>
+    <div class="ffila"><dt>Residente</dt><dd>Propietario</dd></div>
+    <div class="ffila"><dt>Correo</dt><dd>maria.ejemplo@ejemplo.test</dd></div>
+   </dl></section>
+  <section class="sup"><div class="sec-h"><h2>Vehículos (2)</h2></div>
+   <div class="ffila"><div><b>Nissan Versa</b><div class="mono" style="font-size:14px">ABC-123</div></div></div>
+   <div class="ffila"><div><b>Chevrolet Aveo</b><div class="mono" style="font-size:14px">XYZ-456</div></div></div></section>
+ </div>
+ <section class="sup"><div class="sec-h"><h2>TAGs (2)</h2><span class="btn txt">Agregar TAG</span></div>
+  <table><thead><tr><th>TAG</th><th>Vehículo</th><th>Estado</th><th>Pagado hasta</th><th>Atraso</th><th>Próxima carga</th><th>Acciones</th></tr></thead><tbody>
+   <tr><td class="mono nw">10000001</td><td>Nissan Versa</td><td><span class="chip sus">⊘ SUSPENDER</span></td><td class="nw"><span style="display:flex;gap:8px;align-items:center">ago 2026 <span class="tira" data-p="8" data-e="sus"></span></span></td><td class="nw">4 meses</td><td class="nw">Sale de la carga</td><td class="nw"><span class="btn txt">Reponer</span><span class="btn txt">Sacar</span><span class="btn txt err">Cancelar</span></td></tr>
+   <tr><td class="mono nw">10000002</td><td>Chevrolet Aveo</td><td><span class="chip sus">⊘ SUSPENDER</span></td><td class="nw"><span style="display:flex;gap:8px;align-items:center">ago 2026 <span class="tira" data-p="8" data-e="sus"></span></span></td><td class="nw">4 meses</td><td class="nw">Sale de la carga</td><td class="nw"><span class="btn txt">Reponer</span><span class="btn txt">Sacar</span><span class="btn txt err">Cancelar</span></td></tr>
+  </tbody></table></section>
+</div>
+<div class="barra"><span class="btn cont" style="flex:1;justify-content:center;height:48px">Cobrar <span class="tecla">F2</span></span></div>
+</main></div>
+
+<!-- ================= 02 DIÁLOGO: Residente → Personal especial (cobrable → sin cobro) ================= -->
+<div class="pantalla" id="dlg-especial">
+<nav class="rail"><b>InnovAccess</b><div class="act">Caja</div></nav>
+<main><div class="sup cabecera"><div><h1>María Ejemplo · Residente</h1></div></div>
+<div class="velo"><div class="dialogo" role="dialog" aria-labelledby="t2">
+ <div class="t" id="t2"><span class="x" style="display:none" aria-label="Cerrar">✕</span>Cambiar tipo de María Ejemplo</div>
+ <div class="b">
+  <div class="actual">Tipo actual: <b>Residente</b></div>
+  <div class="campo"><label>Tipo nuevo</label><div class="input"><span>Personal especial</span><span class="car">▼</span></div></div>
+  <section class="efectos" aria-live="polite" aria-labelledby="ef2"><h3 id="ef2">Qué cambia</h3><ul>
+   <li>Sus 2 TAGs dejan de cobrarse desde hoy.</li>
+   <li>Lo que debía antes de hoy queda visible en su ficha como adeudo anterior. No se cobra mientras sea Personal especial.</li>
+   <li>Sus TAGs entran en la siguiente carga al panel aunque deban meses, ahora como Personal especial.</li>
+   <li>Se quita el tipo de residente (Propietario). Lo pagado y los tickets emitidos no cambian.</li>
+  </ul></section>
+  <div class="campo"><label>Motivo (obligatorio)</label><div class="input area foco">Ahora es guardia de la caseta norte; lo autorizó la mesa directiva.|</div><div class="helper der">63 de 300</div></div>
+ </div>
+ <div class="p"><span class="btn">Cancelar</span><span class="btn cont">Cambiar tipo</span></div>
+</div></div></main></div>
+
+<!-- ================= 03 DIÁLOGO: selector abierto (excluye el actual) ================= -->
+<div class="pantalla" id="dlg-selector">
+<nav class="rail"><b>InnovAccess</b><div class="act">Caja</div></nav>
+<main><div class="sup cabecera"><div><h1>María Ejemplo · Residente</h1></div></div>
+<div class="velo"><div class="dialogo" role="dialog" aria-labelledby="t3" style="position:relative">
+ <div class="t" id="t3"><span class="x" style="display:none">✕</span>Cambiar tipo de María Ejemplo</div>
+ <div class="b">
+  <div class="actual">Tipo actual: <b>Residente</b></div>
+  <div class="campo"><label>Tipo nuevo</label><div class="input foco"><span class="ph">Elige el tipo nuevo</span><span class="car">▲</span></div>
+   <div class="listbox" role="listbox"><div class="s" role="option">Proveedor</div><div role="option">Escolar</div><div role="option">Visita programada</div><div role="option">Personal especial</div></div></div>
+  <div class="ayuda" style="color:var(--muted);font-size:14px">Al elegirlo verás qué datos pide y qué cambia en el cobro y en la carga al panel.</div>
+  <div class="campo"><label>Motivo (obligatorio)</label><div class="input area"><span class="ph">Por qué cambia el tipo</span></div><div class="helper der">0 de 300</div></div>
+ </div>
+ <div class="p"><span class="btn">Cancelar</span><span class="btn cont">Cambiar tipo</span></div>
+</div></div></main></div>
+
+<!-- ================= 04 DIÁLOGO: Visita programada → Residente, con errores ================= -->
+<div class="pantalla" id="dlg-residente">
+<nav class="rail"><b>InnovAccess</b><div class="act">Caja</div></nav>
+<main><div class="sup cabecera"><div><h1>Juan Prueba · Visita programada</h1></div></div>
+<div class="velo"><div class="dialogo" role="dialog" aria-labelledby="t4">
+ <div class="t" id="t4"><span class="x" style="display:none">✕</span>Cambiar tipo de Juan Prueba</div>
+ <div class="b">
+  <div class="actual">Tipo actual: <b>Visita programada</b></div>
+  <div class="campo"><label>Tipo nuevo</label><div class="input"><span>Residente</span><span class="car">▼</span></div></div>
+  <div class="campo"><label>Unidad (obligatoria)</label><div class="input err foco"><span class="ph">Clave o texto: UNO-B-204, torre b 204</span></div><div class="helper err" role="alert">Elige la unidad.</div></div>
+  <div class="c2">
+   <div class="campo"><label>Tipo de residente (opcional)</label><div class="input"><span>Sin indicar</span><span class="car">▼</span></div></div>
+   <div class="campo"><label>Teléfono</label><div class="input err"><span class="mono">0000000000</span></div><div class="helper err" role="alert">Escriba el teléfono real del titular</div></div>
+  </div>
+  <section class="efectos" aria-live="polite"><h3>Qué cambia</h3><ul>
+   <li>Su TAG empieza a cobrarse como Residente desde este mes.</li>
+   <li>Como nunca ha pagado, queda SIN PAGO y sale de la siguiente carga al panel hasta que pague.</li>
+   <li>En la carga al panel pasa al grupo de Residente.</li>
+  </ul></section>
+  <div class="campo"><label>Motivo (obligatorio)</label><div class="input area">Compró la casa 204 de la torre B.</div><div class="helper der">33 de 300</div></div>
+ </div>
+ <div class="p"><span class="btn">Cancelar</span><span class="btn cont">Cambiar tipo</span></div>
+</div></div></main></div>
+
+<!-- ================= 05 DIÁLOGO: Personal especial → Residente (sin cobro → cobrable, con adeudo anterior) ================= -->
+<div class="pantalla" id="dlg-reconvertir">
+<nav class="rail"><b>InnovAccess</b><div class="act">Caja</div></nav>
+<main><div class="sup cabecera"><div><h1>María Ejemplo · Personal especial</h1></div></div>
+<div class="velo"><div class="dialogo" role="dialog" aria-labelledby="t5">
+ <div class="t" id="t5"><span class="x" style="display:none">✕</span>Cambiar tipo de María Ejemplo</div>
+ <div class="b">
+  <div class="actual">Tipo actual: <b>Personal especial</b></div>
+  <div class="campo"><label>Tipo nuevo</label><div class="input"><span>Residente</span><span class="car">▼</span></div></div>
+  <div class="c2">
+   <div class="campo"><label>Unidad (obligatoria)</label><div class="elegida" role="status"><span class="mono" style="font-weight:600">UNO-A-102</span><span class="btn txt">Cambiar</span></div></div>
+   <div class="campo"><label>Tipo de residente (opcional)</label><div class="input"><span>Propietario</span><span class="car">▼</span></div></div>
+  </div>
+  <section class="efectos" aria-live="polite"><h3>Qué cambia</h3><ul>
+   <li>Sus 2 TAGs se vuelven a cobrar como Residente desde este mes.</li>
+   <li>Se cobra solo lo que debía antes de ser Personal especial: el adeudo anterior de cada TAG. Los meses como Personal especial no se cobran.</li>
+   <li>Con atraso, sus TAGs salen de la siguiente carga al panel hasta que pague. En la carga pasan al grupo de Residente.</li>
+  </ul></section>
+  <div class="campo"><label>Motivo (obligatorio)</label><div class="input area foco">Dejó el puesto de guardia en noviembre.|</div><div class="helper der">39 de 300</div></div>
+ </div>
+ <div class="p"><span class="btn">Cancelar</span><span class="btn cont">Cambiar tipo</span></div>
+</div></div></main></div>
+
+<!-- ================= 06 DIÁLOGO: error general 409 TITULAR_EN_BAJA ================= -->
+<div class="pantalla" id="dlg-409">
+<nav class="rail"><b>InnovAccess</b><div class="act">Caja</div></nav>
+<main><div class="sup cabecera"><div><h1>María Ejemplo · Residente</h1></div></div>
+<div class="velo"><div class="dialogo" role="dialog" aria-labelledby="t6">
+ <div class="t" id="t6"><span class="x" style="display:none">✕</span>Cambiar tipo de María Ejemplo</div>
+ <div class="b">
+  <div class="actual">Tipo actual: <b>Residente</b></div>
+  <div class="campo"><label>Tipo nuevo</label><div class="input"><span>Proveedor</span><span class="car">▼</span></div></div>
+  <section class="efectos" aria-live="polite"><h3>Qué cambia</h3><ul>
+   <li>Sus 2 TAGs se siguen cobrando, ahora como Proveedor. Lo pagado no cambia.</li>
+   <li>En la carga al panel pasan al grupo de Proveedor.</li>
+   <li>Se quita el tipo de residente (Propietario).</li>
+  </ul></section>
+  <div class="campo"><label>Motivo (obligatorio)</label><div class="input area">Renta la casa como bodega de su negocio.</div><div class="helper der">40 de 300</div></div>
+  <div class="alerta" role="alert">El titular está dado de baja. (texto ilustrativo: se muestra el mensaje de la API)</div>
+ </div>
+ <div class="p"><span class="btn">Cerrar</span><span class="btn cont dis">Cambiar tipo</span></div>
+</div></div></main></div>
+
+<!-- ================= 07 FICHA después de convertir a Personal especial ================= -->
+<div class="pantalla" id="ficha-convertida">
+<nav class="rail"><b>InnovAccess</b><div class="act">Caja</div><div>Solicitudes</div><div>Carga al panel</div><div>Reportes</div><div>Configuración</div></nav>
+<main><div class="barra-movil">InnovAccess · Caja</div>
+<div class="pila">
+ <div class="sup cabecera"><div><div class="ruta"><a>Caja</a> › María Ejemplo</div><h1>María Ejemplo · Personal especial</h1>
+   <div style="display:flex;gap:6px;align-items:center;min-height:44px"><span style="color:var(--muted)">Unidad</span><span class="mono" style="color:var(--primary);font-size:14px;font-weight:600">UNO-A-102 ›</span></div></div>
+   <div style="display:flex;gap:8px;align-items:center"><span class="btn" style="height:44px">Editar</span><span class="btn cont dis solo-esc">Cobrar <span class="tecla">F2</span></span><span class="btn" style="width:44px;height:44px;padding:0;justify-content:center;outline:2px solid var(--primary);outline-offset:2px" title="Foco al cerrar el diálogo">⋮</span></div></div>
+ <div class="dos">
+  <section class="sup"><div class="sec-h"><h2>Datos</h2></div>
+   <dl class="fdl">
+    <div class="ffila"><dt>Teléfono</dt><dd class="mono">5555550101</dd></div>
+    <div class="ffila"><dt>Correo</dt><dd>maria.ejemplo@ejemplo.test</dd></div>
+   </dl></section>
+  <section class="sup"><div class="sec-h"><h2>Vehículos (2)</h2></div>
+   <div class="ffila"><div><b>Nissan Versa</b><div class="mono" style="font-size:14px">ABC-123</div></div></div>
+   <div class="ffila"><div><b>Chevrolet Aveo</b><div class="mono" style="font-size:14px">XYZ-456</div></div></div></section>
+ </div>
+ <section class="sup sintabla"><div class="sec-h"><h2>TAGs (2)</h2><span class="btn txt">Agregar TAG</span></div>
+  <div class="solo-esc">
+  <table><thead><tr><th>TAG</th><th>Vehículo</th><th>Estado</th><th>Pagado hasta</th><th>Atraso</th><th>Próxima carga</th><th>Acciones</th></tr></thead><tbody>
+   <tr><td class="mono nw">10000001</td><td>Nissan Versa</td><td><span class="chip ok">✓ OK</span></td><td class="nw"><span style="display:flex;gap:8px;align-items:center">ago 2026 <span class="tira" data-p="8" data-e="ok"></span></span><span class="adeudo"><span class="e">Adeudo anterior:</span> sep–nov 2026 (3 meses)</span></td><td class="nw">Sin atraso</td><td class="nw">Entra en la carga</td><td class="nw"><span class="btn txt">Sacar</span><span class="btn txt err">Cancelar</span></td></tr>
+   <tr><td class="mono nw">10000002</td><td>Chevrolet Aveo</td><td><span class="chip ok">✓ OK</span></td><td class="nw"><span style="display:flex;gap:8px;align-items:center">nov 2026 <span class="tira" data-p="11" data-e="ok"></span></span></td><td class="nw">Sin atraso</td><td class="nw">Entra en la carga</td><td class="nw"><span class="btn txt">Sacar</span><span class="btn txt err">Cancelar</span></td></tr>
+  </tbody></table></div>
+  <ul class="tarjetas solo-movil" style="display:none" aria-label="TAGs del titular">
+   <li class="tarjeta"><div class="enc"><span class="mono">10000001</span><span class="chip ok">✓ OK</span></div>
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tira" data-p="8" data-e="ok"></span><span>Pagado hasta ago 2026</span></div>
+    <dl><div><dt>Vehículo</dt><dd>Nissan Versa</dd></div><div><dt>Atraso</dt><dd>Al corriente</dd></div><div><dt>Adeudo anterior</dt><dd>sep–nov 2026 (3 meses)</dd></div><div><dt>Próxima carga</dt><dd>Entra en la carga</dd></div></dl>
+    <div class="acc"><span class="btn txt">Sacar</span><span class="btn txt err">Cancelar</span></div></li>
+   <li class="tarjeta"><div class="enc"><span class="mono">10000002</span><span class="chip ok">✓ OK</span></div>
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tira" data-p="11" data-e="ok"></span><span>Pagado hasta nov 2026</span></div>
+    <dl><div><dt>Vehículo</dt><dd>Chevrolet Aveo</dd></div><div><dt>Atraso</dt><dd>Al corriente</dd></div><div><dt>Próxima carga</dt><dd>Entra en la carga</dd></div></dl>
+    <div class="acc"><span class="btn txt">Sacar</span><span class="btn txt err">Cancelar</span></div></li>
+  </ul></section>
+</div>
+<div class="aviso" role="status">✓ Tipo cambiado</div>
+<div class="barra"><span class="btn cont dis" style="flex:1;justify-content:center;height:48px">Cobrar <span class="tecla">F2</span></span></div>
+</main></div>
+
+<script>
+// Tira de 12 meses ene–dic 2026; hoy = dic 2026. data-p = último mes pagado (1..12).
+const ATR = { ok: '#E3F2E8', sus: '#FBE0DE' }
+document.querySelectorAll('.tira').forEach((t) => {
+  const p = +t.dataset.p
+  for (let m = 1; m <= 12; m++) {
+    const i = document.createElement('i')
+    if (m <= p) i.className = 'p'
+    else i.style.background = ATR[t.dataset.e]
+    if (m === 12) i.classList.add('h')
+    t.appendChild(i)
+  }
+})
+const [id, modo] = location.hash.slice(1).split(':')
+document.getElementById(id || 'ficha-menu').classList.add('on')
+if (modo === 'movil') {
+  document.body.classList.add('movil'); document.body.style.width = '360px'; document.body.style.overflow = 'hidden'
+  document.querySelectorAll('.solo-movil').forEach((e) => (e.style.display = e.tagName === 'UL' ? 'grid' : 'flex'))
+  document.querySelectorAll('.solo-esc').forEach((e) => (e.style.display = 'none'))
+  document.querySelectorAll('.menu').forEach((e) => { e.style.right = '16px'; e.style.top = 'auto'; e.style.bottom = '-80px' })
+}
+</script>
+</body></html>
