@@ -35,7 +35,7 @@ export const ATAJOS: readonly Atajo[] = [
   { id: 'cobro-meses', grupo: 'cobro', accion: 'Meses del TAG enfocado', teclas: ['↑', '↓'] },
   { id: 'cobro-anualidad', grupo: 'cobro', accion: 'Anualidad para todos los TAGs', teclas: ['Alt A'], coincide: alt('KeyA') },
   { id: 'cobro-metodo', grupo: 'cobro', accion: 'Método de pago', teclas: ['Alt M'], coincide: alt('KeyM') },
-  { id: 'cobro-descuento', grupo: 'cobro', accion: 'Descuento', teclas: ['Alt S'], coincide: alt('KeyS') },
+  { id: 'cobro-descuento', grupo: 'cobro', accion: 'Agregar o editar descuento', teclas: ['Alt S'], coincide: alt('KeyS') },
   { id: 'cobro-factura', grupo: 'cobro', accion: 'Requiere factura', teclas: ['Alt I'], coincide: alt('KeyI') },
   { id: 'conf-siguiente', grupo: 'confirmacion', accion: 'Siguiente (foco inicial)', teclas: ['Enter'] },
   { id: 'conf-reimprimir', grupo: 'confirmacion', accion: 'Reimprimir', teclas: ['Alt R'], coincide: alt('KeyR') },

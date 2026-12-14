@@ -7,13 +7,11 @@ import { exigir } from '../../sesion/sesion'
 export type Tarifa = components['schemas']['TarifaDto']
 export type Configuracion = components['schemas']['ConfiguracionDto']
 export type MetodoPago = Configuracion['metodosPago']['activos'][number]
-export type Descuento = components['schemas']['DescuentoDto']
 export type Ciclo = components['schemas']['CicloDto']
 export type Usuario = components['schemas']['UsuarioDto']
 
 export const useTarifa = () => useQuery({ queryKey: ['tarifa'], queryFn: () => exigir(api.GET('/api/v1/tarifas/vigente')) })
 export const useConfiguracion = () => useQuery({ queryKey: ['configuracion'], queryFn: () => exigir(api.GET('/api/v1/configuracion')) })
-export const useDescuentos = () => useQuery({ queryKey: ['descuentos'], queryFn: () => exigir(api.GET('/api/v1/descuentos')) })
 export const useCiclos = () => useQuery({ queryKey: ['ciclos'], queryFn: () => exigir(api.GET('/api/v1/ciclos')) })
 export const useUsuarios = () => useQuery({ queryKey: ['usuarios'], queryFn: () => exigir(api.GET('/api/v1/usuarios')) })
 

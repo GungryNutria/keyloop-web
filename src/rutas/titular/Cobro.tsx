@@ -26,10 +26,12 @@ import { textoDeRenglon } from '../../lib/renglones'
 import { useBajoMd } from '../../lib/medidas'
 import { mesDeHoy, sumarMeses } from '../../lib/meses'
 import { exigir } from '../../sesion/sesion'
-import { esSinTarifa, mensajeDe, useConfiguracion, useDescuentos, useTarifa, type MetodoPago } from '../configuracion/datos'
+import { esSinTarifa, mensajeDe, useConfiguracion, useTarifa, type MetodoPago } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
 import { NUMERO_DE_TAG, type AltaPayload } from '../alta/datos'
 import { useDuenosDeTags, useFicha, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
+import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type DescuentoAplicado, type TagElegible } from './descuento'
+import { DialogoDescuento } from './DialogoDescuento'
 import { periodoDe, SelectorMeses, TOPE_MESES } from './SelectorMeses'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
@@ -81,7 +83,7 @@ const filasDe = (renglones: Propuesta['renglones'], reponer?: string): Fila[] =>
     })
 
 // Talón del cobro (DESIGN.md): banda con guilloché solo en pantalla, renglones por TAG y el total como la cifra más grande.
-function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar, compacto, numeroNuevoTag, numerosReposicion, ayudaNumero, efectos, puedeIntentar }: {
+function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar, compacto, numeroNuevoTag, numerosReposicion, ayudaNumero, efectos, puedeIntentar, descuento, sinTotal }: {
   vista: VistaPrevia | undefined; cargando: boolean; error: string | null; metodo: string; onConfirmar: () => void
   confirmando: boolean; onCancelar: () => void; errorConfirmar: ErrorDeApi | null
   /** Número del TAG nuevo que se cobra (el alta), cuando el renglón no lo trae. */
@@ -96,7 +98,12 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
   puedeIntentar: boolean
   /** Por debajo de 1024 px: sin Confirmar ni Cancelar (van en la barra de abajo) y sin región viva (la barra anuncia el total). */
   compacto: boolean
+  /** Descuento libre aplicado (spec 006, mockup 05): se edita o se quita desde el talón. */
+  descuento: { etiqueta: string; montoCentavos: number; onEditar: () => void; onQuitar: () => void } | null
+  /** Hay renglones pero no un total válido (el descuento ya no cabe): el total se muestra "—". */
+  sinTotal: boolean
 }) {
+  const total = sinTotal ? undefined : vista?.totalCentavos
   let reposicion = 0
   return (
     <Box component="section" aria-label="Vista previa del cobro" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, overflow: 'hidden', position: compacto ? 'static' : 'sticky', top: 0 }}>
@@ -117,9 +124,18 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
           </Box>
         ))}
         {efectos.map((e) => <Typography key={e} variant="body2" color="text.secondary" sx={{ mt: 2 }}>{e}</Typography>)}
-        {vista && (vista.descuentoCentavos > 0 || vista.ajusteCentavos > 0 || vista.ivaCentavos > 0) && (
+        {descuento && (
           <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
-            {vista.descuentoCentavos > 0 && <Linea k="Descuento" v={`-${formatoMoneda(vista.descuentoCentavos)}`} />}
+            <Linea k={descuento.etiqueta} v={`−${formatoMoneda(descuento.montoCentavos)}`} />
+            <Typography variant="body2" color="text.secondary">Al confirmar se envía a revisión.</Typography>
+            <Box sx={{ display: 'flex', gap: 1, ml: -2, '& .MuiButton-root': { minHeight: compacto ? 44 : undefined } }}>
+              <Button variant="text" size="small" onClick={descuento.onEditar}>Editar</Button>
+              <Button variant="text" size="small" onClick={descuento.onQuitar} aria-label="Quitar el descuento">Quitar</Button>
+            </Box>
+          </Box>
+        )}
+        {vista && !sinTotal && (vista.ajusteCentavos > 0 || vista.ivaCentavos > 0) && (
+          <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
             {vista.ajusteCentavos > 0 && <Linea k="Ajuste" v={formatoMoneda(vista.ajusteCentavos)} />}
             {vista.ivaCentavos > 0 && <Linea k="Subtotal sin IVA" v={formatoMoneda(vista.totalSinIvaCentavos)} />}
             {vista.ivaCentavos > 0 && <Linea k={`IVA ${vista.ivaBp / 100} %`} v={formatoMoneda(vista.ivaCentavos)} />}
@@ -127,8 +143,8 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
         )}
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
           <Typography>Total</Typography>
-          <Typography variant="cifra" component="span" {...(compacto ? {} : { role: 'status', 'aria-live': 'polite' as const, 'aria-label': vista ? `Total ${formatoMoneda(vista.totalCentavos)}` : 'Calculando total' })}>
-            {vista ? formatoMoneda(vista.totalCentavos) : '—'}
+          <Typography variant="cifra" component="span" {...(compacto ? {} : { role: 'status', 'aria-live': 'polite' as const, 'aria-label': total !== undefined ? `Total ${formatoMoneda(total)}` : 'Calculando total' })}>
+            {total !== undefined ? formatoMoneda(total) : '—'}
           </Typography>
         </Box>
         {ayudaNumero && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{AYUDA_NUMERO}</Typography>}
@@ -184,7 +200,6 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const clientes = useQueryClient()
   const hoy = mesDeHoy()
   const tarifa = useTarifa()
-  const descuentos = useDescuentos()
   const config = useConfiguracion()
   const [filas, setFilas] = useState(filasIniciales)
   // El alta cobra el TAG nuevo por omisión (P2-11); el cajero lo puede quitar. En el cobro de un titular existente los
@@ -204,12 +219,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const llevaReposicion = Object.keys(reponiendo).length > 0
   const llevaNuevo = alta ? nuevoTag : nuevos.length > 0
   const operacion = llevaReposicion ? (llevaNuevo ? 'Reposición y TAG nuevo' : 'Reposición de TAG') : llevaNuevo ? 'Venta de TAG nuevo' : 'Cobro'
-  const [descuentoId, setDescuentoId] = useState('')
   const [ajuste, setAjuste] = useState<number | null>(null)
   const [motivo, setMotivo] = useState('')
   const [metodoElegido, setMetodoElegido] = useState<MetodoPago | null>(null)
   const contenedor = useRef<HTMLDivElement>(null)
-  const selectorDescuento = useRef<HTMLInputElement>(null)
 
   const metodos = config.data?.metodosPago.activos ?? []
   const metodo: MetodoPago = metodoElegido && metodos.includes(metodoElegido) ? metodoElegido : config.data?.metodosPago.porOmision ?? 'efectivo'
@@ -244,7 +257,21 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // así que hasta que se sepa que están libres no se pregunta.
   const sinCalculo = entradas.some((e) => { const st = estadoDe(e); return st !== 'ok' && st !== 'vacio' && st !== 'parcial' })
 
-  const borrador = useMemo<Borrador>(() => {
+  // TAGs que pueden llevar descuento libre: los que pagan mensualidad, anualidad o ciclo en este ticket (spec 006, R-3).
+  const elegibles = useMemo<TagElegible[]>(() => {
+    const nv = filas.filter((f) => f.nuevo)
+    return filas.filter((f) => f.esquema !== 'mensual' || f.meses > 0).map((f) => ({
+      clave: f.clave,
+      numero: f.numero || 'TAG nuevo',
+      ref: f.tagId ? { tagId: f.tagId } : { tagIndiceAlta: f.nuevo ? nv.indexOf(f) : f.altaIndice! },
+      detalle: f.esquema === 'anual' ? 'Anualidad' : f.esquema === 'ciclo' ? 'Ciclo escolar' : `Mensualidad, ${f.meses} ${f.meses === 1 ? 'mes' : 'meses'}`,
+      importeCentavos: null,
+    }))
+  }, [filas])
+  const [descuento, setDescuento] = useState<DescuentoAplicado | null>(null)
+  const cuerpoDescuento = useMemo(() => cuerpoDeDescuento(descuento, elegibles), [descuento, elegibles])
+
+  const sinDescuento = useMemo<Borrador>(() => {
     const nv = filas.filter((f) => f.nuevo)
     const portas = nv.filter((f) => f.nuevo!.porta).length + (portaTag ? 1 : 0)
     const alAlta = alta
@@ -277,10 +304,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             },
           }
         : {}),
-      ...(descuentoId ? { descuento: { descuentoId } } : {}),
       ...(ajuste ? { ajuste: { montoCentavos: ajuste, ...(motivo.trim() ? { motivo: motivo.trim() } : {}) } } : {}),
     }
-  }, [titularId, alta, metodo, filas, nuevoTag, portaTag, reponiendo, descuentoId, ajuste, motivo])
+  }, [titularId, alta, metodo, filas, nuevoTag, portaTag, reponiendo, ajuste, motivo])
+  const borrador = useMemo<Borrador>(() => (cuerpoDescuento ? { ...sinDescuento, descuento: cuerpoDescuento } : sinDescuento), [sinDescuento, cuerpoDescuento])
 
   // La cuenta la hace siempre el servidor; se pide 150 ms después del último cambio.
   const [pedido, setPedido] = useState(borrador)
@@ -299,6 +326,17 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   })
   const calculando = JSON.stringify(pedido) !== actual || vistaPrevia.isFetching
   const vista = sinCalculo ? undefined : vistaPrevia.data
+  // Mockup 06: si un cambio deja el descuento arriba del tope (422), el talón y las tarjetas siguen mostrando lo que se
+  // cobra (vista previa sin el descuento); el total queda en "—" porque la API no acepta este cobro hasta editar o quitar.
+  const excede = vistaPrevia.isError && !!pedido.descuento && avisoDeExceso(vistaPrevia.error) !== null
+  const pedidoSinDescuento = { ...pedido, descuento: undefined }
+  const vistaSinDescuento = useQuery({
+    queryKey: ['vista-previa', JSON.stringify(pedidoSinDescuento)],
+    queryFn: () => exigir(api.POST('/api/v1/cobro/vista-previa', { body: pedidoSinDescuento })),
+    enabled: excede && !sinCalculo,
+    retry: false,
+  })
+  const vistaRenglones = vista ?? (excede ? vistaSinDescuento.data : undefined)
 
   // Una llave de idempotencia por ticket: si se pierde la respuesta, el reintento no duplica (AC-UX-7).
   const llave = useRef<{ cuerpo: string; clave: string } | null>(null)
@@ -314,7 +352,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     onSuccess: (t) => {
       if (titularId) void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
       void clientes.invalidateQueries({ queryKey: ['busqueda'] })
-      navegar(`/ticket/${t.id}`, { replace: true, state: { tagsCreados: t.tagsCreados } })
+      navegar(`/ticket/${t.id}`, { replace: true, state: { tagsCreados: t.tagsCreados, solicitudDescuentoId: t.solicitudDescuentoId } })
     },
     onError: (e) => {
       // El total cambió mientras se armaba (precio nuevo): se vuelve a calcular y el cajero lo ve antes de confirmar.
@@ -370,19 +408,35 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   }
   useAtajo('cobro-anualidad', () => setFilas((fs) => fs.map((f) => ({ ...f, esquema: todasAnuales ? f.original : 'anual' }))))
   useAtajo('cobro-metodo', () => { if (metodos.length > 1) setMetodoElegido(metodos[(metodos.indexOf(metodo) + 1) % metodos.length]!) })
-  useAtajo('cobro-descuento', () => selectorDescuento.current?.focus())
+  // Spec 006: Alt S abre "Agregar descuento" (o "Editar descuento" si ya hay uno).
+  const [dialogoDescuento, setDialogoDescuento] = useState(false)
+  const botonDescuento = useRef<HTMLButtonElement>(null)
+  useAtajo('cobro-descuento', () => setDialogoDescuento(true))
+  const tagsDescontados = descuento && cuerpoDescuento ? tagsVigentes(descuento, elegibles) : []
+  const resumenDescuento = !descuento || !cuerpoDescuento ? null
+    : descuento.alcance === 'total' ? { etiqueta: 'Descuento del total', texto: 'del total' }
+    : { etiqueta: `Descuento por TAG (${tagsDescontados.length})`, texto: `por TAG: ${tagsDescontados.map((t) => t.numero).join(', ')}` }
+  const montoDescuento = descuento && cuerpoDescuento ? totalDeDescuento(descuento, elegibles) : 0
+  // Lo que cobra cada TAG elegible, para que el cajero vea de cuánto descuenta (mockup 03).
+  const importeDeTag = (t: TagElegible) => {
+    const f = filas.find((x) => x.clave === t.clave)
+    const suyos = vistaRenglones?.renglones.filter((r) => ['mensual', 'anual', 'ciclo'].includes(r.tipo) && (f?.tagId ? r.tagId === f.tagId : !!r.numero && r.numero === f?.numero)) ?? []
+    return suyos.length ? suyos.reduce((s, r) => s + r.importeCentavos, 0) : null
+  }
+  const probarDescuento = (d: DescuentoAplicado) => exigir(api.POST('/api/v1/cobro/vista-previa', { body: { ...sinDescuento, descuento: cuerpoDeDescuento(d, elegibles) } }))
+  const quitarDescuento = () => { setDescuento(null); botonDescuento.current?.focus() }
 
   const porTag = (f: Fila) => {
     const nuevoNumero = f.tagId ? reponiendo[f.tagId] : undefined
     // Un TAG con anualidad y adeudo lleva dos renglones: lo que cobra la tarjeta es la suma. La tarjeta de reposición suma
     // también la reposición, y la de un TAG nuevo, el cargo del TAG.
-    const suyos = vista?.renglones.filter((r) => (r.numero === f.numero && r.tipo !== 'reposicion') || (!!nuevoNumero && r.tipo === 'reposicion' && r.numero === nuevoNumero)) ?? []
-    const cargoNuevo = f.nuevo ? vista?.renglones.find((r) => r.tipo === 'nuevo_tag')?.precioUnitarioCentavos ?? 0 : 0
+    const suyos = vistaRenglones?.renglones.filter((r) => (r.numero === f.numero && r.tipo !== 'reposicion') || (!!nuevoNumero && r.tipo === 'reposicion' && r.numero === nuevoNumero)) ?? []
+    const cargoNuevo = f.nuevo ? vistaRenglones?.renglones.find((r) => r.tipo === 'nuevo_tag')?.precioUnitarioCentavos ?? 0 : 0
     // El encabezado muestra el importe completo o "—", nunca una parte: una reposición sin número válido no trae su cargo.
     const reposicionIncompleta = nuevoNumero !== undefined && !NUMERO_DE_TAG.test(nuevoNumero)
     return {
       importe: suyos.length > 0 && !reposicionIncompleta ? suyos.reduce((s, r) => s + r.importeCentavos, cargoNuevo) : null,
-      tag: vista?.tags.find((t) => t.numero === f.numero),
+      tag: vistaRenglones?.tags.find((t) => t.numero === f.numero),
     }
   }
   const agregarNuevo = () => {
@@ -393,7 +447,6 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     }])
   }
   const cambiarNuevo = (i: number, cambio: Partial<NonNullable<Fila['nuevo']>>) => setFilas((fs) => fs.map((f, k) => (k === i ? { ...f, nuevo: { ...f.nuevo!, ...cambio } } : f)))
-  const aplicables = (descuentos.data ?? []).filter((d) => d.activo)
 
   const sinFactura = `${METODO[metodo] ?? metodo} · sin factura`
   const errorDeRed = errorConfirmar?.estado === 0
@@ -530,13 +583,23 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             {!alta && <Button ref={botonAgregar} variant="outlined" onClick={agregarNuevo} sx={{ minHeight: { xs: 44, md: 36 } }}>Agregar TAG nuevo</Button>}
             <FormControlLabel label={`Porta tag suelto ${tarifa.data ? formatoMoneda(tarifa.data.portaTag) : ''}`} control={<Checkbox checked={portaTag} onChange={(e) => setPortaTag(e.target.checked)} />} />
           </Box>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)', lg: '220px 180px 1fr' }, gap: 3 }}>
-            <Campo etiqueta={bajoMd ? 'Descuento' : 'Descuento (Alt S)'} select slotProps={{ select: { displayEmpty: true } }} value={descuentoId} onChange={(e) => setDescuentoId(e.target.value)} inputRef={selectorDescuento}>
-              <MenuItem value="">Sin descuento</MenuItem>
-              {aplicables.map((d) => <MenuItem key={d.id} value={d.id}>{d.nombre}</MenuItem>)}
-            </Campo>
+          {/* Spec 006 (mockups 01, 05 y 07): el descuento libre se arma en un diálogo; aquí queda su resumen. */}
+          <Box role="group" aria-label="Descuento" sx={{ display: 'flex', gap: 2, alignItems: { xs: 'stretch', md: 'center' }, flexDirection: { xs: 'column', md: 'row' }, flexWrap: 'wrap' }}>
+            <Typography variant="body2" color="text.secondary" sx={{ width: { md: 72 } }}>Descuento</Typography>
+            {resumenDescuento && (
+              <Box sx={{ display: 'flex', gap: 2, alignItems: 'baseline', flexWrap: 'wrap', minWidth: 0 }}>
+                <Box component="span" sx={{ ...MONO, fontWeight: 700 }}>−{formatoMoneda(montoDescuento)}</Box>
+                <Typography variant="body2" component="span">{resumenDescuento.texto}</Typography>
+              </Box>
+            )}
+            <Button ref={botonDescuento} variant="outlined" fullWidth={bajoMd} onClick={() => setDialogoDescuento(true)} sx={{ gap: 2, minHeight: { xs: 44, md: 36 } }}>
+              {resumenDescuento ? 'Editar descuento' : 'Agregar descuento'}
+              {!bajoMd && <Tecla>Alt S</Tecla>}
+            </Button>
+          </Box>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '180px minmax(0, 1fr)' }, gap: 3 }}>
             <CampoMonto etiqueta="Ajuste (solo positivo)" valor={ajuste} onCambio={setAjuste} />
-            <Box sx={{ gridColumn: { md: '1 / -1', lg: 'auto' } }}><Campo etiqueta="Motivo del ajuste" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Obligatorio si hay ajuste" error={!!ajuste && !motivo.trim()} helperText={ajuste && !motivo.trim() ? 'Escribe el motivo del ajuste.' : undefined} /></Box>
+            <Box><Campo etiqueta="Motivo del ajuste" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Obligatorio si hay ajuste" error={!!ajuste && !motivo.trim()} helperText={ajuste && !motivo.trim() ? 'Escribe el motivo del ajuste.' : undefined} /></Box>
           </Box>
           <Box sx={{ display: 'flex', gap: 3, alignItems: { xs: 'stretch', md: 'center' }, flexDirection: { xs: 'column', md: 'row' } }}>
             <Typography variant="body2" color="text.secondary" id="metodo-etiqueta">{bajoMd ? 'Método' : 'Método (Alt M)'}</Typography>
@@ -553,10 +616,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       </Box>
 
       <Talon
-        vista={vista}
+        vista={vistaRenglones}
+        sinTotal={!vista}
         ayudaNumero={incompleto}
         cargando={calculando}
-        error={vistaPrevia.isError ? mensajeDe(vistaPrevia.error) : null}
+        error={vistaPrevia.isError ? (cuerpoDescuento ? avisoDeExceso(vistaPrevia.error) : null) ?? mensajeDe(vistaPrevia.error) : null}
         metodo={metodo}
         onConfirmar={intentarConfirmar}
         confirmando={confirmar.isPending}
@@ -567,8 +631,19 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         numerosReposicion={Object.keys(reponiendo).map((id) => filas.find((f) => f.tagId === id)?.numero ?? '')}
         efectos={Object.entries(reponiendo).filter(([, n]) => NUMERO_DE_TAG.test(n)).map(([id, n]) => `Al confirmar: ${n} queda activo y ${filas.find((f) => f.tagId === id)?.numero ?? ''} se cancela (sale en la siguiente carga; sácalo a mano de los paneles si no se espera a la carga).`)}
         puedeIntentar={incompleto}
+        descuento={resumenDescuento && { etiqueta: resumenDescuento.etiqueta, montoCentavos: montoDescuento, onEditar: () => setDialogoDescuento(true), onQuitar: quitarDescuento }}
       />
     </Box>
+    {dialogoDescuento && (
+      <DialogoDescuento
+        elegibles={elegibles.map((t) => ({ ...t, importeCentavos: importeDeTag(t) }))}
+        soloReposicion={filas.filter((f) => f.tagId && f.tagId in reponiendo && !elegibles.some((t) => t.clave === f.clave)).map((f) => f.numero)}
+        inicial={cuerpoDescuento ? descuento : null}
+        probar={probarDescuento}
+        onAplicar={(d) => { setDescuento(d); setDialogoDescuento(false) }}
+        onCerrar={() => setDialogoDescuento(false)}
+      />
+    )}
     {bajoMd && (
       <BarraDeAccion aria-label="Total y confirmar">
         {errorConfirmar && (

@@ -136,6 +136,12 @@ export class ApiFalsa {
   parchesConfig: Record<string, unknown>[] = []
   vistasPrevias: Record<string, unknown>[] = []
   vistaPreviaFalla = false
+  /** Cuerpo del último POST /tickets: el ticket t1 se arma con lo que de verdad se cobró (renglones, descuento y total). */
+  cobrado: CuerpoCobro | null = null
+  /** Monto, justificación y TAGs de la solicitud `descuento_libre` pendiente. */
+  solicitudDescuento = { montoCentavos: 5000, motivo: 'Convenio de pago puntual', alcance: 'tags', tags: [{ tagId: 'tm1', numero: '10000001', montoCentavos: 5000 }] }
+  /** Ids de las solicitudes aprobadas con POST /solicitudes/:id/aprobar. */
+  aprobadas: string[] = []
 
   private vista() {
     const p = this.persona!
@@ -356,7 +362,6 @@ export class ApiFalsa {
     if (camino === '/api/v1/tarifas/vigente') {
       return this.json(ruta, 200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: PRECIO_MES, mensualProveedor: PRECIO_MES, mensualPersonalEspecial: 0, cicloEscolar: 0, nuevoTag: 20000, reposicion: 15000, portaTag: 3000, anualidadMesesCobrados: 11, ivaBp: IVA_BP })
     }
-    if (camino === '/api/v1/descuentos') return this.json(ruta, 200, [])
     const estadoDeTag = /^\/api\/v1\/tags\/([^/]+)\/estado$/.exec(camino)
     if (estadoDeTag && metodo === 'POST') {
       this.estadosDeTag.push({ id: estadoDeTag[1]!, cuerpo: req.postDataJSON() })
@@ -365,10 +370,20 @@ export class ApiFalsa {
     if (camino === '/api/v1/solicitudes') {
       const pendientes = url.searchParams.get('estado') === 'pendiente' ? this.solicitudesPendientes : 0
       const items = Array.from({ length: pendientes }, (_, i) => ({
-        id: `s${i}`, tipo: this.tipoSolicitud, estado: 'pendiente', ticketId: 't0', ticketFolio: 100, tagId: null, tagNumero: this.tipoSolicitud === 'anulacion' ? null : '10000777', motivo: 'Cobro duplicado',
+        id: `s${i}`, tipo: this.tipoSolicitud, estado: 'pendiente', ticketId: 't0', ticketFolio: 100, tagId: null, tagNumero: this.tipoSolicitud === 'activacion_reposicion' ? '10000777' : null,
+        ticketEstado: this.t0Anulado ? 'anulado' : 'vigente',
+        ...(this.tipoSolicitud === 'descuento_libre'
+          ? { montoCentavos: this.solicitudDescuento.montoCentavos, motivo: this.solicitudDescuento.motivo, descuento: { alcance: this.solicitudDescuento.alcance, tags: this.solicitudDescuento.tags } }
+          : { montoCentavos: null, motivo: 'Cobro duplicado', descuento: null }),
         solicitadaPor: { id: 'u1', nombre: 'caja.norte' }, regresos: this.regresos, autorizable: this.autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-11-28T15:00:00.000Z',
       }))
       return this.json(ruta, 200, { items, pendientes })
+    }
+    const aprobar = /^\/api\/v1\/solicitudes\/([^/]+)\/aprobar$/.exec(camino)
+    if (aprobar && metodo === 'POST') {
+      this.aprobadas.push(aprobar[1]!)
+      this.solicitudesPendientes = 0
+      return this.json(ruta, 200, {})
     }
     if (camino === '/api/v1/tickets' && metodo === 'GET') {
       const fila = (id: string, folio: number, total: number) => ({ id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z', titular: 'María Ejemplo', cajeroId: 'u1', cajeroNombre: 'caja.norte', metodo: 'efectivo', totalCentavos: total, privada: PRIVADAS.norte })
@@ -378,11 +393,18 @@ export class ApiFalsa {
       if (this.redCaida) return ruta.abort('failed')
       this.tickets.push(req.postDataJSON())
       const cuerpo = req.postDataJSON() as CuerpoCobro
+      const errorDescuento = this.errorDeDescuento(cuerpo)
+      if (errorDescuento) return this.json(ruta, 422, errorDescuento)
+      this.cobrado = cuerpo
       const tagsCreados = [
         ...(cuerpo.alta?.tags ?? []).map((t, i) => ({ tagId: `n${i}`, numero: t.numero, origen: 'nuevo', reemplazaA: null, pagadoHasta: '2026-11' })),
         ...(cuerpo.extras?.reposicion ?? []).map((r, i) => ({ tagId: `r${i}`, numero: r.numeroNuevo, origen: 'reposicion', reemplazaA: { tagId: r.tagAnteriorId, numero: r.tagAnteriorId === 'tm2' ? '10000002' : '10000001' }, pagadoHasta: '2026-10' })),
       ]
-      return this.json(ruta, 201, { ...this.detalleDeTicket('t1', 101), tagsCreados })
+      return this.json(ruta, 201, {
+        ...this.detalleDeTicket('t1', 101), tagsCreados,
+        descuento: cuerpo.descuento ? { alcance: cuerpo.descuento.alcance, motivo: cuerpo.descuento.motivo, tags: [] } : null,
+        solicitudDescuentoId: cuerpo.descuento ? 'sd1' : null,
+      })
     }
     if (camino === '/api/v1/cargas/vista-previa' && metodo === 'POST') {
       return this.json(ruta, 200, {
@@ -417,7 +439,11 @@ export class ApiFalsa {
         : [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)]
       return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones, avisos: [] })
     }
-    if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') return this.json(ruta, 200, this.vistaPrevia(req.postDataJSON() as CuerpoCobro))
+    if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') {
+      const cuerpo = req.postDataJSON() as CuerpoCobro
+      const errorDescuento = this.errorDeDescuento(cuerpo)
+      return errorDescuento ? this.json(ruta, 422, errorDescuento) : this.json(ruta, 200, this.vistaPrevia(cuerpo))
+    }
     return undefined
   }
 
@@ -452,16 +478,40 @@ export class ApiFalsa {
     const sinIva = renglones.reduce((a, r) => a + r.importeCentavos, 0)
     // El IVA solo aplica con factura (REQ-102); estos cobros son sin factura.
     const iva = 0
+    const d = b.descuento
+    const descuento = !d ? 0 : d.alcance === 'total' ? d.montoCentavos ?? 0 : (d.tags ?? []).reduce((a, t) => a + t.montoCentavos, 0)
     return {
       renglones,
       tags: mensuales.filter((r) => r.numero && mensuales.findLast((x) => x.numero === r.numero) === r).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' ? r.hastaMes : '2026-11' })),
-      subtotalCentavos: sinIva, ajusteCentavos: 0, descuentoCentavos: 0, extrasCentavos: extras, totalSinIvaCentavos: sinIva, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva + iva,
+      subtotalCentavos: sinIva - descuento, ajusteCentavos: 0, descuentoCentavos: descuento, extrasCentavos: extras, totalSinIvaCentavos: sinIva - descuento, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva - descuento + iva,
     }
   }
 
+  /** Topes del descuento libre como keyloop-api (spec 006, R-3): 422 con `detalles`; un TAG del alta va por `tagIndiceAlta`. */
+  private errorDeDescuento(b: CuerpoCobro) {
+    const d = b.descuento
+    if (!d) return null
+    if (!d.motivo?.trim()) return { codigo: 'MOTIVO_REQUERIDO', mensaje: 'El descuento necesita una justificación.' }
+    const base = this.vistaPrevia({ ...b, descuento: undefined })
+    const lineas = (b.renglones ?? []).map((r, i) => ({ r, importe: base.renglones[i]!.importeCentavos }))
+    if (d.alcance === 'tags') {
+      for (const t of d.tags ?? []) {
+        const ref = t.tagId ? { tagId: t.tagId } : { tagIndiceAlta: t.tagIndiceAlta }
+        const tope = lineas.filter(({ r }) => (t.tagId ? r.tagId === t.tagId : r.tagIndiceAlta === t.tagIndiceAlta)).reduce((a, x) => a + x.importe, 0)
+        if (tope === 0) return { codigo: 'DESCUENTO_TAG_INVALIDO', mensaje: 'Cada TAG con descuento debe pagar mensualidad, anualidad o ciclo en este ticket, y una sola vez.', detalles: ref }
+        if (t.montoCentavos > tope) return { codigo: 'DESCUENTO_EXCEDE', mensaje: 'El descuento del TAG pasa de lo que paga ese TAG.', detalles: { ...ref, maximoCentavos: tope } }
+      }
+    }
+    const total = d.alcance === 'total' ? d.montoCentavos ?? 0 : (d.tags ?? []).reduce((a, t) => a + t.montoCentavos, 0)
+    const maximo = base.totalSinIvaCentavos - 1
+    if (total > maximo) return { codigo: 'DESCUENTO_EXCEDE', mensaje: 'El descuento no puede dejar el total del ticket en cero.', detalles: { maximoCentavos: maximo } }
+    return null
+  }
+
   private detalleDeTicket(id: string, folio: number) {
+    const cuerpo = id === 't1' && this.cobrado ? this.cobrado : { renglones: [{ tagId: 'tm1', meses: 1 }] }
     return {
-      ...this.vistaPrevia({ renglones: [{ tagId: 'tm1', meses: 1 }] }), id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z',
+      ...this.vistaPrevia(cuerpo), id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z',
       titular: { id: 'maria', nombre: 'María Ejemplo' }, cajero: { id: 'u1', nombre: 'caja.norte' }, metodo: 'efectivo', referencia: null, observaciones: null, anuladoEn: null, anuladoMotivo: null,
     }
   }
@@ -471,4 +521,5 @@ interface CuerpoCobro {
   alta?: { tags?: { numero: string; vehiculoId?: string }[] }
   renglones?: { tagId?: string; tagIndiceAlta?: number; esquema?: string; desde?: string; meses?: number }[]
   extras?: { nuevoTag?: number; portaTag?: number; reposicion?: { tagAnteriorId: string; numeroNuevo: string }[] }
+  descuento?: { alcance: 'total' | 'tags'; montoCentavos?: number; tags?: { tagId?: string; tagIndiceAlta?: number; montoCentavos: number }[]; motivo?: string }
 }

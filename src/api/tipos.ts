@@ -292,6 +292,22 @@ export interface paths {
         patch: operations["CallesController_editar_v1"];
         trace?: never;
     };
+    "/api/v1/calles/{id}/baja": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CallesController_baja_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/unidades": {
         parameters: {
             query?: never;
@@ -398,6 +414,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["TitularesController_completar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/nota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["TitularesController_nota_v1"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1434,6 +1466,7 @@ export interface components {
             nivel: string | null;
             dependenciaMotivo: string | null;
             comentarios: string | null;
+            nota: string | null;
             unidad: components["schemas"]["UnidadResumenDto"] | null;
             vehiculos: components["schemas"]["VehiculoVistaDto"][];
             tags: components["schemas"]["TagVistaDto"][];
@@ -1495,6 +1528,9 @@ export interface components {
             escuela?: string | null;
             alumno?: string | null;
             nivel?: string | null;
+        };
+        NotaTitularDto: {
+            nota?: string | null;
         };
         BajaDto: {
             motivo?: string;
@@ -1598,10 +1634,18 @@ export interface components {
             reposicion?: components["schemas"]["ReposicionDto"][];
             portaTag?: number;
         };
-        DescuentoBorradorDto: {
+        DescuentoTagDto: {
             /** Format: uuid */
-            descuentoId?: string;
-            libre?: Record<string, never>;
+            tagId?: string;
+            tagIndiceAlta?: number;
+            montoCentavos: number;
+        };
+        DescuentoBorradorDto: {
+            /** @enum {string} */
+            alcance: "total" | "tags";
+            montoCentavos?: number;
+            tags?: components["schemas"]["DescuentoTagDto"][];
+            motivo?: string;
         };
         AjusteDto: {
             montoCentavos: number;
@@ -1683,6 +1727,17 @@ export interface components {
             };
             pagadoHasta: string | null;
         };
+        DescuentoTagTicketDto: {
+            tagId: string;
+            numero: string;
+            montoCentavos: number;
+        };
+        DescuentoTicketDto: {
+            /** @enum {string} */
+            alcance: "tags" | "total";
+            motivo: string;
+            tags: components["schemas"]["DescuentoTagTicketDto"][];
+        };
         TicketCreadoDto: {
             renglones: components["schemas"]["RenglonVistaDto"][];
             tags: components["schemas"]["TagResultadoDto"][];
@@ -1698,6 +1753,8 @@ export interface components {
             folio: number;
             estado: string;
             tagsCreados: components["schemas"]["TagCreadoDto"][];
+            descuento: components["schemas"]["DescuentoTicketDto"] | null;
+            solicitudDescuentoId: string | null;
         };
         TicketFilaDto: {
             id: string;
@@ -1764,6 +1821,7 @@ export interface components {
                 id: string;
                 nombre: string;
             };
+            descuento: components["schemas"]["DescuentoTicketDto"] | null;
         };
         VistaPreviaTicketDto: {
             textoPublicitario?: string | null;
@@ -1802,6 +1860,16 @@ export interface components {
             solicitudId: string;
             regresos: components["schemas"]["RegresoDto"][];
         };
+        DescuentoTagSolicitudDto: {
+            tagId: string;
+            numero: string;
+            montoCentavos: number;
+        };
+        DescuentoSolicitudDto: {
+            /** @enum {string} */
+            alcance: "tags" | "total";
+            tags: components["schemas"]["DescuentoTagSolicitudDto"][];
+        };
         PersonaDto: {
             id: string;
             nombre: string;
@@ -1809,13 +1877,16 @@ export interface components {
         SolicitudDto: {
             id: string;
             /** @enum {string} */
-            tipo: "activacion_reposicion" | "anulacion" | "descuento_libre";
+            tipo: "activacion_reposicion" | "descuento_libre" | "anulacion";
             /** @enum {string} */
             estado: "pendiente" | "rechazada" | "aprobada";
             ticketId: string | null;
             ticketFolio: number | null;
+            ticketEstado: string | null;
             tagId: string | null;
             tagNumero: string | null;
+            montoCentavos: number | null;
+            descuento: components["schemas"]["DescuentoSolicitudDto"] | null;
             motivo: string;
             solicitadaPor: components["schemas"]["PersonaDto"];
             resueltaPor: components["schemas"]["PersonaDto"] | null;
@@ -2741,6 +2812,27 @@ export interface operations {
             };
         };
     };
+    CallesController_baja_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalleDto"];
+                };
+            };
+        };
+    };
     UnidadesController_crear_v1: {
         parameters: {
             query?: never;
@@ -2935,6 +3027,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CompletarTitularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TitularesController_nota_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotaTitularDto"];
             };
         };
         responses: {
