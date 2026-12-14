@@ -41,7 +41,7 @@ export function fichaDeRosa(): Ficha {
   return {
     id: 'rosa', tipo: 'residente', nombre: 'Rosa Pendiente', celular: null, telefonoProvisional: false, correo: null, estado: 'activo', motivoBaja: null,
     tenencia: null, razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
-    dependenciaMotivo: null, comentarios: null, unidad: { id: 'u102', clave: 'UNO-A-102' },
+    dependenciaMotivo: null, comentarios: null, nota: null, unidad: { id: 'u102', clave: 'UNO-A-102' },
     vehiculos: [{ id: 'v1', marcaModelo: 'Auto Demo', placas: null, marbete: null }],
     tags: [], ultimosTickets: [], datosFiscales: [],
   }
@@ -61,7 +61,7 @@ export function fichaDeMaria(): Ficha {
   return {
     id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', celular: null, telefonoProvisional: false, correo: 'maria@ejemplo.test', estado: 'activo', motivoBaja: null,
     tenencia: 'propietario', razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
-    dependenciaMotivo: null, comentarios: null, unidad: { id: 'u101', clave: 'UNO-A-101' },
+    dependenciaMotivo: null, comentarios: null, nota: null, unidad: { id: 'u101', clave: 'UNO-A-101' },
     vehiculos: [
       { id: 'vm1', marcaModelo: 'Versa gris', placas: 'ABC-123', marbete: null },
       { id: 'vm2', marcaModelo: 'Aveo rojo', placas: 'XYZ-456', marbete: null },
@@ -142,6 +142,17 @@ export class ApiFalsa {
   solicitudDescuento = { montoCentavos: 5000, motivo: 'Convenio de pago puntual', alcance: 'tags', tags: [{ tagId: 'tm1', numero: '10000001', montoCentavos: 5000 }] }
   /** Ids de las solicitudes aprobadas con POST /solicitudes/:id/aprobar. */
   aprobadas: string[] = []
+  /** Calles activas (SPEC 004): GET /calles solo devuelve estas; la baja las quita. */
+  calles: { id: string; nombre: string; claveCorta: string }[] = [{ id: 'c1', nombre: 'Calle Uno', claveCorta: 'UNO' }]
+  /** Unidades activas por calle: con alguna, la baja y el cambio de clave corta dan 409 CALLE_CON_UNIDADES. */
+  unidadesPorCalle: Record<string, number> = {}
+  /** Si es true, el 409 CALLE_CON_UNIDADES llega sin `detalles.unidades` (la web usa el `mensaje`). */
+  sinDetalleUnidades = false
+  /** Cuerpos recibidos por PATCH /calles/:id y los ids de POST /calles/:id/baja, en orden. */
+  callesEditadas: { id: string; cuerpo: Record<string, unknown> }[] = []
+  callesDeBaja: string[] = []
+  /** Cuerpos recibidos por PUT /titulares/:id/nota, con el id. */
+  notas: { id: string; cuerpo: unknown }[] = []
 
   private vista() {
     const p = this.persona!
@@ -266,7 +277,40 @@ export class ApiFalsa {
   /** Titulares y su "completar" (REQ-129): solo escribe lo vacío; un dato ya capturado da 409 y no se escribe nada. */
   private titularesApi(ruta: Route, ruta_: string, metodo: string): Promise<void> | undefined {
     const req = ruta.request()
-    if (ruta_ === '/api/v1/calles' && metodo === 'GET') return this.json(ruta, 200, [{ id: 'c1', nombre: 'Calle Uno', claveCorta: 'UNO' }])
+    if (ruta_ === '/api/v1/calles' && metodo === 'GET') return this.json(ruta, 200, this.calles)
+    const calle = /^\/api\/v1\/calles\/([^/]+)(\/baja)?$/.exec(ruta_)
+    if (calle && ((metodo === 'PATCH' && !calle[2]) || (metodo === 'POST' && calle[2]))) {
+      // Como keyloop-api (SPEC 004, R-1 y R-2): solo el administrador; con unidades activas, ni baja ni cambio de clave.
+      if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      const c = this.calles.find((x) => x.id === calle[1])
+      if (!c) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      const unidades = this.unidadesPorCalle[c.id] ?? 0
+      const conUnidades = (mensaje: string) => this.json(ruta, 409, { codigo: 'CALLE_CON_UNIDADES', mensaje, ...(this.sinDetalleUnidades ? {} : { detalles: { unidades } }) })
+      if (calle[2]) {
+        this.callesDeBaja.push(c.id)
+        if (unidades > 0) return conUnidades(`La calle tiene ${unidades} unidades: no se puede eliminar.`)
+        this.calles = this.calles.filter((x) => x !== c)
+        return this.json(ruta, 200, c)
+      }
+      const b = (req.postDataJSON() ?? {}) as Record<string, unknown>
+      this.callesEditadas.push({ id: c.id, cuerpo: b })
+      if (typeof b.claveCorta === 'string' && b.claveCorta !== c.claveCorta && unidades > 0) return conUnidades(`La calle tiene ${unidades} unidades: no se puede cambiar su clave corta.`)
+      Object.assign(c, b)
+      return this.json(ruta, 200, c)
+    }
+    const nota = /^\/api\/v1\/titulares\/([^/]+)\/nota$/.exec(ruta_)
+    if (nota && metodo === 'PUT') {
+      // Como keyloop-api (R-6): los tres roles; vacío es null; más de 300 es 400; titular en baja, 409.
+      const f = this.titulares.get(nota[1]!)
+      if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      const b = (req.postDataJSON() ?? {}) as { nota?: string | null }
+      this.notas.push({ id: nota[1]!, cuerpo: b })
+      if (f.estado === 'baja') return this.json(ruta, 409, { codigo: 'TITULAR_EN_BAJA', mensaje: 'El titular está dado de baja: no se puede cambiar su nota.' })
+      const texto = (b.nota ?? '').trim()
+      if ([...texto].length > 300) return this.error400(ruta, 'nota', 'La nota admite hasta 300 caracteres.')
+      f.nota = texto || null
+      return this.json(ruta, 200, f)
+    }
     if (ruta_ === '/api/v1/busqueda' && metodo === 'GET') {
       // Solo la unidad del escenario: lo que el alta necesita para elegir el domicilio del residente.
       const q = (new URL(req.url()).searchParams.get('q') ?? '').toLowerCase()
@@ -518,7 +562,7 @@ export class ApiFalsa {
 }
 
 interface CuerpoCobro {
-  alta?: { tags?: { numero: string; vehiculoId?: string }[] }
+  alta?: { vehiculos?: { marcaModelo?: string; placas?: string }[]; tags?: { numero: string; vehiculoId?: string; vehiculoIndice?: number }[] }
   renglones?: { tagId?: string; tagIndiceAlta?: number; esquema?: string; desde?: string; meses?: number }[]
   extras?: { nuevoTag?: number; portaTag?: number; reposicion?: { tagAnteriorId: string; numeroNuevo: string }[] }
   descuento?: { alcance: 'total' | 'tags'; montoCentavos?: number; tags?: { tagId?: string; tagIndiceAlta?: number; montoCentavos: number }[]; motivo?: string }

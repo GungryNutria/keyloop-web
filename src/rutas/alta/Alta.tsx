@@ -23,7 +23,7 @@ import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { NIVELES, TENENCIAS } from '../titular/campos'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
-import { NUMERO_DE_TAG, type AltaPayload, type BorradorAlta, type CrearTitular } from './datos'
+import { NUMERO_DE_TAG, type AltaPayload, type BorradorAlta, type CrearTitular, type TagNuevo, type VehiculoNuevo } from './datos'
 import { CrearUnidad, SelectorUnidad, type UnidadElegida } from './Unidad'
 
 type Tipo = Ficha['tipo']
@@ -169,7 +169,7 @@ export function Alta() {
     <Box component="dl" sx={{ display: 'grid', gap: 1, m: 0 }}>
       {fila('Teléfono', d.celular.trim(), { marcar: celularMarcado, texto: 'Sin teléfono' })}
       {fila('Correo', d.correo.trim(), { marcar: false, texto: 'Sin correo' })}
-      {tipo === 'residente' && fila('Tenencia', TENENCIAS.find(([v]) => v === d.tenencia)?.[1] ?? '', { marcar: true, texto: '' })}
+      {tipo === 'residente' && fila('Residente', TENENCIAS.find(([v]) => v === d.tenencia)?.[1] ?? '', { marcar: true, texto: '' })}
       {tipo === 'proveedor' && fila('Razón social', d.razonSocial.trim(), { marcar: true, texto: '' })}
       {tipo === 'escolar' && fila('Escuela', d.escuela.trim(), { marcar: true, texto: '' })}
       {tipo === 'escolar' && fila('Alumno', d.alumno.trim(), { marcar: true, texto: '' })}
@@ -244,7 +244,7 @@ export function Alta() {
                   <Campo etiqueta={SIN_COBRO.includes(tipo) ? 'Teléfono (opcional)' : 'Teléfono'} id="alta-celular" inputMode="numeric" value={d.celular} onChange={poner('celular')} error={!!errores['alta-celular']} helperText={errores['alta-celular']} />
                   <Campo etiqueta="Correo (opcional)" id="alta-correo" value={d.correo} onChange={poner('correo')} placeholder="nombre@correo.example" error={!!errores['alta-correo']} helperText={errores['alta-correo']} />
                   {tipo === 'residente' && (
-                    <Campo etiqueta="Tenencia (opcional)" select value={d.tenencia} onChange={poner('tenencia')} slotProps={{ select: { displayEmpty: true } }}>
+                    <Campo etiqueta="Tipo de residente (opcional)" select value={d.tenencia} onChange={poner('tenencia')} slotProps={{ select: { displayEmpty: true } }}>
                       <MenuItem value="">Sin indicar</MenuItem>
                       {TENENCIAS.map(([v, t]) => <MenuItem key={v} value={v}>{t}</MenuItem>)}
                     </Campo>
@@ -330,50 +330,93 @@ export function Alta() {
   )
 }
 
-// "Agregar TAG" desde la ficha: los números nuevos van al cobro, que los da de alta en el ticket.
+/** Un TAG de "Agregar TAG": su número y su vehículo (vacío, el id de uno del titular o `nuevo`). */
+interface TagPorAgregar { numero: string; vehiculo: string; marcaModelo: string; placas: string }
+const TAG_VACIO: TagPorAgregar = { numero: '', vehiculo: '', marcaModelo: '', placas: '' }
+const VEHICULO_NUEVO = 'nuevo'
+const MSG_VEHICULO_NUEVO = 'Escribe la marca o las placas, o elige otro vehículo.'
+
+// "Agregar TAG" desde la ficha (SPEC 004, mockups 09 a 11): los números nuevos y sus vehículos nuevos van al cobro,
+// que los da de alta en el ticket; si el cobro no se confirma, no se crea nada.
 export function AgregarTag() {
   const { id = '' } = useParams()
   const navegar = useNavigate()
   const ficha = useFicha(id)
-  const [tags, setTags] = useState([''])
+  const [tags, setTags] = useState<TagPorAgregar[]>([TAG_VACIO])
   const [errores, setErrores] = useState<Errores>({})
   useEffect(() => enfocarPrimero(errores), [errores])
   if (ficha.isPending) return <Cargando />
   if (ficha.isError) return <ErrorConReintento error={ficha.error} onReintentar={() => void ficha.refetch()} />
+  const vehiculosDelTitular = ficha.data.vehiculos
+  const cambiar = (i: number, cambio: Partial<TagPorAgregar>) => setTags(tags.map((x, k) => (k === i ? { ...x, ...cambio } : x)))
 
   async function seguir(e: FormEvent) {
     e.preventDefault()
     const nuevos: Errores = {}
-    const lista = tags.map((t) => t.trim()).filter(Boolean)
-    if (lista.length === 0) nuevos['agregar-tag-0'] = 'Escribe al menos un número de TAG.'
-    for (const [i, t] of tags.entries()) {
-      if (!t.trim()) continue
-      if (!NUMERO_DE_TAG.test(t.trim())) nuevos[`agregar-tag-${i}`] = `Faltan dígitos: un TAG tiene 8 y escribiste ${t.trim().length}.`
+    const llenos = tags.map((t, i) => ({ ...t, i, numero: t.numero.trim() })).filter((t) => t.numero)
+    if (llenos.length === 0) nuevos['agregar-tag-0'] = 'Escribe al menos un número de TAG.'
+    for (const t of llenos) {
+      if (!NUMERO_DE_TAG.test(t.numero)) nuevos[`agregar-tag-${t.i}`] = `Faltan dígitos: un TAG tiene 8 y escribiste ${t.numero.length}.`
       else {
-        const r = await exigir(api.GET('/api/v1/busqueda', { params: { query: { q: t.trim(), incluirBajas: true } } })).catch(() => null)
+        const r = await exigir(api.GET('/api/v1/busqueda', { params: { query: { q: t.numero, incluirBajas: true } } })).catch(() => null)
         const dueno = r?.resultados.find((x) => x.tipo === 'tag' && x.exacta)
-        if (dueno) nuevos[`agregar-tag-${i}`] = `Este TAG ya es de ${dueno.titularNombre ?? 'otro titular'}.`
+        if (dueno) nuevos[`agregar-tag-${t.i}`] = `Este TAG ya es de ${dueno.titularNombre ?? 'otro titular'}.`
       }
+      if (t.vehiculo === VEHICULO_NUEVO && !t.marcaModelo.trim() && !t.placas.trim()) nuevos[`agregar-veh-${t.i}`] = MSG_VEHICULO_NUEVO
     }
     setErrores(nuevos)
-    if (Object.keys(nuevos).length === 0) navegar(`/titular/${id}/cobrar`, { state: { alta: { nombre: ficha.data!.nombre, titularId: id, tags: lista.map((numero) => ({ numero })) } } })
+    if (Object.keys(nuevos).length > 0) return
+    // El vehículo nuevo viaja en el borrador del ticket (`alta.vehiculos` + `vehiculoIndice`): se crea con el cobro.
+    const vehiculos: VehiculoNuevo[] = []
+    const tagsDelAlta: TagNuevo[] = llenos.map((t) => {
+      if (t.vehiculo === VEHICULO_NUEVO) {
+        const marcaModelo = t.marcaModelo.trim()
+        const placas = t.placas.trim()
+        vehiculos.push({ ...(marcaModelo ? { marcaModelo } : {}), ...(placas ? { placas } : {}) })
+        return { numero: t.numero, vehiculoIndice: vehiculos.length - 1 }
+      }
+      return t.vehiculo ? { numero: t.numero, vehiculoId: t.vehiculo } : { numero: t.numero }
+    })
+    const alta: AltaPayload = { nombre: ficha.data!.nombre, titularId: id, ...(vehiculos.length ? { vehiculos } : {}), tags: tagsDelAlta }
+    navegar(`/titular/${id}/cobrar`, { state: { alta } })
   }
 
   return (
     <Box sx={{ maxWidth: 640 }}>
       <Panel>
-        <Box component="form" noValidate onSubmit={(e) => void seguir(e)} onKeyDown={(e) => { if (e.key === 'Escape') navegar(`/titular/${id}`) }} sx={{ display: 'grid', gap: 3 }}>
+        <Box component="form" noValidate onSubmit={(e) => void seguir(e)} onKeyDown={(e) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[role=listbox]')) navegar(`/titular/${id}`) }} sx={{ display: 'grid', gap: 3 }}>
           <Box>
             <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: ficha.data.nombre, a: `/titular/${id}` }, { etiqueta: 'Agregar TAG' }]} />
             <Typography variant="h1" component="h1">Agregar TAG a {ficha.data.nombre}</Typography>
           </Box>
-          <Typography color="text.secondary">Los TAGs nuevos se dan de alta junto con su cobro.</Typography>
+          <Typography color="text.secondary">Los TAGs nuevos y sus vehículos nuevos se dan de alta junto con su cobro; si no se confirma, no se guarda nada.</Typography>
           {tags.map((t, i) => (
-            <Campo key={i} etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`agregar-tag-${i}`} autoFocus={i === 0} inputMode="numeric" value={t}
-              onChange={(e) => setTags(tags.map((x, k) => (k === i ? e.target.value.replace(/\D/g, '').slice(0, 8) : x)))}
-              error={!!errores[`agregar-tag-${i}`]} helperText={errores[`agregar-tag-${i}`]} />
+            <Box key={i} role="group" aria-labelledby={`agregar-grupo-${i}`} sx={{ display: 'grid', gap: 3, borderTop: 1, borderColor: 'hairline', pt: 3 }}>
+              <Typography id={`agregar-grupo-${i}`} component="h3" sx={{ m: 0, fontSize: 13, fontWeight: 700 }}>TAG {i + 1}</Typography>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 3, alignItems: 'start' }}>
+                <Campo etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`agregar-tag-${i}`} autoFocus={i === 0} inputMode="numeric" value={t.numero}
+                  onChange={(e) => cambiar(i, { numero: e.target.value.replace(/\D/g, '').slice(0, 8) })}
+                  error={!!errores[`agregar-tag-${i}`]} helperText={errores[`agregar-tag-${i}`]} />
+                <Campo etiqueta={`Vehículo del TAG ${i + 1} (opcional)`} select value={t.vehiculo} slotProps={{ select: { displayEmpty: true } }}
+                  onChange={(e) => cambiar(i, { vehiculo: e.target.value })}>
+                  {/* El filete antes de "Nuevo vehículo" va como borde del renglón anterior: un separador dentro del Select sería una opción más. */}
+                  <MenuItem value="" divider={vehiculosDelTitular.length === 0}>Sin vehículo</MenuItem>
+                  {vehiculosDelTitular.map((v, k) => (
+                    <MenuItem key={v.id} value={v.id} divider={k === vehiculosDelTitular.length - 1}>{[v.marcaModelo, v.placas].filter(Boolean).join(' · ') || 'Vehículo sin datos'}</MenuItem>
+                  ))}
+                  <MenuItem value={VEHICULO_NUEVO}>Nuevo vehículo (marca o placas)</MenuItem>
+                </Campo>
+              </Box>
+              {t.vehiculo === VEHICULO_NUEVO && (
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 3, alignItems: 'start' }}>
+                  <Campo etiqueta="Marca y modelo" id={`agregar-veh-${i}`} value={t.marcaModelo} onChange={(e) => cambiar(i, { marcaModelo: e.target.value })}
+                    error={!!errores[`agregar-veh-${i}`]} helperText={errores[`agregar-veh-${i}`]} />
+                  <Campo etiqueta="Placas" value={t.placas} onChange={(e) => cambiar(i, { placas: e.target.value })} error={!!errores[`agregar-veh-${i}`]} />
+                </Box>
+              )}
+            </Box>
           ))}
-          <Box><Button variant="text" onClick={() => setTags([...tags, ''])}>+ Agregar otro TAG</Button></Box>
+          <Box><Button variant="text" onClick={() => setTags([...tags, TAG_VACIO])}>+ Agregar otro TAG</Button></Box>
           <Box sx={{ display: 'flex', gap: 3, justifyContent: 'flex-end' }}>
             <Button variant="outlined" onClick={() => navegar(`/titular/${id}`)} sx={{ gap: 2 }}>Cancelar <Tecla>Esc</Tecla></Button>
             <Button type="submit" variant="contained" sx={{ gap: 2 }}>Cobrar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
@@ -383,4 +426,3 @@ export function AgregarTag() {
     </Box>
   )
 }
-
