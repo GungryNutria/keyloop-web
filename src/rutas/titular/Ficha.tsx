@@ -350,7 +350,8 @@ export function FichaTitular() {
       {f.casa && (
         <CuotaDeLaCasa casa={f.casa} hoy={hoy} conClave cierre="Al cobrar, la cuota se paga una vez para toda la casa."
           titulares={unidadCasa.data ? titularesCubiertos(unidadCasa.data) : null}
-          accion={<Button component={Link} to={`/unidad/${f.casa.unidadId}`} variant="text" size={bajoMd ? 'medium' : 'small'} aria-label={`Ver la casa ${f.casa.clave}`} sx={{ minHeight: { xs: 44, md: 32 } }}>Ver la casa</Button>} />
+          // A 360 el enlace baja bajo el título: el -16 px de margen alinea su texto con el del título (el botón tiene 16 px de relleno).
+          accion={<Button component={Link} to={`/unidad/${f.casa.unidadId}`} variant="text" size={bajoMd ? 'medium' : 'small'} aria-label={`Ver la casa ${f.casa.clave}`} sx={{ minHeight: { xs: 44, md: 32 }, whiteSpace: 'nowrap', ml: { xs: -4, md: 0 } }}>Ver la casa</Button>} />
       )}
 
       <Seccion id="sec-tags" titulo={`TAGs (${tagsVigentes.length})`} superficie={!tagsEnTarjetas || sinTags}

@@ -33,7 +33,7 @@ export function Confirmacion() {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   const ticket = useTicket(id)
-  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados']; solicitudDescuentoId?: string | null } | null }
+  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados']; solicitudDescuentoId?: string | null; casa?: { estadoNuevo: string; pagadoHastaNuevo: string | null } | null } | null }
   // Con `state` el ticket acaba de cobrarse (imprime solo); sin él es "Ver ticket" desde la ficha.
   const nuevo = state !== null
   // Qué pasó con cada TAG sale de la respuesta del cobro: solo se conoce al llegar de cobrar (REQ-26, REQ-28).
@@ -127,7 +127,11 @@ export function Confirmacion() {
                     <Typography>
                       <span style={MONO}>{c.numero}</span> · {c.origen === 'nuevo' ? 'TAG nuevo · activo' : `activo · Reemplaza a ${c.reemplazaA?.numero ?? ''}`}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">{hasta}{c.origen === 'nuevo' ? ' · entra en la siguiente carga' : ''}</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {/* Spec 008 (P-7): plástico sin cuota; el TAG nace con el estado de su casa (suspendida: no entra en la carga). */}
+                      {c.origen === 'nuevo' && state?.casa ? textoDeTagEnConfirmacion(null, state.casa.estadoNuevo, state.casa.pagadoHastaNuevo)
+                        : `${hasta}${c.origen === 'nuevo' ? ' · entra en la siguiente carga' : ''}`}
+                    </Typography>
                   </Box>,
                   ...(c.reemplazaA ? [
                     <Box key={`${c.tagId}-anterior`}>
@@ -145,9 +149,10 @@ export function Confirmacion() {
             const tag = t.tags.find((x) => x.tagId === r.tagId)
             return (
               <Box key={i} sx={{ mb: 2 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                {/* El importe nunca se parte (360 px): la descripción es la que pasa a otra línea. */}
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
                   <span>{textoDeRenglon(r)}</span>
-                  <span style={MONO}>{formatoMoneda(r.importeCentavos)}</span>
+                  <span style={{ ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(r.importeCentavos)}</span>
                 </Box>
                 {tag && (
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>

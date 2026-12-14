@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 
-// Spec 008 (AC-12): cobro por casa. Contrato: keyloop-api@a921940. En la privada por casa, la casa UNO-A-101 (María Ejemplo y
+// Spec 008 (AC-12): cobro por casa. Contrato: keyloop-api@cff8a1e. En la privada por casa, la casa UNO-A-101 (María Ejemplo y
 // Jorge Muestra) paga una cuota que cubre sus TAGs. Con CAPTURAS_008=<carpeta> guarda capturas con los nombres de las maquetas
 // de docs/diseno/008/.
 
@@ -22,6 +22,8 @@ async function entrar(page: Page, usuario: string, preparar?: (api: ApiFalsa) =>
 const porCasa = (api: ApiFalsa) => { api.modalidad = 'por_unidad' }
 
 async function sinViolacionesGraves(page: Page) {
+  // axe mide colores: a media transición (fondo del botón entrando) da falsos "color-contrast"; se espera a que terminen.
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }
@@ -218,6 +220,24 @@ test.describe('Cobro, Confirmación y fichas (spec 008, pantallas 4 a 6)', () =>
     await expect(cuota(page).getByRole('button', { name: 'Un mes más de cuota' })).toBeFocused()
     await calculado(page)
     expect(api.borradores.at(-1)).toMatchObject({ cuotaCasa: { meses: 1 } })
+  })
+
+  test('P-7 (review F-1): solo el plástico con la casa en SUSPENDER; la Confirmación dice que el TAG no entra en la carga', async ({ page }) => {
+    const api = await entrar(page, 'caja.norte', (a) => { porCasa(a); a.pagadoCasa = '2026-10' })
+    await page.goto('/titular/maria/agregar-tag')
+    await page.getByLabel('Número de TAG 1 (8 dígitos)').fill('10000999')
+    await page.getByRole('button', { name: /^Cobrar/ }).click()
+    // La casa debe: el ticket propone su cuota; el cajero la quita y cobra solo el plástico.
+    await cuota(page).getByRole('button', { name: 'Quitar la cuota de la casa del ticket' }).click()
+    await calculado(page)
+    expect(api.borradores.at(-1)).not.toHaveProperty('cuotaCasa')
+    await confirmar(page).click()
+    await expect(page).toHaveURL(/\/ticket\//)
+    const tags = page.getByRole('region', { name: 'Qué pasó con cada TAG' })
+    await expect(tags).toContainText('10000999')
+    await expect(tags).toContainText('Pagado hasta oct 2026 · no entra en la siguiente carga')
+    await expect(tags).not.toContainText(' · entra en la siguiente carga')
+    await sinViolacionesGraves(page)
   })
 
   test('Ficha del titular y Ficha de unidad: la cuota de la casa, a quién cubre y la etiqueta en cada TAG', async ({ page }) => {

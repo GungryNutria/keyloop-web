@@ -173,7 +173,7 @@ export class ApiFalsa {
   /** Si no es null, la siguiente conversión responde este error (403, red caída) en vez de convertir. */
   fallaConversion: { estado: number; cuerpo: Record<string, unknown> } | 'red' | null = null
   /**
-   * Spec 008 (contrato keyloop-api@a921940): modalidad de cobro de la privada. En `por_unidad` la casa UNO-A-101 (María Ejemplo y
+   * Spec 008 (contrato keyloop-api@cff8a1e): modalidad de cobro de la privada. En `por_unidad` la casa UNO-A-101 (María Ejemplo y
    * Jorge Muestra) paga una cuota que cubre sus TAGs: la propuesta trae `cuotaCasa`, la vista previa `casa` y las fichas el estado de la casa.
    */
   modalidad: 'por_tag' | 'por_unidad' = 'por_tag'
@@ -188,7 +188,7 @@ export class ApiFalsa {
   /** `sin_cobro_desde` de cada TAG convertido (la vista no lo expone; sirve para el adeudo anterior). */
   private sinCobroDesde = new Map<string, string>()
 
-  // --- Spec 008: la casa UNO-A-101 en una privada por casa, como keyloop-api@a921940 (modulos/unidades/casa.ts) ---
+  // --- Spec 008: la casa UNO-A-101 en una privada por casa, como keyloop-api@cff8a1e (modulos/unidades/casa.ts) ---
 
   private periodo() {
     return periodoDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo)

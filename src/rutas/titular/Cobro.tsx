@@ -33,13 +33,11 @@ import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type TagConVehiculo } from '../alta/datos'
 import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
 import { useDuenosDeTags, useFicha, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
-import type { components } from '../../api/tipos'
-
-type UnidadFicha = components['schemas']['UnidadFichaDto']
 import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type DescuentoAplicado, type TagElegible } from './descuento'
 import { DialogoDescuento } from './DialogoDescuento'
 import { periodoDe, SelectorMeses, TOPE_MESES } from './SelectorMeses'
 import { CuotaCasaCobro, type CasaDelCobro } from './CuotaCasaCobro'
+import { casaDePropuesta, casaDeUnidad } from './casaDelCobro'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const AYUDA_NUMERO = 'Escribe el número del TAG nuevo para confirmar'
@@ -213,7 +211,8 @@ interface EntradaCobro {
 }
 
 const vehiculoDeTag = (v: { descripcion: string | null; placas: string | null } | null | undefined) => [v?.descripcion, v?.placas].filter(Boolean).join(' · ')
-const MARCO = { display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', bgcolor: 'action.hover' } as const
+const CAMBIO_DE_CASA = new Set(['MODALIDAD_CAMBIO', 'TAG_CUBIERTO_POR_CASA', 'CUOTA_CASA_NO_APLICA'])
+const MARCO ={ display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', bgcolor: 'action.hover' } as const
 
 function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, casa }: EntradaCobro) {
   const navegar = useNavigate()
@@ -392,11 +391,19 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     onSuccess: (t) => {
       if (titularId) void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
       void clientes.invalidateQueries({ queryKey: ['busqueda'] })
-      navegar(`/ticket/${t.id}`, { replace: true, state: { tagsCreados: t.tagsCreados, solicitudDescuentoId: t.solicitudDescuentoId } })
+      // Spec 008 (P-7): un ticket que solo vende plástico no trae `casa`; la Confirmación necesita cómo queda la casa para decir si el TAG entra en la carga.
+      const casa = vista?.casa ? { estadoNuevo: vista.casa.estadoNuevo, pagadoHastaNuevo: vista.casa.pagadoHastaNuevo } : null
+      navegar(`/ticket/${t.id}`, { replace: true, state: { tagsCreados: t.tagsCreados, solicitudDescuentoId: t.solicitudDescuentoId, casa } })
     },
     onError: (e) => {
       // El total cambió mientras se armaba (precio nuevo): se vuelve a calcular y el cajero lo ve antes de confirmar.
       if (e instanceof ErrorDeApi && e.error.codigo === 'TOTAL_CAMBIO') void vistaPrevia.refetch()
+      // Spec 008: la modalidad o la cobertura de la casa cambió desde que se armó el ticket; se vuelven a leer la configuración y la
+      // propuesta (el formulario se rearma con la casa vigente) y el mensaje de la API dice qué pasó.
+      if (e instanceof ErrorDeApi && CAMBIO_DE_CASA.has(e.error.codigo)) {
+        void clientes.invalidateQueries({ queryKey: ['configuracion'] })
+        void clientes.invalidateQueries({ queryKey: ['propuesta', titularId] })
+      }
     },
   })
   const errorConfirmar = confirmar.error instanceof ErrorDeApi ? confirmar.error : null
@@ -407,7 +414,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     ...nuevos.map((f) => ` El TAG nuevo${f.numero ? ` ${f.numero}` : ''} no se registrará.`),
     ...Object.entries(reponiendo).map(([id, n]) => ` La reposición de ${numeroDeTag(id)}${n ? ` por ${n}` : ''} no se aplicará.`),
   ].join('')
-  useDeclararSinGuardar(`${alta ? 'El alta en curso' : 'El cobro en curso'} se descarta: ${nombre}, ${filas.length} ${filas.length === 1 ? 'TAG' : 'TAGs'}${total !== undefined ? `, ${formatoMoneda(total)}` : ''} sin confirmar.${noSeRegistra}`)
+  // Con solo la cuota de la casa no se habla de "0 TAGs" (review F-6).
+  const queLleva = [filas.length > 0 ? `${filas.length} ${filas.length === 1 ? 'TAG' : 'TAGs'}` : '', mesesCuota > 0 ? 'la cuota de la casa' : ''].filter(Boolean).join(' y ')
+  useDeclararSinGuardar(`${alta ? 'El alta en curso' : 'El cobro en curso'} se descarta: ${nombre}${queLleva ? `, ${queLleva}` : ''}${total !== undefined ? `, ${formatoMoneda(total)}` : ''} sin confirmar.${noSeRegistra}`)
 
   // Con un número vacío o inválido no se guarda: el foco va al primer campo pendiente y el mensaje dice qué falta (FX-4 paso 4).
   const intentarConfirmar = () => {
@@ -753,28 +762,6 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     )}
     </>
   )
-}
-
-/** Spec 008: la casa desde la propuesta (`cuotaCasa`). `soloSiDebe`: el ticket nació para vender o reponer un TAG; si la casa está al
- * corriente no se cobra cuota por omisión (D-9); desde "Cobrar" se propone como un TAG (al menos 1 mes, REQ-60). */
-function casaDePropuesta(c: NonNullable<Propuesta['cuotaCasa']>, soloSiDebe: boolean): CasaDelCobro {
-  return {
-    clave: c.clave, pagadoHasta: c.pagadoHasta, estadoActual: c.estadoActual, desdeMes: c.desdeMes,
-    meses: soloSiDebe && !casaDebe(c.estadoActual) ? 0 : c.meses, precioUnitarioCentavos: c.precioUnitarioCentavos, tagsCubiertos: c.tagsCubiertos,
-  }
-}
-
-/** Spec 008: alta de un residente nuevo en una privada por casa (aún no hay titular ni propuesta): la casa sale de su unidad. */
-function casaDeUnidad(u: UnidadFicha, hoy: string, precio: number): CasaDelCobro | undefined {
-  const c = u.casa
-  if (!c) return undefined
-  return {
-    clave: c.clave, pagadoHasta: c.pagadoHasta, estadoActual: c.estadoCobranza, desdeMes: c.pagadoHasta ? sumarMeses(c.pagadoHasta, 1) : hoy,
-    // Lo que debe la casa hasta el periodo en curso (sin pagos: 1 mes, P-6), como la propuesta de la API.
-    meses: casaDebe(c.estadoCobranza) ? Math.max(1, c.mesesAtraso) : 0,
-    precioUnitarioCentavos: precio,
-    tagsCubiertos: u.titulares.flatMap((t) => t.tags.filter((g) => g.cubiertoPorCasa).map((g) => ({ tagId: g.id, numero: g.numero, titularId: t.id, titular: t.nombre, vehiculo: g.vehiculo }))),
-  }
 }
 
 // FX-8 y capturas 13 a 15: un ticket es de un solo titular; ya trae sus TAGs que deben con los meses propuestos.
