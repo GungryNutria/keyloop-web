@@ -54,18 +54,12 @@ test.describe('T-27: administración con la API real', () => {
     await expect(page.getByRole('button', { name: 'Guardar métodos' })).toBeDisabled()
   })
 
-  test('AC-UX-46/47: descuentos, crear y desactivar con confirmación', async ({ page }) => {
+  test('spec 006 AC-4: sin pestaña Descuentos; /configuracion/descuentos lleva a Precios', async ({ page }) => {
     await entrarComo(page, 'admin.demo', 'Demo Norte')
     await page.goto('/configuracion/descuentos')
-    const nombre = unico('Demo')
-    await page.getByLabel('Nombre').fill(nombre)
-    await page.getByRole('textbox', { name: 'Valor', exact: true }).fill('20')
-    await page.getByRole('button', { name: 'Crear', exact: true }).click()
-    await expect(page.getByRole('cell', { name: nombre, exact: true })).toBeVisible()
-    await page.getByRole('button', { name: `Desactivar ${nombre}` }).click()
-    await expect(page.getByRole('region', { name: `Desactivar el descuento ${nombre}` })).toContainText('Los tickets que ya lo usaron conservan su descuento')
-    await page.getByRole('button', { name: 'Desactivar', exact: true }).click()
-    await expect(page.getByRole('row', { name: new RegExp(nombre) })).toContainText('Inactivo')
+    await expect(page).toHaveURL(/\/configuracion\/precios$/)
+    await expect(page.getByRole('heading', { name: 'Configuración · Precios' })).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Descuentos' })).toHaveCount(0)
     await sinViolacionesGraves(page)
   })
 

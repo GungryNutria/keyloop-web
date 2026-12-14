@@ -32,7 +32,7 @@ export function Confirmacion() {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   const ticket = useTicket(id)
-  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados'] } | null }
+  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados']; solicitudDescuentoId?: string | null } | null }
   // Con `state` el ticket acaba de cobrarse (imprime solo); sin él es "Ver ticket" desde la ficha.
   const nuevo = state !== null
   // Qué pasó con cada TAG sale de la respuesta del cobro: solo se conoce al llegar de cobrar (REQ-26, REQ-28).
@@ -75,6 +75,9 @@ export function Confirmacion() {
   if (ticket.isError) return <ErrorConReintento error={ticket.error} onReintentar={() => void ticket.refetch()} />
   const t = ticket.data
   const titular = t.titular as { id?: string; nombre?: string }
+  // Spec 006 (mockups 09 y 10): el cobro con descuento libre dejó una solicitud de revisión; se avisa al llegar de cobrar.
+  const avisoDescuento = nuevo && !!state?.solicitudDescuentoId && t.descuentoCentavos > 0
+  const describe = avisoDescuento ? { 'aria-describedby': 'aviso-descuento' } : {}
 
   return (
     <>
@@ -105,6 +108,12 @@ export function Confirmacion() {
             <Typography variant="cifra" component="h1" sx={{ fontSize: 40 }}>Folio {t.folio}</Typography>
             <Typography variant="body2" color="text.secondary">{formatoFechaHora(t.fecha)}</Typography>
           </Box>
+          {avisoDescuento && (
+            <Box id="aviso-descuento" role="status" sx={{ border: 2, borderColor: 'primary.main', borderRadius: 1.5, p: 2, my: 2 }}>
+              <Typography sx={{ fontWeight: 700 }}>Se envió la solicitud de descuento a revisión.</Typography>
+              <Typography variant="body2">El cobro quedó completo con el descuento de {formatoMoneda(t.descuentoCentavos)}. Aprobarla o rechazarla no cambia este ticket.</Typography>
+            </Box>
+          )}
           <Typography sx={{ my: 2 }}>{titular.nombre}</Typography>
           {creados.length > 0 && (
             <Box component="section" aria-label="Qué pasó con cada TAG" sx={{ borderTop: 1, borderBottom: 1, borderColor: 'hairline', py: 2, my: 2, display: 'grid', gap: 1.5 }}>
@@ -148,6 +157,12 @@ export function Confirmacion() {
               </Box>
             )
           })}
+          {t.descuentoCentavos > 0 && (
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', borderTop: 1, borderColor: 'hairline', pt: 2 }}>
+              <span>Descuento</span>
+              <span style={MONO}>−{formatoMoneda(t.descuentoCentavos)}</span>
+            </Box>
+          )}
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
             <Typography>Total</Typography>
             <Typography variant="cifra" component="span">{formatoMoneda(t.totalCentavos)}</Typography>
@@ -165,7 +180,7 @@ export function Confirmacion() {
         {/* Foco inicial en "Siguiente" (FX-8 paso 8, AC-UX-23): Enter y listo. */}
         {!bajoMd && (
           <>
-            <Button variant="contained" autoFocus onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ gap: 2, height: 40 }}>
+            <Button variant="contained" autoFocus {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ gap: 2, height: 40 }}>
               {nuevo ? 'Siguiente' : 'Volver'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
             </Button>
             <Button variant="outlined" onClick={imprimir} sx={{ gap: 2 }}>
@@ -222,7 +237,7 @@ export function Confirmacion() {
       <BarraDeAccion aria-label="Acciones del ticket">
         <Box sx={{ display: 'grid', gap: 2 }}>
           {/* Foco inicial en "Siguiente" (FX-8 paso 8, AC-UX-23). */}
-          <Button variant="contained" autoFocus fullWidth onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ minHeight: 48 }}>{nuevo ? 'Siguiente' : 'Volver'}</Button>
+          <Button variant="contained" autoFocus fullWidth {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ minHeight: 48 }}>{nuevo ? 'Siguiente' : 'Volver'}</Button>
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
             <Button variant="outlined" onClick={imprimir}>Imprimir</Button>
             <Button variant="outlined" onClick={descargarPdf}>Descargar PDF</Button>

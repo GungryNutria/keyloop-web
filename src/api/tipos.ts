@@ -452,6 +452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titulares/{id}/tipo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TitularesController_convertirTipo_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titulares/{id}/vehiculos": {
         parameters: {
             query?: never;
@@ -1344,6 +1360,11 @@ export interface components {
             id: string;
             numero: string;
         };
+        AdeudoPrevioDto: {
+            desde: string;
+            hasta: string;
+            meses: number;
+        };
         TagVistaDto: {
             id: string;
             numero: string;
@@ -1359,6 +1380,7 @@ export interface components {
             bajaEn: string | null;
             reemplazaA: components["schemas"]["TagRelacionadoDto"] | null;
             reemplazadoPor: components["schemas"]["TagRelacionadoDto"] | null;
+            adeudoPrevio: components["schemas"]["AdeudoPrevioDto"] | null;
         };
         TitularEnUnidadDto: {
             id: string;
@@ -1535,6 +1557,15 @@ export interface components {
         BajaDto: {
             motivo?: string;
         };
+        ConvertirTipoDto: {
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar" | "visita_programada" | "personal_especial";
+            /** Format: uuid */
+            unidadId?: string;
+            tenencia?: string;
+            celular?: string;
+            motivo?: string;
+        };
         CrearVehiculoDto: {
             marcaModelo?: string;
             placas?: string;
@@ -1634,10 +1665,18 @@ export interface components {
             reposicion?: components["schemas"]["ReposicionDto"][];
             portaTag?: number;
         };
-        DescuentoBorradorDto: {
+        DescuentoTagDto: {
             /** Format: uuid */
-            descuentoId?: string;
-            libre?: Record<string, never>;
+            tagId?: string;
+            tagIndiceAlta?: number;
+            montoCentavos: number;
+        };
+        DescuentoBorradorDto: {
+            /** @enum {string} */
+            alcance: "total" | "tags";
+            montoCentavos?: number;
+            tags?: components["schemas"]["DescuentoTagDto"][];
+            motivo?: string;
         };
         AjusteDto: {
             montoCentavos: number;
@@ -1719,6 +1758,17 @@ export interface components {
             };
             pagadoHasta: string | null;
         };
+        DescuentoTagTicketDto: {
+            tagId: string;
+            numero: string;
+            montoCentavos: number;
+        };
+        DescuentoTicketDto: {
+            /** @enum {string} */
+            alcance: "tags" | "total";
+            motivo: string;
+            tags: components["schemas"]["DescuentoTagTicketDto"][];
+        };
         TicketCreadoDto: {
             renglones: components["schemas"]["RenglonVistaDto"][];
             tags: components["schemas"]["TagResultadoDto"][];
@@ -1734,6 +1784,8 @@ export interface components {
             folio: number;
             estado: string;
             tagsCreados: components["schemas"]["TagCreadoDto"][];
+            descuento: components["schemas"]["DescuentoTicketDto"] | null;
+            solicitudDescuentoId: string | null;
         };
         TicketFilaDto: {
             id: string;
@@ -1800,6 +1852,7 @@ export interface components {
                 id: string;
                 nombre: string;
             };
+            descuento: components["schemas"]["DescuentoTicketDto"] | null;
         };
         VistaPreviaTicketDto: {
             textoPublicitario?: string | null;
@@ -1838,6 +1891,16 @@ export interface components {
             solicitudId: string;
             regresos: components["schemas"]["RegresoDto"][];
         };
+        DescuentoTagSolicitudDto: {
+            tagId: string;
+            numero: string;
+            montoCentavos: number;
+        };
+        DescuentoSolicitudDto: {
+            /** @enum {string} */
+            alcance: "tags" | "total";
+            tags: components["schemas"]["DescuentoTagSolicitudDto"][];
+        };
         PersonaDto: {
             id: string;
             nombre: string;
@@ -1845,13 +1908,16 @@ export interface components {
         SolicitudDto: {
             id: string;
             /** @enum {string} */
-            tipo: "activacion_reposicion" | "anulacion" | "descuento_libre";
+            tipo: "activacion_reposicion" | "descuento_libre" | "anulacion";
             /** @enum {string} */
             estado: "pendiente" | "rechazada" | "aprobada";
             ticketId: string | null;
             ticketFolio: number | null;
+            ticketEstado: string | null;
             tagId: string | null;
             tagNumero: string | null;
+            montoCentavos: number | null;
+            descuento: components["schemas"]["DescuentoSolicitudDto"] | null;
             motivo: string;
             solicitadaPor: components["schemas"]["PersonaDto"];
             resueltaPor: components["schemas"]["PersonaDto"] | null;
@@ -3042,6 +3108,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BajaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TitularesController_convertirTipo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvertirTipoDto"];
             };
         };
         responses: {
