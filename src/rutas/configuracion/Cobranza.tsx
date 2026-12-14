@@ -10,6 +10,7 @@ import { Panel, PanelConfirmar } from '../../componentes/Panel'
 import { useAviso } from '../../componentes/Avisos'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe, useConfiguracion } from './datos'
+import { ModalidadCobro } from './ModalidadCobro'
 import { cambiosDeCobranza, diaValido, textoAviso, textoPeriodo, type ValoresCobranza } from './textosCobranza'
 
 const entero = (t: string) => (/^\d+$/.test(t.trim()) ? Number(t) : null)
@@ -96,11 +97,15 @@ export function Cobranza() {
   if (config.isPending) return <Cargando />
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   const c = config.data
+  // Spec 008 (D-3): la modalidad va arriba, con su propia confirmación; no se remonta al guardar la cobranza.
   return (
-    <FormCobranza
-      key={config.dataUpdatedAt}
-      guardado={{ diaInicioPeriodo: c.diaInicioPeriodo, mesesGracia: c.mesesGracia, diasAviso: c.diasAviso }}
-      periodoEnCurso={c.periodoEnCurso}
-    />
+    <Box sx={{ display: 'grid', gap: 4, maxWidth: 640 }}>
+      <ModalidadCobro guardada={c.modalidadCobro ?? 'por_tag'} />
+      <FormCobranza
+        key={config.dataUpdatedAt}
+        guardado={{ diaInicioPeriodo: c.diaInicioPeriodo, mesesGracia: c.mesesGracia, diasAviso: c.diasAviso }}
+        periodoEnCurso={c.periodoEnCurso}
+      />
+    </Box>
   )
 }

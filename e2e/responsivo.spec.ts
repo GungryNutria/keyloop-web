@@ -624,3 +624,47 @@ test.describe('Escritorio sin regresión (AC-UX-91)', () => {
     await sinDesborde(page, 'confirmación 1024')
   })
 })
+
+// Spec 008 (review del tester a 360 px): en cobro por casa el importe de la cuota no se parte en la Confirmación y, en la ficha,
+// la clave de la casa y "Ver la casa" no se cortan ni se enciman con el título.
+test.describe('Cobro por casa a 360 px (spec 008)', () => {
+  /** Un texto en una sola línea: un `inline` partido en dos renglones da dos rectángulos. */
+  const unaLinea = (loc: Locator) => loc.evaluate((e) => e.getClientRects().length === 1)
+  async function captura(page: Page, nombre: string) {
+    const carpeta = process.env.CAPTURAS_008
+    if (carpeta) await page.screenshot({ path: `${carpeta}/${nombre}.png`, fullPage: true })
+  }
+
+  test('Confirmación: el importe de la cuota va en una línea; Ficha: la clave y "Ver la casa" completas, sin encimarse', async ({ page }) => {
+    soloEn('movil')
+    const api = await arrancar(page)
+    api.modalidad = 'por_unidad'
+    await entrarComo(page, 'caja.norte')
+
+    await page.goto('/titular/maria/cobrar')
+    const confirmar = page.getByRole('button', { name: /^Confirmar/ })
+    await expect(confirmar).toBeEnabled()
+    await confirmar.click()
+    await expect(page).toHaveURL(/\/ticket\//)
+    // El primero es el importe del renglón de la cuota; el segundo, el total.
+    const importe = page.getByText('$600.00', { exact: true }).first()
+    await expect(importe).toBeVisible()
+    expect(await unaLinea(importe)).toBe(true)
+    expect(await importe.evaluate((e) => getComputedStyle(e).whiteSpace)).toBe('nowrap')
+    await captura(page, 'conf-casa-360')
+
+    await page.goto('/titular/maria')
+    const seccion = page.getByRole('region', { name: 'Cuota de la casa UNO-A-101' })
+    const titulo = seccion.getByRole('heading', { name: 'Cuota de la casa UNO-A-101' })
+    const enlace = seccion.getByRole('link', { name: 'Ver la casa UNO-A-101' })
+    await expect(enlace).toBeVisible()
+    expect(await unaLinea(titulo.getByText('UNO-A-101', { exact: true }))).toBe(true)
+    expect(await enlace.evaluate((e) => e.getBoundingClientRect().height)).toBeLessThanOrEqual(48)
+    const [t, l, s] = await Promise.all([titulo.boundingBox(), enlace.boundingBox(), seccion.boundingBox()])
+    // El enlace baja bajo el título o queda a su lado sin tocarlo, y no se sale de la tarjeta.
+    expect(l!.y >= t!.y + t!.height - 1 || l!.x >= t!.x + t!.width).toBe(true)
+    expect(l!.x + l!.width).toBeLessThanOrEqual(s!.x + s!.width)
+    await seccion.scrollIntoViewIfNeeded()
+    await captura(page, 'ficha-casa-360')
+  })
+})

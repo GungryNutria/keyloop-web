@@ -16,7 +16,7 @@ import TableCell from '@mui/material/TableCell'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
@@ -44,6 +44,8 @@ import { CambiarTipo } from './CambiarTipo'
 import { ValorCompletable } from './Completar'
 import type { CampoCompletable } from './campos'
 import { entraEnLaCarga, TIPO_TITULAR, useFicha, type TagVista } from './datos'
+import { CuotaDeLaCasa, titularesCubiertos } from './CuotaDeLaCasa'
+import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 
@@ -192,6 +194,9 @@ export function FichaTitular() {
     onSuccess: (nueva) => clientes.setQueryData(['titular', id], nueva),
   })
   const config = useConfiguracion()
+  // Spec 008: en una privada por casa, la unidad dice qué TAGs cubre la casa (también los de otros residentes).
+  const idCasa = ficha.data?.casa?.unidadId
+  const unidadCasa = useQuery({ queryKey: ['unidad', idCasa], queryFn: () => exigir(api.GET('/api/v1/unidades/{id}', { params: { path: { id: idCasa! } } })), enabled: !!idCasa })
   const bajoMd = useBajoMd()
   const bajoSm = useBajoSm()
   // La tabla de TAGs (6 columnas) no cabe por debajo de 1280 px: hasta ahí, tarjetas (UX-D7).
@@ -342,6 +347,13 @@ export function FichaTitular() {
         </Seccion>
       </Box>
 
+      {f.casa && (
+        <CuotaDeLaCasa casa={f.casa} hoy={hoy} conClave cierre="Al cobrar, la cuota se paga una vez para toda la casa."
+          titulares={unidadCasa.data ? titularesCubiertos(unidadCasa.data) : null}
+          // A 360 el enlace baja bajo el título: el -16 px de margen alinea su texto con el del título (el botón tiene 16 px de relleno).
+          accion={<Button component={Link} to={`/unidad/${f.casa.unidadId}`} variant="text" size={bajoMd ? 'medium' : 'small'} aria-label={`Ver la casa ${f.casa.clave}`} sx={{ minHeight: { xs: 44, md: 32 }, whiteSpace: 'nowrap', ml: { xs: -4, md: 0 } }}>Ver la casa</Button>} />
+      )}
+
       <Seccion id="sec-tags" titulo={`TAGs (${tagsVigentes.length})`} superficie={!tagsEnTarjetas || sinTags}
         accion={!sinTags && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} onClick={() => navegar(`/titular/${id}/agregar-tag`)} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar TAG</Button> : undefined}>
         {sinTags ? (
@@ -359,15 +371,16 @@ export function FichaTitular() {
                   nota={reemplazaA(t) ?? undefined}
                   indicadores={<><EstadoCobranza estado={t.estadoCobranza} /><EstadoAdministrativo estado={t.estadoAdmin} /></>}
                   extra={
+                    // Spec 008 (D-7): un TAG cubierto no lleva tira (vive en la cuota de la casa); su pagado es el de la casa.
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                      <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} />
+                      {t.cubiertoPorCasa ? <CubiertoPorCasa /> : <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} />}
                       <span>{t.pagadoHasta ? `Pagado hasta ${formatoMes(t.pagadoHasta)}` : 'Sin pagos'}</span>
                     </Box>
                   }
                   pares={[
                     ...(t.vehiculo ? [['Vehículo', t.vehiculo.descripcion] as [string, string]] : []),
                     ['Atraso', t.mesesAtraso > 0 ? `${t.mesesAtraso} ${t.mesesAtraso === 1 ? 'mes' : 'meses'} de atraso` : 'Al corriente'],
-                    ...(t.adeudoPrevio ? [['Adeudo anterior', formatoAdeudo(t.adeudoPrevio)] as [string, string]] : []),
+                    ...(t.adeudoPrevio && !t.cubiertoPorCasa ? [['Adeudo anterior', formatoAdeudo(t.adeudoPrevio)] as [string, string]] : []),
                     ['Próxima carga', entraEnLaCarga(t) ? 'Entra en la carga' : 'Sale de la carga'],
                   ]}
                   acciones={accionesDe(t)}
@@ -404,10 +417,10 @@ export function FichaTitular() {
                   <TableCell>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                       <span>{t.pagadoHasta ? formatoMes(t.pagadoHasta) : 'Sin pagos'}</span>
-                      <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} />
+                      {t.cubiertoPorCasa ? <CubiertoPorCasa /> : <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} />}
                     </Box>
-                    {/* SPEC 005 (R-7): lo que debía al dejar de cobrarse; solo se ve. Tinta normal, sin color de cobranza. */}
-                    {t.adeudoPrevio && (
+                    {/* SPEC 005 (R-7): lo que debía al dejar de cobrarse; solo se ve. Tinta normal, sin color de cobranza. Cubierto: no (P-15). */}
+                    {t.adeudoPrevio && !t.cubiertoPorCasa && (
                       <Box sx={{ fontSize: 13, lineHeight: '18px', mt: 0.5, whiteSpace: 'nowrap' }}>
                         <Box component="span" sx={{ color: 'text.secondary' }}>Adeudo anterior:</Box> {formatoAdeudo(t.adeudoPrevio)}
                       </Box>

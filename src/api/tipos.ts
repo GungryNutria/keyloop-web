@@ -244,6 +244,22 @@ export interface paths {
         patch: operations["ConfiguracionController_cambiar_v1"];
         trace?: never;
     };
+    "/api/v1/configuracion/modalidad/impacto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ConfiguracionController_impactoModalidad_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/configuracion/logo": {
         parameters: {
             query?: never;
@@ -1204,7 +1220,8 @@ export interface components {
             organizacionCarga: string;
             zonaHoraria: string;
             folioInicial: number;
-            modalidadCobro: string;
+            /** @enum {string} */
+            modalidadCobro: "por_tag" | "por_unidad";
             /** Format: uuid */
             copiarConfiguracionDe?: string;
         };
@@ -1223,6 +1240,7 @@ export interface components {
             portaTag: number;
             anualidadMesesCobrados: number;
             ivaBp: number;
+            mensualUnidad: number;
         };
         CrearTarifaDto: {
             mensualResidente: number;
@@ -1234,6 +1252,7 @@ export interface components {
             portaTag: number;
             anualidadMesesCobrados: number;
             ivaBp: number;
+            mensualUnidad?: number;
             vigenteDesde?: string;
         };
         CicloDto: {
@@ -1289,6 +1308,10 @@ export interface components {
             /** @enum {string|null} */
             origen: "empresa" | "privada" | null;
         };
+        InicializacionCasasDto: {
+            casas: number;
+            casasDisparejas: number;
+        };
         ConfiguracionDto: {
             privadaId: string;
             nombre: string;
@@ -1308,6 +1331,9 @@ export interface components {
             logo: components["schemas"]["LogoOrigenDto"];
             zonaHoraria: string;
             hoy: string;
+            /** @enum {string} */
+            modalidadCobro: "por_tag" | "por_unidad";
+            inicializacionCasas?: components["schemas"]["InicializacionCasasDto"];
             periodoEnCurso: string;
         };
         CategoriasCargaDto: {
@@ -1330,6 +1356,12 @@ export interface components {
             categoriasCarga?: components["schemas"]["CategoriasCargaDto"];
             topeVigenciaEscolarMeses?: number;
             metodosPago?: components["schemas"]["MetodosPagoDto"];
+            /** @enum {string} */
+            modalidadCobro?: "por_tag" | "por_unidad";
+        };
+        ImpactoModalidadDto: {
+            casas: number;
+            casasDisparejas: number;
         };
         CalleDto: {
             id: string;
@@ -1384,6 +1416,7 @@ export interface components {
             reemplazaA: components["schemas"]["TagRelacionadoDto"] | null;
             reemplazadoPor: components["schemas"]["TagRelacionadoDto"] | null;
             adeudoPrevio: components["schemas"]["AdeudoPrevioDto"] | null;
+            cubiertoPorCasa?: boolean;
         };
         TitularEnUnidadDto: {
             id: string;
@@ -1392,6 +1425,14 @@ export interface components {
             estado: string;
             tags: components["schemas"]["TagVistaDto"][];
         };
+        CasaVistaDto: {
+            unidadId: string;
+            clave: string;
+            pagadoHasta: string | null;
+            /** @enum {string} */
+            estadoCobranza: "OK" | "AVISAR" | "MOROSO" | "SUSPENDER" | "SIN_PAGO";
+            mesesAtraso: number;
+        };
         UnidadFichaDto: {
             id: string;
             clave: string;
@@ -1399,6 +1440,7 @@ export interface components {
             edificio: string | null;
             interior: string;
             titulares: components["schemas"]["TitularEnUnidadDto"][];
+            casa?: components["schemas"]["CasaVistaDto"];
         };
         EditarUnidadDto: {
             /** Format: uuid */
@@ -1498,6 +1540,7 @@ export interface components {
             ultimosTickets: components["schemas"]["TicketResumenDto"][];
             datosFiscales: components["schemas"]["DatosFiscalesVistaDto"][];
             alta: components["schemas"]["AltaTitularDto"];
+            casa?: components["schemas"]["CasaVistaDto"];
         };
         TitularSinTelefonoDto: {
             id: string;
@@ -1633,13 +1676,36 @@ export interface components {
             tagId: string;
             numero: string;
             /** @enum {string} */
-            motivo: "SACADO" | "SIN_COBRO" | "CANCELADO" | "PENDIENTE_ACTIVAR";
+            motivo: "SACADO" | "SIN_COBRO" | "CANCELADO" | "PENDIENTE_ACTIVAR" | "CUBIERTO_POR_CASA";
+        };
+        VehiculoCubiertoDto: {
+            id: string;
+            descripcion: string;
+            placas: string | null;
+        };
+        TagCubiertoDto: {
+            tagId: string;
+            numero: string;
+            titularId: string;
+            titular: string;
+            vehiculo: components["schemas"]["VehiculoCubiertoDto"] | null;
+        };
+        PropuestaCuotaCasaDto: {
+            unidadId: string;
+            clave: string;
+            pagadoHasta: string | null;
+            estadoActual: string;
+            desdeMes: string;
+            meses: number;
+            precioUnitarioCentavos: number;
+            tagsCubiertos: components["schemas"]["TagCubiertoDto"][];
         };
         PropuestaDto: {
             titularId: string;
             nombre: string;
             renglones: components["schemas"]["PropuestaRenglonDto"][];
             avisos: components["schemas"]["AvisoPropuestaDto"][];
+            cuotaCasa?: components["schemas"]["PropuestaCuotaCasaDto"];
         };
         AltaDto: {
             titular?: components["schemas"]["CrearTitularDto"];
@@ -1657,6 +1723,10 @@ export interface components {
             vigenteHasta?: string;
             /** Format: uuid */
             cicloId?: string;
+        };
+        CuotaCasaBorradorDto: {
+            meses: number;
+            desde?: string;
         };
         ReposicionDto: {
             /** Format: uuid */
@@ -1690,6 +1760,7 @@ export interface components {
             titularId?: string;
             alta?: components["schemas"]["AltaDto"];
             renglones: components["schemas"]["RenglonBorradorDto"][];
+            cuotaCasa?: components["schemas"]["CuotaCasaBorradorDto"];
             extras?: components["schemas"]["ExtrasDto"];
             descuento?: components["schemas"]["DescuentoBorradorDto"];
             ajuste?: components["schemas"]["AjusteDto"];
@@ -1701,7 +1772,7 @@ export interface components {
         };
         RenglonVistaDto: {
             /** @enum {string} */
-            tipo: "reposicion" | "porta_tag" | "nuevo_tag" | "ciclo" | "mensual" | "anual";
+            tipo: "reposicion" | "porta_tag" | "nuevo_tag" | "ciclo" | "mensual" | "anual" | "cuota_unidad";
             tagId: string | null;
             numero: string | null;
             sinNumero: boolean;
@@ -1713,6 +1784,9 @@ export interface components {
             cantidad: number;
             precioUnitarioCentavos: number;
             importeCentavos: number;
+            unidadId?: string;
+            unidadClave?: string;
+            pagadoHastaAnterior?: string | null;
         };
         TagResultadoDto: {
             tagId: string | null;
@@ -1723,9 +1797,19 @@ export interface components {
             pagadoHastaAnterior: string | null;
             pagadoHastaNuevo: string;
         };
+        CasaResultadoDto: {
+            unidadId: string;
+            clave: string;
+            estadoActual: string;
+            estadoNuevo: string;
+            pagadoHastaAnterior: string | null;
+            pagadoHastaNuevo: string | null;
+            tagsCubiertos: components["schemas"]["TagCubiertoDto"][];
+        };
         VistaPreviaDto: {
             renglones: components["schemas"]["RenglonVistaDto"][];
             tags: components["schemas"]["TagResultadoDto"][];
+            casa?: components["schemas"]["CasaResultadoDto"];
             subtotalCentavos: number;
             ajusteCentavos: number;
             descuentoCentavos: number;
@@ -1740,6 +1824,7 @@ export interface components {
             titularId?: string;
             alta?: components["schemas"]["AltaDto"];
             renglones: components["schemas"]["RenglonBorradorDto"][];
+            cuotaCasa?: components["schemas"]["CuotaCasaBorradorDto"];
             extras?: components["schemas"]["ExtrasDto"];
             descuento?: components["schemas"]["DescuentoBorradorDto"];
             ajuste?: components["schemas"]["AjusteDto"];
@@ -1775,6 +1860,7 @@ export interface components {
         TicketCreadoDto: {
             renglones: components["schemas"]["RenglonVistaDto"][];
             tags: components["schemas"]["TagResultadoDto"][];
+            casa?: components["schemas"]["CasaResultadoDto"];
             subtotalCentavos: number;
             ajusteCentavos: number;
             descuentoCentavos: number;
@@ -1822,6 +1908,7 @@ export interface components {
         TicketDetalleDto: {
             renglones: components["schemas"]["RenglonVistaDto"][];
             tags: components["schemas"]["TagResultadoDto"][];
+            casa?: components["schemas"]["CasaResultadoDto"];
             subtotalCentavos: number;
             ajusteCentavos: number;
             descuentoCentavos: number;
@@ -2709,6 +2796,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfiguracionDto"];
+                };
+            };
+        };
+    };
+    ConfiguracionController_impactoModalidad_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactoModalidadDto"];
                 };
             };
         };
