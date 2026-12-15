@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatoAdeudo, formatoFecha, formatoFechaConDia, formatoFechaHora, formatoHora, formatoMes, formatoMoneda, formatoMonedaConSigno, leerMonto } from './formato'
+import { formatoAdeudo, formatoFecha, formatoFechaConDia, formatoFechaHora, formatoHora, formatoMes, formatoMoneda, formatoMonedaConSigno, formatoNumero, formatoRangoMeses, leerMonto } from './formato'
 
 describe('formatoMoneda (RNF-12)', () => {
   it('formatea centavos como $1,500.00', () => {
@@ -90,5 +90,20 @@ describe('formatoMonedaConSigno (spec 011)', () => {
     expect(formatoMonedaConSigno(4550)).toBe('+$45.50')
     expect(formatoMonedaConSigno(-60000)).toBe('-$600.00')
     expect(formatoMonedaConSigno(0)).toBe('$0.00')
+  })
+})
+
+describe('formatoRangoMeses y formatoNumero (SPEC 015)', () => {
+  it('cuenta los meses del rango, incluidos ambos extremos', () => {
+    expect(formatoRangoMeses('2022-03', '2026-11')).toBe('mar 2022–nov 2026 (57 meses)')
+    expect(formatoRangoMeses('2026-09', '2026-11')).toBe('sep–nov 2026 (3 meses)')
+    expect(formatoRangoMeses('2026-10', '2026-10')).toBe('oct 2026 (1 mes)')
+  })
+  it('rechaza un rango invertido', () => {
+    expect(() => formatoRangoMeses('2026-11', '2026-10')).toThrow(RangeError)
+  })
+  it('separa miles con coma', () => {
+    expect(formatoNumero(1284)).toBe('1,284')
+    expect(formatoNumero(0)).toBe('0')
   })
 })

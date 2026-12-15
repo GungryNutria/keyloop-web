@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test'
+import type { components } from '../src/api/tipos'
 
 // API simulada para las E2E del shell: responde con la forma del contrato de keyloop-api (T-5),
 // con las personas del escenario ficticio F1. No toca una API real ni una base de datos.
@@ -72,6 +73,44 @@ export function fichaDeMaria(): Ficha {
     ],
     ultimosTickets: [{ id: 't0', folio: 100, estado: 'vigente', totalCentavos: 9000, creadoEn: '2026-10-05T16:00:00.000Z' }],
     datosFiscales: [],
+  }
+}
+
+type Resumen = components['schemas']['ResumenImportacionDto']
+type HistorialResumen = components['schemas']['HistorialResumenDto']
+
+/** Hoja Historial de la spec 015 (frame 01): agregados por celda con los 7 motivos de omisión, sin filas ni datos personales. */
+export function historialDemo(cambios: Partial<HistorialResumen> = {}): HistorialResumen {
+  return {
+    rango: { desde: '2022-03', hasta: '2026-11' },
+    arranque: { mes: '2026-10', tickets: 37 },
+    hastaGuardado: '2026-09',
+    diaInicio: 1,
+    zonaHoraria: 'America/Monterrey',
+    nuevas: 1284,
+    actualizadas: 37,
+    aCero: 5,
+    sinCambios: 912,
+    omitidas: { traslape: 74, tagInexistente: 4, valorInvalido: 1, anteriorA2022: 2, tagRepetido: 3, tagInvalido: 1, mesInvalido: 1 },
+    tagsInexistentes: ['90004417'],
+    tagsInexistentesTotal: 1,
+    ...cambios,
+  }
+}
+
+/** Vista previa (POST /importaciones) con la forma de ResumenImportacionDto; sin `historial` si no se pasa. */
+export function vistaPreviaImportacion(cambios: Partial<Resumen> = {}): Resumen {
+  return {
+    id: 'imp-015',
+    conteos: { nuevas: 0, actualizadas: 0, sinCambios: 0, conError: 0, conAdvertencia: 0, conservados: 0 },
+    errores: [],
+    advertencias: [],
+    unidadesNuevas: [],
+    noNormalizadas: [],
+    tags: [],
+    titularesNuevos: 0,
+    diferenciasEstatus: { porTag: 0, totales: { excel: {}, keyloop: {} } },
+    ...cambios,
   }
 }
 
@@ -160,6 +199,8 @@ export class ApiFalsa {
   editados: unknown[] = []
   /** Lo que responde POST /importaciones (la vista previa). */
   importacion: unknown = null
+  /** Ids recibidos por POST /importaciones/:id/confirmar, en orden. */
+  importacionesConfirmadas: string[] = []
   /** Cada petición a la API, como "GET /api/v1/...", para comprobar que una pantalla no pidió nada. */
   peticiones: string[] = []
   /** Cuerpos recibidos por POST /tickets. */
@@ -428,6 +469,12 @@ export class ApiFalsa {
       const caja = this.cajaApi(ruta, url, metodo)
       if (caja) return caja
       if (url.pathname === '/api/v1/importaciones' && metodo === 'POST' && this.importacion) return this.json(ruta, 200, this.importacion)
+      const confirmada = /^\/api\/v1\/importaciones\/([^/]+)\/confirmar$/.exec(url.pathname)
+      if (confirmada && metodo === 'POST' && this.importacion) {
+        // Como keyloop-api: ConfirmadaDto trae solo los conteos de filas; el historial no viene (D-11 de la spec 015).
+        this.importacionesConfirmadas.push(confirmada[1])
+        return this.json(ruta, 201, { id: confirmada[1], estado: 'confirmada', conteos: (this.importacion as Resumen).conteos })
+      }
       return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
     })
   }

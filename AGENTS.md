@@ -52,6 +52,8 @@ Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG 
 - `tipos.ts` puede declarar no nulo un objeto inline que la API manda `null` (el `openapi.json` de keyloop-api pierde ese `| null`; p. ej. `renglones[].anualidad` de `/cobro/propuesta`, nula para todo titular que no es residente) → Do instead: contrasta con el DTO de keyloop-api antes de leer campos anidados, ensancha el tipo localmente con `| null` y prueba en e2e con un titular que no sea residente.
 - Dos archivos que solo difieren en mayúsculas en la misma carpeta (`cierre.ts` y `Cierre.tsx`) rompen `tsc` en Windows (TS1149) → Do instead: nombres distintos (`cierre.ts` + `CierreDelDia.tsx`).
 - `color` con ruta de paleta (`text.secondary`) no se aplica en MUI 9; solo valores como `error`, `primary` o `textSecondary` → Do instead: `sx={{ color: 'text.secondary' }}`.
+- `e2e/` solo puede hacer `import type` de `src/api/tipos` (contrato generado) para tipar `api-falsa.ts`; nunca importes código de la app → Do instead: copia la forma o usa los tipos del contrato.
+- En Playwright, `getByRole(…, { name })` es coincidencia parcial y sin distinguir mayúsculas (la tabla 'Entran' también encuentra 'No entran') → Do instead: usa `exact: true` cuando un nombre esté contenido en otro de la misma pantalla.
 - TypeScript está fijado en ~5.9 (typescript-eslint y openapi-typescript no soportan 6/7) → Do instead: no lo subas sin confirmar soporte de ambos.
 
 ## Review
