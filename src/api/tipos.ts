@@ -1220,6 +1220,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reportes/cierre": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportesController_cierre_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reportes/cierre/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportesController_pdf_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2574,6 +2606,130 @@ export interface components {
         };
         AjusteCierreDto: {
             motivo?: string;
+        };
+        FilaResultadoDto: {
+            /** @enum {string} */
+            etiqueta: "efectivo" | "tarjeta" | "transferencia";
+            valores: number[];
+            total: number;
+        };
+        TablaResultadosDto: {
+            filas: components["schemas"]["FilaResultadoDto"][];
+            totalesColumna: number[];
+            granTotal: number;
+        };
+        ResultadosDto: {
+            dia: components["schemas"]["TablaResultadosDto"];
+            mtd: components["schemas"]["TablaResultadosDto"];
+            ytd: components["schemas"]["TablaResultadosDto"];
+        };
+        SegmentoPagoDto: {
+            /** @enum {string} */
+            metodo: "efectivo" | "tarjeta" | "transferencia";
+            centavos: number;
+            porcentajeDecimas: number | null;
+        };
+        FormaDePagoPeriodoDto: {
+            segmentos: components["schemas"]["SegmentoPagoDto"][];
+            granTotalCentavos: number;
+        };
+        FormaDePagoDto: {
+            dia: components["schemas"]["FormaDePagoPeriodoDto"];
+            mtd: components["schemas"]["FormaDePagoPeriodoDto"];
+            ytd: components["schemas"]["FormaDePagoPeriodoDto"];
+        };
+        EfectivoEnCajaDto: {
+            cerradoPor: components["schemas"]["PersonaDto"];
+            cerradoEn: string;
+            horaCierre: string;
+            saldoInicialCentavos: number;
+            efectivoCobradoCentavos: number;
+            gastosEfectivoCentavos: number;
+            retiroBancoCentavos: number;
+            saldoCalculadoCentavos: number;
+            ajusteSaldoCentavos: number;
+            saldoAContinuarCentavos: number;
+            contadoCentavos: number;
+            diferenciaCentavos: number;
+            movimientosPosteriores: number;
+            efectoPosteriorCentavos: number;
+        };
+        HoraProductividadDto: {
+            hora: number;
+            tickets: number;
+            totalCentavos: number;
+            ticketPromedioCentavos: number;
+        };
+        ProductividadDto: {
+            clientesAtendidos: number;
+            tickets: number;
+            totalCentavos: number;
+            horasConActividad: number;
+            ticketsPorHoraDecimas: number;
+            ticketPromedioCentavos: number;
+            horas: components["schemas"]["HoraProductividadDto"][];
+        };
+        DiaRecaudacionDto: {
+            dia: number;
+            fecha: string;
+            efectivoCentavos: number;
+            tarjetaCentavos: number;
+            transferenciaCentavos: number;
+            totalCentavos: number;
+            porcentajeDecimas: number | null;
+        };
+        TotalRecaudacionDto: {
+            efectivoCentavos: number;
+            tarjetaCentavos: number;
+            transferenciaCentavos: number;
+            totalCentavos: number;
+        };
+        RecaudacionDiariaDto: {
+            dias: components["schemas"]["DiaRecaudacionDto"][];
+            total: components["schemas"]["TotalRecaudacionDto"];
+        };
+        GastoMesDto: {
+            mes: string;
+            centavos: number | null;
+            porcentajeDecimas: number | null;
+        };
+        GastosYtdDto: {
+            meses: components["schemas"]["GastoMesDto"][];
+            totalCentavos: number;
+        };
+        GastoDelDiaDto: {
+            folio: number;
+            hora: string;
+            concepto: string;
+            autorizo: string | null;
+            registradoPor: components["schemas"]["PersonaDto"];
+            /** @enum {string} */
+            estado: "registrado" | "cancelado";
+            montoCentavos: number;
+        };
+        GastosDelDiaDto: {
+            items: components["schemas"]["GastoDelDiaDto"][];
+            totalCentavos: number;
+        };
+        ReporteCierreDto: {
+            fecha: string;
+            hoy: string;
+            privada: components["schemas"]["PersonaDto"];
+            empresa: string;
+            zonaHoraria: string;
+            /** @enum {string} */
+            estado: "abierto" | "cerrado";
+            mtdDesde: string;
+            ytdDesde: string;
+            datosDesde: string | null;
+            metodos: ("efectivo" | "tarjeta" | "transferencia")[];
+            resultados: components["schemas"]["ResultadosDto"];
+            formaDePago: components["schemas"]["FormaDePagoDto"];
+            efectivoEnCaja: components["schemas"]["EfectivoEnCajaDto"] | null;
+            productividad: components["schemas"]["ProductividadDto"];
+            recaudacionDiaria: components["schemas"]["RecaudacionDiariaDto"];
+            gastosYtdPorMes: components["schemas"]["GastosYtdDto"];
+            gastosDelDia: components["schemas"]["GastosDelDiaDto"];
         };
     };
     responses: never;
@@ -4665,6 +4821,46 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CierreDiaDto"];
                 };
+            };
+        };
+    };
+    ReportesController_cierre_v1: {
+        parameters: {
+            query?: {
+                fecha?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReporteCierreDto"];
+                };
+            };
+        };
+    };
+    ReportesController_pdf_v1: {
+        parameters: {
+            query?: {
+                fecha?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

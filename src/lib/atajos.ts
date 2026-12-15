@@ -21,7 +21,7 @@ export const ATAJOS: readonly Atajo[] = [
   { id: 'buscar', grupo: 'global', accion: 'Buscar (foco en la búsqueda)', teclas: ['Ctrl K', '/'] },
   { id: 'cobrar', grupo: 'global', accion: 'Cobrar al titular abierto', teclas: ['F2'], coincide: sola('F2') },
   { id: 'cobranza', grupo: 'global', accion: 'Lista de cobranza', teclas: ['F4'], coincide: sola('F4') },
-  { id: 'corte', grupo: 'global', accion: 'Corte de turno', teclas: ['Alt T'], coincide: alt('KeyT') },
+  { id: 'corte', grupo: 'global', accion: 'Corte de caja', teclas: ['Alt T'], coincide: alt('KeyT') },
   { id: 'solicitudes', grupo: 'global', accion: 'Solicitudes por autorizar', teclas: ['F8'], coincide: sola('F8') },
   { id: 'espera', grupo: 'global', accion: 'Tickets en espera', teclas: ['Alt G'], coincide: alt('KeyG') },
   { id: 'alta', grupo: 'global', accion: 'Dar de alta', teclas: ['Alt N'], coincide: alt('KeyN') },

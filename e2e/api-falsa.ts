@@ -126,6 +126,22 @@ const aIndice = (mes: string) => Number(mes.slice(0, 4)) * 12 + Number(mes.slice
 const deIndice = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
 const PRECIO_MES = 9000
 
+/** Un gasto de la API simulada: el `GastoDto` más el día local, la llave de idempotencia y la solicitud de cancelación abierta. */
+export interface GastoFalso {
+  id: string
+  folio: number
+  montoCentavos: number
+  concepto: string
+  autorizo: string | null
+  estado: 'registrado' | 'cancelado'
+  registradoPor: { id: string; nombre: string }
+  creadoEn: string
+  cancelacion: { en: string; solicitadaPor: { id: string; nombre: string }; autorizoPor: { id: string; nombre: string }; motivo: string } | null
+  dia: string
+  llave?: string
+  solicitud?: { por: { id: string; nombre: string }; motivo: string; en: string }
+}
+
 export class ApiFalsa {
   persona: Persona | null = null
   activa: keyof typeof PRIVADAS | null = null
@@ -231,6 +247,17 @@ export class ApiFalsa {
   pagadoCasa: string | null = '2026-11'
   /** Cuerpos recibidos por POST /cobro/vista-previa, en orden. */
   borradores: Record<string, unknown>[] = []
+  /**
+   * Spec 010 (contrato keyloop-api@395fa03): gastos en efectivo. `dia` es el día local de la privada (por omisión `hoyPrivada`);
+   * `solicitud` es la cancelación pendiente (D-1: siempre por solicitud), con quién la pidió y su motivo.
+   */
+  gastos: GastoFalso[] = []
+  /** Si es true, POST /gastos responde 409 DIA_CERRADO (D-6). */
+  diaCerrado = false
+  /** Cuerpos y llaves de POST /gastos, y cuerpos de POST /gastos/:id/solicitar-cancelacion, en orden. */
+  altasGasto: { cuerpo: Record<string, unknown>; llave: string | undefined }[] = []
+  cancelacionesGasto: { id: string; cuerpo: Record<string, unknown> }[] = []
+
   /** `sin_cobro_desde` de cada TAG convertido (la vista no lo expone; sirve para el adeudo anterior). */
   private sinCobroDesde = new Map<string, string>()
 
@@ -387,6 +414,8 @@ export class ApiFalsa {
       }
       const titulares = this.titularesApi(ruta, url.pathname, metodo)
       if (titulares) return titulares
+      const gastos = this.gastosApi(ruta, url, metodo)
+      if (gastos) return gastos
       const caja = this.cajaApi(ruta, url, metodo)
       if (caja) return caja
       if (url.pathname === '/api/v1/importaciones' && metodo === 'POST' && this.importacion) return this.json(ruta, 200, this.importacion)
@@ -614,6 +643,81 @@ export class ApiFalsa {
     return this.json(ruta, 200, f)
   }
 
+  private gastoDto(g: GastoFalso) {
+    const { id, folio, montoCentavos, concepto, autorizo, estado, registradoPor, creadoEn, cancelacion, solicitud } = g
+    return { id, folio, montoCentavos, concepto, autorizo, estado, registradoPor, creadoEn, cancelacion, solicitudCancelacionId: estado === 'registrado' && solicitud ? `sg-${id}` : null }
+  }
+
+  /** Como `solicitudes.service` (D-1): `dos_personas` y lo que registró un supervisor lo autoriza un administrador. */
+  private solicitudesDeGasto(soloPendientes: boolean, mias: boolean) {
+    const p = this.persona!
+    return this.gastos
+      .filter((g) => g.solicitud && (!soloPendientes || g.estado === 'registrado') && (!mias || g.solicitud.por.id === p.id))
+      .map((g) => {
+        const sol = g.solicitud!
+        const registro = Object.values(PERSONAS).find((x) => x.id === g.registradoPor.id)
+        const autorizable = p.rol !== 'cajero' && p.id !== sol.por.id && p.id !== g.registradoPor.id && (registro?.rol !== 'supervisor' || p.rol === 'administrador')
+        return {
+          id: `sg-${g.id}`, tipo: 'gasto_cancelacion', estado: g.estado === 'cancelado' ? 'aprobada' : 'pendiente', ticketId: null, ticketFolio: null, tagId: null, tagNumero: null, ticketEstado: null,
+          montoCentavos: null, motivo: sol.motivo, descuento: null, gasto: { id: g.id, folio: g.folio, montoCentavos: g.montoCentavos, concepto: g.concepto, estado: g.estado },
+          solicitadaPor: sol.por, regresos: [], autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: sol.en,
+        }
+      })
+  }
+
+  /** Spec 010: POST/GET /gastos y POST /gastos/:id/solicitar-cancelacion, con las reglas de keyloop-api@395fa03 (gastos.service.ts). */
+  private gastosApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
+    const req = ruta.request()
+    const p = this.persona!
+    if (url.pathname === '/api/v1/gastos' && metodo === 'GET') {
+      const dia = url.searchParams.get('dia') ?? this.hoyPrivada
+      const items = this.gastos.filter((g) => g.dia === dia && (p.rol !== 'cajero' || g.registradoPor.id === p.id)).sort((a, b) => a.folio - b.folio)
+      return this.json(ruta, 200, { dia, totalCentavos: items.filter((g) => g.estado === 'registrado').reduce((t, g) => t + g.montoCentavos, 0), items: items.map((g) => this.gastoDto(g)) })
+    }
+    if (url.pathname === '/api/v1/gastos' && metodo === 'POST') {
+      const cuerpo = req.postDataJSON() as { montoCentavos: number; concepto: string; autorizo?: string }
+      const llave = req.headers()['idempotency-key']
+      this.altasGasto.push({ cuerpo, llave })
+      if (!llave) return this.error400(ruta, 'Idempotency-Key', 'Falta la cabecera Idempotency-Key (hasta 100 caracteres).')
+      const previo = this.gastos.find((g) => g.llave === llave)
+      if (previo) return this.json(ruta, 201, this.gastoDto(previo))
+      if (!(cuerpo.montoCentavos > 0)) return this.json(ruta, 422, { codigo: 'MONTO_INVALIDO', mensaje: 'El monto del gasto debe ser mayor que cero.' })
+      if (!cuerpo.concepto?.trim()) return this.json(ruta, 422, { codigo: 'CONCEPTO_REQUERIDO', mensaje: 'El gasto necesita un concepto.' })
+      if (this.diaCerrado) return this.json(ruta, 409, { codigo: 'DIA_CERRADO', mensaje: 'La caja de este día ya se cerró: no se pueden capturar más gastos.', detalles: { dia: this.hoyPrivada } })
+      const g: GastoFalso = {
+        id: `g${this.gastos.length + 1}`, folio: Math.max(0, ...this.gastos.map((x) => x.folio)) + 1, montoCentavos: cuerpo.montoCentavos, concepto: cuerpo.concepto.trim(),
+        autorizo: cuerpo.autorizo?.trim() || null, estado: 'registrado', registradoPor: { id: p.id, nombre: p.nombre }, creadoEn: `${this.hoyPrivada}T23:00:00.000Z`,
+        cancelacion: null, dia: this.hoyPrivada, llave,
+      }
+      this.gastos.push(g)
+      return this.json(ruta, 201, this.gastoDto(g))
+    }
+    const cancelar = /^\/api\/v1\/gastos\/([^/]+)\/solicitar-cancelacion$/.exec(url.pathname)
+    if (cancelar && metodo === 'POST') {
+      const cuerpo = req.postDataJSON() as { motivo?: string }
+      this.cancelacionesGasto.push({ id: cancelar[1]!, cuerpo })
+      const g = this.gastos.find((x) => x.id === cancelar[1] && (p.rol !== 'cajero' || x.registradoPor.id === p.id))
+      if (!g) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
+      if (!cuerpo.motivo?.trim()) return this.json(ruta, 422, { codigo: 'MOTIVO_REQUERIDO', mensaje: 'La cancelación necesita un motivo.' })
+      if (g.estado !== 'registrado') return this.json(ruta, 422, { codigo: 'GASTO_NO_CANCELABLE', mensaje: 'Ese gasto ya está cancelado.' })
+      if (g.solicitud) return this.json(ruta, 409, { codigo: 'SOLICITUD_PENDIENTE', mensaje: 'Ese gasto ya tiene una solicitud de cancelación pendiente.' })
+      g.solicitud = { por: { id: p.id, nombre: p.nombre }, motivo: cuerpo.motivo.trim(), en: `${this.hoyPrivada}T23:30:00.000Z` }
+      return this.json(ruta, 200, { solicitudId: `sg-${g.id}` })
+    }
+    const aprobar = /^\/api\/v1\/solicitudes\/sg-([^/]+)\/aprobar$/.exec(url.pathname)
+    if (aprobar && metodo === 'POST') {
+      const g = this.gastos.find((x) => x.id === aprobar[1])
+      const sol = this.solicitudesDeGasto(true, false).find((x) => x.id === `sg-${aprobar[1]}`)
+      if (!g || !sol) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
+      if (!sol.autorizable) return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      this.aprobadas.push(sol.id)
+      g.estado = 'cancelado'
+      g.cancelacion = { en: `${this.hoyPrivada}T23:45:00.000Z`, solicitadaPor: g.solicitud!.por, autorizoPor: { id: p.id, nombre: p.nombre }, motivo: g.solicitud!.motivo }
+      return this.json(ruta, 200, {})
+    }
+    return undefined
+  }
+
   /** Caja: configuración, propuesta y vista previa del cobro, tickets, solicitudes y unidad (lo que usa el responsivo). */
   private cajaApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
     const req = ruta.request()
@@ -663,6 +767,7 @@ export class ApiFalsa {
       return this.json(ruta, 200, fichaDeMaria())
     }
     if (camino === '/api/v1/solicitudes') {
+      const gastos = this.solicitudesDeGasto(url.searchParams.get('estado') === 'pendiente', url.searchParams.get('mias') === 'true')
       const pendientes = url.searchParams.get('estado') === 'pendiente' ? this.solicitudesPendientes : 0
       const items = Array.from({ length: pendientes }, (_, i) => ({
         id: `s${i}`, tipo: this.tipoSolicitud, estado: 'pendiente', ticketId: 't0', ticketFolio: 100, tagId: null, tagNumero: this.tipoSolicitud === 'activacion_reposicion' ? '10000777' : null,
@@ -672,7 +777,8 @@ export class ApiFalsa {
           : { montoCentavos: null, motivo: 'Cobro duplicado', descuento: null }),
         solicitadaPor: { id: 'u1', nombre: 'caja.norte' }, regresos: this.regresos, autorizable: this.autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-11-28T15:00:00.000Z',
       }))
-      return this.json(ruta, 200, { items, pendientes })
+      // Las de gastos solo existen si el escenario registró gastos: los specs anteriores no las ven.
+      return this.json(ruta, 200, { items: [...gastos, ...items], pendientes: pendientes + gastos.filter((g) => g.estado === 'pendiente').length })
     }
     const aprobar = /^\/api\/v1\/solicitudes\/([^/]+)\/aprobar$/.exec(camino)
     if (aprobar && metodo === 'POST') {

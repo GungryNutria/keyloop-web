@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { api } from '../../api/cliente'
+import { useAviso } from '../../componentes/Avisos'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Ruta } from '../../componentes/Ruta'
@@ -14,6 +15,7 @@ import { Tecla } from '../../componentes/Tecla'
 import { formatoFechaHora, formatoMoneda } from '../../lib/formato'
 import { exigir, type SesionVista } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
+import { claveGastos } from '../corte/datos'
 import type { TicketDetalle } from '../titular/datos'
 import { claveSolicitudes, hace, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
 
@@ -23,6 +25,7 @@ const marco = { display: 'inline-flex', alignItems: 'center', gap: 0.5, minHeigh
 const titulo = (s: Solicitud, total?: number) =>
   s.tipo === 'anulacion' ? `Anulación del ticket ${s.ticketFolio ?? ''}${total !== undefined ? ` · ${formatoMoneda(total)}` : ''}`
   : s.tipo === 'activacion_reposicion' ? `Activación del TAG repuesto ${s.tagNumero ?? ''}`
+  : s.tipo === 'gasto_cancelacion' ? `Cancelación del gasto ${s.gasto?.folio ?? ''}${s.gasto ? ` · ${formatoMoneda(s.gasto.montoCentavos)}` : ''}`
   : `Descuento de ${formatoMoneda(s.montoCentavos ?? 0)} · ticket ${s.ticketFolio ?? ''}`
 
 const anulado = (s: Solicitud) => s.tipo === 'descuento_libre' && s.ticketEstado === 'anulado'
@@ -106,10 +109,11 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
                   <Typography sx={{ fontWeight: 700 }}>{titulo(s, t?.totalCentavos)}</Typography>
                   <Typography variant="body2" color="text.secondary">
                     {s.tipo === 'descuento_libre' ? 'Cobró' : 'Pidió'} {s.solicitadaPor.nombre} · {hace(s.creadaEn)}
-                    {s.tipo === 'anulacion' && <> · Motivo: {s.motivo}</>}
+                    {(s.tipo === 'anulacion' || s.tipo === 'gasto_cancelacion') && <> · Motivo: {s.motivo}</>}
                     {nombreDe(t) && s.tipo !== 'activacion_reposicion' && <> · {nombreDe(t)}</>}
                     {s.tipo === 'descuento_libre' && <> · Justificación: {s.motivo}</>}
                   </Typography>
+                  {s.tipo === 'gasto_cancelacion' && s.gasto && <Typography variant="body2" color="text.secondary">{s.gasto.concepto}</Typography>}
                 </Box>
                 <Box sx={{ display: 'grid', gap: 1, justifyItems: 'end', alignSelf: 'flex-start' }}>
                   {noAutoriza(s)
@@ -129,16 +133,24 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
 
 function Detalle({ s, ticket, ajena, onResuelta }: { s: Solicitud; ticket?: TicketDetalle; ajena: boolean; onResuelta: () => void }) {
   const clientes = useQueryClient()
+  const avisar = useAviso()
   const [motivo, setMotivo] = useState('')
   const resolver = {
     onSuccess: () => {
       void clientes.invalidateQueries({ queryKey: claveSolicitudes })
       void clientes.invalidateQueries({ queryKey: ['titular'] })
       void clientes.invalidateQueries({ queryKey: ['ticket'] })
+      void clientes.invalidateQueries({ queryKey: claveGastos })
       onResuelta()
     },
   }
-  const aprobar = useMutation({ mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/aprobar', { params: { path: { id: s.id } }, body: {} })), ...resolver })
+  const aprobar = useMutation({
+    mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/aprobar', { params: { path: { id: s.id } }, body: {} })),
+    onSuccess: () => {
+      resolver.onSuccess()
+      if (s.tipo === 'gasto_cancelacion' && s.gasto) avisar(`Gasto ${s.gasto.folio} cancelado.`)
+    },
+  })
   const rechazar = useMutation({ mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/rechazar', { params: { path: { id: s.id } }, body: { motivo: motivo.trim() } })), ...resolver })
   const error = mensajeDe(aprobar.error) ?? mensajeDe(rechazar.error)
   const ocupado = aprobar.isPending || rechazar.isPending
@@ -164,6 +176,9 @@ function Detalle({ s, ticket, ajena, onResuelta }: { s: Solicitud; ticket?: Tick
         </>
       )}
       {s.tipo === 'descuento_libre' && <DetalleDescuento s={s} ticket={ticket} />}
+      {s.tipo === 'gasto_cancelacion' && s.gasto && (
+        <Typography>{s.gasto.concepto} · <span style={MONO}>{formatoMoneda(s.gasto.montoCentavos)}</span></Typography>
+      )}
       {s.tipo !== 'descuento_libre' && (
         <>
           <Typography>Motivo: {s.motivo}</Typography>

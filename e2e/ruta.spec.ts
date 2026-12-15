@@ -31,7 +31,7 @@ const PANTALLAS: [string, string, string, string][] = [
   ['caja.norte', '/alta', 'Alta de titular', 'Caja / Alta de titular'],
   ['caja.norte', '/cobranza', 'Cobranza', 'Cobranza'],
   ['caja.norte', '/solicitudes', 'Solicitudes', 'Solicitudes'],
-  ['caja.norte', '/corte', 'Corte de turno', 'Corte de turno'],
+  ['caja.norte', '/corte', 'Gastos del día', 'Corte de caja'],
   ['super.norte', '/carga', 'Carga al panel', 'Carga al panel'],
   ['caja.norte', '/reportes', 'Tickets de Demo Norte', 'Reportes / Tickets'],
   ['admin.demo', '/configuracion/precios', 'Configuración · Precios', 'Configuración / Precios'],
