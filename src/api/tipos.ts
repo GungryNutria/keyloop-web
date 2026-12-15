@@ -1252,6 +1252,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/proyecciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProyeccionesController_correr_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proyecciones/historial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProyeccionesController_historial_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proyecciones/{corridaId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProyeccionesController_pdf_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2599,12 +2647,14 @@ export interface components {
         };
         CerrarDiaDto: {
             fecha: string;
+            esperadoCentavos: number;
             contadoCentavos: number;
             retiroBancoCentavos: number;
             observaciones?: string;
             saldoInicialCentavos?: number;
         };
         AjusteCierreDto: {
+            ajusteCentavos: number;
             motivo?: string;
         };
         FilaResultadoDto: {
@@ -2730,6 +2780,152 @@ export interface components {
             recaudacionDiaria: components["schemas"]["RecaudacionDiariaDto"];
             gastosYtdPorMes: components["schemas"]["GastosYtdDto"];
             gastosDelDia: components["schemas"]["GastosDelDiaDto"];
+        };
+        CorrerProyeccionDto: {
+            /** @enum {string} */
+            alcance?: "privada" | "todas";
+        };
+        SegmentoRepartoDto: {
+            /** @enum {string} */
+            metodo: "efectivo" | "tarjeta" | "transferencia" | "sin_metodo";
+            porcentajeDecimas: number;
+            centavos: number;
+        };
+        MesProyectadoDto: {
+            mes: string;
+            horizonte: number;
+            xCentavos: number;
+            yCentavos: number | null;
+            zCentavos: number;
+            probableCentavos: number;
+            estimadoCentavos: number;
+            rangoMinCentavos: number;
+            rangoMaxCentavos: number;
+            errorDecimas: number;
+            confianzaDecimas: number;
+            /** @enum {string} */
+            etiqueta: "baja" | "alta" | "media";
+            reparto: components["schemas"]["SegmentoRepartoDto"][];
+        };
+        PorcentajeMetodoDto: {
+            /** @enum {string} */
+            metodo: "efectivo" | "tarjeta" | "transferencia" | "sin_metodo";
+            porcentajeDecimas: number;
+        };
+        MezclaProyeccionDto: {
+            /** @enum {string} */
+            fuente: "ytd" | "anio_anterior" | "sin_historial";
+            porcentajes: components["schemas"]["PorcentajeMetodoDto"][];
+        };
+        ExcluidosDto: {
+            sacado: number;
+            cancelado: number;
+            pendiente_activar: number;
+            sin_cobro: number;
+            sin_pago: number;
+            atraso_2_o_mas: number;
+        };
+        ConteosProyeccionDto: {
+            alCorriente: number;
+            atraso: number;
+            outliers: number;
+            porcentajeAlCorrienteDecimas: number;
+            porcentajeAtrasoDecimas: number;
+            porcentajeOutliersDecimas: number;
+            excluidos: components["schemas"]["ExcluidosDto"];
+        };
+        PGrupoDto: {
+            al_corriente: number;
+            atraso: number;
+        };
+        ParametrosProyeccionDto: {
+            wapeDecimas: (number | null)[];
+            pGrupoDecimas: components["schemas"]["PGrupoDto"];
+            origenes: number;
+            avanceDecimas: number;
+            exposicionDecimas: number;
+            arranque: string | null;
+        };
+        ProyeccionPrivadaDto: {
+            privadaId: string;
+            nombre: string;
+            /** @enum {string} */
+            modalidad: "por_tag" | "por_unidad";
+            fechaCorrida: string;
+            diaInicioPeriodo: number;
+            mes: string;
+            tarifaMensualCentavos: number;
+            version: number;
+            meses: components["schemas"]["MesProyectadoDto"][];
+            mezcla: components["schemas"]["MezclaProyeccionDto"];
+            conteos: components["schemas"]["ConteosProyeccionDto"];
+            parametros: components["schemas"]["ParametrosProyeccionDto"];
+        };
+        TotalHorizonteDto: {
+            horizonte: number;
+            xCentavos: number;
+            yCentavos: number | null;
+            zCentavos: number;
+            probableCentavos: number;
+            estimadoCentavos: number;
+            rangoMinCentavos: number;
+            rangoMaxCentavos: number;
+            confianzaDecimas: number;
+            /** @enum {string} */
+            etiqueta: "baja" | "alta" | "media";
+            reparto: components["schemas"]["SegmentoRepartoDto"][];
+        };
+        FilaMatrizDto: {
+            clave: string;
+            unidad: string | null;
+            /** @enum {string} */
+            grupo: "al_corriente" | "atraso";
+            pagadoInicio: string;
+            meses: number[];
+        };
+        MatrizProyeccionDto: {
+            columnas: string[];
+            filas: components["schemas"]["FilaMatrizDto"][];
+        };
+        PrivadaOmitidaDto: {
+            /** @enum {string} */
+            motivo: "SIN_TARIFA";
+            privadaId: string;
+            nombre: string;
+        };
+        ProyeccionDto: {
+            corridaId: string;
+            /** @enum {string} */
+            alcance: "privada" | "todas";
+            privadas: components["schemas"]["ProyeccionPrivadaDto"][];
+            total: components["schemas"]["TotalHorizonteDto"][] | null;
+            matriz: components["schemas"]["MatrizProyeccionDto"] | null;
+            omitidas: components["schemas"]["PrivadaOmitidaDto"][];
+            supuestos: string[];
+        };
+        FilaHistorialProyeccionDto: {
+            corridaId: string;
+            fechaCorrida: string;
+            corridaEn: string;
+            mesObjetivo: string;
+            horizonte: number;
+            xCentavos: number;
+            yCentavos: number | null;
+            zCentavos: number;
+            probableCentavos: number;
+            estimadoCentavos: number;
+            rangoMinCentavos: number;
+            rangoMaxCentavos: number;
+            confianzaDecimas: number;
+            /** @enum {string} */
+            etiqueta: "baja" | "alta" | "media";
+            realCentavos: number | null;
+            periodoCerrado: boolean;
+        };
+        HistorialProyeccionesDto: {
+            desde: string;
+            hasta: string;
+            filas: components["schemas"]["FilaHistorialProyeccionDto"][];
         };
     };
     responses: never;
@@ -4789,7 +4985,7 @@ export interface operations {
             };
         };
         responses: {
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4814,7 +5010,7 @@ export interface operations {
             };
         };
         responses: {
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4852,6 +5048,70 @@ export interface operations {
             };
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProyeccionesController_correr_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrerProyeccionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProyeccionDto"];
+                };
+            };
+        };
+    };
+    ProyeccionesController_historial_v1: {
+        parameters: {
+            query?: {
+                desde?: string;
+                hasta?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistorialProyeccionesDto"];
+                };
+            };
+        };
+    };
+    ProyeccionesController_pdf_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                corridaId: string;
+            };
             cookie?: never;
         };
         requestBody?: never;

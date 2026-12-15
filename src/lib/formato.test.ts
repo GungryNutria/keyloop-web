@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatoAdeudo, formatoFecha, formatoFechaConDia, formatoFechaHora, formatoHora, formatoMes, formatoMoneda, formatoNumero, formatoRangoMeses, leerMonto } from './formato'
+import { formatoAdeudo, formatoFecha, formatoFechaConDia, formatoFechaHora, formatoHora, formatoMes, formatoMoneda, formatoMonedaConSigno, formatoNumero, formatoRangoMeses, leerMonto } from './formato'
 
 describe('formatoMoneda (RNF-12)', () => {
   it('formatea centavos como $1,500.00', () => {
@@ -82,6 +82,14 @@ describe('formatoAdeudo (SPEC 005, R-7)', () => {
     expect(formatoAdeudo({ desde: '2026-09', hasta: '2026-11', meses: 3 })).toBe('sep–nov 2026 (3 meses)')
     expect(formatoAdeudo({ desde: '2026-09', hasta: '2026-09', meses: 1 })).toBe('sep 2026 (1 mes)')
     expect(formatoAdeudo({ desde: '2026-11', hasta: '2027-01', meses: 3 })).toBe('nov 2026–ene 2027 (3 meses)')
+  })
+})
+
+describe('formatoMonedaConSigno (spec 011)', () => {
+  it('lleva + en positivos, - en negativos y nada en cero', () => {
+    expect(formatoMonedaConSigno(4550)).toBe('+$45.50')
+    expect(formatoMonedaConSigno(-60000)).toBe('-$600.00')
+    expect(formatoMonedaConSigno(0)).toBe('$0.00')
   })
 })
 
