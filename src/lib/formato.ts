@@ -49,6 +49,20 @@ export function formatoAdeudo({ desde, hasta, meses }: { desde: string; hasta: s
   return `${rango} (${meses} ${meses === 1 ? 'mes' : 'meses'})`
 }
 
+const numero = new Intl.NumberFormat('es-MX')
+
+/** Conteo con separador de miles: 1284 → "1,284". */
+export const formatoNumero = (n: number): string => numero.format(n)
+
+/** Rango de meses con su largo (SPEC 015): "mar 2022–nov 2026 (57 meses)", con el mismo formato que `formatoAdeudo`. */
+export function formatoRangoMeses(desde: string, hasta: string): string {
+  const a = partesDeFecha(desde)
+  const b = partesDeFecha(hasta)
+  const meses = (b.anio - a.anio) * 12 + b.mes - a.mes + 1
+  if (meses < 1) throw new RangeError(`Rango de meses invertido: ${desde} a ${hasta}`)
+  return formatoAdeudo({ desde, hasta, meses })
+}
+
 /** Un instante con zona (p. ej. el `creadoEn` de un ticket) → "5 dic 2026, 14:30" en la zona de la privada. */
 export function formatoFechaHora(instante: string | Date, zona: string = ZONA_POR_OMISION): string {
   const fecha = typeof instante === 'string' ? new Date(instante) : instante
