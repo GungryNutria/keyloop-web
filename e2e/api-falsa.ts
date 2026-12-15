@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test'
+import { reporteF1 } from './reporte-f1'
 
 // API simulada para las E2E del shell: responde con la forma del contrato de keyloop-api (T-5),
 // con las personas del escenario ficticio F1. No toca una API real ni una base de datos.
@@ -216,6 +217,15 @@ export class ApiFalsa {
   /** Cuerpos y llaves de POST /gastos, y cuerpos de POST /gastos/:id/solicitar-cancelacion, en orden. */
   altasGasto: { cuerpo: Record<string, unknown>; llave: string | undefined }[] = []
   cancelacionesGasto: { id: string; cuerpo: Record<string, unknown> }[] = []
+  /**
+   * Spec 012 (contrato keyloop-api@fe4360f): lo que responde GET /reportes/cierre para cualquier día válido. Por omisión, el
+   * reporte F1 del frame 14; `reporteF1Vacio()` es el del frame 15. `null` responde 500.
+   */
+  reporteCierre: Record<string, unknown> | null = reporteF1()
+  /** Si no es null, GET /reportes/cierre/pdf responde este error en vez del PDF. */
+  fallaPdfReporte: { estado: number; cuerpo: Record<string, unknown> } | null = null
+  /** Fechas pedidas a GET /reportes/cierre/pdf, en orden. */
+  pdfsReporte: string[] = []
 
   /** `sin_cobro_desde` de cada TAG convertido (la vista no lo expone; sirve para el adeudo anterior). */
   private sinCobroDesde = new Map<string, string>()
@@ -375,6 +385,8 @@ export class ApiFalsa {
       if (titulares) return titulares
       const gastos = this.gastosApi(ruta, url, metodo)
       if (gastos) return gastos
+      const reporte = this.reporteApi(ruta, url, metodo)
+      if (reporte) return reporte
       const caja = this.cajaApi(ruta, url, metodo)
       if (caja) return caja
       if (url.pathname === '/api/v1/importaciones' && metodo === 'POST' && this.importacion) return this.json(ruta, 200, this.importacion)
@@ -616,6 +628,27 @@ export class ApiFalsa {
           solicitadaPor: sol.por, regresos: [], autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: sol.en,
         }
       })
+  }
+
+  /**
+   * Spec 012: GET /reportes/cierre y /reportes/cierre/pdf con las reglas de keyloop-api@fe4360f (reportes.service.ts): permiso
+   * `reporte.cierre` (el cajero recibe 403, D-14), 400 si la fecha no es AAAA-MM-DD y 422 FECHA_FUTURA después de hoy.
+   */
+  private reporteApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
+    if (metodo !== 'GET' || (url.pathname !== '/api/v1/reportes/cierre' && url.pathname !== '/api/v1/reportes/cierre/pdf')) return undefined
+    if (this.persona!.rol === 'cajero') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+    const fecha = url.searchParams.get('fecha') ?? this.hoyPrivada
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+      return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos: [{ campo: 'fecha', codigo: 'matches', mensaje: 'La fecha va como AAAA-MM-DD.' }] })
+    }
+    if (fecha > this.hoyPrivada) return this.json(ruta, 422, { codigo: 'FECHA_FUTURA', mensaje: 'No se puede consultar un día futuro.', detalles: { fecha, hoy: this.hoyPrivada } })
+    if (url.pathname.endsWith('/pdf')) {
+      this.pdfsReporte.push(fecha)
+      if (this.fallaPdfReporte) return this.json(ruta, this.fallaPdfReporte.estado, this.fallaPdfReporte.cuerpo)
+      return ruta.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'Content-Disposition': `attachment; filename="reporte-cierre-demo-norte-${fecha}.pdf"` }, body: '%PDF-1.4\n%%EOF' })
+    }
+    if (!this.reporteCierre) return this.json(ruta, 500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' })
+    return this.json(ruta, 200, { ...this.reporteCierre, fecha, hoy: this.hoyPrivada })
   }
 
   /** Spec 010: POST/GET /gastos y POST /gastos/:id/solicitar-cancelacion, con las reglas de keyloop-api@395fa03 (gastos.service.ts). */

@@ -51,6 +51,8 @@ Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG 
 - keyloop-api devuelve el recurso de una `Idempotency-Key` ya usada sin comparar el cuerpo (tickets, gastos): si la clave solo se renueva tras el éxito, corregir el dato después de un error devuelve el registro viejo → Do instead: ata la clave al cuerpo (`{ cuerpo: JSON.stringify(...), clave }`, patrón de `Cobro.tsx` y `corte/datos.ts`) y descártala tras el éxito.
 - `tipos.ts` puede declarar no nulo un objeto inline que la API manda `null` (el `openapi.json` de keyloop-api pierde ese `| null`; p. ej. `renglones[].anualidad` de `/cobro/propuesta`, nula para todo titular que no es residente) → Do instead: contrasta con el DTO de keyloop-api antes de leer campos anidados, ensancha el tipo localmente con `| null` y prueba en e2e con un titular que no sea residente.
 - TypeScript está fijado en ~5.9 (typescript-eslint y openapi-typescript no soportan 6/7) → Do instead: no lo subas sin confirmar soporte de ambos.
+- La lista de e2e de `ci.yml` es una sola línea: dos ramas en paralelo que agregan un spec siempre chocan → Do instead: al integrar, resuelve uniendo ambas listas, y lo mismo con los campos nuevos de `api-falsa.ts`.
+- Estilos `sx` de fila sobre tablas con `'& th, & td'` pierden por especificidad si usan `'& > *'`, y `'& > th, & > td'` solo empata (gana o pierde según el orden en que Emotion insertó las clases, que reutiliza entre tablas) → Do instead: usa `'&& > th, && > td'` (clase duplicada).
 
 ## Review
 - Textos de UI en español y sin datos reales; pantallas nuevas con diseño aprobado.

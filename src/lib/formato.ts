@@ -45,6 +45,27 @@ export function formatoMes(iso: string): string {
   return `${nombreMes(mes)} ${anio}`
 }
 
+/** "2026-10" o "2026-10-01" → "oct" (etiquetas de la gráfica de gasto por mes, spec 012). */
+export function mesAbreviado(iso: string): string {
+  return nombreMes(partesDeFecha(iso).mes)
+}
+
+/**
+ * Un decimal en porcentajes y promedios (H-8, D-3 de la spec 012). La API ya redondeó a décimas enteras; aquí solo se escribe,
+ * para que el redondeo pase una sola vez. 449 → "44.9 %"; `null` (total en 0, sin dividir entre cero) → "—".
+ */
+export function formatoPorcentaje(decimas: number | null): string {
+  return decimas === null ? '—' : `${formatoDecimas(decimas)} %`
+}
+
+/** Un promedio en décimas enteras con un decimal: 24 → "2.4", 0 → "0.0". */
+export function formatoDecimas(decimas: number): string {
+  if (!Number.isSafeInteger(decimas)) throw new RangeError(`Las décimas deben ser un entero: ${decimas}`)
+  const signo = decimas < 0 ? '-' : ''
+  const n = Math.abs(decimas)
+  return `${signo}${Math.floor(n / 10)}.${n % 10}`
+}
+
 /**
  * Adeudo anterior de un TAG (SPEC 005, R-7): "sep–nov 2026 (3 meses)", "sep 2026 (1 mes)" o, si cruza de año,
  * "nov 2026–ene 2027 (3 meses)". La raya es U+2013.

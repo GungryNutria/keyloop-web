@@ -12,6 +12,7 @@ import { Entrar } from './Entrar'
 import { Configuracion } from './configuracion/Configuracion'
 import { Carga } from './carga/Carga'
 import { Corte } from './corte/Corte'
+import { ReporteCierre } from './corte/reporte/ReporteCierre'
 import { Seccion } from './Seccion'
 import { Solicitudes } from './solicitudes/Solicitudes'
 import { SinTelefono } from './reportes/SinTelefono'
@@ -118,6 +119,7 @@ export const router = createBrowserRouter([
           { path: 'cobranza', element: <Pantalla id="cobranza" /> },
           { path: 'solicitudes', element: <Pantalla id="solicitudes" pantalla={(s) => <Solicitudes sesion={s} />} /> },
           { path: 'corte', element: <Pantalla id="corte" pantalla={(s) => <Corte sesion={s} />} /> },
+          { path: 'corte/reporte', element: <Pantalla id="corte" pantalla={(s) => <ReporteCierre sesion={s} />} /> },
           { path: 'carga', element: <Pantalla id="carga" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La carga al panel"><Carga sesion={s} /></SoloEscritorio>} /> },
           { path: 'reportes', element: <Pantalla id="reportes" pantalla={(s) => <Tickets sesion={s} />} /> },
           { path: 'reportes/sin-telefono', element: <Pantalla id="reportes" pantalla={(s) => <SinTelefono sesion={s} />} /> },

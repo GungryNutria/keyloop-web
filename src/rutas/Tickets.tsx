@@ -64,7 +64,7 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
       </Typography>
       {(sesion.usuario.rol === 'supervisor' || esAdmin) && (
         <Typography variant="body2" sx={{ mb: 2, mt: -2 }}>
-          Otros reportes: <Link component={EnlaceRuta} to="/reportes/sin-telefono">Titulares sin teléfono</Link>
+          Otros reportes: <Link component={EnlaceRuta} to="/reportes/sin-telefono">Titulares sin teléfono</Link> · <Link component={EnlaceRuta} to="/corte/reporte">Reporte de cierre</Link>
         </Typography>
       )}
       <Box sx={{ display: 'flex', gap: 3, mb: 3, flexWrap: 'wrap' }}>

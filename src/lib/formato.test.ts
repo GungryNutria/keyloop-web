@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatoAdeudo, formatoFecha, formatoFechaConDia, formatoFechaHora, formatoHora, formatoMes, formatoMoneda, leerMonto } from './formato'
+import { formatoAdeudo, formatoFecha, formatoFechaConDia, formatoFechaHora, formatoHora, formatoMes, formatoDecimas, formatoMoneda, formatoPorcentaje, leerMonto, mesAbreviado } from './formato'
 
 describe('formatoMoneda (RNF-12)', () => {
   it('formatea centavos como $1,500.00', () => {
@@ -82,5 +82,33 @@ describe('formatoAdeudo (SPEC 005, R-7)', () => {
     expect(formatoAdeudo({ desde: '2026-09', hasta: '2026-11', meses: 3 })).toBe('sep–nov 2026 (3 meses)')
     expect(formatoAdeudo({ desde: '2026-09', hasta: '2026-09', meses: 1 })).toBe('sep 2026 (1 mes)')
     expect(formatoAdeudo({ desde: '2026-11', hasta: '2027-01', meses: 3 })).toBe('nov 2026–ene 2027 (3 meses)')
+  })
+})
+
+describe('formatoPorcentaje y formatoDecimas (spec 012, H-8, D-3)', () => {
+  it('escribe décimas enteras con un decimal y espacio antes de %', () => {
+    expect(formatoPorcentaje(449)).toBe('44.9 %')
+    expect(formatoPorcentaje(1000)).toBe('100.0 %')
+    expect(formatoPorcentaje(0)).toBe('0.0 %')
+    expect(formatoPorcentaje(7)).toBe('0.7 %')
+  })
+  it('un porcentaje null (total en 0) es una raya', () => {
+    expect(formatoPorcentaje(null)).toBe('—')
+  })
+  it('no vuelve a redondear: 333 es 33.3 y 121 es 12.1 (lo que mande la API)', () => {
+    expect(formatoPorcentaje(333)).toBe('33.3 %')
+    expect(formatoDecimas(121)).toBe('12.1')
+  })
+  it('promedios con un decimal, también en cero', () => {
+    expect(formatoDecimas(24)).toBe('2.4')
+    expect(formatoDecimas(0)).toBe('0.0')
+    expect(formatoDecimas(-15)).toBe('-1.5')
+  })
+  it('rechaza lo que no sean décimas enteras', () => {
+    expect(() => formatoDecimas(2.43)).toThrow(RangeError)
+  })
+  it('mesAbreviado da la etiqueta de la gráfica', () => {
+    expect(mesAbreviado('2026-10')).toBe('oct')
+    expect(mesAbreviado('2026-01-01')).toBe('ene')
   })
 })
