@@ -1140,6 +1140,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/gastos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GastosController_listar_v1"];
+        put?: never;
+        post: operations["GastosController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gastos/{id}/solicitar-cancelacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GastosController_solicitarCancelacion_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2024,6 +2056,14 @@ export interface components {
             alcance: "tags" | "total";
             tags: components["schemas"]["DescuentoTagSolicitudDto"][];
         };
+        GastoSolicitudDto: {
+            id: string;
+            folio: number;
+            montoCentavos: number;
+            concepto: string;
+            /** @enum {string} */
+            estado: "registrado" | "cancelado";
+        };
         PersonaDto: {
             id: string;
             nombre: string;
@@ -2031,7 +2071,7 @@ export interface components {
         SolicitudDto: {
             id: string;
             /** @enum {string} */
-            tipo: "activacion_reposicion" | "descuento_libre" | "anulacion";
+            tipo: "activacion_reposicion" | "descuento_libre" | "anulacion" | "gasto_cancelacion";
             /** @enum {string} */
             estado: "pendiente" | "rechazada" | "aprobada";
             ticketId: string | null;
@@ -2041,6 +2081,7 @@ export interface components {
             tagNumero: string | null;
             montoCentavos: number | null;
             descuento: components["schemas"]["DescuentoSolicitudDto"] | null;
+            gasto: components["schemas"]["GastoSolicitudDto"] | null;
             motivo: string;
             solicitadaPor: components["schemas"]["PersonaDto"];
             resueltaPor: components["schemas"]["PersonaDto"] | null;
@@ -2329,6 +2370,41 @@ export interface components {
         };
         EliminarCuentaDto: {
             contrasena: string;
+        };
+        CrearGastoDto: {
+            montoCentavos: number;
+            concepto: string;
+            autorizo?: string;
+        };
+        CancelacionGastoDto: {
+            en: string;
+            solicitadaPor: components["schemas"]["PersonaDto"];
+            autorizoPor: components["schemas"]["PersonaDto"];
+            motivo: string;
+        };
+        GastoDto: {
+            id: string;
+            folio: number;
+            montoCentavos: number;
+            concepto: string;
+            autorizo: string | null;
+            /** @enum {string} */
+            estado: "registrado" | "cancelado";
+            registradoPor: components["schemas"]["PersonaDto"];
+            creadoEn: string;
+            cancelacion: components["schemas"]["CancelacionGastoDto"] | null;
+            solicitudCancelacionId: string | null;
+        };
+        ListaGastosDto: {
+            dia: string;
+            totalCentavos: number;
+            items: components["schemas"]["GastoDto"][];
+        };
+        SolicitarCancelacionGastoDto: {
+            motivo?: string;
+        };
+        CancelacionSolicitadaDto: {
+            solicitudId: string;
         };
     };
     responses: never;
@@ -4281,6 +4357,76 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GastosController_listar_v1: {
+        parameters: {
+            query?: {
+                dia?: string;
+                estado?: "registrado" | "cancelado";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaGastosDto"];
+                };
+            };
+        };
+    };
+    GastosController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearGastoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GastoDto"];
+                };
+            };
+        };
+    };
+    GastosController_solicitarCancelacion_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SolicitarCancelacionGastoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelacionSolicitadaDto"];
+                };
             };
         };
     };

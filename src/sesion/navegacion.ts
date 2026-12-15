@@ -18,7 +18,7 @@ export const SECCIONES: readonly SeccionDelRiel[] = [
   { id: 'caja', etiqueta: 'Caja', ruta: '/', atajo: 'buscar', roles: CSA },
   { id: 'cobranza', etiqueta: 'Cobranza', ruta: '/cobranza', atajo: 'cobranza', roles: CSA },
   { id: 'solicitudes', etiqueta: 'Solicitudes', ruta: '/solicitudes', atajo: 'solicitudes', roles: CSA },
-  { id: 'corte', etiqueta: 'Corte de turno', ruta: '/corte', atajo: 'corte', roles: CSA },
+  { id: 'corte', etiqueta: 'Corte de caja', ruta: '/corte', atajo: 'corte', roles: CSA },
   { id: 'carga', etiqueta: 'Carga al panel', ruta: '/carga', roles: ['supervisor', 'administrador'], soloEscritorioBajo: 600 },
   { id: 'reportes', etiqueta: 'Reportes', ruta: '/reportes', roles: CSA },
   { id: 'configuracion', etiqueta: 'Configuración', ruta: '/configuracion', roles: ['administrador'], soloEscritorioBajo: 600 },

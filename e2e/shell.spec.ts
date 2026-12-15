@@ -205,7 +205,7 @@ test.describe('Sesión y permisos', () => {
     await arrancar(page)
     await entrarComo(page, 'super.norte')
     await expect(riel(page).getByRole('link')).toHaveText([
-      /Caja/, /Cobranza/, /Solicitudes/, /Corte de turno/, /Carga al panel/, /Reportes/,
+      /Caja/, /Cobranza/, /Solicitudes/, /Corte de caja/, /Carga al panel/, /Reportes/,
     ])
     await expect(riel(page)).toContainText('super.norte · Supervisor')
   })
