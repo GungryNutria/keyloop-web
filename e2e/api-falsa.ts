@@ -126,6 +126,8 @@ export class ApiFalsa {
   nombreDeCobro: string | null = null
   /** Estados de cobranza de los TAGs de la propuesta (tm1, tm2, tm3); `null` es MOROSO y SUSPENDER. Los OK traen el mes siguiente. */
   estadosDePropuesta: string[] | null = null
+  /** Titular que no es residente: la API real manda `anualidad: null` en cada renglón de la propuesta (cobro.service.ts). */
+  sinAnualidad = false
   /** Ticket 't0' anulado, con quién lo pidió y quién lo autorizó. */
   t0Anulado = false
   /** Lo que responde GET /titulares/sin-telefono (003, REQ-16). */
@@ -701,7 +703,7 @@ export class ApiFalsa {
       const renglon = (tagId: string, numero: string, estadoActual: string, desdeMes: string, meses: number) => ({
         tagId, numero, estadoActual, esquema: 'mensual', desdeMes, meses, vigenteHastaSugerida: null, rango: { min: desdeMes, max: '2027-11' },
         // Hoy es nov 2026: la anualidad arranca este mes y, si hay atraso, lo vencido va antes (REQ-59).
-        anualidad: { vencidas: desdeMes < '2026-11' ? { desde: desdeMes, meses: 2 } : null, desde: '2026-11', hasta: '2027-10' },
+        anualidad: this.sinAnualidad ? null : { vencidas: desdeMes < '2026-11' ? { desde: desdeMes, meses: 2 } : null, desde: '2026-11', hasta: '2027-10' },
       })
       const renglones = this.estadosDePropuesta
         ? this.estadosDePropuesta.map((e, i) => renglon(`tm${i + 1}`, `1000000${i + 1}`, e, e === 'OK' ? '2026-12' : '2026-11', 1))
