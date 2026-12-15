@@ -1,0 +1,89 @@
+import Box from '@mui/material/Box'
+import Link from '@mui/material/Link'
+import Typography from '@mui/material/Typography'
+import { useId } from 'react'
+import { Link as EnlaceRuta } from 'react-router-dom'
+import { Panel } from '../../../componentes/Panel'
+import { formatoDecimas, formatoMoneda, formatoMonedaConSigno } from '../../../lib/formato'
+import { Desplazable, MONO, NUM, Nota, TABLA } from './piezas'
+import { textoDiferencia, type Reporte } from './textos'
+
+type Caja = NonNullable<Reporte['efectivoEnCaja']>
+
+function Renglon({ op, etiqueta, valor, total }: { op: string; etiqueta: string; valor: string; total?: boolean }) {
+  return (
+    // Flex con salto: a 360 px una cifra larga ("$8,689.80 · Faltan $50.00") baja de renglón en vez de aplastar la etiqueta.
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 2, py: 0.75, alignItems: 'baseline', ...(total ? { borderTop: 2, borderColor: 'text.primary', mt: 1, pt: 1.5, fontWeight: 700 } : {}) }}>
+      {/* El operador va dentro del dt: un dl solo admite grupos de dt y dd. */}
+      <Box component="dt" sx={{ m: 0 }}>
+        <Box component="span" aria-hidden="true" sx={{ display: 'inline-block', width: 20, color: 'text.secondary' }}>{op}</Box>
+        {etiqueta}
+      </Box>
+      <Box component="dd" sx={{ ...MONO, fontSize: 14, m: 0, ml: 'auto', textAlign: 'right' }}>{valor}</Box>
+    </Box>
+  )
+}
+
+/** B3 · Efectivo en caja (D-8): lo único que sale del cierre; el resto del reporte se recalcula en vivo y puede no coincidir. */
+function EfectivoEnCaja({ caja, fecha }: { caja: Caja | null; fecha: string }) {
+  if (!caja) {
+    return (
+      <Panel titulo="Efectivo en caja">
+        <Typography variant="body2">
+          Día sin cerrar: el efectivo en caja aparece cuando se cierre el día en <Link component={EnlaceRuta} to={`/corte?dia=${fecha}`}>Corte de caja</Link>.
+        </Typography>
+      </Panel>
+    )
+  }
+  return (
+    <Panel titulo={`Efectivo en caja · al cierre, ${caja.horaCierre}`}>
+      <Box component="dl" sx={{ m: 0 }}>
+        <Renglon op="" etiqueta="Saldo inicial" valor={formatoMoneda(caja.saldoInicialCentavos)} />
+        <Renglon op="+" etiqueta="Efectivo cobrado" valor={formatoMoneda(caja.efectivoCobradoCentavos)} />
+        <Renglon op="−" etiqueta="Gastos en efectivo" valor={formatoMoneda(caja.gastosEfectivoCentavos)} />
+        <Renglon op="−" etiqueta="Retiro al banco" valor={formatoMoneda(caja.retiroBancoCentavos)} />
+        {caja.ajusteSaldoCentavos !== 0 && <Renglon op="±" etiqueta="Ajuste de saldo" valor={formatoMonedaConSigno(caja.ajusteSaldoCentavos)} />}
+        <Renglon op="=" etiqueta="Saldo a continuar" valor={formatoMoneda(caja.saldoAContinuarCentavos)} total />
+        <Renglon op="" etiqueta="Contado · diferencia" valor={`${formatoMoneda(caja.contadoCentavos)} · ${textoDiferencia(caja.diferenciaCentavos)}`} />
+      </Box>
+      {caja.movimientosPosteriores > 0 && (
+        <Typography variant="body2" sx={{ mt: 2 }}>
+          <b>Movimientos posteriores al cierre:</b> {caja.movimientosPosteriores} · efecto en la caja <Box component="span" sx={MONO}>{formatoMonedaConSigno(caja.efectoPosteriorCentavos)}</Box>.
+        </Typography>
+      )}
+    </Panel>
+  )
+}
+
+/** B3 · Productividad del día (R-5, D-2, D-11, UX-D12): una fila con el denominador a la vista. */
+function Productividad({ p }: { p: Reporte['productividad'] }) {
+  const idTitulo = useId()
+  const columnas: [string, string][] = [
+    ['Clientes atendidos', String(p.clientesAtendidos)],
+    ['Tickets', String(p.tickets)],
+    ['Horas con actividad', String(p.horasConActividad)],
+    ['Tickets por hora con actividad', formatoDecimas(p.ticketsPorHoraDecimas)],
+    ['Ticket promedio', formatoMoneda(p.ticketPromedioCentavos)],
+  ]
+  return (
+    <Panel titulo="Productividad del día" idTitulo={idTitulo}>
+      <Desplazable nombre="Productividad del día">
+        <Box component="table" aria-labelledby={idTitulo} sx={{ ...TABLA, minWidth: 520 }}>
+          <thead><tr>{columnas.map(([k]) => <Box component="th" key={k} scope="col" sx={{ textAlign: 'right' }}>{k}</Box>)}</tr></thead>
+          <tbody><tr>{columnas.map(([k, v]) => <Box component="td" key={k} sx={NUM}>{v}</Box>)}</tr></tbody>
+        </Box>
+      </Desplazable>
+      <Nota>Tickets por hora con actividad = tickets ÷ horas de reloj (zona de la privada) con al menos un ticket vigente. Cliente atendido = titular distinto con un ticket vigente.</Nota>
+    </Panel>
+  )
+}
+
+/** B3: los dos paneles en una fila desde `md` (1 : 1.3); una columna por debajo. */
+export function DelDia({ reporte }: { reporte: Reporte }) {
+  return (
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1.3fr)' }, gap: 4, alignItems: 'start' }}>
+      <EfectivoEnCaja caja={reporte.efectivoEnCaja} fecha={reporte.fecha} />
+      <Productividad p={reporte.productividad} />
+    </Box>
+  )
+}

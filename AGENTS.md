@@ -55,6 +55,8 @@ Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG 
 - `e2e/` solo puede hacer `import type` de `src/api/tipos` (contrato generado) para tipar `api-falsa.ts`; nunca importes código de la app → Do instead: copia la forma o usa los tipos del contrato.
 - En Playwright, `getByRole(…, { name })` es coincidencia parcial y sin distinguir mayúsculas (la tabla 'Entran' también encuentra 'No entran') → Do instead: usa `exact: true` cuando un nombre esté contenido en otro de la misma pantalla.
 - TypeScript está fijado en ~5.9 (typescript-eslint y openapi-typescript no soportan 6/7) → Do instead: no lo subas sin confirmar soporte de ambos.
+- La lista de e2e de `ci.yml` es una sola línea: dos ramas en paralelo que agregan un spec siempre chocan → Do instead: al integrar, resuelve uniendo ambas listas, y lo mismo con los campos nuevos de `api-falsa.ts`.
+- Estilos `sx` de fila sobre tablas con `'& th, & td'` pierden por especificidad si usan `'& > *'`, y `'& > th, & > td'` solo empata (gana o pierde según el orden en que Emotion insertó las clases, que reutiliza entre tablas) → Do instead: usa `'&& > th, && > td'` (clase duplicada).
 
 ## Review
 - Textos de UI en español y sin datos reales; pantallas nuevas con diseño aprobado.

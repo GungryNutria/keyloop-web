@@ -1,0 +1,83 @@
+import Box from '@mui/material/Box'
+import { Fragment, useId } from 'react'
+import { Panel } from '../../../componentes/Panel'
+import { formatoMoneda } from '../../../lib/formato'
+import { Desplazable, NUM, Nota, TABLA, TOTAL } from './piezas'
+import { etiquetasDePeriodo, METODO, type Periodo, type Reporte } from './textos'
+
+const PERIODOS: readonly Periodo[] = ['dia', 'mtd', 'ytd']
+// Neto cierra cada grupo con una línea a su derecha (separa DÍA | MTD | YTD).
+const SEPARADOR = { borderRight: 1, borderRightColor: 'hairline' } as const
+
+/**
+ * B1 · Resultados (UX-D9, D-10): una sola rejilla que junta al pintar las 3 `TablaConTotales` de la API. Cada periodo lleva su
+ * fila Total y su columna Neto; nunca hay un total entre periodos. Los gastos son siempre en efectivo: "—" en los demás métodos.
+ */
+export function Resultados({ reporte }: { reporte: Reporte }) {
+  const idTitulo = useId()
+  const etiquetas = etiquetasDePeriodo(reporte.fecha)
+  const fila = (p: Periodo, m: Reporte['metodos'][number]) => reporte.resultados[p].filas.find((f) => f.etiqueta === m)
+
+  return (
+    <Panel titulo="Resultados: ingresos, gastos y neto" idTitulo={idTitulo}>
+      <Desplazable nombre="Resultados">
+        <Box component="table" aria-labelledby={idTitulo} sx={{ ...TABLA, minWidth: 900 }}>
+          <colgroup><col /></colgroup>
+          {PERIODOS.map((p) => <colgroup key={p} span={3} />)}
+          <thead>
+            <tr>
+              <th rowSpan={2} scope="col" style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>Método</th>
+              {PERIODOS.map((p, i) => (
+                <Box component="th" key={p} colSpan={3} scope="colgroup" sx={{ textAlign: 'center', ...(i < 2 ? SEPARADOR : {}) }}>
+                  {etiquetas[p].nombre}
+                  <Box component="span" sx={{ display: 'block', fontWeight: 400 }}>{etiquetas[p].periodo}</Box>
+                </Box>
+              ))}
+            </tr>
+            <tr>
+              {PERIODOS.map((p, i) => (
+                <Fragment key={p}>
+                  <Box component="th" scope="col" sx={{ textAlign: 'right' }}>Ingresos</Box>
+                  <Box component="th" scope="col" sx={{ textAlign: 'right' }}>Gastos</Box>
+                  <Box component="th" scope="col" sx={{ textAlign: 'right', ...(i < 2 ? SEPARADOR : {}) }}>Neto</Box>
+                </Fragment>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {reporte.metodos.map((m) => (
+              <tr key={m}>
+                <th scope="row">{METODO[m]}</th>
+                {PERIODOS.map((p, i) => {
+                  const f = fila(p, m)
+                  const [ingresos = 0, gastos = 0] = f?.valores ?? []
+                  return (
+                    <Fragment key={p}>
+                      <Box component="td" sx={NUM}>{formatoMoneda(ingresos)}</Box>
+                      <Box component="td" sx={NUM}>{m === 'efectivo' ? formatoMoneda(gastos) : '—'}</Box>
+                      <Box component="td" sx={{ ...NUM, ...(i < 2 ? SEPARADOR : {}) }}>{formatoMoneda(f?.total ?? 0)}</Box>
+                    </Fragment>
+                  )
+                })}
+              </tr>
+            ))}
+            <Box component="tr" sx={TOTAL}>
+              <th scope="row">Total</th>
+              {PERIODOS.map((p, i) => {
+                const t = reporte.resultados[p]
+                return (
+                  <Fragment key={p}>
+                    <Box component="td" sx={NUM}>{formatoMoneda(t.totalesColumna[0] ?? 0)}</Box>
+                    <Box component="td" sx={NUM}>{formatoMoneda(t.totalesColumna[1] ?? 0)}</Box>
+                    <Box component="td" sx={{ ...NUM, ...(i < 2 ? SEPARADOR : {}) }}>{formatoMoneda(t.granTotal)}</Box>
+                  </Fragment>
+                )
+              })}
+            </Box>
+          </tbody>
+        </Box>
+      </Desplazable>
+      <Nota>Neto = ingresos − gastos. Todos los gastos son en efectivo.</Nota>
+    </Panel>
+  )
+}
