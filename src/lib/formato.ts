@@ -14,6 +14,11 @@ export function formatoMoneda(centavos: number): string {
   return moneda.format(centavos / 100)
 }
 
+/** Con signo explícito (ajustes y efectos en la caja, spec 011): `+$45.50`, `-$600.00` y `$0.00` (sin signo en cero). */
+export function formatoMonedaConSigno(centavos: number): string {
+  return centavos > 0 ? `+${formatoMoneda(centavos)}` : formatoMoneda(centavos)
+}
+
 function nombreMes(mes: number): string {
   const nombre = MESES[mes - 1]
   if (nombre === undefined) throw new RangeError(`Mes fuera de rango: ${mes}`)

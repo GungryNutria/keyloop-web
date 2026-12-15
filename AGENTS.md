@@ -50,6 +50,8 @@ Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG 
 - `npx playwright test` reutiliza cualquier servidor que ya escuche en 5173 (`reuseExistingServer`), aunque sea de otro worktree, y prueba ese código → Do instead: con worktrees en paralelo levanta `npx vite --port <p> --strictPort` y corre con `KEYLOOP_URL=http://localhost:<p>`.
 - keyloop-api devuelve el recurso de una `Idempotency-Key` ya usada sin comparar el cuerpo (tickets, gastos): si la clave solo se renueva tras el éxito, corregir el dato después de un error devuelve el registro viejo → Do instead: ata la clave al cuerpo (`{ cuerpo: JSON.stringify(...), clave }`, patrón de `Cobro.tsx` y `corte/datos.ts`) y descártala tras el éxito.
 - `tipos.ts` puede declarar no nulo un objeto inline que la API manda `null` (el `openapi.json` de keyloop-api pierde ese `| null`; p. ej. `renglones[].anualidad` de `/cobro/propuesta`, nula para todo titular que no es residente) → Do instead: contrasta con el DTO de keyloop-api antes de leer campos anidados, ensancha el tipo localmente con `| null` y prueba en e2e con un titular que no sea residente.
+- Dos archivos que solo difieren en mayúsculas en la misma carpeta (`cierre.ts` y `Cierre.tsx`) rompen `tsc` en Windows (TS1149) → Do instead: nombres distintos (`cierre.ts` + `CierreDelDia.tsx`).
+- `color` con ruta de paleta (`text.secondary`) no se aplica en MUI 9; solo valores como `error`, `primary` o `textSecondary` → Do instead: `sx={{ color: 'text.secondary' }}`.
 - TypeScript está fijado en ~5.9 (typescript-eslint y openapi-typescript no soportan 6/7) → Do instead: no lo subas sin confirmar soporte de ambos.
 
 ## Review
