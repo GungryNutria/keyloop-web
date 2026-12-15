@@ -51,8 +51,5 @@ export function textoDiferencia(centavos: number): string {
   return `${centavos < 0 ? 'Faltan' : 'Sobran'} ${formatoMoneda(Math.abs(centavos))}`
 }
 
-/** Efecto en la caja con signo explícito: "+$45.50", "-$600.00", "$0.00". */
-export const conSigno = (centavos: number) => `${centavos > 0 ? '+' : ''}${formatoMoneda(centavos)}`
-
 /** Nombre del PDF si el servidor no manda `Content-Disposition`. */
 export const nombrePdf = (fecha: string) => `reporte-cierre-${fecha}.pdf`

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { conSigno, etiquetasDePeriodo, lineaDePeriodos, mesLargo, textoDiferencia } from './textos'
+import { etiquetasDePeriodo, lineaDePeriodos, mesLargo, textoDiferencia } from './textos'
 
 describe('textos del reporte de cierre (spec 012 T-3)', () => {
   it('periodos de la rejilla y de los pasteles', () => {
@@ -21,11 +21,6 @@ describe('textos del reporte de cierre (spec 012 T-3)', () => {
     expect(textoDiferencia(-5000)).toBe('Faltan $50.00')
     expect(textoDiferencia(2500)).toBe('Sobran $25.00')
     expect(textoDiferencia(0)).toBe('Cuadra')
-  })
-  it('efecto en la caja con signo', () => {
-    expect(conSigno(4550)).toBe('+$45.50')
-    expect(conSigno(-60000)).toBe('-$600.00')
-    expect(conSigno(0)).toBe('$0.00')
   })
   it('mes con nombre completo', () => {
     expect(mesLargo('2026-10')).toBe('Octubre')

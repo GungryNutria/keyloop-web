@@ -14,6 +14,11 @@ export function formatoMoneda(centavos: number): string {
   return moneda.format(centavos / 100)
 }
 
+/** Con signo explícito (ajustes y efectos en la caja, spec 011): `+$45.50`, `-$600.00` y `$0.00` (sin signo en cero). */
+export function formatoMonedaConSigno(centavos: number): string {
+  return centavos > 0 ? `+${formatoMoneda(centavos)}` : formatoMoneda(centavos)
+}
+
 function nombreMes(mes: number): string {
   const nombre = MESES[mes - 1]
   if (nombre === undefined) throw new RangeError(`Mes fuera de rango: ${mes}`)
@@ -76,6 +81,20 @@ export function formatoAdeudo({ desde, hasta, meses }: { desde: string; hasta: s
   const rango = a.anio === b.anio && a.mes === b.mes ? formatoMes(desde)
     : a.anio === b.anio ? `${nombreMes(a.mes)}–${formatoMes(hasta)}` : `${formatoMes(desde)}–${formatoMes(hasta)}`
   return `${rango} (${meses} ${meses === 1 ? 'mes' : 'meses'})`
+}
+
+const numero = new Intl.NumberFormat('es-MX')
+
+/** Conteo con separador de miles: 1284 → "1,284". */
+export const formatoNumero = (n: number): string => numero.format(n)
+
+/** Rango de meses con su largo (SPEC 015): "mar 2022–nov 2026 (57 meses)", con el mismo formato que `formatoAdeudo`. */
+export function formatoRangoMeses(desde: string, hasta: string): string {
+  const a = partesDeFecha(desde)
+  const b = partesDeFecha(hasta)
+  const meses = (b.anio - a.anio) * 12 + b.mes - a.mes + 1
+  if (meses < 1) throw new RangeError(`Rango de meses invertido: ${desde} a ${hasta}`)
+  return formatoAdeudo({ desde, hasta, meses })
 }
 
 /** Un instante con zona (p. ej. el `creadoEn` de un ticket) → "5 dic 2026, 14:30" en la zona de la privada. */

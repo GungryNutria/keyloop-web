@@ -4,9 +4,9 @@ import Typography from '@mui/material/Typography'
 import { useId } from 'react'
 import { Link as EnlaceRuta } from 'react-router-dom'
 import { Panel } from '../../../componentes/Panel'
-import { formatoDecimas, formatoMoneda } from '../../../lib/formato'
+import { formatoDecimas, formatoMoneda, formatoMonedaConSigno } from '../../../lib/formato'
 import { Desplazable, MONO, NUM, Nota, TABLA } from './piezas'
-import { conSigno, textoDiferencia, type Reporte } from './textos'
+import { textoDiferencia, type Reporte } from './textos'
 
 type Caja = NonNullable<Reporte['efectivoEnCaja']>
 
@@ -42,13 +42,13 @@ function EfectivoEnCaja({ caja, fecha }: { caja: Caja | null; fecha: string }) {
         <Renglon op="+" etiqueta="Efectivo cobrado" valor={formatoMoneda(caja.efectivoCobradoCentavos)} />
         <Renglon op="−" etiqueta="Gastos en efectivo" valor={formatoMoneda(caja.gastosEfectivoCentavos)} />
         <Renglon op="−" etiqueta="Retiro al banco" valor={formatoMoneda(caja.retiroBancoCentavos)} />
-        {caja.ajusteSaldoCentavos !== 0 && <Renglon op="±" etiqueta="Ajuste de saldo" valor={conSigno(caja.ajusteSaldoCentavos)} />}
+        {caja.ajusteSaldoCentavos !== 0 && <Renglon op="±" etiqueta="Ajuste de saldo" valor={formatoMonedaConSigno(caja.ajusteSaldoCentavos)} />}
         <Renglon op="=" etiqueta="Saldo a continuar" valor={formatoMoneda(caja.saldoAContinuarCentavos)} total />
         <Renglon op="" etiqueta="Contado · diferencia" valor={`${formatoMoneda(caja.contadoCentavos)} · ${textoDiferencia(caja.diferenciaCentavos)}`} />
       </Box>
       {caja.movimientosPosteriores > 0 && (
         <Typography variant="body2" sx={{ mt: 2 }}>
-          <b>Movimientos posteriores al cierre:</b> {caja.movimientosPosteriores} · efecto en la caja <Box component="span" sx={MONO}>{conSigno(caja.efectoPosteriorCentavos)}</Box>.
+          <b>Movimientos posteriores al cierre:</b> {caja.movimientosPosteriores} · efecto en la caja <Box component="span" sx={MONO}>{formatoMonedaConSigno(caja.efectoPosteriorCentavos)}</Box>.
         </Typography>
       )}
     </Panel>

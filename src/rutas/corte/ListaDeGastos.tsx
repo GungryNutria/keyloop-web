@@ -96,7 +96,7 @@ export function ListaDeGastos({ dia, privadaId, zona, deSupervision, resaltado }
               {items.map((g) => <Tarjeta key={g.id} g={g} zona={zona} deSupervision={deSupervision} resaltado={g.id === resaltado} onCancelar={setACancelar} />)}
             </ListaDeTarjetas>
           ) : (
-            <Table aria-labelledby={idTitulo}>
+            <Table aria-labelledby={idTitulo} sx={{ '& .MuiTableCell-root': { px: 1 } }}>
               <TableHead>
                 <TableRow>
                   <TableCell>Folio</TableCell>
