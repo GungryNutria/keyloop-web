@@ -46,6 +46,7 @@ Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG 
 - Un cambio de DTO de entrada en keyloop-api rompe la web desplegada (`forbidNonWhitelisted`) → Do instead: despliega API y web en la misma ventana, primero la API.
 - El mes en curso depende del día de inicio del periodo de la privada (spec 007), no del calendario → Do instead: usa `config.periodoEnCurso` de `GET /configuracion`; nunca el reloj del navegador (`new Date()`) para meses de cobranza. Al integrar una rama que use `mesDeHoy`/`new Date()` para meses, pasa `periodoEnCurso` por props; `mesDeHoy` ya no existe.
 - Los e2e existentes ubican controles con `getByRole({ name })` sin `exact` (coincidencia parcial) y sin acotar a una región → Do instead: un control nuevo cuyo nombre contenga el de otro de la misma pantalla rompe specs ajenos (AC de "e2e sin cambios"); busca el nombre en `e2e/` antes de agregarlo.
+- `tipos.ts` puede declarar no nulo un objeto inline que la API manda `null` (el `openapi.json` de keyloop-api pierde ese `| null`; p. ej. `renglones[].anualidad` de `/cobro/propuesta`, nula para todo titular que no es residente) → Do instead: contrasta con el DTO de keyloop-api antes de leer campos anidados, ensancha el tipo localmente con `| null` y prueba en e2e con un titular que no sea residente.
 - TypeScript está fijado en ~5.9 (typescript-eslint y openapi-typescript no soportan 6/7) → Do instead: no lo subas sin confirmar soporte de ambos.
 
 ## Review

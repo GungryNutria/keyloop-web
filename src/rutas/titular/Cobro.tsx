@@ -55,7 +55,8 @@ interface Fila {
   desdeMes: string | null
   meses: number
   vigenteHasta: string
-  anualidad: { desde: string; hasta: string }
+  /** Solo residentes (REQ-59): la API la manda nula para los demás tipos de titular y entonces no se ofrece "Anualidad". */
+  anualidad: { desde: string; hasta: string } | null
   /** Meses vencidos que van antes de la anualidad (REQ-59); sin ellos la API responde 422 ADEUDO_PENDIENTE. */
   vencidas: { desde: string; meses: number } | null
   /** Solo en la tarjeta de un TAG nuevo de un titular existente (FX-4): el número se escribe en la tarjeta. El vehículo es
@@ -63,20 +64,27 @@ interface Fila {
   nuevo?: Omit<TagConVehiculo, 'numero'> & { porta: boolean }
 }
 
-const filaDe = (r: Propuesta['renglones'][number]): Fila => ({
-  clave: r.tagId,
-  tagId: r.tagId,
-  altaIndice: null,
-  numero: r.numero,
-  estadoActual: r.estadoActual,
-  original: r.esquema,
-  esquema: r.esquema,
-  desdeMes: r.desdeMes,
-  meses: r.meses,
-  vigenteHasta: r.vigenteHastaSugerida ?? '',
-  anualidad: { desde: r.anualidad.desde, hasta: r.anualidad.hasta },
-  vencidas: r.anualidad.vencidas?.desde && r.anualidad.vencidas.meses ? { desde: r.anualidad.vencidas.desde, meses: r.anualidad.vencidas.meses } : null,
-})
+// `tipos.ts` la declara no nula porque el openapi.json pierde el `| null` del objeto inline, pero la API la manda nula
+// para todo titular que no es residente (cobro.dto.ts): se ensancha aquí hasta que el contrato lo diga.
+type AnualidadPropuesta = Propuesta['renglones'][number]['anualidad'] | null
+
+const filaDe = (r: Propuesta['renglones'][number]): Fila => {
+  const a: AnualidadPropuesta = r.anualidad
+  return {
+    clave: r.tagId,
+    tagId: r.tagId,
+    altaIndice: null,
+    numero: r.numero,
+    estadoActual: r.estadoActual,
+    original: r.esquema,
+    esquema: r.esquema,
+    desdeMes: r.desdeMes,
+    meses: r.meses,
+    vigenteHasta: r.vigenteHastaSugerida ?? '',
+    anualidad: a ? { desde: a.desde, hasta: a.hasta } : null,
+    vencidas: a?.vencidas?.desde && a.vencidas.meses ? { desde: a.vencidas.desde, meses: a.vencidas.meses } : null,
+  }
+}
 
 const DEBEN = ['MOROSO', 'SUSPENDER', 'SIN_PAGO']
 // REQ-49: desde "Reponer" el ticket trae solo los TAGs que deben. El TAG que se repone conserva su tarjeta (ahí se escribe el
@@ -469,7 +477,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     setMesesCuota(meses)
     if (casa && meses > 0) setAnuncio(`Cuota de la casa: ${meses} ${meses === 1 ? 'mes' : 'meses'}, ${formatoMoneda(meses * casa.precioUnitarioCentavos)}`)
   }
-  useAtajo('cobro-anualidad', () => setFilas((fs) => fs.map((f) => ({ ...f, esquema: todasAnuales ? f.original : 'anual' }))))
+  useAtajo('cobro-anualidad', () => setFilas((fs) => fs.map((f) => ({ ...f, esquema: todasAnuales || !f.anualidad ? f.original : 'anual' }))))
   useAtajo('cobro-metodo', () => { if (metodos.length > 1) setMetodoElegido(metodos[(metodos.indexOf(metodo) + 1) % metodos.length]!) })
   // Spec 006: Alt S abre "Agregar descuento" (o "Editar descuento" si ya hay uno).
   const [dialogoDescuento, setDialogoDescuento] = useState(false)
@@ -508,7 +516,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     if (casa && casa.pagadoHasta === null && mesesCuota === 0) cambiarCuota(1)
     setFilas((fs) => [...fs, {
       clave, tagId: null, altaIndice: null, numero: '', estadoActual: 'SIN_PAGO', original: 'mensual', esquema: 'mensual', desdeMes: hoy, meses: casa ? 0 : 1,
-      vigenteHasta: '', anualidad: { desde: hoy, hasta: sumarMeses(hoy, 11) }, vencidas: null, nuevo: { vehiculo: '', marcaModelo: '', placas: '', porta: false },
+      vigenteHasta: '', anualidad: tipo === 'residente' ? { desde: hoy, hasta: sumarMeses(hoy, 11) } : null, vencidas: null, nuevo: { vehiculo: '', marcaModelo: '', placas: '', porta: false },
     }])
   }
   const cambiarNuevo = (i: number, cambio: Partial<NonNullable<Fila['nuevo']>>) => setFilas((fs) => fs.map((f, k) => (k === i ? { ...f, nuevo: { ...f.nuevo!, ...cambio } } : f)))
@@ -636,11 +644,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                 ) : (
                   <SelectorMeses
                     numero={f.numero || 'TAG nuevo'}
-                    conAnualidad={tipo === 'residente'}
+                    conAnualidad={tipo === 'residente' && !!f.anualidad}
                     meses={f.meses}
                     anual={f.esquema === 'anual'}
                     vencidas={f.esquema === 'anual' ? f.vencidas : null}
-                    periodo={f.esquema === 'anual' ? { desde: f.anualidad.desde, hasta: f.anualidad.hasta } : f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : null}
+                    periodo={f.esquema === 'anual' && f.anualidad ? { desde: f.anualidad.desde, hasta: f.anualidad.hasta } : f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : null}
                     tira={tira}
                     onMeses={(n) => cambiarMeses(i, n)}
                     onAnualidad={() => cambiar(i, f.esquema === 'anual' ? { esquema: f.original } : { esquema: 'anual' })}
@@ -805,7 +813,7 @@ export function Cobro() {
     // En una casa los TAGs del alta son solo el plástico: no llevan mensualidad propia (422 TAG_CUBIERTO_POR_CASA).
     const filas: Fila[] = casa ? [] : alta.tags.map((t, i) => ({
       clave: `alta-${i}`, tagId: null, altaIndice: i, numero: t.numero, estadoActual: 'SIN_PAGO', original: 'mensual', esquema: 'mensual',
-      desdeMes: hoy, meses: 1, vigenteHasta: '', anualidad: { desde: hoy, hasta: sumarMeses(hoy, 11) }, vencidas: null,
+      desdeMes: hoy, meses: 1, vigenteHasta: '', anualidad: tipo === 'residente' ? { desde: hoy, hasta: sumarMeses(hoy, 11) } : null, vencidas: null,
     }))
     return <FormCobro titularId={alta.titularId} nombre={alta.nombre} filas={filas} avisos={[]} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} casa={casa} />
   }
