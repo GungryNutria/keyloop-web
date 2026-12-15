@@ -3,6 +3,8 @@
 
 export const ZONA_POR_OMISION = 'America/Monterrey'
 
+const DIAS_SEMANA = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'] as const
+
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] as const
 
 const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
@@ -29,6 +31,12 @@ function partesDeFecha(iso: string): { anio: number; mes: number; dia: number } 
 export function formatoFecha(iso: string): string {
   const { anio, mes, dia } = partesDeFecha(iso)
   return `${dia} ${nombreMes(mes)} ${anio}`
+}
+
+/** "2026-12-14" → "lun 14 dic 2026" (encabezados de día, spec 010). El día de la semana sale de la fecha, sin zona. */
+export function formatoFechaConDia(iso: string): string {
+  const { anio, mes, dia } = partesDeFecha(iso)
+  return `${DIAS_SEMANA[new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay()]} ${formatoFecha(iso)}`
 }
 
 /** "2026-12" o "2026-12-01" → "dic 2026". */
@@ -64,6 +72,11 @@ export function formatoFechaHora(instante: string | Date, zona: string = ZONA_PO
   }).formatToParts(fecha)
   const valor = (tipo: string) => partes.find((p) => p.type === tipo)?.value ?? ''
   return `${valor('day')} ${nombreMes(Number(valor('month')))} ${valor('year')}, ${valor('hour')}:${valor('minute')}`
+}
+
+/** Solo la hora ("14:30") de un instante, en la zona de la privada. */
+export function formatoHora(instante: string | Date, zona: string = ZONA_POR_OMISION): string {
+  return formatoFechaHora(instante, zona).split(', ')[1]!
 }
 
 /**

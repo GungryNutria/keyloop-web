@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatoAdeudo, formatoFecha, formatoFechaHora, formatoMes, formatoMoneda, leerMonto } from './formato'
+import { formatoAdeudo, formatoFecha, formatoFechaConDia, formatoFechaHora, formatoHora, formatoMes, formatoMoneda, leerMonto } from './formato'
 
 describe('formatoMoneda (RNF-12)', () => {
   it('formatea centavos como $1,500.00', () => {
@@ -47,6 +47,18 @@ describe('formatoFechaHora (zona de la privada)', () => {
   })
   it('no confunde medianoche con 24:00', () => {
     expect(formatoFechaHora('2026-12-05T06:00:00Z')).toBe('5 dic 2026, 00:00')
+  })
+})
+
+describe('formatoFechaConDia y formatoHora (spec 010)', () => {
+  it('antepone el día de la semana sin pasar por zona', () => {
+    expect(formatoFechaConDia('2026-12-14')).toBe('lun 14 dic 2026')
+    expect(formatoFechaConDia('2026-12-13')).toBe('dom 13 dic 2026')
+    expect(formatoFechaConDia('2027-01-02')).toBe('sáb 2 ene 2027')
+  })
+  it('la hora sale en la zona de la privada', () => {
+    expect(formatoHora('2026-12-14T18:05:00Z')).toBe('12:05')
+    expect(formatoHora('2026-12-15T05:30:00Z')).toBe('23:30')
   })
 })
 

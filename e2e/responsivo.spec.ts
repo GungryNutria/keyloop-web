@@ -115,7 +115,7 @@ test.describe('Shell (AC-UX-80, 81, 82)', () => {
     await menu(page).click()
     await expect(menu(page)).toHaveAttribute('aria-expanded', 'true')
     await expect(cajon(page)).toBeVisible()
-    await expect(cajon(page).getByRole('link', { name: 'Caja' })).toBeFocused()
+    await expect(cajon(page).getByRole('link', { name: 'Caja', exact: true })).toBeFocused()
     for (let i = 0; i < 14; i++) {
       await page.keyboard.press('Tab')
       expect(await page.evaluate(() => !!document.activeElement?.closest('nav[aria-label="Principal"]'))).toBe(true)
