@@ -166,3 +166,44 @@ test('a 360 px: una columna, pie con Anterior y Siguiente, sin desbordes (AC-6)'
   await pie.scrollIntoViewIfNeeded()
   await captura(page, 'historial-360-pie')
 })
+
+test('?pagina= escrito a mano: fuera de rango va a la última; inválido, a la primera (seguimiento de la 016)', async ({ page }) => {
+  await entrar(page)
+  await page.goto('/titular/maria?vista=historial&pagina=99')
+  await expect(page).toHaveURL(/\?vista=historial&pagina=2$/)
+  await expect(filas(page)).toHaveCount(5)
+  await expect(page.getByText('26–30 de 30 movimientos')).toBeVisible()
+
+  await page.goto('/titular/maria?vista=historial&pagina=abc')
+  await expect(page).toHaveURL(/\?vista=historial$/)
+  await expect(filas(page)).toHaveCount(25)
+  await expect(page.getByText('1–25 de 30 movimientos')).toBeVisible()
+})
+
+test('administrador: al cambiar el tipo desde el historial, el historial se vuelve a pedir (seguimiento de la 016)', async ({ page }) => {
+  const api = new ApiFalsa()
+  await api.instalar(page)
+  await page.goto('/entrar')
+  await page.getByLabel('Usuario').fill('admin.demo')
+  await page.getByLabel('Contraseña').fill(CONTRASENA)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Elegir privada' })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('navigation', { name: 'Principal' })).toBeVisible()
+
+  await page.goto('/titular/maria?vista=historial')
+  await expect(filas(page)).toHaveCount(25)
+  const antes = historiales(api).length
+  // La API registra el movimiento del cambio; sin invalidar, la caché seguiría mostrando el historial viejo.
+  api.historial = [{ ...api.historial[0]!, id: 9999, tipo: 'titular', frase: 'Cambió el tipo de Residente a Personal especial.' }, ...api.historial]
+  await page.getByRole('button', { name: 'Más acciones del titular' }).click()
+  await page.getByRole('menuitem', { name: 'Cambiar tipo' }).click()
+  const dialogo = page.getByRole('dialog')
+  await dialogo.getByRole('combobox', { name: 'Tipo nuevo' }).click()
+  await page.getByRole('option', { name: 'Personal especial', exact: true }).click()
+  await dialogo.getByLabel('Motivo (obligatorio)').fill('Ahora es guardia de la caseta norte.')
+  await dialogo.getByRole('button', { name: 'Cambiar tipo' }).click()
+  await expect(dialogo).toHaveCount(0)
+  await expect.poll(() => historiales(api).length).toBeGreaterThan(antes)
+  await expect(filas(page).first()).toContainText('Cambió el tipo de Residente a Personal especial.')
+})

@@ -41,7 +41,7 @@ test('con cientos de TAGs la lista de cambios hace scroll dentro de la tarjeta y
   await expect(lista.getByRole('button', { name: /Descargar/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Descargar/ }).first()).toBeInViewport()
 
-  // Con el teclado: el foco llega a la lista y las flechas la desplazan.
+  // Con el teclado: el foco llega a la lista y Av Pág (PageDown) la desplaza.
   await lista.focus()
   await page.keyboard.press('PageDown')
   await expect.poll(() => lista.evaluate((e) => e.scrollTop)).toBeGreaterThan(0)

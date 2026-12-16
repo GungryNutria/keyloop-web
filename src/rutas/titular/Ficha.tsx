@@ -564,6 +564,8 @@ export function FichaTitular() {
         <CambiarTipo ficha={f} periodoEnCurso={hoy} onCerrar={() => { setAccion(null); aMasAcciones() }}
           onCambiado={(nueva) => {
             clientes.setQueryData(['titular', id], nueva)
+            // El cambio deja un movimiento nuevo: sin esto, el historial en caché no lo muestra hasta cambiar de filtro.
+            void clientes.invalidateQueries({ queryKey: ['titular', id, 'historial'] })
             setAccion(null)
             avisar('Tipo cambiado')
             aMasAcciones()
