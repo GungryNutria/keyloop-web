@@ -486,7 +486,9 @@ test.describe('Táctil (AC-UX-87)', () => {
     await expect(atajos).toContainText('?')
     await expect(page.getByRole('search').getByText('Ctrl K')).toBeVisible()
     await page.goto('/titular/maria')
-    expect((await page.getByRole('button', { name: /^Cobrar/ }).boundingBox())!.height).toBe(36)
+    // Cobrar es la excepción a los 36 px: va a la altura de Editar y del menú de la cabecera (44, PR #57; la
+    // igualdad la cubre e2e/ficha-encabezado.spec.ts). Aquí se fija que a 1366 no toma los 48 de la barra táctil.
+    expect((await page.getByRole('button', { name: /^Cobrar/ }).boundingBox())!.height).toBe(44)
     await expect(page.getByRole('button', { name: /^Cobrar/ })).toContainText('F2')
   })
 })
