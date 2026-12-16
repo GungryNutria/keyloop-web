@@ -78,6 +78,33 @@ export function fichaDeMaria(): Ficha {
   }
 }
 
+type Movimiento = components['schemas']['MovimientoDto']
+
+/**
+ * Bitácora de María (spec 016): 30 movimientos de los cuatro tipos, del más reciente al más antiguo (como `historial.service.ts`),
+ * con uno de la app del residente, motivos y un autorizó. Personas y números ficticios.
+ */
+export function historialDeMaria(): Movimiento[] {
+  const ana = { id: 'u1', nombre: 'caja.norte' }
+  const luis = { id: 'u3', nombre: 'super.norte' }
+  const base = (id: number, en: string, tipo: Movimiento['tipo'], accion: string, frase: string, extra: Partial<Movimiento> = {}): Movimiento =>
+    ({ id, en, tipo, accion, frase, autor: 'usuario', usuario: ana, autorizo: null, antes: {}, despues: {}, motivo: null, ...extra })
+  const fijos: Movimiento[] = [
+    base(130, '2026-12-14T23:43:00.000Z', 'tickets', 'emitir', 'Se emitió el ticket 1342 por $350.00: reposición de TAG.'),
+    base(129, '2026-12-14T23:42:30.000Z', 'tags', 'reponer', 'Se repuso el TAG 10000002 con el TAG 10000009.', { autorizo: luis }),
+    base(128, '2026-12-14T23:42:00.000Z', 'tags', 'cancelar', 'Se canceló el TAG 10000002 por reposición.', { autorizo: luis, motivo: 'TAG dañado, la pluma no lo lee' }),
+    base(127, '2026-12-10T15:15:00.000Z', 'tickets', 'anular', 'Se anuló el ticket 1318.', { usuario: luis, motivo: 'Se cobró diciembre dos veces' }),
+    base(126, '2026-12-10T15:05:00.000Z', 'tickets', 'emitir', 'Se emitió el ticket 1318 por $600.00: diciembre 2026.'),
+    base(125, '2026-12-03T01:20:00.000Z', 'titular', 'editar', 'Se cambió el teléfono de 5555550100 a 5555550101.', { autor: 'residente', usuario: null }),
+    base(124, '2026-11-28T17:02:00.000Z', 'documentos', 'adjuntar', 'Se adjuntó el documento «Comprobante de domicilio».'),
+    base(123, '2026-11-20T22:30:00.000Z', 'tags', 'sacar', 'Se sacó el TAG 10000003.', { usuario: luis, motivo: 'Vendió el vehículo' }),
+  ]
+  // Relleno para la segunda página: tickets de meses anteriores.
+  const relleno = Array.from({ length: 22 }, (_, i) =>
+    base(122 - i, new Date(Date.UTC(2026, 10, 19 - i, 16, 0)).toISOString(), 'tickets', 'emitir', `Se emitió el ticket ${1300 - i} por $300.00: cuota mensual.`))
+  return [...fijos, ...relleno]
+}
+
 type Resumen = components['schemas']['ResumenImportacionDto']
 type HistorialResumen = components['schemas']['HistorialResumenDto']
 
@@ -266,6 +293,10 @@ export class ApiFalsa {
   /** SPEC 009: cuerpos de POST /calles/:id/transferir y, si se fija, el 409 UNIDADES_EN_CONFLICTO con esa lista (vacía = D-1). */
   transferencias: { id: string; cuerpo: Record<string, unknown> }[] = []
   conflictosAlTransferir: { unidadId: string; clave: string; claveDestino: string; existente: { id: string; clave: string } }[] | null = null
+  /** Spec 016: movimientos de GET /titulares/:id/historial (cualquier titular) y su primer registro; `fallaHistorial` responde 500. */
+  historial: Movimiento[] = historialDeMaria()
+  primerRegistro: string | null = '2026-10-01T15:00:00.000Z'
+  fallaHistorial = false
   /** Cuerpos recibidos por PUT /titulares/:id/nota, con el id. */
   notas: { id: string; cuerpo: unknown }[] = []
   /** Cuerpos recibidos por POST /titulares/:id/tipo (SPEC 005), con el id. */
@@ -579,6 +610,17 @@ export class ApiFalsa {
       if (typeof b.claveCorta === 'string' && b.claveCorta !== c.claveCorta && unidades > 0) return conUnidades(`La calle tiene ${unidades} unidades: no se puede cambiar su clave corta.`)
       Object.assign(c, b)
       return this.json(ruta, 200, this.calleDto(c))
+    }
+    if (/^\/api\/v1\/titulares\/[^/]+\/historial$/.test(ruta_) && metodo === 'GET') {
+      // Como keyloop-api (spec 016): `bitacora.ver` (el cajero recibe 403), filtro por tipo y página; `primerRegistro` sin filtro.
+      if (this.persona!.rol === 'cajero') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      if (this.fallaHistorial) return this.json(ruta, 500, { codigo: 'ERROR_INTERNO', mensaje: 'No se pudo cargar el historial. Revisa la conexión y reintenta.' })
+      const q = new URL(req.url()).searchParams
+      const tipo = q.get('tipo') ?? 'todos'
+      const pagina = Number(q.get('pagina') ?? 1)
+      const tamano = Number(q.get('tamano') ?? 50)
+      const filtrados = this.historial.filter((m) => tipo === 'todos' || m.tipo === tipo)
+      return this.json(ruta, 200, { items: filtrados.slice((pagina - 1) * tamano, pagina * tamano), cantidad: filtrados.length, primerRegistro: this.historial.length ? this.primerRegistro : null })
     }
     const nota = /^\/api\/v1\/titulares\/([^/]+)\/nota$/.exec(ruta_)
     if (nota && metodo === 'PUT') {
