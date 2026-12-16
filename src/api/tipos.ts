@@ -1494,6 +1494,7 @@ export interface components {
             mesesGracia: number;
             diasAviso: number;
             diaInicioPeriodo: number;
+            diasParaPagar: number;
             /** @enum {string} */
             formatoTicket: "carta" | "80mm";
             textoAgradecimiento: string | null;
@@ -1511,6 +1512,7 @@ export interface components {
             modalidadCobro: "por_tag" | "por_unidad";
             inicializacionCasas?: components["schemas"]["InicializacionCasasDto"];
             periodoEnCurso: string;
+            corteDelPeriodo: string;
         };
         CategoriasCargaDto: {
             organizacion?: {
@@ -1524,6 +1526,7 @@ export interface components {
             mesesGracia?: number;
             diasAviso?: number;
             diaInicioPeriodo?: number;
+            diasParaPagar?: number;
             /** @enum {string} */
             formatoTicket?: "carta" | "80mm";
             textoAgradecimiento?: string;

@@ -19,6 +19,9 @@ import { descargarArchivo } from '../../lib/descarga'
 import { formatoFechaHora } from '../../lib/formato'
 import { exigir, type SesionVista } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
+import { AvisoDeCorte } from './AvisoDeCorte'
+import { generaCargas } from './corteDelPeriodo'
+import { useHistorialDeCargas } from './datos'
 
 type Cambio = components['schemas']['CambioCargaDto']
 type Carga = components['schemas']['CargaDto']
@@ -27,7 +30,6 @@ const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVarian
 const ESPERA_PROGRESO_MS = 2000
 
 const claveVistaPrevia = ['cargas', 'vista-previa'] as const
-const claveHistorial = ['cargas', 'historial'] as const
 
 const bajarCarga = (id: string) => descargarArchivo(`/api/v1/cargas/${id}/archivo`, 'carga-panel.xlsx')
 
@@ -62,9 +64,9 @@ function Grupo({ titulo, nota, icono, cambios, razon }: { titulo: string; nota?:
 export function Carga({ sesion }: { sesion: SesionVista }) {
   const clientes = useQueryClient()
   const privada = sesion.privadaActiva?.nombre ?? ''
-  const permitido = sesion.usuario.rol === 'supervisor' || sesion.usuario.rol === 'administrador'
+  const permitido = generaCargas(sesion.usuario.rol)
   const vista = useQuery({ queryKey: claveVistaPrevia, enabled: permitido, queryFn: () => exigir(api.POST('/api/v1/cargas/vista-previa')), gcTime: 0 })
-  const historial = useQuery({ queryKey: claveHistorial, enabled: permitido, queryFn: () => exigir(api.GET('/api/v1/cargas')) })
+  const historial = useHistorialDeCargas(permitido)
   const [tardando, setTardando] = useState(false)
   const [ultima, setUltima] = useState<{ tags: number; segundos: number } | null>(null)
   const boton = useRef<HTMLButtonElement>(null)
@@ -103,6 +105,7 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
       <Ruta tramos={[{ etiqueta: 'Carga al panel' }]} />
       <Typography variant="h1" component="h1">Carga al panel</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>Genera, revisa qué entra y qué sale de {privada}, y descarga.</Typography>
+      <AvisoDeCorte sesion={sesion} en="carga" />
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start', maxWidth: 1200 }}>
         <Box sx={{ display: 'grid', gap: 3 }}>
           <Panel titulo={vista.data ? (anterior ? `Resumen contra la carga anterior (${formatoFechaHora(anterior.generadaEn)} · ${anterior.generadaPor.nombre})` : 'Resumen: primera carga') : 'Resumen'}>
