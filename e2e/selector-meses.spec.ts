@@ -27,7 +27,7 @@ const menos = (page: Page, numero: string) => tarjeta(page, numero).getByRole('b
 async function medidas(page: Page) {
   // El talón se recalcula con cada cambio; se mide cuando ya terminó de actualizarse.
   await expect(page.getByLabel('Vista previa del cobro').locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
-  // Un solo evaluateAll por tarjeta: medir control por control (~36 viajes por llamada, 22 llamadas) dejaba la
+  // Un solo evaluateAll por tarjeta: medir control por control (~36 viajes por llamada, 20 llamadas) dejaba la
   // prueba en 20-25 s y con workers en paralelo pasaba de los 30 s del timeout.
   const salida: Record<string, number[]> = {}
   for (const n of ['10000001', '10000002']) {
@@ -50,7 +50,7 @@ for (const [medida, viewport] of [['1366 x 768', { width: 1366, height: 768 }], 
     test.use({ viewport })
 
     test('AC-16 y AC-UX-5: [−], [+] y atajos de todas las tarjetas no se mueven de 1 a 12 meses con [+], con atajos, con ↑ ↓, en el tope ni con anualidad', async ({ page }) => {
-      // 22 estados medidos, cada uno tras el recálculo del talón (150 ms de espera + vista previa): con workers en
+      // 20 estados medidos, cada uno tras el recálculo del talón (150 ms de espera + vista previa): con workers en
       // paralelo pasa de los 30 s por defecto aunque nada esté mal.
       test.slow()
       await abrirCobro(page)

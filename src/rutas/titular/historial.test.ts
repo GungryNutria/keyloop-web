@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  autorizoTexto, conFiltro, conPagina, conVista, etiquetaTipo, filtroDe, motivoTexto, notaDeRegistro, paginaDe, paginas, quienLoHizo,
+  autorizoTexto, conFiltro, conPagina, conVista, etiquetaTipo, filtroDe, motivoTexto, notaDeRegistro, paginaCorregida, paginaDe, paginas, quienLoHizo,
   textoConteo, textoPaginaMovil, textoVacio, vistaDe, type Movimiento,
 } from './historial'
 
@@ -92,5 +92,17 @@ describe('estado en la URL (UX-D3)', () => {
     expect(conVista(url(''), 'historial').toString()).toBe('vista=historial')
     expect(conPagina(url('vista=historial'), 2).toString()).toBe('vista=historial&pagina=2')
     expect(conPagina(url('vista=historial&pagina=2'), 1).toString()).toBe('vista=historial')
+  })
+
+  it('corrige ?pagina= inválido o fuera de rango escrito a mano', () => {
+    expect(paginaCorregida(url('vista=historial'), 2)).toBeNull()
+    expect(paginaCorregida(url('vista=historial&pagina=2'), 2)).toBeNull()
+    expect(paginaCorregida(url('vista=historial&pagina=2'), null)).toBeNull()
+    expect(paginaCorregida(url('vista=historial&pagina=abc'), null)?.toString()).toBe('vista=historial')
+    expect(paginaCorregida(url('vista=historial&pagina=-3'), 2)?.toString()).toBe('vista=historial')
+    expect(paginaCorregida(url('vista=historial&pagina=1'), 2)?.toString()).toBe('vista=historial')
+    expect(paginaCorregida(url('vista=historial&pagina=02'), 2)?.toString()).toBe('vista=historial&pagina=2')
+    expect(paginaCorregida(url('vista=historial&pagina=99'), 2)?.toString()).toBe('vista=historial&pagina=2')
+    expect(paginaCorregida(url('vista=historial&pagina=99'), 1)?.toString()).toBe('vista=historial')
   })
 })

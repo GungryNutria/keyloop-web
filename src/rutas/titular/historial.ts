@@ -100,3 +100,14 @@ export function conPagina(params: URLSearchParams, pagina: number): URLSearchPar
   else p.set('pagina', String(pagina))
   return p
 }
+
+/**
+ * `?pagina=` escrito a mano: si no es un entero válido se quita (página 1) y, ya conocido el total, si se pasa se lleva a la
+ * última. Devuelve los parámetros corregidos, o `null` si la URL ya está bien.
+ */
+export function paginaCorregida(params: URLSearchParams, total: number | null): URLSearchParams | null {
+  const cruda = params.get('pagina')
+  if (cruda === null) return null
+  const pagina = total === null ? paginaDe(params) : Math.min(paginaDe(params), total)
+  return pagina > 1 && cruda === String(pagina) ? null : conPagina(params, pagina)
+}

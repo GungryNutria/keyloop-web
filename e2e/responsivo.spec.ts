@@ -648,8 +648,10 @@ test.describe('Cobro por casa a 360 px (spec 008)', () => {
     await expect(confirmar).toBeEnabled()
     await confirmar.click()
     await expect(page).toHaveURL(/\/ticket\//)
+    // La URL cambia antes de que se desmonte el cobro, cuya tarjeta de la casa también dice
+    // $600.00: buscado en toda la página, `first()` podía ser ese importe ya desmontado (0 rectángulos). Se busca en el ticket.
     // El primero es el importe del renglón de la cuota; el segundo, el total.
-    const importe = page.getByText('$600.00', { exact: true }).first()
+    const importe = page.getByRole('region', { name: /^Ticket / }).getByText('$600.00', { exact: true }).first()
     await expect(importe).toBeVisible()
     expect(await unaLinea(importe)).toBe(true)
     expect(await importe.evaluate((e) => getComputedStyle(e).whiteSpace)).toBe('nowrap')
