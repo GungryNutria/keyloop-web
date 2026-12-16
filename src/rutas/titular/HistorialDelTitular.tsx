@@ -4,13 +4,14 @@ import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import Pagination from '@mui/material/Pagination'
 import Typography from '@mui/material/Typography'
+import { useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { formatoFechaHora } from '../../lib/formato'
 import { useBajoSm } from '../../lib/medidas'
 import { useHistorial } from './datos'
 import {
-  autorizoTexto, conFiltro, conPagina, etiquetaTipo, FILTROS, filtroDe, motivoTexto, notaDeRegistro, paginaDe, paginas, quienLoHizo,
+  autorizoTexto, conFiltro, conPagina, etiquetaTipo, FILTROS, filtroDe, motivoTexto, notaDeRegistro, paginaCorregida, paginaDe, paginas, quienLoHizo,
   textoConteo, textoPaginaMovil, textoVacio, type Movimiento,
 } from './historial'
 import { Seccion } from './Seccion'
@@ -51,8 +52,14 @@ export function HistorialDelTitular({ id, zona }: { id: string; zona: string }) 
   const [params, setParams] = useSearchParams()
   const filtro = filtroDe(params)
   const pagina = paginaDe(params)
-  const historial = useHistorial(id, filtro, pagina, true)
+  const historial = useHistorial(id, filtro, pagina)
   const movil = useBajoSm()
+  // Total real de páginas solo con la respuesta de esta consulta (no con la del filtro o la página anterior).
+  const ultima = historial.data && !historial.isPlaceholderData ? paginas(historial.data.cantidad) : null
+  useEffect(() => {
+    const corregidos = paginaCorregida(params, ultima)
+    if (corregidos) setParams(corregidos, { replace: true })
+  }, [params, ultima, setParams])
 
   const irAPagina = (n: number) => {
     setParams(conPagina(params, n))
@@ -65,7 +72,10 @@ export function HistorialDelTitular({ id, zona }: { id: string; zona: string }) 
   let cuerpo
   if (historial.isError) {
     cuerpo = <Box sx={{ pb: 4 }}><ErrorConReintento error={historial.error} onReintentar={() => void historial.refetch()} /></Box>
-  } else if (!historial.data) {
+  } else if (!historial.data || (ultima !== null && pagina > ultima)
+    || (historial.isPlaceholderData && historial.data.items.length === 0 && historial.data.cantidad > 0)) {
+    // Fuera de rango no se pinta la página vacía: el efecto de arriba ya lleva a la última. Mientras llega esa página, la
+    // respuesta conservada (UX-D9) es la vacía del rango inválido: tampoco se pinta.
     cuerpo = <Cargando filas={5} />
   } else if (historial.data.cantidad === 0) {
     cuerpo = (

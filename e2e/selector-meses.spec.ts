@@ -27,17 +27,20 @@ const menos = (page: Page, numero: string) => tarjeta(page, numero).getByRole('b
 async function medidas(page: Page) {
   // El talón se recalcula con cada cambio; se mide cuando ya terminó de actualizarse.
   await expect(page.getByLabel('Vista previa del cobro').locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
-  const controles: Locator[] = []
-  for (const n of ['10000001', '10000002']) controles.push(menos(page, n), mas(page, n), ...(await atajos(page, n).getByRole('button').all()))
+  // Un solo evaluateAll por tarjeta: medir control por control (~36 viajes por llamada, 20 llamadas) dejaba la
+  // prueba en 20-25 s y con workers en paralelo pasaba de los 30 s del timeout.
   const salida: Record<string, number[]> = {}
-  for (const c of controles) {
-    salida[`${(await c.evaluate((e) => e.closest('[role=group][aria-label^="TAG "]')?.getAttribute('aria-label')))} ${(await c.textContent())!.trim() || (await c.getAttribute('aria-label'))}`] =
-      await c.evaluate((e) => {
+  for (const n of ['10000001', '10000002']) {
+    const controles: Locator = menos(page, n).or(mas(page, n)).or(atajos(page, n).getByRole('button'))
+    Object.assign(salida, Object.fromEntries(await controles.evaluateAll((es) => {
+      const sc = document.querySelector('main')!
+      const m = sc.getBoundingClientRect()
+      return es.map((e) => {
         const r = e.getBoundingClientRect()
-        const m = document.querySelector('main')!.getBoundingClientRect()
-        const sc = document.querySelector('main')!
-        return [r.left - m.left + sc.scrollLeft, r.top - m.top + sc.scrollTop, r.width, r.height].map((x) => Math.round(x * 10) / 10)
+        const clave = `${e.closest('[role=group][aria-label^="TAG "]')?.getAttribute('aria-label')} ${e.textContent!.trim() || e.getAttribute('aria-label')}`
+        return [clave, [r.left - m.left + sc.scrollLeft, r.top - m.top + sc.scrollTop, r.width, r.height].map((x) => Math.round(x * 10) / 10)] as const
       })
+    })))
   }
   return salida
 }
@@ -47,6 +50,9 @@ for (const [medida, viewport] of [['1366 x 768', { width: 1366, height: 768 }], 
     test.use({ viewport })
 
     test('AC-16 y AC-UX-5: [−], [+] y atajos de todas las tarjetas no se mueven de 1 a 12 meses con [+], con atajos, con ↑ ↓, en el tope ni con anualidad', async ({ page }) => {
+      // 20 estados medidos, cada uno tras el recálculo del talón (150 ms de espera + vista previa): con workers en
+      // paralelo pasa de los 30 s por defecto aunque nada esté mal.
+      test.slow()
       await abrirCobro(page)
       const inicio = await medidas(page)
       expect(Object.keys(inicio)).toHaveLength(12)
