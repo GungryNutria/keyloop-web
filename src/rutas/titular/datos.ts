@@ -3,6 +3,7 @@ import { api } from '../../api/cliente'
 import type { components } from '../../api/tipos'
 import { exigir } from '../../sesion/sesion'
 import { NUMERO_DE_TAG } from '../alta/datos'
+import { TAMANO_HISTORIAL, type Filtro } from './historial'
 
 export type Ficha = components['schemas']['TitularFichaDto']
 export type TagVista = components['schemas']['TagVistaDto']
@@ -14,6 +15,18 @@ export type TicketCreado = components['schemas']['TicketCreadoDto']
 
 export const useFicha = (id: string, activo = true) =>
   useQuery({ queryKey: ['titular', id], queryFn: () => exigir(api.GET('/api/v1/titulares/{id}', { params: { path: { id } } })), enabled: activo })
+
+/**
+ * Historial del titular (spec 016). `activo` = tiene `bitacora.ver` y la pestaña está abierta: si no, no se llama (AC-2).
+ * Al paginar o filtrar se conserva la página anterior del mismo titular para que el panel no salte (UX-D9).
+ */
+export const useHistorial = (id: string, tipo: Filtro, pagina: number, activo: boolean) =>
+  useQuery({
+    queryKey: ['titular', id, 'historial', tipo, pagina],
+    queryFn: () => exigir(api.GET('/api/v1/titulares/{id}/historial', { params: { path: { id }, query: { tipo, pagina, tamano: TAMANO_HISTORIAL } } })),
+    enabled: activo,
+    placeholderData: (previa, consulta) => (consulta?.queryKey[1] === id ? previa : undefined),
+  })
 
 export const useTicket = (id: string) =>
   useQuery({ queryKey: ['ticket', id], queryFn: () => exigir(api.GET('/api/v1/tickets/{id}', { params: { path: { id } } })) })
