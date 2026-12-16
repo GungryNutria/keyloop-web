@@ -15,6 +15,7 @@ import { Corte } from './corte/Corte'
 import { ReporteCierre } from './corte/reporte/ReporteCierre'
 import { Seccion } from './Seccion'
 import { Solicitudes } from './solicitudes/Solicitudes'
+import { Proyeccion } from './reportes/Proyeccion'
 import { SinTelefono } from './reportes/SinTelefono'
 import { Tickets } from './Tickets'
 import { Alta, AgregarTag } from './alta/Alta'
@@ -123,6 +124,7 @@ export const router = createBrowserRouter([
           { path: 'carga', element: <Pantalla id="carga" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La carga al panel"><Carga sesion={s} /></SoloEscritorio>} /> },
           { path: 'reportes', element: <Pantalla id="reportes" pantalla={(s) => <Tickets sesion={s} />} /> },
           { path: 'reportes/sin-telefono', element: <Pantalla id="reportes" pantalla={(s) => <SinTelefono sesion={s} />} /> },
+          { path: 'reportes/proyeccion', element: <Pantalla id="reportes" pantalla={(s) => <Proyeccion sesion={s} />} /> },
           { path: 'configuracion/:pestana?', element: <Pantalla id="configuracion" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La configuración"><Configuracion sesion={s} /></SoloEscritorio>} /> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
