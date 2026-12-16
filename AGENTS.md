@@ -57,6 +57,8 @@ Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG 
 - TypeScript está fijado en ~5.9 (typescript-eslint y openapi-typescript no soportan 6/7) → Do instead: no lo subas sin confirmar soporte de ambos.
 - La lista de e2e de `ci.yml` es una sola línea: dos ramas en paralelo que agregan un spec siempre chocan → Do instead: al integrar, resuelve uniendo ambas listas, y lo mismo con los campos nuevos de `api-falsa.ts`.
 - Estilos `sx` de fila sobre tablas con `'& th, & td'` pierden por especificidad si usan `'& > *'`, y `'& > th, & > td'` solo empata (gana o pierde según el orden en que Emotion insertó las clases, que reutiliza entre tablas) → Do instead: usa `'&& > th, && > td'` (clase duplicada).
+- `POST /proyecciones` no tiene GET de la última corrida (spec 014) → Do instead: guarda el resultado en la caché TanStack (`useQuery` con `queryFn: skipToken` —nunca el POST como `queryFn`: un `refetch` crearía una corrida fantasma—, `staleTime` y `gcTime: Infinity`, y `setQueryData` en el `onSuccess` del mutation, `rutas/reportes/datosProyeccion.ts`) y, sin corrida en la sesión, muestra la última desde `GET /proyecciones/historial`.
+- Un texto "solo para lector" con `position: 'absolute'` dentro de una región `Desplazable` escapa de su `overflow` si nada entre ambos está posicionado, y desborda el documento a 360 (matriz de la 014: 897 px) → Do instead: pon `position: 'relative'` en la tabla (o en el control) que lo contiene.
 
 ## Review
 - Textos de UI en español y sin datos reales; pantallas nuevas con diseño aprobado.

@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test'
 import type { components } from '../src/api/tipos'
+import { filasDeCorrida, historialF1, proyeccionNorte, proyeccionTodas } from './proyeccion-f1'
 import { reporteF1 } from './reporte-f1'
 
 // API simulada para las E2E del shell: responde con la forma del contrato de keyloop-api (T-5),
@@ -304,6 +305,18 @@ export class ApiFalsa {
   /** Fechas pedidas a GET /reportes/cierre/pdf, en orden. */
   pdfsReporte: string[] = []
   /**
+   * Spec 014 (contrato keyloop-api@1e624b1, `proyecciones.service.ts`): `POST /proyecciones` responde las cifras F1 (frames 01 y 02)
+   * y agrega la corrida de la privada activa al histórico. `sinTarifaProyeccion` hace que la privada activa no tenga tarifa (422
+   * `SIN_TARIFA`); en "Todas", Demo Poniente siempre se omite (DV-7).
+   */
+  historialProyeccion = historialF1()
+  sinTarifaProyeccion = false
+  /** Si no es null, POST /proyecciones responde este error (después de las reglas de permiso). */
+  fallaProyeccion: { estado: number; cuerpo: Record<string, unknown> } | null = null
+  /** Cuerpos de POST /proyecciones y corridas pedidas a GET /proyecciones/:id/pdf, en orden. */
+  corridasProyeccion: Record<string, unknown>[] = []
+  pdfsProyeccion: string[] = []
+  /**
    * Spec 011 (contrato keyloop-api@fe4360f, `cierres.service.ts`): cierres de caja de la privada activa. `cobrosEfectivo` es el
    * efectivo cobrado (tickets vigentes) por día local; los gastos salen de `gastos`. `movimientos` son los posteriores al cierre de
    * cada fecha. `ajustePendiente` es la solicitud `cierre_ajuste` abierta (siempre del último cierre).
@@ -478,6 +491,8 @@ export class ApiFalsa {
       if (gastos) return gastos
       const reporte = this.reporteApi(ruta, url, metodo)
       if (reporte) return reporte
+      const proyeccion = this.proyeccionApi(ruta, url, metodo)
+      if (proyeccion) return proyeccion
       const caja = this.cajaApi(ruta, url, metodo)
       if (caja) return caja
       if (url.pathname === '/api/v1/importaciones' && metodo === 'POST' && this.importacion) return this.json(ruta, 200, this.importacion)
@@ -746,6 +761,40 @@ export class ApiFalsa {
     }
     if (!this.reporteCierre) return this.json(ruta, 500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' })
     return this.json(ruta, 200, { ...this.reporteCierre, fecha, hoy: this.hoyPrivada })
+  }
+
+  /** Spec 014: POST /proyecciones, GET /proyecciones/historial y GET /proyecciones/:id/pdf. El cajero recibe 403 (D-11). */
+  private proyeccionApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
+    if (!url.pathname.startsWith('/api/v1/proyecciones')) return undefined
+    const sinPermiso = () => this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+    if (this.persona!.rol === 'cajero') return sinPermiso()
+    if (url.pathname === '/api/v1/proyecciones' && metodo === 'POST') {
+      const cuerpo = (ruta.request().postDataJSON() ?? {}) as { alcance?: string }
+      this.corridasProyeccion.push(cuerpo)
+      const todas = cuerpo.alcance === 'todas'
+      if (todas && this.persona!.rol !== 'administrador') return sinPermiso()
+      if (this.fallaProyeccion) return this.json(ruta, this.fallaProyeccion.estado, this.fallaProyeccion.cuerpo)
+      if (!todas && this.sinTarifaProyeccion) return this.json(ruta, 422, { codigo: 'SIN_TARIFA', mensaje: 'La privada Demo Norte no tiene una tarifa vigente.', detalles: {} })
+      const n = this.corridasProyeccion.length
+      const id = `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+      const dto = todas ? proyeccionTodas(id) : proyeccionNorte(id)
+      // Corridas a las 10:00, 10:42, … del 15 dic (hora de Monterrey).
+      const en = new Date(Date.UTC(2026, 11, 15, 16, 0) + (n - 1) * 42 * 60_000).toISOString()
+      this.historialProyeccion = [...filasDeCorrida(dto, en), ...this.historialProyeccion]
+      return this.json(ruta, 201, dto)
+    }
+    if (url.pathname === '/api/v1/proyecciones/historial' && metodo === 'GET') {
+      const desde = url.searchParams.get('desde') ?? '2026-01'
+      const hasta = url.searchParams.get('hasta') ?? '2027-02'
+      if (desde > hasta) return this.json(ruta, 422, { codigo: 'RANGO_INVALIDO', mensaje: 'El rango va de un mes a otro posterior, con 36 meses como máximo.', detalles: { desde, hasta } })
+      return this.json(ruta, 200, { desde, hasta, filas: this.historialProyeccion.filter((f) => f.mesObjetivo >= desde && f.mesObjetivo <= hasta) })
+    }
+    const pdf = /^\/api\/v1\/proyecciones\/([^/]+)\/pdf$/.exec(url.pathname)
+    if (pdf && metodo === 'GET') {
+      this.pdfsProyeccion.push(pdf[1]!)
+      return ruta.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'Content-Disposition': `attachment; filename="proyeccion-demo-norte-2026-12-15.pdf"` }, body: '%PDF-1.4\n%%EOF' })
+    }
+    return undefined
   }
 
   /** Spec 010: POST/GET /gastos y POST /gastos/:id/solicitar-cancelacion, con las reglas de keyloop-api@395fa03 (gastos.service.ts). */
