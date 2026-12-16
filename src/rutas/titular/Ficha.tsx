@@ -9,16 +9,18 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import IconButton from '@mui/material/IconButton'
 import Menu from '@mui/material/Menu'
+import Tab from '@mui/material/Tab'
 import MenuItem from '@mui/material/MenuItem'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
+import Tabs from '@mui/material/Tabs'
 import Typography from '@mui/material/Typography'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import type { components } from '../../api/tipos'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
@@ -46,29 +48,22 @@ import type { CampoCompletable } from './campos'
 import { entraEnLaCarga, TIPO_TITULAR, useFicha, type TagVista } from './datos'
 import { CuotaDeLaCasa, titularesCubiertos } from './CuotaDeLaCasa'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
+import { conVista, vistaDe, type Vista } from './historial'
+import { HistorialDelTitular } from './HistorialDelTitular'
+import { Seccion, SUPERFICIE } from './Seccion'
 
+// Panel de cada pestaña: la misma rejilla y el mismo espacio que la ficha sin pestañas.
+const PANEL = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 'inherit' } as const
+// Fila de la cabecera (nombre a la izquierda, acciones a la derecha), igual que antes de la spec 016.
+const FILA_CABECERA = { display: 'flex', flexDirection: { xs: 'column', md: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'stretch', md: 'center' }, gap: { xs: 2, md: 4 } } as const
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 
-// UX-D8: cada sección lleva su `h2` y su superficie con filete; todas con el mismo espacio entre sí.
-const SUPERFICIE = { bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5 } as const
 // Renglón de Datos y de Vehículos: altura pareja, filete arriba y el Completar fijo a la derecha.
 const FILA = {
   position: 'relative', display: 'flex', alignItems: 'center', gap: 3, boxSizing: 'border-box', px: 4, minHeight: { xs: 48, md: 44 },
   borderTop: 1, borderColor: 'hairline',
   '& [data-completar]': { position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', m: 0 },
 } as const
-
-function Seccion({ id, titulo, accion, superficie = true, children }: { id: string; titulo: string; accion?: ReactNode; superficie?: boolean; children: ReactNode }) {
-  return (
-    <Box component="section" aria-labelledby={id} sx={{ minWidth: 0, ...(superficie ? SUPERFICIE : { border: '1px solid transparent' }) }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, px: superficie ? 4 : 0, minHeight: { xs: 44, md: 36 } }}>
-        <Typography id={id} component="h2" sx={{ m: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.25, display: 'flex', alignItems: 'center', minHeight: { xs: 44, md: 36 } }}>{titulo}</Typography>
-        {accion}
-      </Box>
-      {children}
-    </Box>
-  )
-}
 
 /** Fecha de baja ("6 dic 2026") de un instante ISO, en la zona de la privada. */
 const diaDeBaja = (instante: string) => formatoFechaHora(instante).split(',')[0]
@@ -172,6 +167,8 @@ export function FichaTitular() {
   const ficha = useFicha(id)
   const rol = useSesion().data?.usuario.rol
   const supervisa = rol === 'supervisor' || rol === 'administrador'
+  const [params, setParams] = useSearchParams()
+  const vista = vistaDe(params, supervisa)
   const clientes = useQueryClient()
   const [accion, setAccion] = useState<{ tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' | 'activar' } | 'baja' | 'editar' | 'nota' | 'tipo' | null>(null)
   const avisar = useAviso()
@@ -266,6 +263,34 @@ export function FichaTitular() {
   const hayMenu = supervisa && activo
   const aMasAcciones = () => setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Más acciones del titular"]')?.focus(), 0)
 
+  // Nombre, unidad y acciones: la misma fila con o sin pestañas debajo.
+  const cabecera = (
+    <>
+      <Box sx={{ minWidth: 0 }}>
+        <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: f.nombre }]} />
+        <Typography variant="h1" component="h1" sx={{ overflowWrap: 'break-word' }}>{f.nombre} · {TIPO_TITULAR[f.tipo]}</Typography>
+        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'flex-start', md: 'center' }, columnGap: 1.5 }}>
+          {f.unidad && (
+            <>
+              <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.5, minHeight: 44, maxWidth: '100%' }}>
+                <Typography component="span" sx={{ color: 'text.secondary' }}>Unidad</Typography>
+                <Link to={`/unidad/${f.unidad.id}`} style={{ ...MONO, fontSize: 14, fontWeight: 600, display: 'inline-flex', alignItems: 'center', minHeight: 44, color: colores.primary, minWidth: 0 }}>
+                  {f.unidad.clave}<span aria-hidden="true" style={{ whiteSpace: 'nowrap' }}>&nbsp;›</span>
+                </Link>
+              </Box>
+            </>
+          )}
+        </Box>
+      </Box>
+      <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+        {supervisa && activo && <Button variant="outlined" onClick={() => setAccion('editar')} sx={{ minHeight: 44 }}>Editar</Button>}
+        {/* Sin TAGs no hay nada que cobrar: Cobrar no aparece y Agregar TAG, la acción principal, vive en la sección de TAGs. */}
+        {!bajoMd && cobrar}
+        {hayMenu && <MenuDelTitular onBaja={() => setAccion('baja')} onCambiarTipo={rol === 'administrador' ? () => setAccion('tipo') : undefined} />}
+      </Box>
+    </>
+  )
+
   return (
     <>
     <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: { xs: 4, md: 3 }, maxWidth: 1100 }}>
@@ -275,30 +300,24 @@ export function FichaTitular() {
           <Typography sx={{ fontWeight: 700 }}>Dado de baja{f.motivoBaja ? ` · ${f.motivoBaja}` : ''}</Typography>
         </Box>
       )}
-      <Box sx={{ ...SUPERFICIE, p: 4, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'stretch', md: 'center' }, gap: { xs: 2, md: 4 } }}>
-        <Box sx={{ minWidth: 0 }}>
-          <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: f.nombre }]} />
-          <Typography variant="h1" component="h1" sx={{ overflowWrap: 'break-word' }}>{f.nombre} · {TIPO_TITULAR[f.tipo]}</Typography>
-          <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'flex-start', md: 'center' }, columnGap: 1.5 }}>
-            {f.unidad && (
-              <>
-                <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.5, minHeight: 44, maxWidth: '100%' }}>
-                  <Typography component="span" sx={{ color: 'text.secondary' }}>Unidad</Typography>
-                  <Link to={`/unidad/${f.unidad.id}`} style={{ ...MONO, fontSize: 14, fontWeight: 600, display: 'inline-flex', alignItems: 'center', minHeight: 44, color: colores.primary, minWidth: 0 }}>
-                    {f.unidad.clave}<span aria-hidden="true" style={{ whiteSpace: 'nowrap' }}>&nbsp;›</span>
-                  </Link>
-                </Box>
-              </>
-            )}
-          </Box>
-        </Box>
-        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-          {supervisa && activo && <Button variant="outlined" onClick={() => setAccion('editar')} sx={{ minHeight: 44 }}>Editar</Button>}
-          {/* Sin TAGs no hay nada que cobrar: Cobrar no aparece y Agregar TAG, la acción principal, vive en la sección de TAGs. */}
-          {!bajoMd && cobrar}
-          {hayMenu && <MenuDelTitular onBaja={() => setAccion('baja')} onCambiarTipo={rol === 'administrador' ? () => setAccion('tipo') : undefined} />}
-        </Box>
+      {/* Spec 016 (UX-D1 rev. 2): con `bitacora.ver`, las pestañas son la última franja de la cabecera; para el cajero queda como estaba. */}
+      <Box sx={supervisa ? { ...SUPERFICIE, p: 4, pb: 0, display: 'flex', flexDirection: 'column', gap: 0 } : { ...SUPERFICIE, p: 4, ...FILA_CABECERA }}>
+        {supervisa ? <Box sx={FILA_CABECERA}>{cabecera}</Box> : cabecera}
+        {supervisa && (
+          <Tabs value={vista} onChange={(_, v: Vista) => setParams(conVista(params, v))} aria-label="Ficha del titular" variant={bajoSm ? 'fullWidth' : 'standard'}
+            // Sin relleno propio y cada pestaña con 16 px a los lados (sin el ancho mínimo de MUI): el texto de "Ficha" cae justo en el del título.
+            sx={{ mx: -4, px: 0, mt: 0, minHeight: 36, borderTop: 1, borderColor: 'hairline', '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, minWidth: { md: 0 }, px: 4, py: 0, textTransform: 'none', fontSize: 15 } }}>
+            <Tab value="ficha" label="Ficha" id="pestana-ficha" aria-controls={vista === 'ficha' ? 'panel-ficha' : undefined} />
+            <Tab value="historial" label="Historial" id="pestana-historial" aria-controls={vista === 'historial' ? 'panel-historial' : undefined} />
+          </Tabs>
+        )}
       </Box>
+      {vista === 'historial' ? (
+        <Box role="tabpanel" id="panel-historial" aria-labelledby="pestana-historial" sx={PANEL}>
+          <HistorialDelTitular id={id} zona={config.data.zonaHoraria} />
+        </Box>
+      ) : (
+      <Box {...(supervisa ? { role: 'tabpanel', id: 'panel-ficha', 'aria-labelledby': 'pestana-ficha' } : {})} sx={PANEL}>
 
       {/* SPEC 004: la nota va entre la cabecera y la rejilla; de un titular en baja solo se lee. */}
       <NotaDelTitular nota={f.nota} accion={activo && <Button variant="text" size="small" data-editar-nota onClick={() => setAccion('nota')} sx={{ minHeight: { xs: 44, md: 32 } }}>Editar nota</Button>} />
@@ -517,6 +536,8 @@ export function FichaTitular() {
         </Seccion>
       )}
       </Box>
+      </Box>
+      )}
       {typeof accion === 'object' && accion !== null && (
         <DialogoMotivo
           titulo={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar', activar: 'Activar' }[accion.tipo]} el TAG ${accion.tag.numero}`}

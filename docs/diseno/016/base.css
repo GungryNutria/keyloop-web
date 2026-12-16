@@ -1,0 +1,53 @@
+/* Maqueta SPEC 016 (historial del titular). Tokens de src/tema/tokens.ts. Datos ficticios. */
+*{box-sizing:border-box}
+body{margin:0;font-family:'Atkinson Hyperlegible Next','Atkinson Hyperlegible',system-ui,sans-serif;font-size:15px;line-height:1.45;color:#161C26;background:#F3F5F8}
+.mono{font-family:'Atkinson Hyperlegible Mono',ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.app{display:flex;min-height:100vh}
+.riel{width:232px;background:#203860;color:#E6ECF5;padding:16px 12px;flex:none;font-size:14px}
+.riel .blk{background:#2A4470;border:1px solid #6E86AC;border-radius:6px;padding:8px 12px;margin-bottom:16px}
+.riel .it{padding:8px 12px;border-radius:6px;display:flex;justify-content:space-between}
+.riel .it.on{background:#2E4C7E}.riel .k{color:#B9C6DA;font-size:12px}
+.main{flex:1;padding:24px;max-width:1148px}
+.m360 .main{padding:16px}
+.ruta{font-size:13px;color:#4A5361;margin-bottom:4px}.ruta a{color:#203860}
+h1{font-size:20px;margin:0 0 4px}
+h2{margin:0;font-size:16px;font-weight:700}
+.sup{background:#fff;border:1px solid #CBD3DE;border-radius:6px}
+.p4{padding:16px}
+.row{display:flex;gap:12px;align-items:center}.between{justify-content:space-between}
+.sec{color:#4A5361;font-size:14px}
+.btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;border-radius:6px;font-weight:600;font-size:15px;border:1px solid transparent;background:none;color:#385890;white-space:nowrap;font-family:inherit}
+.btn.out{border-color:rgba(56,88,144,.5)}.btn.con{background:#385890;color:#fff}
+.btn.con kbd{font:inherit;font-size:13px;padding:1px 6px;border:1px solid currentColor;border-radius:4px}
+.btn[disabled]{opacity:.45}
+/* Pestañas: mismo estilo que Configuración (MUI Tabs, textTransform none, 15px) */
+.tabs{display:flex;gap:4px;border-top:1px solid #CBD3DE;margin:4px -16px 0;padding:0 16px} /* rev. 2: última franja de la tarjeta de cabecera */
+.tab{height:36px;padding:0 16px;display:flex;align-items:center;font-weight:600;color:#4A5361;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.on{color:#385890;border-color:#385890}
+.tab{margin-bottom:0}
+.m360 .tab{height:44px;flex:1;justify-content:center}
+/* Chips de filtro (MUI Chip clickable; seleccionado = filled primary con ✓) */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chip{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 12px;border-radius:16px;border:1px solid #7A8494;font-size:14px;font-weight:600;color:#161C26;background:#fff}
+.chip.on{background:#385890;border-color:#385890;color:#fff}
+.m360 .chip{height:44px;border-radius:22px;padding:0 14px}
+/* Lista de movimientos */
+.lista{list-style:none;margin:0;padding:0;border-top:1px solid #CBD3DE}
+.mov{display:grid;grid-template-columns:148px minmax(0,1fr) 220px;gap:16px;padding:12px 0;border-bottom:1px solid #CBD3DE;align-items:start}
+.mov .cuando{font-size:14px;color:#4A5361}
+.mov .frase{font-weight:600;overflow-wrap:anywhere}
+.mov .motivo{font-size:14px;color:#4A5361;margin-top:2px;overflow-wrap:anywhere}
+.mov .quien{font-size:14px}
+.mov .quien .aut{color:#4A5361;display:block}
+.tipo{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid #7A8494;border-radius:2px;font-size:12px;font-weight:600;color:#4A5361;margin-right:8px;vertical-align:1px}
+.m360 .mov{grid-template-columns:minmax(0,1fr);gap:4px;padding:12px 0}
+.m360 .mov .quien{color:#4A5361}
+.pie{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:14px;color:#4A5361}
+.pag{display:flex;gap:4px}
+.pag span{min-width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:16px;color:#161C26}
+.pag span.on{background:#385890;color:#fff}
+.nota{font-size:13px;color:#4A5361}
+.vacio{padding:32px 16px;text-align:center;color:#4A5361;border-top:1px solid #CBD3DE}
+.err{border:1px solid #B3261E;border-left:4px solid #B3261E;border-radius:6px;padding:16px;background:#fff}
+.err .et{font-size:13px;font-weight:700;color:#B3261E;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+.anot{font:13px/1.4 system-ui;background:#FFF1CC;color:#6B4E00;border:1px dashed #B58900;border-radius:4px;padding:6px 8px;margin-top:12px}
