@@ -247,8 +247,9 @@ export function FichaTitular() {
 
   // Un titular dado de baja es de solo consulta (UX-Q28): sin Cobrar, Editar, Agregar TAG ni acciones de TAG.
   const activo = f.estado === 'activo'
+  // En la cabecera, a la altura de Editar y del menú (44 px); en la barra fija de abajo, 48.
   const cobrar = !sinTags && activo && (
-    <Button variant="contained" data-accion-principal disabled={!puedeCobrar} onClick={() => navegar(`/titular/${id}/cobrar`)} fullWidth={bajoMd} sx={{ gap: 2, ...(bajoMd ? { minHeight: 48 } : {}) }}>
+    <Button variant="contained" data-accion-principal disabled={!puedeCobrar} onClick={() => navegar(`/titular/${id}/cobrar`)} fullWidth={bajoMd} sx={{ gap: 2, minHeight: bajoMd ? 48 : 44 }}>
       Cobrar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>F2</Tecla>
     </Button>
   )
