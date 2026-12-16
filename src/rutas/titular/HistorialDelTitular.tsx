@@ -72,8 +72,10 @@ export function HistorialDelTitular({ id, zona }: { id: string; zona: string }) 
   let cuerpo
   if (historial.isError) {
     cuerpo = <Box sx={{ pb: 4 }}><ErrorConReintento error={historial.error} onReintentar={() => void historial.refetch()} /></Box>
-  } else if (!historial.data || (ultima !== null && pagina > ultima)) {
-    // Fuera de rango no se pinta la página vacía: el efecto de arriba ya lleva a la última.
+  } else if (!historial.data || (ultima !== null && pagina > ultima)
+    || (historial.isPlaceholderData && historial.data.items.length === 0 && historial.data.cantidad > 0)) {
+    // Fuera de rango no se pinta la página vacía: el efecto de arriba ya lleva a la última. Mientras llega esa página, la
+    // respuesta conservada (UX-D9) es la vacía del rango inválido: tampoco se pinta.
     cuerpo = <Cargando filas={5} />
   } else if (historial.data.cantidad === 0) {
     cuerpo = (

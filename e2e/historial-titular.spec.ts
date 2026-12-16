@@ -169,8 +169,15 @@ test('a 360 px: una columna, pie con Anterior y Siguiente, sin desbordes (AC-6)'
 
 test('?pagina= escrito a mano: fuera de rango va a la última; inválido, a la primera (seguimiento de la 016)', async ({ page }) => {
   await entrar(page)
+  // La página 2 se retiene: con la URL ya corregida, lo conservado es la respuesta vacía de la 99 y no se pinta (se ve Cargando).
+  let soltar!: () => void
+  const retenida = new Promise<void>((r) => { soltar = r })
+  await page.route(/\/api\/v1\/titulares\/maria\/historial\?.*pagina=2&/, async (ruta) => { await retenida; await ruta.fallback() })
   await page.goto('/titular/maria?vista=historial&pagina=99')
   await expect(page).toHaveURL(/\?vista=historial&pagina=2$/)
+  await expect(lista(page)).toHaveCount(0)
+  await expect(page.getByText('26–30 de 30 movimientos')).toHaveCount(0)
+  soltar()
   await expect(filas(page)).toHaveCount(5)
   await expect(page.getByText('26–30 de 30 movimientos')).toBeVisible()
 
