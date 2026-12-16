@@ -46,32 +46,6 @@ jobs:
           VERIFICAR_PENDIENTE: ${{ vars.VERIFICAR_PENDIENTE }}
         run: node scripts/verificar-textos-dist.mjs dist
 
-  e2e:
-    name: E2E Playwright y axe (API simulada)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # TODO: E2E de e2e/real/ contra la imagen de keyloop-api con F1 sembrado. Hoy no se puede en CI:
-    # la imagen no trae el script de siembra (sembrar:f1 usa ts-node) y el GITHUB_TOKEN de este repo
-    # no puede clonar keyloop-api (privado). Falta decidir: un script de siembra dentro de la imagen
-    # o un PAT de solo lectura como secreto.
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/shell.spec.ts e2e/contrasena.spec.ts e2e/opcionales.spec.ts e2e/responsivo.spec.ts e2e/contratos.spec.ts e2e/privadas.spec.ts e2e/ruta.spec.ts e2e/selector-meses.spec.ts e2e/ficha-encabezado.spec.ts e2e/tags-baja.spec.ts e2e/telefono.spec.ts e2e/tag-nuevo.spec.ts e2e/ticket-config.spec.ts e2e/riel-logo.spec.ts e2e/ficha-v2.spec.ts e2e/reponer-deudores.spec.ts e2e/calles.spec.ts e2e/agregar-tag.spec.ts e2e/nota.spec.ts e2e/descuento.spec.ts e2e/cambiar-tipo.spec.ts e2e/cobranza-dia-inicio.spec.ts e2e/cobro-vehiculo-nuevo.spec.ts e2e/cobro-por-casa.spec.ts e2e/gastos.spec.ts e2e/cobro-sin-anualidad.spec.ts e2e/cierre.spec.ts e2e/historial-importacion.spec.ts e2e/reporte-cierre.spec.ts
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: playwright-report
-          path: |
-            test-results/
-            playwright-report/
-          if-no-files-found: ignore
-
   gitleaks:
     name: Gitleaks
     runs-on: ubuntu-latest

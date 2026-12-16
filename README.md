@@ -19,7 +19,7 @@ TypeScript queda en 5.9 porque `typescript-eslint` (<6.1) y `openapi-typescript`
 | `npm run typecheck` | `tsc -b` |
 | `npm run lint` | ESLint |
 | `npm test` | Vitest (pruebas unitarias en `src/**/*.test.ts`) |
-| `npm run test:e2e` | Playwright a 1366 × 768 con API simulada; levanta `vite` solo y pide `npx playwright install chromium` la primera vez |
+| `npm run test:e2e` | Playwright a 1366 × 768 con API simulada; levanta `vite` solo y pide `npx playwright install chromium` la primera vez. El e2e corre solo en local y no en GitHub Actions, por decisión del Chief del 2026-12-15 |
 | `npm run api:tipos -- <url o archivo>` | Genera `src/api/tipos.ts` desde el `openapi.json` de keyloop-api |
 
 Sin argumento ni `OPENAPI_FUENTE`, usa `http://localhost:3000/api/v1/openapi.json`.
