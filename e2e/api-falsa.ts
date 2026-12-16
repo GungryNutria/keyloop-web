@@ -150,6 +150,11 @@ export function periodoDe(hoy: string, diaInicio: number): string {
   return f.toISOString().slice(0, 7)
 }
 
+/** Como `corteDelPeriodo` de keyloop-api PR #59 (spec 017, D-10): el día 1 del periodo en curso + D + N. */
+export function corteDe(hoy: string, diaInicio: number, diasParaPagar: number): string {
+  return new Date(Date.parse(`${periodoDe(hoy, diaInicio)}-01T00:00:00Z`) + (diaInicio + diasParaPagar) * 86_400_000).toISOString().slice(0, 10)
+}
+
 /** El día siguiente de una fecha AAAA-MM-DD (aritmética en UTC). */
 const siguiente = (f: string) => new Date(Date.parse(`${f}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
 
@@ -268,7 +273,13 @@ export class ApiFalsa {
   ticketConfig: { textoPublicitario: string | null; telefonoEmergencia: string | null } = { textoPublicitario: '¡¡ ANÚNCIATE AQUÍ (DEMO) !!', telefonoEmergencia: '8710000099' }
   parchesConfig: Record<string, unknown>[] = []
   /** Cobranza de la privada (spec 007): lo que guarda PATCH /configuracion y devuelve GET. */
-  cobranza = { mesesGracia: 1, diasAviso: 5, diaInicioPeriodo: 1 }
+  cobranza: { mesesGracia: number; diasAviso: number; diaInicioPeriodo: number; /** Spec 017 (W-1); por omisión 0, como la API. */ diasParaPagar?: number } = { mesesGracia: 1, diasAviso: 5, diaInicioPeriodo: 1 }
+  /**
+   * Spec 017 (W-4): lo que responde GET /cargas. `null` = una carga generada hoy a mediodía, así el aviso del corte no sale en los
+   * specs ajenos; `[]` = todavía no hay cargas. Con `fallaCargas`, GET /cargas responde 500.
+   */
+  cargas: components['schemas']['CargaDto'][] | null = null
+  fallaCargas = false
   /** El "hoy" de la privada (KEYLOOP_HOY en la API real, 2026-12-05 en su arnés); de él y del día de inicio salen `periodoEnCurso` y el de la conversión de tipo. */
   hoyPrivada = '2026-12-05'
   /** Si es true, PATCH /configuracion rechaza el día con el 400 de la API (la web ya valida 1 a 28; así se prueba el camino del error). */
@@ -543,6 +554,7 @@ export class ApiFalsa {
       privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', ...this.cobranza, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: this.ticketConfig.textoPublicitario, telefonoEmergencia: this.ticketConfig.telefonoEmergencia,
       categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' },
       logo: { origen: 'ninguno' }, zonaHoraria: 'America/Monterrey', hoy: this.hoyPrivada, periodoEnCurso: periodoDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo),
+      diasParaPagar: this.cobranza.diasParaPagar ?? 0, corteDelPeriodo: corteDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo, this.cobranza.diasParaPagar ?? 0),
       modalidadCobro: this.modalidad,
     }
   }
@@ -1068,16 +1080,22 @@ export class ApiFalsa {
       this.parchesConfig.push(b)
       if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
       // Como el ValidationPipe de keyloop-api@dbf4083: 400 VALIDACION con `campos`; el día trae su propio mensaje.
-      const invalido = (campo: 'mesesGracia' | 'diasAviso' | 'diaInicioPeriodo', min: number, max: number, mensaje = `El campo "${campo}" no es válido.`) => {
+      const invalido = (campo: 'mesesGracia' | 'diasAviso' | 'diaInicioPeriodo' | 'diasParaPagar', min: number, max: number, mensaje = `El campo "${campo}" no es válido.`) => {
         if (!(campo in b)) return []
         const v = b[campo]
         const codigo = !Number.isInteger(v) ? 'isInt' : (v as number) < min ? 'min' : (v as number) > max || (campo === 'diaInicioPeriodo' && this.rechazarDia) ? 'max' : null
         return codigo ? [{ campo, codigo, mensaje }] : []
       }
-      const campos = [...invalido('mesesGracia', 0, 12), ...invalido('diasAviso', 0, 60), ...invalido('diaInicioPeriodo', 1, 28, 'El día de inicio del periodo va del 1 al 28.')]
+      // Spec 017 (D-2): como keyloop-api@a7a4585 (configuracion.dto.ts y configuracion.service.ts), el rango 0..27 y D + N > 28
+      // responden el mismo MENSAJE_DIAS_PARA_PAGAR; el combinado, con código 'invalido'.
+      const MENSAJE_DIAS_PARA_PAGAR = 'Los días para pagar más el día de inicio del periodo no pueden pasar del día 28.'
+      const campos: { campo: string; codigo: string; mensaje: string }[] = [...invalido('mesesGracia', 0, 12), ...invalido('diasAviso', 0, 60), ...invalido('diaInicioPeriodo', 1, 28, 'El día de inicio del periodo va del 1 al 28.'), ...invalido('diasParaPagar', 0, 27, MENSAJE_DIAS_PARA_PAGAR)]
+      const d = (b.diaInicioPeriodo ?? this.cobranza.diaInicioPeriodo) as number
+      const n = (b.diasParaPagar ?? this.cobranza.diasParaPagar ?? 0) as number
+      if (!campos.length && d + n > 28) campos.push({ campo: 'diasParaPagar', codigo: 'invalido', mensaje: MENSAJE_DIAS_PARA_PAGAR })
       if (campos.length) return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos })
       if (typeof b.telefonoEmergencia === 'string' && b.telefonoEmergencia !== '' && !/^\d{10}$/.test(b.telefonoEmergencia)) return this.error400(ruta, 'telefonoEmergencia', 'telefonoEmergencia debe tener 10 dígitos')
-      for (const k of ['mesesGracia', 'diasAviso', 'diaInicioPeriodo'] as const) if (k in b) this.cobranza[k] = b[k] as number
+      for (const k of ['mesesGracia', 'diasAviso', 'diaInicioPeriodo', 'diasParaPagar'] as const) if (k in b) this.cobranza[k] = b[k] as number
       if ('textoPublicitario' in b) this.ticketConfig.textoPublicitario = (b.textoPublicitario as string) || null
       if ('telefonoEmergencia' in b) this.ticketConfig.telefonoEmergencia = (b.telefonoEmergencia as string) || null
       if (b.modalidadCobro === 'por_tag' || b.modalidadCobro === 'por_unidad') {
@@ -1158,7 +1176,10 @@ export class ApiFalsa {
         entran: [], salen: this.salenCarga,
       })
     }
-    if (camino === '/api/v1/cargas' && metodo === 'GET') return this.json(ruta, 200, [])
+    if (camino === '/api/v1/cargas' && metodo === 'GET') {
+      if (this.fallaCargas) return this.json(ruta, 500, { codigo: 'ERROR_INTERNO', mensaje: 'Ocurrió un error inesperado.' })
+      return this.json(ruta, 200, this.cargas ?? [{ id: 'cg-hoy', generadaEn: `${this.hoyPrivada}T18:00:00.000Z`, generadaPor: { id: 'u3', nombre: 'super.norte' }, filas: 3, tags: 5 }])
+    }
     const ticket = /^\/api\/v1\/tickets\/([^/]+)(\/pdf)?$/.exec(camino)
     if (ticket && metodo === 'GET') {
       if (ticket[2]) return ruta.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' })

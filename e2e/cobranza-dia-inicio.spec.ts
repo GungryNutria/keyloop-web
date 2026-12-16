@@ -41,9 +41,12 @@ const revisar = (page: Page) => page.getByRole('button', { name: 'Revisar cambio
 const confirmacion = (page: Page) => page.getByRole('region', { name: /^Confirmar/ })
 const guardar = (page: Page) => confirmacion(page).getByRole('button', { name: /^Guardar/ })
 
-const GRACIA_1 = 'Con 1 mes de gracia, un TAG con hasta 1 mes de atraso queda en MOROSO y sigue en la carga; con más atraso pasa a SUSPENDER y sale.'
-const PERIODO_D1 = 'Cada periodo es un mes de calendario; quien pagó un mes sigue al corriente hasta el día 1 del mes siguiente.'
-const PERIODO_D15_DIC = 'Cada periodo va del 15 al 15 del mes siguiente y lleva el nombre del mes en que empieza. Por ejemplo, dic 2026 va del 15 dic 2026 al 15 ene 2027; desde el 16 ya hay atraso.'
+// Spec 017 (W-1): sin días para pagar (N=0) el corte es D+1; la ayuda del periodo ya no dice "desde el D+1 ya hay atraso" y la
+// de la gracia ya no nombra MOROSO ni SUSPENDER (decisión del Chief, 2026-12-16).
+const SIN_DIAS_G1 = (d: number) => `Sin días para pagar, el corte es el día ${d + 1} de cada periodo.`
+const GRACIA_1 = (d: number) => `Con 1 mes de gracia, en el corte del ${d + 1} sale quien deba más de 1 periodo, contando el que empezó el ${d}. Quien deba hasta 1 sigue en la carga.`
+const PERIODO_D1 = 'Cada periodo es un mes de calendario.'
+const PERIODO_D15_DIC = 'Cada periodo va del 15 al 15 del mes siguiente y lleva el nombre del mes en que empieza. Por ejemplo, dic 2026 va del 15 dic 2026 al 15 ene 2027.'
 const ADVERTENCIA = (d: number) => `Cambiar el día mueve los vencimientos al instante.Al guardar, el vencimiento, el aviso, la morosidad y la suspensión de todos los TAGs de esta privada se cuentan desde el día ${d}. Lo pagado no se toca: cada TAG sigue pagado hasta el mismo periodo, pero algunos pueden cambiar de estado y entrar o salir de la carga al panel.`
 const NOTA_SIN_DIA = 'Cambia el estado de cobranza de los TAGs de esta privada y, con él, quién entra a la carga al panel. Solo cambia esta privada.'
 
@@ -53,21 +56,22 @@ async function abrirCobranza(page: Page) {
   await expect(dia(page)).toBeVisible()
 }
 
-/** Textos de ayuda del panel, en orden: periodo, gracia y aviso. */
+/** Textos de ayuda del panel, en orden: periodo, días para pagar, gracia y aviso. */
 const ayudas = (page: Page) => panel(page).locator(':scope > p').allInnerTexts()
 
 test.describe('Spec 007: día de inicio del periodo (AC-9)', () => {
   test('D=1: campos en orden, ayuda de mes de calendario, gracia de siempre y aviso con el día; sin cambios no se revisa', async ({ page }) => {
     await entrar(page, 'admin.demo')
     await abrirCobranza(page)
-    await expect(panel(page).getByRole('spinbutton')).toHaveCount(3)
-    expect(await panel(page).locator('label').allInnerTexts()).toEqual(['Día de inicio del periodo', 'Meses de gracia', 'Días de aviso'])
+    await expect(panel(page).getByRole('spinbutton')).toHaveCount(4)
+    expect(await panel(page).locator('label').allInnerTexts()).toEqual(['Día de inicio del periodo', 'Días para pagar', 'Meses de gracia', 'Días de aviso'])
     await expect(dia(page)).toHaveValue('1')
     await expect(dia(page)).toHaveAttribute('min', '1')
     await expect(dia(page)).toHaveAttribute('max', '28')
     await expect(dia(page)).toHaveCSS('text-align', 'right')
-    expect((await dia(page).boundingBox())!.width).toBeGreaterThan((await gracia(page).boundingBox())!.width)
-    expect(await ayudas(page)).toEqual([PERIODO_D1, GRACIA_1, 'Con 5 días de aviso, un TAG que vence el día 1 o en los próximos 5 días queda en AVISAR.'])
+    // Spec 017 (UX-W1-1): rejilla 2×2, todos de 200 px.
+    expect((await dia(page).boundingBox())!.width).toBe((await gracia(page).boundingBox())!.width)
+    expect(await ayudas(page)).toEqual([PERIODO_D1, SIN_DIAS_G1(1), GRACIA_1(1), 'Con 5 días de aviso, un TAG que vence el día 1 o en los próximos 5 días queda en AVISAR.'])
     await expect(revisar(page)).toBeDisabled()
     await sinViolacionesGraves(page)
     await captura(page, '01-cobranza-d1-1366')
@@ -78,7 +82,7 @@ test.describe('Spec 007: día de inicio del periodo (AC-9)', () => {
     await abrirCobranza(page)
     await expect(dia(page)).toHaveValue('15')
     const textos = await ayudas(page)
-    expect(textos).toEqual([PERIODO_D15_DIC, GRACIA_1, 'Con 7 días de aviso, un TAG que vence el día 15 o en los próximos 7 días queda en AVISAR.'])
+    expect(textos).toEqual([PERIODO_D15_DIC, SIN_DIAS_G1(15), GRACIA_1(15), 'Con 7 días de aviso, un TAG que vence el día 15 o en los próximos 7 días queda en AVISAR.'])
     expect(textos.join(' ')).not.toContain('este mes')
     // El campo apunta a la ayuda del periodo.
     const ayudaId = await dia(page).getAttribute('aria-describedby')
@@ -109,7 +113,8 @@ test.describe('Spec 007: día de inicio del periodo (AC-9)', () => {
     await expect(revisar(page)).toBeEnabled()
     expect(await ayudas(page)).toEqual([
       PERIODO_D15_DIC, // el ejemplo usa el periodo en curso con el día guardado (D=1, hoy 2026-12-05): dic 2026
-      GRACIA_1,
+      SIN_DIAS_G1(15),
+      GRACIA_1(15),
       'Con 5 días de aviso, un TAG que vence el día 15 o en los próximos 5 días queda en AVISAR.',
     ])
     await captura(page, '03-cobranza-editando-1366')
@@ -129,10 +134,10 @@ test.describe('Spec 007: día de inicio del periodo (AC-9)', () => {
     await expect(guardar(page)).toHaveAttribute('aria-describedby', (await advertencia.getAttribute('id'))!)
     await expect(confirmacion(page).getByText('Solo cambia esta privada.', { exact: true })).toBeVisible()
     await expect(confirmacion(page).getByText(NOTA_SIN_DIA)).toHaveCount(0)
-    // El foco no salta a la acción que confirma; el orden de tabulación es Día, Meses, Días, Revisar, Volver, Guardar.
+    // El foco no salta a la acción que confirma; el orden de tabulación es Día, Días para pagar, Meses, Días de aviso, Revisar, Volver, Guardar.
     await expect(guardar(page)).not.toBeFocused()
     await dia(page).focus()
-    for (const siguiente of [gracia(page), aviso(page), revisar(page), confirmacion(page).getByRole('button', { name: 'Volver' }), guardar(page)]) {
+    for (const siguiente of [page.getByRole('spinbutton', { name: 'Días para pagar' }), gracia(page), aviso(page), revisar(page), confirmacion(page).getByRole('button', { name: 'Volver' }), guardar(page)]) {
       await page.keyboard.press('Tab')
       await expect(siguiente).toBeFocused()
     }

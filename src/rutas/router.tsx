@@ -109,7 +109,7 @@ export const router = createBrowserRouter([
       {
         element: <ConSesion requierePrivada>{(s) => <Shell sesion={s} />}</ConSesion>,
         children: [
-          { index: true, element: <Caja /> },
+          { index: true, element: <ConSesion requierePrivada>{(s) => <Caja sesion={s} />}</ConSesion> },
           { path: 'alta', element: <Alta /> },
           { path: 'alta/cobrar', element: <Cobro /> },
           { path: 'titular/:id/agregar-tag', element: <AgregarTag /> },
