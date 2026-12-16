@@ -38,7 +38,7 @@ const SUBTITULO: Record<string, (privada: string, empresa: string) => string> = 
   calles: (p) => `Las calles son de ${p}; con ellas se arman las claves de las unidades.`,
   usuarios: (_p, e) => `Los usuarios son de la empresa ${e}; aquí se les asignan privadas.`,
   privadas: (_p, e) => `Las privadas son de ${e}. Dar de alta una no cambia la privada que estás usando.`,
-  importar: () => 'Sube calles, titulares, vehículos o TAGs de un Excel o CSV; antes de guardar ves qué pasaría.',
+  importar: () => 'Sube calles, titulares, vehículos, TAGs o el historial de pagos de un Excel o CSV; antes de guardar ves qué pasaría.',
 }
 
 // FX-14 y FX-15: configuración de la privada activa, en pestañas. Solo el administrador (AC-56).

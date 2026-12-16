@@ -1140,6 +1140,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/gastos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GastosController_listar_v1"];
+        put?: never;
+        post: operations["GastosController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gastos/{id}/solicitar-cancelacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GastosController_solicitarCancelacion_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cierres/dia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CierresController_dia_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cierres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CierresController_cerrar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cierres/{id}/ajuste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CierresController_ajustar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reportes/cierre": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportesController_cierre_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reportes/cierre/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportesController_pdf_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proyecciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProyeccionesController_correr_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proyecciones/historial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProyeccionesController_historial_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proyecciones/{corridaId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProyeccionesController_pdf_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2024,6 +2184,20 @@ export interface components {
             alcance: "tags" | "total";
             tags: components["schemas"]["DescuentoTagSolicitudDto"][];
         };
+        GastoSolicitudDto: {
+            id: string;
+            folio: number;
+            montoCentavos: number;
+            concepto: string;
+            /** @enum {string} */
+            estado: "registrado" | "cancelado";
+        };
+        CierreAjusteSolicitudDto: {
+            cierreId: string;
+            cierreFecha: string;
+            saldoCalculadoCentavos: number;
+            ajusteCentavos: number;
+        };
         PersonaDto: {
             id: string;
             nombre: string;
@@ -2031,7 +2205,7 @@ export interface components {
         SolicitudDto: {
             id: string;
             /** @enum {string} */
-            tipo: "activacion_reposicion" | "descuento_libre" | "anulacion";
+            tipo: "activacion_reposicion" | "descuento_libre" | "anulacion" | "gasto_cancelacion" | "cierre_ajuste";
             /** @enum {string} */
             estado: "pendiente" | "rechazada" | "aprobada";
             ticketId: string | null;
@@ -2041,6 +2215,8 @@ export interface components {
             tagNumero: string | null;
             montoCentavos: number | null;
             descuento: components["schemas"]["DescuentoSolicitudDto"] | null;
+            gasto: components["schemas"]["GastoSolicitudDto"] | null;
+            cierreAjuste: components["schemas"]["CierreAjusteSolicitudDto"] | null;
             motivo: string;
             solicitadaPor: components["schemas"]["PersonaDto"];
             resueltaPor: components["schemas"]["PersonaDto"] | null;
@@ -2144,6 +2320,37 @@ export interface components {
             /** @enum {string} */
             accion: "nueva" | "actualizada" | "sinCambios" | "conservado";
         };
+        RangoMesesDto: {
+            desde: string;
+            hasta: string;
+        };
+        ArranqueDto: {
+            mes: string;
+            tickets: number;
+        };
+        OmitidasHistorialDto: {
+            traslape: number;
+            tagInexistente: number;
+            valorInvalido: number;
+            anteriorA2022: number;
+            tagRepetido: number;
+            tagInvalido: number;
+            mesInvalido: number;
+        };
+        HistorialResumenDto: {
+            rango: components["schemas"]["RangoMesesDto"] | null;
+            arranque: components["schemas"]["ArranqueDto"] | null;
+            hastaGuardado: string | null;
+            diaInicio: number;
+            zonaHoraria: string;
+            nuevas: number;
+            actualizadas: number;
+            aCero: number;
+            sinCambios: number;
+            omitidas: components["schemas"]["OmitidasHistorialDto"];
+            tagsInexistentes: string[];
+            tagsInexistentesTotal: number;
+        };
         ResumenImportacionDto: {
             id: string;
             conteos: components["schemas"]["ConteosDto"];
@@ -2164,6 +2371,7 @@ export interface components {
                     };
                 };
             };
+            historial?: components["schemas"]["HistorialResumenDto"];
         };
         ImportacionFilaDto: {
             id: string;
@@ -2329,6 +2537,395 @@ export interface components {
         };
         EliminarCuentaDto: {
             contrasena: string;
+        };
+        CrearGastoDto: {
+            montoCentavos: number;
+            concepto: string;
+            autorizo?: string;
+        };
+        CancelacionGastoDto: {
+            en: string;
+            solicitadaPor: components["schemas"]["PersonaDto"];
+            autorizoPor: components["schemas"]["PersonaDto"];
+            motivo: string;
+        };
+        GastoDto: {
+            id: string;
+            folio: number;
+            montoCentavos: number;
+            concepto: string;
+            autorizo: string | null;
+            /** @enum {string} */
+            estado: "registrado" | "cancelado";
+            registradoPor: components["schemas"]["PersonaDto"];
+            creadoEn: string;
+            cancelacion: components["schemas"]["CancelacionGastoDto"] | null;
+            solicitudCancelacionId: string | null;
+        };
+        ListaGastosDto: {
+            dia: string;
+            totalCentavos: number;
+            items: components["schemas"]["GastoDto"][];
+        };
+        SolicitarCancelacionGastoDto: {
+            motivo?: string;
+        };
+        CancelacionSolicitadaDto: {
+            solicitudId: string;
+        };
+        DiaSinCerrarDto: {
+            fecha: string;
+            efectivoCentavos: number;
+            gastosCentavos: number;
+            netoCentavos: number;
+        };
+        SaldoInicialDto: {
+            centavos: number;
+            /** @enum {string} */
+            origen: "captura" | "arrastre";
+            desdeCierre: string | null;
+            diasSinCerrar: components["schemas"]["DiaSinCerrarDto"][];
+        };
+        AjusteAplicadoDto: {
+            motivo: string;
+            solicitadoPor: components["schemas"]["PersonaDto"];
+            autorizoPor: components["schemas"]["PersonaDto"];
+            en: string;
+        };
+        CierreDto: {
+            id: string;
+            fecha: string;
+            contadoCentavos: number;
+            diferenciaCentavos: number;
+            retiroBancoCentavos: number;
+            saldoCalculadoCentavos: number;
+            ajusteSaldoCentavos: number;
+            saldoAContinuarCentavos: number;
+            observaciones: string | null;
+            cerradoPor: components["schemas"]["PersonaDto"];
+            cerradoEn: string;
+            ajuste: components["schemas"]["AjusteAplicadoDto"] | null;
+        };
+        MovimientoPosteriorDto: {
+            /** @enum {string} */
+            tipo: "ticket_anulado" | "ticket_cobrado" | "gasto_cancelado";
+            folio: number | null;
+            /** @enum {string|null} */
+            metodo: "efectivo" | "tarjeta" | "transferencia" | null;
+            montoCentavos: number;
+            en: string;
+            hora: string;
+            efectoCentavos: number;
+        };
+        AjustePendienteDto: {
+            solicitudId: string;
+            cierreId: string;
+            cierreFecha: string;
+            ajusteCentavos: number;
+        };
+        CierreDiaDto: {
+            fecha: string;
+            hoy: string;
+            /** @enum {string} */
+            estado: "abierto" | "cerrado" | "fueraDeOrden";
+            requiereSaldoInicial: boolean;
+            saldoInicial: components["schemas"]["SaldoInicialDto"] | null;
+            efectivoCobradoCentavos: number;
+            gastosEfectivoCentavos: number;
+            esperadoCentavos: number | null;
+            ticketsEfectivo: number;
+            gastosRegistrados: number;
+            gastosCancelados: number;
+            cierre: components["schemas"]["CierreDto"] | null;
+            movimientosPosteriores: components["schemas"]["MovimientoPosteriorDto"][];
+            efectoPosteriorCentavos: number;
+            saldoConMovimientosCentavos: number | null;
+            ajustePendiente: components["schemas"]["AjustePendienteDto"] | null;
+            esUltimoCierre: boolean;
+            ultimoCierreFecha: string | null;
+            primerCierreFecha: string | null;
+        };
+        CerrarDiaDto: {
+            fecha: string;
+            esperadoCentavos: number;
+            contadoCentavos: number;
+            retiroBancoCentavos: number;
+            observaciones?: string;
+            saldoInicialCentavos?: number;
+        };
+        AjusteCierreDto: {
+            ajusteCentavos: number;
+            motivo?: string;
+        };
+        FilaResultadoDto: {
+            /** @enum {string} */
+            etiqueta: "efectivo" | "tarjeta" | "transferencia";
+            valores: number[];
+            total: number;
+        };
+        TablaResultadosDto: {
+            filas: components["schemas"]["FilaResultadoDto"][];
+            totalesColumna: number[];
+            granTotal: number;
+        };
+        ResultadosDto: {
+            dia: components["schemas"]["TablaResultadosDto"];
+            mtd: components["schemas"]["TablaResultadosDto"];
+            ytd: components["schemas"]["TablaResultadosDto"];
+        };
+        SegmentoPagoDto: {
+            /** @enum {string} */
+            metodo: "efectivo" | "tarjeta" | "transferencia";
+            centavos: number;
+            porcentajeDecimas: number | null;
+        };
+        FormaDePagoPeriodoDto: {
+            segmentos: components["schemas"]["SegmentoPagoDto"][];
+            granTotalCentavos: number;
+        };
+        FormaDePagoDto: {
+            dia: components["schemas"]["FormaDePagoPeriodoDto"];
+            mtd: components["schemas"]["FormaDePagoPeriodoDto"];
+            ytd: components["schemas"]["FormaDePagoPeriodoDto"];
+        };
+        EfectivoEnCajaDto: {
+            cerradoPor: components["schemas"]["PersonaDto"];
+            cerradoEn: string;
+            horaCierre: string;
+            saldoInicialCentavos: number;
+            efectivoCobradoCentavos: number;
+            gastosEfectivoCentavos: number;
+            retiroBancoCentavos: number;
+            saldoCalculadoCentavos: number;
+            ajusteSaldoCentavos: number;
+            saldoAContinuarCentavos: number;
+            contadoCentavos: number;
+            diferenciaCentavos: number;
+            movimientosPosteriores: number;
+            efectoPosteriorCentavos: number;
+        };
+        HoraProductividadDto: {
+            hora: number;
+            tickets: number;
+            totalCentavos: number;
+            ticketPromedioCentavos: number;
+        };
+        ProductividadDto: {
+            clientesAtendidos: number;
+            tickets: number;
+            totalCentavos: number;
+            horasConActividad: number;
+            ticketsPorHoraDecimas: number;
+            ticketPromedioCentavos: number;
+            horas: components["schemas"]["HoraProductividadDto"][];
+        };
+        DiaRecaudacionDto: {
+            dia: number;
+            fecha: string;
+            efectivoCentavos: number;
+            tarjetaCentavos: number;
+            transferenciaCentavos: number;
+            totalCentavos: number;
+            porcentajeDecimas: number | null;
+        };
+        TotalRecaudacionDto: {
+            efectivoCentavos: number;
+            tarjetaCentavos: number;
+            transferenciaCentavos: number;
+            totalCentavos: number;
+        };
+        RecaudacionDiariaDto: {
+            dias: components["schemas"]["DiaRecaudacionDto"][];
+            total: components["schemas"]["TotalRecaudacionDto"];
+        };
+        GastoMesDto: {
+            mes: string;
+            centavos: number | null;
+            porcentajeDecimas: number | null;
+        };
+        GastosYtdDto: {
+            meses: components["schemas"]["GastoMesDto"][];
+            totalCentavos: number;
+        };
+        GastoDelDiaDto: {
+            folio: number;
+            hora: string;
+            concepto: string;
+            autorizo: string | null;
+            registradoPor: components["schemas"]["PersonaDto"];
+            /** @enum {string} */
+            estado: "registrado" | "cancelado";
+            montoCentavos: number;
+        };
+        GastosDelDiaDto: {
+            items: components["schemas"]["GastoDelDiaDto"][];
+            totalCentavos: number;
+        };
+        ReporteCierreDto: {
+            fecha: string;
+            hoy: string;
+            privada: components["schemas"]["PersonaDto"];
+            empresa: string;
+            zonaHoraria: string;
+            /** @enum {string} */
+            estado: "abierto" | "cerrado";
+            mtdDesde: string;
+            ytdDesde: string;
+            datosDesde: string | null;
+            metodos: ("efectivo" | "tarjeta" | "transferencia")[];
+            resultados: components["schemas"]["ResultadosDto"];
+            formaDePago: components["schemas"]["FormaDePagoDto"];
+            efectivoEnCaja: components["schemas"]["EfectivoEnCajaDto"] | null;
+            productividad: components["schemas"]["ProductividadDto"];
+            recaudacionDiaria: components["schemas"]["RecaudacionDiariaDto"];
+            gastosYtdPorMes: components["schemas"]["GastosYtdDto"];
+            gastosDelDia: components["schemas"]["GastosDelDiaDto"];
+        };
+        CorrerProyeccionDto: {
+            /** @enum {string} */
+            alcance?: "privada" | "todas";
+        };
+        SegmentoRepartoDto: {
+            /** @enum {string} */
+            metodo: "efectivo" | "tarjeta" | "transferencia" | "sin_metodo";
+            porcentajeDecimas: number;
+            centavos: number;
+        };
+        MesProyectadoDto: {
+            mes: string;
+            horizonte: number;
+            xCentavos: number;
+            yCentavos: number | null;
+            zCentavos: number;
+            probableCentavos: number;
+            estimadoCentavos: number;
+            rangoMinCentavos: number;
+            rangoMaxCentavos: number;
+            errorDecimas: number;
+            confianzaDecimas: number;
+            /** @enum {string} */
+            etiqueta: "baja" | "alta" | "media";
+            reparto: components["schemas"]["SegmentoRepartoDto"][];
+        };
+        PorcentajeMetodoDto: {
+            /** @enum {string} */
+            metodo: "efectivo" | "tarjeta" | "transferencia" | "sin_metodo";
+            porcentajeDecimas: number;
+        };
+        MezclaProyeccionDto: {
+            /** @enum {string} */
+            fuente: "ytd" | "anio_anterior" | "sin_historial";
+            porcentajes: components["schemas"]["PorcentajeMetodoDto"][];
+        };
+        ExcluidosDto: {
+            sacado: number;
+            cancelado: number;
+            pendiente_activar: number;
+            sin_cobro: number;
+            sin_pago: number;
+            atraso_2_o_mas: number;
+        };
+        ConteosProyeccionDto: {
+            alCorriente: number;
+            atraso: number;
+            outliers: number;
+            porcentajeAlCorrienteDecimas: number;
+            porcentajeAtrasoDecimas: number;
+            porcentajeOutliersDecimas: number;
+            excluidos: components["schemas"]["ExcluidosDto"];
+        };
+        PGrupoDto: {
+            al_corriente: number;
+            atraso: number;
+        };
+        ParametrosProyeccionDto: {
+            wapeDecimas: (number | null)[];
+            pGrupoDecimas: components["schemas"]["PGrupoDto"];
+            origenes: number;
+            avanceDecimas: number;
+            exposicionDecimas: number;
+            arranque: string | null;
+        };
+        ProyeccionPrivadaDto: {
+            privadaId: string;
+            nombre: string;
+            /** @enum {string} */
+            modalidad: "por_tag" | "por_unidad";
+            fechaCorrida: string;
+            diaInicioPeriodo: number;
+            mes: string;
+            tarifaMensualCentavos: number;
+            version: number;
+            meses: components["schemas"]["MesProyectadoDto"][];
+            mezcla: components["schemas"]["MezclaProyeccionDto"];
+            conteos: components["schemas"]["ConteosProyeccionDto"];
+            parametros: components["schemas"]["ParametrosProyeccionDto"];
+        };
+        TotalHorizonteDto: {
+            horizonte: number;
+            xCentavos: number;
+            yCentavos: number | null;
+            zCentavos: number;
+            probableCentavos: number;
+            estimadoCentavos: number;
+            rangoMinCentavos: number;
+            rangoMaxCentavos: number;
+            confianzaDecimas: number;
+            /** @enum {string} */
+            etiqueta: "baja" | "alta" | "media";
+            reparto: components["schemas"]["SegmentoRepartoDto"][];
+        };
+        FilaMatrizDto: {
+            clave: string;
+            unidad: string | null;
+            /** @enum {string} */
+            grupo: "al_corriente" | "atraso";
+            pagadoInicio: string;
+            meses: number[];
+        };
+        MatrizProyeccionDto: {
+            columnas: string[];
+            filas: components["schemas"]["FilaMatrizDto"][];
+        };
+        PrivadaOmitidaDto: {
+            /** @enum {string} */
+            motivo: "SIN_TARIFA";
+            privadaId: string;
+            nombre: string;
+        };
+        ProyeccionDto: {
+            corridaId: string;
+            /** @enum {string} */
+            alcance: "privada" | "todas";
+            privadas: components["schemas"]["ProyeccionPrivadaDto"][];
+            total: components["schemas"]["TotalHorizonteDto"][] | null;
+            matriz: components["schemas"]["MatrizProyeccionDto"] | null;
+            omitidas: components["schemas"]["PrivadaOmitidaDto"][];
+            supuestos: string[];
+        };
+        FilaHistorialProyeccionDto: {
+            corridaId: string;
+            fechaCorrida: string;
+            corridaEn: string;
+            mesObjetivo: string;
+            horizonte: number;
+            xCentavos: number;
+            yCentavos: number | null;
+            zCentavos: number;
+            probableCentavos: number;
+            estimadoCentavos: number;
+            rangoMinCentavos: number;
+            rangoMaxCentavos: number;
+            confianzaDecimas: number;
+            /** @enum {string} */
+            etiqueta: "baja" | "alta" | "media";
+            realCentavos: number | null;
+            periodoCerrado: boolean;
+        };
+        HistorialProyeccionesDto: {
+            desde: string;
+            hasta: string;
+            filas: components["schemas"]["FilaHistorialProyeccionDto"][];
         };
     };
     responses: never;
@@ -3877,7 +4474,7 @@ export interface operations {
     ImportacionController_vistaPrevia_v1: {
         parameters: {
             query?: {
-                hoja?: "Calles" | "Titulares" | "Vehiculos" | "Tags";
+                hoja?: "Calles" | "Titulares" | "Vehiculos" | "Tags" | "Historial";
             };
             header?: never;
             path?: never;
@@ -4277,6 +4874,249 @@ export interface operations {
         };
         responses: {
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GastosController_listar_v1: {
+        parameters: {
+            query?: {
+                dia?: string;
+                estado?: "registrado" | "cancelado";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaGastosDto"];
+                };
+            };
+        };
+    };
+    GastosController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearGastoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GastoDto"];
+                };
+            };
+        };
+    };
+    GastosController_solicitarCancelacion_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SolicitarCancelacionGastoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelacionSolicitadaDto"];
+                };
+            };
+        };
+    };
+    CierresController_dia_v1: {
+        parameters: {
+            query?: {
+                fecha?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CierreDiaDto"];
+                };
+            };
+        };
+    };
+    CierresController_cerrar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CerrarDiaDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CierreDiaDto"];
+                };
+            };
+        };
+    };
+    CierresController_ajustar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AjusteCierreDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CierreDiaDto"];
+                };
+            };
+        };
+    };
+    ReportesController_cierre_v1: {
+        parameters: {
+            query?: {
+                fecha?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReporteCierreDto"];
+                };
+            };
+        };
+    };
+    ReportesController_pdf_v1: {
+        parameters: {
+            query?: {
+                fecha?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProyeccionesController_correr_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrerProyeccionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProyeccionDto"];
+                };
+            };
+        };
+    };
+    ProyeccionesController_historial_v1: {
+        parameters: {
+            query?: {
+                desde?: string;
+                hasta?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistorialProyeccionesDto"];
+                };
+            };
+        };
+    };
+    ProyeccionesController_pdf_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                corridaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

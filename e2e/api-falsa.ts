@@ -1,4 +1,6 @@
 import type { Page, Route } from '@playwright/test'
+import type { components } from '../src/api/tipos'
+import { reporteF1 } from './reporte-f1'
 
 // API simulada para las E2E del shell: responde con la forma del contrato de keyloop-api (T-5),
 // con las personas del escenario ficticio F1. No toca una API real ni una base de datos.
@@ -75,6 +77,44 @@ export function fichaDeMaria(): Ficha {
   }
 }
 
+type Resumen = components['schemas']['ResumenImportacionDto']
+type HistorialResumen = components['schemas']['HistorialResumenDto']
+
+/** Hoja Historial de la spec 015 (frame 01): agregados por celda con los 7 motivos de omisión, sin filas ni datos personales. */
+export function historialDemo(cambios: Partial<HistorialResumen> = {}): HistorialResumen {
+  return {
+    rango: { desde: '2022-03', hasta: '2026-11' },
+    arranque: { mes: '2026-10', tickets: 37 },
+    hastaGuardado: '2026-09',
+    diaInicio: 1,
+    zonaHoraria: 'America/Monterrey',
+    nuevas: 1284,
+    actualizadas: 37,
+    aCero: 5,
+    sinCambios: 912,
+    omitidas: { traslape: 74, tagInexistente: 4, valorInvalido: 1, anteriorA2022: 2, tagRepetido: 3, tagInvalido: 1, mesInvalido: 1 },
+    tagsInexistentes: ['90004417'],
+    tagsInexistentesTotal: 1,
+    ...cambios,
+  }
+}
+
+/** Vista previa (POST /importaciones) con la forma de ResumenImportacionDto; sin `historial` si no se pasa. */
+export function vistaPreviaImportacion(cambios: Partial<Resumen> = {}): Resumen {
+  return {
+    id: 'imp-015',
+    conteos: { nuevas: 0, actualizadas: 0, sinCambios: 0, conError: 0, conAdvertencia: 0, conservados: 0 },
+    errores: [],
+    advertencias: [],
+    unidadesNuevas: [],
+    noNormalizadas: [],
+    tags: [],
+    titularesNuevos: 0,
+    diferenciasEstatus: { porTag: 0, totales: { excel: {}, keyloop: {} } },
+    ...cambios,
+  }
+}
+
 /** Como `periodoDe` de keyloop-api@dbf4083 (core/meses.ts): el mes de `hoy − (D − 1)` días. */
 export function periodoDe(hoy: string, diaInicio: number): string {
   const f = new Date(`${hoy}T00:00:00Z`)
@@ -82,10 +122,62 @@ export function periodoDe(hoy: string, diaInicio: number): string {
   return f.toISOString().slice(0, 7)
 }
 
+/** El día siguiente de una fecha AAAA-MM-DD (aritmética en UTC). */
+const siguiente = (f: string) => new Date(Date.parse(`${f}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+
 const IVA_BP = 1600
 const aIndice = (mes: string) => Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7)) - 1
 const deIndice = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
 const PRECIO_MES = 9000
+
+/** Un gasto de la API simulada: el `GastoDto` más el día local, la llave de idempotencia y la solicitud de cancelación abierta. */
+export interface GastoFalso {
+  id: string
+  folio: number
+  montoCentavos: number
+  concepto: string
+  autorizo: string | null
+  estado: 'registrado' | 'cancelado'
+  registradoPor: { id: string; nombre: string }
+  creadoEn: string
+  cancelacion: { en: string; solicitadaPor: { id: string; nombre: string }; autorizoPor: { id: string; nombre: string }; motivo: string } | null
+  dia: string
+  llave?: string
+  solicitud?: { por: { id: string; nombre: string }; motivo: string; en: string }
+}
+
+type PersonaRef = { id: string; nombre: string }
+type DiaSinCerrarFalso = { fecha: string; efectivoCentavos: number; gastosCentavos: number; netoCentavos: number }
+
+/** Spec 011: un cierre de la API simulada, con su snapshot (las cifras de `CierreDiaDto` de un día cerrado). */
+export interface CierreFalso {
+  id: string
+  fecha: string
+  saldoInicial: { centavos: number; origen: 'captura' | 'arrastre'; desdeCierre: string | null; diasSinCerrar: DiaSinCerrarFalso[] }
+  efectivoCobradoCentavos: number
+  gastosEfectivoCentavos: number
+  ticketsEfectivo: number
+  gastosRegistrados: number
+  gastosCancelados: number
+  contadoCentavos: number
+  retiroBancoCentavos: number
+  ajusteSaldoCentavos: number
+  observaciones: string | null
+  cerradoPor: PersonaRef
+  cerradoEn: string
+  ajuste: { motivo: string; solicitadoPor: PersonaRef; autorizoPor: PersonaRef; en: string } | null
+}
+
+/** D-12: un movimiento posterior al cierre, como `MovimientoPosteriorDto`. */
+export interface MovimientoFalso {
+  tipo: 'ticket_anulado' | 'ticket_cobrado' | 'gasto_cancelado'
+  folio: number
+  metodo: 'efectivo' | 'tarjeta' | 'transferencia' | null
+  montoCentavos: number
+  en: string
+  hora: string
+  efectoCentavos: number
+}
 
 export class ApiFalsa {
   persona: Persona | null = null
@@ -108,6 +200,8 @@ export class ApiFalsa {
   editados: unknown[] = []
   /** Lo que responde POST /importaciones (la vista previa). */
   importacion: unknown = null
+  /** Ids recibidos por POST /importaciones/:id/confirmar, en orden. */
+  importacionesConfirmadas: string[] = []
   /** Cada petición a la API, como "GET /api/v1/...", para comprobar que una pantalla no pidió nada. */
   peticiones: string[] = []
   /** Cuerpos recibidos por POST /tickets. */
@@ -126,6 +220,8 @@ export class ApiFalsa {
   nombreDeCobro: string | null = null
   /** Estados de cobranza de los TAGs de la propuesta (tm1, tm2, tm3); `null` es MOROSO y SUSPENDER. Los OK traen el mes siguiente. */
   estadosDePropuesta: string[] | null = null
+  /** Titular que no es residente: la API real manda `anualidad: null` en cada renglón de la propuesta (cobro.service.ts). */
+  sinAnualidad = false
   /** Ticket 't0' anulado, con quién lo pidió y quién lo autorizó. */
   t0Anulado = false
   /** Lo que responde GET /titulares/sin-telefono (003, REQ-16). */
@@ -188,6 +284,38 @@ export class ApiFalsa {
   pagadoCasa: string | null = '2026-11'
   /** Cuerpos recibidos por POST /cobro/vista-previa, en orden. */
   borradores: Record<string, unknown>[] = []
+  /**
+   * Spec 010 (contrato keyloop-api@395fa03): gastos en efectivo. `dia` es el día local de la privada (por omisión `hoyPrivada`);
+   * `solicitud` es la cancelación pendiente (D-1: siempre por solicitud), con quién la pidió y su motivo.
+   */
+  gastos: GastoFalso[] = []
+  /** Si es true, POST /gastos responde 409 DIA_CERRADO (D-6). */
+  diaCerrado = false
+  /** Cuerpos y llaves de POST /gastos, y cuerpos de POST /gastos/:id/solicitar-cancelacion, en orden. */
+  altasGasto: { cuerpo: Record<string, unknown>; llave: string | undefined }[] = []
+  cancelacionesGasto: { id: string; cuerpo: Record<string, unknown> }[] = []
+  /**
+   * Spec 012 (contrato keyloop-api@fe4360f): lo que responde GET /reportes/cierre para cualquier día válido. Por omisión, el
+   * reporte F1 del frame 14; `reporteF1Vacio()` es el del frame 15. `null` responde 500.
+   */
+  reporteCierre: Record<string, unknown> | null = reporteF1()
+  /** Si no es null, GET /reportes/cierre/pdf responde este error en vez del PDF. */
+  fallaPdfReporte: { estado: number; cuerpo: Record<string, unknown> } | null = null
+  /** Fechas pedidas a GET /reportes/cierre/pdf, en orden. */
+  pdfsReporte: string[] = []
+  /**
+   * Spec 011 (contrato keyloop-api@fe4360f, `cierres.service.ts`): cierres de caja de la privada activa. `cobrosEfectivo` es el
+   * efectivo cobrado (tickets vigentes) por día local; los gastos salen de `gastos`. `movimientos` son los posteriores al cierre de
+   * cada fecha. `ajustePendiente` es la solicitud `cierre_ajuste` abierta (siempre del último cierre).
+   */
+  cierres: CierreFalso[] = []
+  cobrosEfectivo: Record<string, { centavos: number; tickets: number }> = {}
+  movimientos: Record<string, MovimientoFalso[]> = {}
+  ajustePendiente: { cierreId: string; ajusteCentavos: number; motivo: string; por: PersonaRef; en: string } | null = null
+  /** Cuerpos de POST /cierres y de POST /cierres/:id/ajuste, en orden. */
+  cierresRecibidos: Record<string, unknown>[] = []
+  ajustesRecibidos: { id: string; cuerpo: Record<string, unknown> }[] = []
+
   /** `sin_cobro_desde` de cada TAG convertido (la vista no lo expone; sirve para el adeudo anterior). */
   private sinCobroDesde = new Map<string, string>()
 
@@ -344,9 +472,21 @@ export class ApiFalsa {
       }
       const titulares = this.titularesApi(ruta, url.pathname, metodo)
       if (titulares) return titulares
+      const cierres = this.cierresApi(ruta, url, metodo)
+      if (cierres) return cierres
+      const gastos = this.gastosApi(ruta, url, metodo)
+      if (gastos) return gastos
+      const reporte = this.reporteApi(ruta, url, metodo)
+      if (reporte) return reporte
       const caja = this.cajaApi(ruta, url, metodo)
       if (caja) return caja
       if (url.pathname === '/api/v1/importaciones' && metodo === 'POST' && this.importacion) return this.json(ruta, 200, this.importacion)
+      const confirmada = /^\/api\/v1\/importaciones\/([^/]+)\/confirmar$/.exec(url.pathname)
+      if (confirmada && metodo === 'POST' && this.importacion) {
+        // Como keyloop-api: ConfirmadaDto trae solo los conteos de filas; el historial no viene (D-11 de la spec 015).
+        this.importacionesConfirmadas.push(confirmada[1])
+        return this.json(ruta, 201, { id: confirmada[1], estado: 'confirmada', conteos: (this.importacion as Resumen).conteos })
+      }
       return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
     })
   }
@@ -565,6 +705,269 @@ export class ApiFalsa {
     return this.json(ruta, 200, f)
   }
 
+  private gastoDto(g: GastoFalso) {
+    const { id, folio, montoCentavos, concepto, autorizo, estado, registradoPor, creadoEn, cancelacion, solicitud } = g
+    return { id, folio, montoCentavos, concepto, autorizo, estado, registradoPor, creadoEn, cancelacion, solicitudCancelacionId: estado === 'registrado' && solicitud ? `sg-${id}` : null }
+  }
+
+  /** Como `solicitudes.service` (D-1): `dos_personas` y lo que registró un supervisor lo autoriza un administrador. */
+  private solicitudesDeGasto(soloPendientes: boolean, mias: boolean) {
+    const p = this.persona!
+    return this.gastos
+      .filter((g) => g.solicitud && (!soloPendientes || g.estado === 'registrado') && (!mias || g.solicitud.por.id === p.id))
+      .map((g) => {
+        const sol = g.solicitud!
+        const registro = Object.values(PERSONAS).find((x) => x.id === g.registradoPor.id)
+        const autorizable = p.rol !== 'cajero' && p.id !== sol.por.id && p.id !== g.registradoPor.id && (registro?.rol !== 'supervisor' || p.rol === 'administrador')
+        return {
+          id: `sg-${g.id}`, tipo: 'gasto_cancelacion', estado: g.estado === 'cancelado' ? 'aprobada' : 'pendiente', ticketId: null, ticketFolio: null, tagId: null, tagNumero: null, ticketEstado: null,
+          montoCentavos: null, motivo: sol.motivo, descuento: null, gasto: { id: g.id, folio: g.folio, montoCentavos: g.montoCentavos, concepto: g.concepto, estado: g.estado },
+          solicitadaPor: sol.por, regresos: [], autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: sol.en,
+        }
+      })
+  }
+
+  /**
+   * Spec 012: GET /reportes/cierre y /reportes/cierre/pdf con las reglas de keyloop-api@fe4360f (reportes.service.ts): permiso
+   * `reporte.cierre` (el cajero recibe 403, D-14), 400 si la fecha no es AAAA-MM-DD y 422 FECHA_FUTURA después de hoy.
+   */
+  private reporteApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
+    if (metodo !== 'GET' || (url.pathname !== '/api/v1/reportes/cierre' && url.pathname !== '/api/v1/reportes/cierre/pdf')) return undefined
+    if (this.persona!.rol === 'cajero') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+    const fecha = url.searchParams.get('fecha') ?? this.hoyPrivada
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+      return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos: [{ campo: 'fecha', codigo: 'matches', mensaje: 'La fecha va como AAAA-MM-DD.' }] })
+    }
+    if (fecha > this.hoyPrivada) return this.json(ruta, 422, { codigo: 'FECHA_FUTURA', mensaje: 'No se puede consultar un día futuro.', detalles: { fecha, hoy: this.hoyPrivada } })
+    if (url.pathname.endsWith('/pdf')) {
+      this.pdfsReporte.push(fecha)
+      if (this.fallaPdfReporte) return this.json(ruta, this.fallaPdfReporte.estado, this.fallaPdfReporte.cuerpo)
+      return ruta.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'Content-Disposition': `attachment; filename="reporte-cierre-demo-norte-${fecha}.pdf"` }, body: '%PDF-1.4\n%%EOF' })
+    }
+    if (!this.reporteCierre) return this.json(ruta, 500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' })
+    return this.json(ruta, 200, { ...this.reporteCierre, fecha, hoy: this.hoyPrivada })
+  }
+
+  /** Spec 010: POST/GET /gastos y POST /gastos/:id/solicitar-cancelacion, con las reglas de keyloop-api@395fa03 (gastos.service.ts). */
+  private gastosApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
+    const req = ruta.request()
+    const p = this.persona!
+    if (url.pathname === '/api/v1/gastos' && metodo === 'GET') {
+      const dia = url.searchParams.get('dia') ?? this.hoyPrivada
+      const items = this.gastos.filter((g) => g.dia === dia && (p.rol !== 'cajero' || g.registradoPor.id === p.id)).sort((a, b) => a.folio - b.folio)
+      return this.json(ruta, 200, { dia, totalCentavos: items.filter((g) => g.estado === 'registrado').reduce((t, g) => t + g.montoCentavos, 0), items: items.map((g) => this.gastoDto(g)) })
+    }
+    if (url.pathname === '/api/v1/gastos' && metodo === 'POST') {
+      const cuerpo = req.postDataJSON() as { montoCentavos: number; concepto: string; autorizo?: string }
+      const llave = req.headers()['idempotency-key']
+      this.altasGasto.push({ cuerpo, llave })
+      if (!llave) return this.error400(ruta, 'Idempotency-Key', 'Falta la cabecera Idempotency-Key (hasta 100 caracteres).')
+      const previo = this.gastos.find((g) => g.llave === llave)
+      if (previo) return this.json(ruta, 201, this.gastoDto(previo))
+      if (!(cuerpo.montoCentavos > 0)) return this.json(ruta, 422, { codigo: 'MONTO_INVALIDO', mensaje: 'El monto del gasto debe ser mayor que cero.' })
+      if (!cuerpo.concepto?.trim()) return this.json(ruta, 422, { codigo: 'CONCEPTO_REQUERIDO', mensaje: 'El gasto necesita un concepto.' })
+      if (this.diaCerrado || this.cierres.some((c) => c.fecha === this.hoyPrivada)) return this.json(ruta, 409, { codigo: 'DIA_CERRADO', mensaje: 'La caja de este día ya se cerró: no se pueden capturar más gastos.', detalles: { dia: this.hoyPrivada } })
+      const g: GastoFalso = {
+        id: `g${this.gastos.length + 1}`, folio: Math.max(0, ...this.gastos.map((x) => x.folio)) + 1, montoCentavos: cuerpo.montoCentavos, concepto: cuerpo.concepto.trim(),
+        autorizo: cuerpo.autorizo?.trim() || null, estado: 'registrado', registradoPor: { id: p.id, nombre: p.nombre }, creadoEn: `${this.hoyPrivada}T23:00:00.000Z`,
+        cancelacion: null, dia: this.hoyPrivada, llave,
+      }
+      this.gastos.push(g)
+      return this.json(ruta, 201, this.gastoDto(g))
+    }
+    const cancelar = /^\/api\/v1\/gastos\/([^/]+)\/solicitar-cancelacion$/.exec(url.pathname)
+    if (cancelar && metodo === 'POST') {
+      const cuerpo = req.postDataJSON() as { motivo?: string }
+      this.cancelacionesGasto.push({ id: cancelar[1]!, cuerpo })
+      const g = this.gastos.find((x) => x.id === cancelar[1] && (p.rol !== 'cajero' || x.registradoPor.id === p.id))
+      if (!g) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
+      if (!cuerpo.motivo?.trim()) return this.json(ruta, 422, { codigo: 'MOTIVO_REQUERIDO', mensaje: 'La cancelación necesita un motivo.' })
+      if (g.estado !== 'registrado') return this.json(ruta, 422, { codigo: 'GASTO_NO_CANCELABLE', mensaje: 'Ese gasto ya está cancelado.' })
+      if (g.solicitud) return this.json(ruta, 409, { codigo: 'SOLICITUD_PENDIENTE', mensaje: 'Ese gasto ya tiene una solicitud de cancelación pendiente.' })
+      g.solicitud = { por: { id: p.id, nombre: p.nombre }, motivo: cuerpo.motivo.trim(), en: `${this.hoyPrivada}T23:30:00.000Z` }
+      return this.json(ruta, 200, { solicitudId: `sg-${g.id}` })
+    }
+    const aprobar = /^\/api\/v1\/solicitudes\/sg-([^/]+)\/aprobar$/.exec(url.pathname)
+    if (aprobar && metodo === 'POST') {
+      const g = this.gastos.find((x) => x.id === aprobar[1])
+      const sol = this.solicitudesDeGasto(true, false).find((x) => x.id === `sg-${aprobar[1]}`)
+      if (!g || !sol) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
+      if (!sol.autorizable) return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      this.aprobadas.push(sol.id)
+      g.estado = 'cancelado'
+      g.cancelacion = { en: `${this.hoyPrivada}T23:45:00.000Z`, solicitadaPor: g.solicitud!.por, autorizoPor: { id: p.id, nombre: p.nombre }, motivo: g.solicitud!.motivo }
+      return this.json(ruta, 200, {})
+    }
+    return undefined
+  }
+
+  // --- Spec 011: cierres de caja, con las reglas de keyloop-api@fe4360f (cierres.service.ts y core/cierre.ts) ---
+
+  private ordenados() {
+    return [...this.cierres].sort((a, b) => a.fecha.localeCompare(b.fecha))
+  }
+
+  private gastosDelDia(dia: string) {
+    const del = this.gastos.filter((g) => g.dia === dia)
+    const registrados = del.filter((g) => g.estado === 'registrado')
+    return { centavos: registrados.reduce((t, g) => t + g.montoCentavos, 0), registrados: registrados.length, cancelados: del.length - registrados.length }
+  }
+
+  private cifrasDe(c: CierreFalso) {
+    const esperado = c.saldoInicial.centavos + c.efectivoCobradoCentavos - c.gastosEfectivoCentavos
+    const saldoCalculado = esperado - c.retiroBancoCentavos
+    return { esperado, diferencia: c.contadoCentavos - esperado, saldoCalculado, saldoAContinuar: saldoCalculado + c.ajusteSaldoCentavos }
+  }
+
+  /** D-2: saldo a continuar del cierre más el neto de cada día sin cerrar con movimientos entre ese cierre y `dia`. */
+  private arrastre(desde: CierreFalso, dia: string): CierreFalso['saldoInicial'] {
+    const fechas = new Set([...Object.keys(this.cobrosEfectivo), ...this.gastos.map((g) => g.dia)])
+    const dias = [...fechas].filter((f) => f > desde.fecha && f < dia).sort().map((fecha) => {
+      const efectivoCentavos = this.cobrosEfectivo[fecha]?.centavos ?? 0
+      const gastosCentavos = this.gastosDelDia(fecha).centavos
+      return { fecha, efectivoCentavos, gastosCentavos, netoCentavos: efectivoCentavos - gastosCentavos }
+    }).filter((x) => x.efectivoCentavos || x.gastosCentavos)
+    return { centavos: this.cifrasDe(desde).saldoAContinuar + dias.reduce((t, x) => t + x.netoCentavos, 0), origen: 'arrastre', desdeCierre: desde.fecha, diasSinCerrar: dias }
+  }
+
+  private pendienteDto() {
+    const a = this.ajustePendiente
+    const c = a && this.cierres.find((x) => x.id === a.cierreId)
+    return a && c ? { solicitudId: `sa-${c.id}`, cierreId: c.id, cierreFecha: c.fecha, ajusteCentavos: a.ajusteCentavos } : null
+  }
+
+  /** API-1: `GET /cierres/dia`. */
+  private cierreDia(dia: string) {
+    const orden = this.ordenados()
+    const ultimo = orden.at(-1) ?? null
+    const base = { fecha: dia, hoy: this.hoyPrivada, ultimoCierreFecha: ultimo?.fecha ?? null, primerCierreFecha: orden[0]?.fecha ?? null }
+    const c = orden.find((x) => x.fecha === dia)
+    if (c) {
+      const k = this.cifrasDe(c)
+      const movimientos = this.movimientos[dia] ?? []
+      const efecto = movimientos.reduce((t, m) => t + m.efectoCentavos, 0)
+      const pendiente = this.pendienteDto()
+      return {
+        ...base, estado: 'cerrado', requiereSaldoInicial: false, saldoInicial: c.saldoInicial, efectivoCobradoCentavos: c.efectivoCobradoCentavos,
+        gastosEfectivoCentavos: c.gastosEfectivoCentavos, esperadoCentavos: k.esperado, ticketsEfectivo: c.ticketsEfectivo, gastosRegistrados: c.gastosRegistrados,
+        gastosCancelados: c.gastosCancelados,
+        cierre: {
+          id: c.id, fecha: c.fecha, contadoCentavos: c.contadoCentavos, diferenciaCentavos: k.diferencia, retiroBancoCentavos: c.retiroBancoCentavos,
+          saldoCalculadoCentavos: k.saldoCalculado, ajusteSaldoCentavos: c.ajusteSaldoCentavos, saldoAContinuarCentavos: k.saldoAContinuar,
+          observaciones: c.observaciones, cerradoPor: c.cerradoPor, cerradoEn: c.cerradoEn, ajuste: c.ajuste,
+        },
+        movimientosPosteriores: movimientos, efectoPosteriorCentavos: efecto, saldoConMovimientosCentavos: k.saldoCalculado + efecto,
+        ajustePendiente: pendiente?.cierreId === c.id ? pendiente : null, esUltimoCierre: ultimo?.id === c.id,
+      }
+    }
+    const cobros = this.cobrosEfectivo[dia] ?? { centavos: 0, tickets: 0 }
+    const g = this.gastosDelDia(dia)
+    const fueraDeOrden = ultimo !== null && ultimo.fecha > dia
+    const desde = fueraDeOrden ? orden.filter((x) => x.fecha < dia).at(-1) ?? null : ultimo
+    const saldoInicial = desde ? this.arrastre(desde, dia) : null
+    return {
+      ...base, estado: fueraDeOrden ? 'fueraDeOrden' : 'abierto', requiereSaldoInicial: ultimo === null, saldoInicial,
+      efectivoCobradoCentavos: cobros.centavos, gastosEfectivoCentavos: g.centavos,
+      esperadoCentavos: saldoInicial ? saldoInicial.centavos + cobros.centavos - g.centavos : null,
+      ticketsEfectivo: cobros.tickets, gastosRegistrados: g.registrados, gastosCancelados: g.cancelados, cierre: null, movimientosPosteriores: [],
+      efectoPosteriorCentavos: 0, saldoConMovimientosCentavos: null, ajustePendiente: !fueraDeOrden && ultimo ? this.pendienteDto() : null, esUltimoCierre: false,
+    }
+  }
+
+  /** `cierre_ajuste` (API-4): lo autoriza solo un administrador distinto de quien lo pidió (D-T5). */
+  private solicitudesDeCierre(mias: boolean) {
+    const p = this.persona!
+    const a = this.ajustePendiente
+    const c = a && this.cierres.find((x) => x.id === a.cierreId)
+    if (!a || !c || (mias && a.por.id !== p.id)) return []
+    return [{
+      id: `sa-${c.id}`, tipo: 'cierre_ajuste', estado: 'pendiente', ticketId: null, ticketFolio: null, tagId: null, tagNumero: null, ticketEstado: null,
+      montoCentavos: a.ajusteCentavos, motivo: a.motivo, descuento: null, gasto: null,
+      cierreAjuste: { cierreId: c.id, cierreFecha: c.fecha, saldoCalculadoCentavos: this.cifrasDe(c).saldoCalculado, ajusteCentavos: a.ajusteCentavos },
+      solicitadaPor: a.por, regresos: [], autorizable: p.rol === 'administrador' && p.id !== a.por.id, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: a.en,
+    }]
+  }
+
+  private aplicarAjuste(c: CierreFalso, ajusteCentavos: number, motivo: string, por: PersonaRef, autorizo: PersonaRef) {
+    c.ajusteSaldoCentavos = ajusteCentavos
+    c.ajuste = { motivo, solicitadoPor: por, autorizoPor: autorizo, en: `${this.hoyPrivada}T23:50:00.000Z` }
+  }
+
+  /** Spec 011: GET /cierres/dia, POST /cierres (201), POST /cierres/:id/ajuste (201) y la aprobación del `cierre_ajuste`. */
+  private cierresApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
+    const req = ruta.request()
+    const p = this.persona!
+    const yo = { id: p.id, nombre: p.nombre }
+    const sinPermiso = () => this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+    if (url.pathname === '/api/v1/cierres/dia' && metodo === 'GET') {
+      if (p.rol === 'cajero') return sinPermiso()
+      const dia = url.searchParams.get('fecha') ?? this.hoyPrivada
+      if (dia > this.hoyPrivada) return this.json(ruta, 422, { codigo: 'FECHA_FUTURA', mensaje: 'No se puede consultar ni cerrar un día futuro.' })
+      return this.json(ruta, 200, this.cierreDia(dia))
+    }
+    if (url.pathname === '/api/v1/cierres' && metodo === 'POST') {
+      const b = req.postDataJSON() as { fecha: string; esperadoCentavos: number; contadoCentavos: number; retiroBancoCentavos: number; observaciones?: string; saldoInicialCentavos?: number }
+      this.cierresRecibidos.push(b)
+      if (p.rol === 'cajero') return sinPermiso()
+      if (this.cierres.some((c) => c.fecha === b.fecha)) return this.json(ruta, 409, { codigo: 'DIA_CERRADO', mensaje: 'Ese día ya está cerrado.' })
+      const ultimo = this.ordenados().at(-1) ?? null
+      if (b.fecha > this.hoyPrivada) return this.json(ruta, 422, { codigo: 'FECHA_FUTURA', mensaje: 'No se puede cerrar un día futuro.' })
+      if (ultimo && b.fecha < ultimo.fecha) return this.json(ruta, 409, { codigo: 'CIERRE_FUERA_DE_ORDEN', mensaje: 'Los cierres van en orden: ya hay un cierre posterior a ese día.' })
+      if (this.ajustePendiente) return this.json(ruta, 409, { codigo: 'AJUSTE_PENDIENTE', mensaje: 'El ajuste de saldo del último cierre espera la autorización de un administrador; no se puede cerrar este día todavía.' })
+      let saldoInicial: CierreFalso['saldoInicial']
+      if (!ultimo) {
+        if (p.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'El primer cierre lo hace un administrador, porque hay que capturar el saldo inicial.', detalles: { rolRequerido: ['administrador'] } })
+        if (b.saldoInicialCentavos === undefined) return this.json(ruta, 422, { codigo: 'SALDO_INICIAL_REQUERIDO', mensaje: 'Es el primer cierre: captura el saldo inicial de la caja.' })
+        saldoInicial = { centavos: b.saldoInicialCentavos, origen: 'captura', desdeCierre: null, diasSinCerrar: [] }
+      } else {
+        if (b.saldoInicialCentavos !== undefined) return this.json(ruta, 422, { codigo: 'SALDO_INICIAL_NO_APLICA', mensaje: 'El saldo inicial se arrastra del cierre anterior; solo se captura en el primer cierre.' })
+        saldoInicial = this.arrastre(ultimo, b.fecha)
+      }
+      const cobros = this.cobrosEfectivo[b.fecha] ?? { centavos: 0, tickets: 0 }
+      const g = this.gastosDelDia(b.fecha)
+      const esperado = saldoInicial.centavos + cobros.centavos - g.centavos
+      if (esperado !== b.esperadoCentavos) {
+        return this.json(ruta, 409, { codigo: 'CIFRAS_CAMBIARON', mensaje: 'Entraron movimientos mientras revisabas. Revisa las cifras nuevas antes de cerrar.', detalles: { esperadoCentavos: esperado, declaradoCentavos: b.esperadoCentavos } })
+      }
+      if (b.retiroBancoCentavos > b.contadoCentavos) return this.json(ruta, 422, { codigo: 'RETIRO_MAYOR_QUE_CONTADO', mensaje: 'El retiro al banco no puede ser mayor que el efectivo contado.' })
+      const observaciones = b.observaciones?.trim() || null
+      if (b.contadoCentavos !== esperado && !observaciones) return this.json(ruta, 422, { codigo: 'OBSERVACIONES_REQUERIDAS', mensaje: 'Escribe observaciones: el efectivo contado no coincide con el esperado.' })
+      this.cierres.push({
+        id: `c-${b.fecha}`, fecha: b.fecha, saldoInicial, efectivoCobradoCentavos: cobros.centavos, gastosEfectivoCentavos: g.centavos, ticketsEfectivo: cobros.tickets,
+        gastosRegistrados: g.registrados, gastosCancelados: g.cancelados, contadoCentavos: b.contadoCentavos, retiroBancoCentavos: b.retiroBancoCentavos,
+        ajusteSaldoCentavos: 0, observaciones, cerradoPor: yo, cerradoEn: `${siguiente(b.fecha)}T03:03:00.000Z`, ajuste: null,
+      })
+      return this.json(ruta, 201, this.cierreDia(b.fecha))
+    }
+    const ajuste = /^\/api\/v1\/cierres\/([^/]+)\/ajuste$/.exec(url.pathname)
+    if (ajuste && metodo === 'POST') {
+      const b = req.postDataJSON() as { ajusteCentavos: number; motivo?: string }
+      this.ajustesRecibidos.push({ id: ajuste[1]!, cuerpo: b })
+      if (p.rol === 'cajero') return sinPermiso()
+      const c = this.cierres.find((x) => x.id === ajuste[1])
+      if (!c) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
+      if (!b.motivo?.trim()) return this.json(ruta, 422, { codigo: 'MOTIVO_REQUERIDO', mensaje: 'Escribe el motivo del ajuste de saldo.' })
+      if (this.ordenados().at(-1)?.id !== c.id) return this.json(ruta, 409, { codigo: 'NO_ES_ULTIMO_CIERRE', mensaje: 'Solo se ajusta el último cierre.' })
+      if (b.ajusteCentavos === c.ajusteSaldoCentavos) return this.json(ruta, 422, { codigo: 'AJUSTE_SIN_CAMBIO', mensaje: 'Es igual al saldo a continuar actual: no hay nada que cambiar.' })
+      if (this.ajustePendiente) return this.json(ruta, 409, { codigo: 'SOLICITUD_PENDIENTE', mensaje: 'Este cierre ya tiene un ajuste de saldo pendiente de autorizar.' })
+      if (p.rol === 'administrador') this.aplicarAjuste(c, b.ajusteCentavos, b.motivo.trim(), yo, yo)
+      else this.ajustePendiente = { cierreId: c.id, ajusteCentavos: b.ajusteCentavos, motivo: b.motivo.trim(), por: yo, en: `${this.hoyPrivada}T23:40:00.000Z` }
+      return this.json(ruta, 201, this.cierreDia(c.fecha))
+    }
+    const aprobar = /^\/api\/v1\/solicitudes\/sa-([^/]+)\/aprobar$/.exec(url.pathname)
+    if (aprobar && metodo === 'POST') {
+      const sol = this.solicitudesDeCierre(false)[0]
+      const c = this.cierres.find((x) => x.id === aprobar[1])
+      if (!sol || !c || !this.ajustePendiente) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
+      if (!sol.autorizable) return sinPermiso()
+      this.aprobadas.push(sol.id)
+      this.aplicarAjuste(c, this.ajustePendiente.ajusteCentavos, this.ajustePendiente.motivo, this.ajustePendiente.por, yo)
+      this.ajustePendiente = null
+      return this.json(ruta, 200, {})
+    }
+    return undefined
+  }
+
   /** Caja: configuración, propuesta y vista previa del cobro, tickets, solicitudes y unidad (lo que usa el responsivo). */
   private cajaApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
     const req = ruta.request()
@@ -614,6 +1017,7 @@ export class ApiFalsa {
       return this.json(ruta, 200, fichaDeMaria())
     }
     if (camino === '/api/v1/solicitudes') {
+      const gastos = this.solicitudesDeGasto(url.searchParams.get('estado') === 'pendiente', url.searchParams.get('mias') === 'true')
       const pendientes = url.searchParams.get('estado') === 'pendiente' ? this.solicitudesPendientes : 0
       const items = Array.from({ length: pendientes }, (_, i) => ({
         id: `s${i}`, tipo: this.tipoSolicitud, estado: 'pendiente', ticketId: 't0', ticketFolio: 100, tagId: null, tagNumero: this.tipoSolicitud === 'activacion_reposicion' ? '10000777' : null,
@@ -623,7 +1027,9 @@ export class ApiFalsa {
           : { montoCentavos: null, motivo: 'Cobro duplicado', descuento: null }),
         solicitadaPor: { id: 'u1', nombre: 'caja.norte' }, regresos: this.regresos, autorizable: this.autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-11-28T15:00:00.000Z',
       }))
-      return this.json(ruta, 200, { items, pendientes })
+      // Las de gastos solo existen si el escenario registró gastos: los specs anteriores no las ven.
+      const ajustes = this.solicitudesDeCierre(url.searchParams.get('mias') === 'true')
+      return this.json(ruta, 200, { items: [...ajustes, ...gastos, ...items], pendientes: pendientes + ajustes.length + gastos.filter((g) => g.estado === 'pendiente').length })
     }
     const aprobar = /^\/api\/v1\/solicitudes\/([^/]+)\/aprobar$/.exec(camino)
     if (aprobar && metodo === 'POST') {
@@ -701,7 +1107,7 @@ export class ApiFalsa {
       const renglon = (tagId: string, numero: string, estadoActual: string, desdeMes: string, meses: number) => ({
         tagId, numero, estadoActual, esquema: 'mensual', desdeMes, meses, vigenteHastaSugerida: null, rango: { min: desdeMes, max: '2027-11' },
         // Hoy es nov 2026: la anualidad arranca este mes y, si hay atraso, lo vencido va antes (REQ-59).
-        anualidad: { vencidas: desdeMes < '2026-11' ? { desde: desdeMes, meses: 2 } : null, desde: '2026-11', hasta: '2027-10' },
+        anualidad: this.sinAnualidad ? null : { vencidas: desdeMes < '2026-11' ? { desde: desdeMes, meses: 2 } : null, desde: '2026-11', hasta: '2027-10' },
       })
       const renglones = this.estadosDePropuesta
         ? this.estadosDePropuesta.map((e, i) => renglon(`tm${i + 1}`, `1000000${i + 1}`, e, e === 'OK' ? '2026-12' : '2026-11', 1))

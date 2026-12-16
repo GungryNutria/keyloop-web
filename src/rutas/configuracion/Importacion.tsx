@@ -22,6 +22,8 @@ import { descargarArchivo } from '../../lib/descarga'
 import { formatoMes } from '../../lib/formato'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from './datos'
+import { AvisoCaja, ID_NOTA_CAJA, PanelHistorial } from './PanelHistorial'
+import { agregadoDialogoAmbos, celdasQueEntran, cuerpoDialogoHistorial, esSoloHistorial, modoImportacion, textoBotonImportar, textoFinalHistorial, textoNadaQueImportar, tituloDialogo } from './textosHistorial'
 
 type Resumen = components['schemas']['ResumenImportacionDto']
 type TagImportado = components['schemas']['TagImportadoDto']
@@ -65,6 +67,80 @@ function Conteo({ n, texto, error }: { n: number; texto: string; error?: boolean
   )
 }
 
+function PanelErrores({ resumen }: { resumen: Resumen }) {
+  return (
+    <Panel aria-label={`Errores (${resumen.errores.length})`}>
+      <TituloDeSeccion icono="error" color={colores.error}>{`Errores (${resumen.errores.length}): estas filas no se importan`}</TituloDeSeccion>
+      {resumen.errores.length === 0 && <Typography role="status">Ninguna fila trae errores.</Typography>}
+      {resumen.errores.map((e, i) => (
+        <Box key={i} sx={{ mb: 2 }}>
+          <Typography sx={{ fontWeight: 700 }}>Hoja {e.hoja} · fila {e.fila} · columna {e.columna}</Typography>
+          <Typography>{e.motivo}</Typography>
+        </Box>
+      ))}
+      {resumen.noNormalizadas.length > 0 && (
+        <>
+          <Typography component="h3" sx={{ fontWeight: 700, mt: 2, color: 'error.main' }}>Direcciones que no se pudieron normalizar ({resumen.noNormalizadas.length})</Typography>
+          {resumen.noNormalizadas.map((d, i) => <Typography key={i}>Fila {d.fila} · "{d.direccion}" · {d.motivo}</Typography>)}
+        </>
+      )}
+    </Panel>
+  )
+}
+
+function PanelAdvertencias({ advertencias }: { advertencias: Resumen['advertencias'] }) {
+  return (
+    <Panel aria-label={`Advertencias (${advertencias.length})`}>
+      <TituloDeSeccion icono="advertencia" color={colores.faltaDato}>{`Advertencias (${advertencias.length}): estas filas sí se importan, con el ajuste que dice cada una`}</TituloDeSeccion>
+      {advertencias.length === 0 && <Typography role="status">Ninguna fila trae advertencias.</Typography>}
+      {advertencias.map((w, i) => (
+        <Box key={i} sx={{ mb: 2 }}>
+          <Typography sx={{ fontWeight: 700 }}>Hoja {w.hoja} · fila {w.fila} · columna {w.columna}</Typography>
+          <Typography>{w.motivo}</Typography>
+        </Box>
+      ))}
+    </Panel>
+  )
+}
+
+function PanelUnidades({ unidades }: { unidades: string[] }) {
+  return (
+    <Panel titulo="Unidades">
+      <Typography>{unidades.length === 0 ? 'No se crea ninguna unidad.' : `${unidades.length} ${unidades.length === 1 ? 'unidad nueva' : 'unidades nuevas'}: ${unidades.join(', ')}.`}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>La columna REVISIÓN del archivo, si la trae, se ignora.</Typography>
+    </Panel>
+  )
+}
+
+function PanelTags({ resumen, soloDiferencias, onSoloDiferencias }: { resumen: Resumen; soloDiferencias: boolean; onSoloDiferencias: (v: boolean) => void }) {
+  const tags: TagImportado[] = soloDiferencias ? resumen.tags.filter((t) => t.diferencia) : resumen.tags
+  return (
+    <Panel titulo="TAGs: pagado hasta y estado, Excel contra InnovAccess">
+      <FormControlLabel control={<Checkbox checked={soloDiferencias} onChange={(e) => onSoloDiferencias(e.target.checked)} />} label={`Solo diferencias (${resumen.diferenciasEstatus.porTag})`} />
+      <Box component="table" aria-label="TAGs de la importación" sx={{ width: '100%', borderCollapse: 'collapse', mt: 1, '& th, & td': { textAlign: 'left', py: 0.75, pr: 2 } }}>
+        <thead><tr><th scope="col">TAG</th><th scope="col">Pagado</th><th scope="col">Adm.</th><th scope="col">Excel</th><th scope="col">InnovAccess</th><th scope="col">Diferencia</th></tr></thead>
+        <tbody>
+          {tags.map((t) => (
+            <tr key={t.numero}>
+              <td style={MONO}>{t.numero}</td>
+              <td>
+                {t.pagadoHasta ? formatoMes(t.pagadoHasta) : 'Sin pagos'}
+                {t.accion === 'conservado' && <Conservado />}
+              </td>
+              <td>{ADMIN[t.estadoAdmin] ?? t.estadoAdmin}</td>
+              <td>{t.estatusExcel ?? '—'}</td>
+              <td>{t.estadoKeyloop}</td>
+              <td style={{ fontWeight: t.diferencia ? 700 : 400 }}>{t.estatusExcel === null ? '—' : t.diferencia ? '≠ DIFERENCIA' : t.estadoAdmin !== 'activo' ? 'no se compara' : 'igual'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Total por estado. Excel: {porEstado(resumen.diferenciasEstatus.totales.excel)}. InnovAccess: {porEstado(resumen.diferenciasEstatus.totales.keyloop)}.</Typography>
+      <Typography sx={{ fontWeight: 700, mt: 1 }}>Se importa el estado calculado por InnovAccess. Las diferencias no bloquean la importación. SACAR pasa a SACADO y CANCELAR a CANCELADO.</Typography>
+    </Panel>
+  )
+}
+
 // Captura 14 (T-21) y FX-16: sube un archivo, ve qué pasaría (nada se guarda) y confirma solo las filas válidas.
 export function Importacion({ privada }: { privada: string }) {
   const entrada = useRef<HTMLInputElement>(null)
@@ -89,6 +165,9 @@ export function Importacion({ privada }: { privada: string }) {
   const plantilla = useMutation({ mutationFn: () => descargarArchivo('/api/v1/importaciones/plantilla', 'plantilla-innovaccess.xlsx') })
 
   const validas = resumen ? resumen.conteos.nuevas + resumen.conteos.actualizadas + resumen.conteos.sinCambios : 0
+  // SPEC 015 (D-9): confirmar también con solo celdas del historial que entran (`validas > 0 || historialEntra`).
+  const modo = modoImportacion(validas, resumen?.historial)
+  const puedeImportar = modo !== 'nada'
   const cancelar = () => { setResumen(null); setArchivo(null); setSoloDiferencias(false); setConfirmando(false); subir.reset(); confirmar.reset() }
   const reiniciar = () => { cancelar(); setHecho(null) }
 
@@ -99,17 +178,25 @@ export function Importacion({ privada }: { privada: string }) {
       if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return
       const destino = e.target as HTMLElement
       if (e.key === 'Escape') { e.preventDefault(); cancelar() }
-      else if (e.key === 'Enter' && validas > 0 && !destino.closest('button, a, input, textarea, select')) { e.preventDefault(); setConfirmando(true) }
+      else if (e.key === 'Enter' && puedeImportar && !destino.closest('button, a, input, textarea, select')) { e.preventDefault(); setConfirmando(true) }
     }
     window.addEventListener('keydown', alTeclear)
     return () => window.removeEventListener('keydown', alTeclear)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `cancelar` solo limpia estado local
-  }, [resumen, hecho, validas])
+  }, [resumen, hecho, puedeImportar])
 
   if (hecho) {
     return (
       <Panel titulo="Importación guardada" destacado>
-        <Typography role="status">Se guardaron {hecho.conteos.nuevas} filas nuevas y {hecho.conteos.actualizadas} actualizadas en {privada}. {hecho.conteos.sinCambios} no cambiaron y {resumen?.conteos.conError ?? hecho.conteos.conError} con error no entraron.{hecho.conteos.conservados > 0 && ` ${hecho.conteos.conservados} se conservaron porque tienen cobros en InnovAccess.`}</Typography>
+        {/* ConfirmadaDto no trae el historial (D-11): el mensaje usa el resumen de la vista previa, como unidadesNuevas. */}
+        {resumen?.historial && esSoloHistorial(resumen) ? (
+          <Typography role="status">{textoFinalHistorial(resumen.historial)}</Typography>
+        ) : (
+          <>
+            <Typography role="status">Se guardaron {hecho.conteos.nuevas} filas nuevas y {hecho.conteos.actualizadas} actualizadas en {privada}. {hecho.conteos.sinCambios} no cambiaron y {resumen?.conteos.conError ?? hecho.conteos.conError} con error no entraron.{hecho.conteos.conservados > 0 && ` ${hecho.conteos.conservados} se conservaron porque tienen cobros en InnovAccess.`}</Typography>
+            {resumen?.historial && (modo === 'ambos' || modo === 'historial') && <Typography>{textoFinalHistorial(resumen.historial)}</Typography>}
+          </>
+        )}
         {resumen && resumen.unidadesNuevas.length > 0 && <Typography>Unidades creadas: {resumen.unidadesNuevas.join(', ')}.</Typography>}
         {resumen && resumen.diferenciasEstatus.porTag > 0 && <Typography>Diferencias de ESTATUS: {resumen.diferenciasEstatus.porTag}. Se importó el estado calculado por InnovAccess.</Typography>}
         <Button variant="contained" onClick={reiniciar} sx={{ mt: 3 }}>Importar otro archivo</Button>
@@ -122,6 +209,7 @@ export function Importacion({ privada }: { privada: string }) {
       <Box sx={{ display: 'grid', gap: 3, maxWidth: 720 }}>
         <Panel titulo="Elige el archivo">
           <Typography sx={{ mb: 2 }}>Excel (.xlsx) o CSV con las hojas Calles, Titulares, Vehiculos y Tags de la plantilla. Primero se ve una vista previa: no se guarda nada hasta que confirmes.</Typography>
+          <Typography sx={{ mb: 2 }}>La hoja <Box component="strong" sx={{ fontWeight: 700 }}>Historial</Box> es opcional: trae cuántos meses pagó cada TAG en cada mes desde marzo de 2022 (columnas tag, mes y meses_pagados). Un archivo puede traer solo esa hoja.</Typography>
           <Box sx={{ display: 'flex', gap: 3, alignItems: 'center', flexWrap: 'wrap' }}>
             <Button variant="contained" disabled={subir.isPending} onClick={() => entrada.current?.click()}>Elegir archivo</Button>
             <Button variant="outlined" disabled={plantilla.isPending} onClick={() => plantilla.mutate()}>Descargar la plantilla</Button>
@@ -152,95 +240,57 @@ export function Importacion({ privada }: { privada: string }) {
     )
   }
 
-  const tags: TagImportado[] = soloDiferencias ? resumen.tags.filter((t) => t.diferencia) : resumen.tags
   const c = resumen.conteos
-  const dif = resumen.diferenciasEstatus
+  const h = resumen.historial
+  const soloHistorial = esSoloHistorial(resumen)
+  // Solo historial (frame 02): sin conteos de filas, Unidades ni TAGs; Errores y Advertencias solo si traen algo.
+  const verErrores = !soloHistorial || resumen.errores.length + resumen.noNormalizadas.length > 0
+  const verAdvertencias = !soloHistorial || resumen.advertencias.length > 0
+  const verTags = !soloHistorial && resumen.tags.length > 0
 
   return (
     <>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Archivo: {archivo} · Vista previa: aún no se guardó nada.</Typography>
-      <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', mb: 4 }}>
-        <Conteo n={c.nuevas} texto="filas nuevas" />
-        <Conteo n={c.actualizadas} texto="actualizadas" />
-        <Conteo n={c.sinCambios} texto="sin cambios" />
-        <Conteo n={c.conAdvertencia} texto="con advertencia (sí entran)" />
-        <Conteo n={c.conservados} texto="conservados" />
-        <Conteo n={c.conError} texto="con error (no entran)" error />
-      </Box>
-      <Box sx={{ display: 'grid', gridTemplateColumns: resumen.tags.length ? 'minmax(0, 1fr) minmax(0, 1.2fr)' : 'minmax(0, 1fr)', gap: 4, alignItems: 'start', maxWidth: 1300 }}>
-        <Box sx={{ display: 'grid', gap: 4 }}>
-          <Panel aria-label={`Errores (${resumen.errores.length})`}>
-            <TituloDeSeccion icono="error" color={colores.error}>{`Errores (${resumen.errores.length}): estas filas no se importan`}</TituloDeSeccion>
-            {resumen.errores.length === 0 && <Typography role="status">Ninguna fila trae errores.</Typography>}
-            {resumen.errores.map((e, i) => (
-              <Box key={i} sx={{ mb: 2 }}>
-                <Typography sx={{ fontWeight: 700 }}>Hoja {e.hoja} · fila {e.fila} · columna {e.columna}</Typography>
-                <Typography>{e.motivo}</Typography>
-              </Box>
-            ))}
-            {resumen.noNormalizadas.length > 0 && (
-              <>
-                <Typography component="h3" sx={{ fontWeight: 700, mt: 2, color: 'error.main' }}>Direcciones que no se pudieron normalizar ({resumen.noNormalizadas.length})</Typography>
-                {resumen.noNormalizadas.map((d, i) => <Typography key={i}>Fila {d.fila} · "{d.direccion}" · {d.motivo}</Typography>)}
-              </>
-            )}
-          </Panel>
-          <Panel aria-label={`Advertencias (${resumen.advertencias.length})`}>
-            <TituloDeSeccion icono="advertencia" color={colores.faltaDato}>{`Advertencias (${resumen.advertencias.length}): estas filas sí se importan, con el ajuste que dice cada una`}</TituloDeSeccion>
-            {resumen.advertencias.length === 0 && <Typography role="status">Ninguna fila trae advertencias.</Typography>}
-            {resumen.advertencias.map((w, i) => (
-              <Box key={i} sx={{ mb: 2 }}>
-                <Typography sx={{ fontWeight: 700 }}>Hoja {w.hoja} · fila {w.fila} · columna {w.columna}</Typography>
-                <Typography>{w.motivo}</Typography>
-              </Box>
-            ))}
-          </Panel>
-          <Panel titulo="Unidades">
-            <Typography>{resumen.unidadesNuevas.length === 0 ? 'No se crea ninguna unidad.' : `${resumen.unidadesNuevas.length} ${resumen.unidadesNuevas.length === 1 ? 'unidad nueva' : 'unidades nuevas'}: ${resumen.unidadesNuevas.join(', ')}.`}</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>La columna REVISIÓN del archivo, si la trae, se ignora.</Typography>
-          </Panel>
+      {!soloHistorial && (
+        <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', mb: 4 }}>
+          <Conteo n={c.nuevas} texto="filas nuevas" />
+          <Conteo n={c.actualizadas} texto="actualizadas" />
+          <Conteo n={c.sinCambios} texto="sin cambios" />
+          <Conteo n={c.conAdvertencia} texto="con advertencia (sí entran)" />
+          <Conteo n={c.conservados} texto="conservados" />
+          <Conteo n={c.conError} texto="con error (no entran)" error />
         </Box>
-
-        {resumen.tags.length > 0 && (
-          <Panel titulo="TAGs: pagado hasta y estado, Excel contra InnovAccess">
-            <FormControlLabel control={<Checkbox checked={soloDiferencias} onChange={(e) => setSoloDiferencias(e.target.checked)} />} label={`Solo diferencias (${dif.porTag})`} />
-            <Box component="table" aria-label="TAGs de la importación" sx={{ width: '100%', borderCollapse: 'collapse', mt: 1, '& th, & td': { textAlign: 'left', py: 0.75, pr: 2 } }}>
-              <thead><tr><th scope="col">TAG</th><th scope="col">Pagado</th><th scope="col">Adm.</th><th scope="col">Excel</th><th scope="col">InnovAccess</th><th scope="col">Diferencia</th></tr></thead>
-              <tbody>
-                {tags.map((t) => (
-                  <tr key={t.numero}>
-                    <td style={MONO}>{t.numero}</td>
-                    <td>
-                      {t.pagadoHasta ? formatoMes(t.pagadoHasta) : 'Sin pagos'}
-                      {t.accion === 'conservado' && <Conservado />}
-                    </td>
-                    <td>{ADMIN[t.estadoAdmin] ?? t.estadoAdmin}</td>
-                    <td>{t.estatusExcel ?? '—'}</td>
-                    <td>{t.estadoKeyloop}</td>
-                    <td style={{ fontWeight: t.diferencia ? 700 : 400 }}>{t.estatusExcel === null ? '—' : t.diferencia ? '≠ DIFERENCIA' : t.estadoAdmin !== 'activo' ? 'no se compara' : 'igual'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Box>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Total por estado. Excel: {porEstado(dif.totales.excel)}. InnovAccess: {porEstado(dif.totales.keyloop)}.</Typography>
-            <Typography sx={{ fontWeight: 700, mt: 1 }}>Se importa el estado calculado por InnovAccess. Las diferencias no bloquean la importación. SACAR pasa a SACADO y CANCELAR a CANCELADO.</Typography>
-          </Panel>
-        )}
-      </Box>
+      )}
+      {h && <PanelHistorial historial={h} privada={privada} />}
+      {(verErrores || verAdvertencias) && (
+        <Box sx={{ display: 'grid', gridTemplateColumns: verTags ? 'minmax(0, 1fr) minmax(0, 1.2fr)' : 'minmax(0, 1fr)', gap: 4, alignItems: 'start', maxWidth: 1300 }}>
+          <Box sx={{ display: 'grid', gap: 4 }}>
+            {verErrores && <PanelErrores resumen={resumen} />}
+            {verAdvertencias && <PanelAdvertencias advertencias={resumen.advertencias} />}
+            {!soloHistorial && <PanelUnidades unidades={resumen.unidadesNuevas} />}
+          </Box>
+          {verTags && <PanelTags resumen={resumen} soloDiferencias={soloDiferencias} onSoloDiferencias={setSoloDiferencias} />}
+        </Box>
+      )}
 
       <Box sx={{ display: 'flex', gap: 3, justifyContent: 'flex-end', mt: 4, maxWidth: 1300 }}>
         <Button variant="outlined" onClick={cancelar} sx={{ gap: 2 }}>Cancelar <Tecla>Esc</Tecla></Button>
-        <Button variant="contained" disabled={validas === 0} onClick={() => setConfirmando(true)} sx={{ gap: 2 }}>
-          Importar {validas} {validas === 1 ? 'fila válida' : 'filas válidas'}{c.conAdvertencia > 0 && ` (${c.conAdvertencia} con ${c.conAdvertencia === 1 ? 'advertencia' : 'advertencias'})`} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
+        <Button variant="contained" disabled={!puedeImportar} onClick={() => setConfirmando(true)} sx={{ gap: 2 }} aria-describedby={celdasQueEntran(h) > 0 ? ID_NOTA_CAJA : undefined}>
+          {textoBotonImportar(modo, validas, c.conAdvertencia, soloHistorial)} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
         </Button>
       </Box>
-      {validas === 0 && <Typography role="status" color="text.secondary" sx={{ textAlign: 'right', mt: 1 }}>No hay filas válidas: corrige el archivo y súbelo de nuevo.</Typography>}
+      {!puedeImportar && <Typography role="status" color="text.secondary" sx={{ textAlign: 'right', mt: 1 }}>{textoNadaQueImportar(h)}</Typography>}
 
       {confirmando && (
         <Dialog open onClose={() => setConfirmando(false)} maxWidth="xs" fullWidth aria-labelledby="importar-titulo">
-          <DialogTitle id="importar-titulo" sx={{ fontWeight: 700 }}>Importar {validas} {validas === 1 ? 'fila válida' : 'filas válidas'} a {privada}</DialogTitle>
+          <DialogTitle id="importar-titulo" sx={{ fontWeight: 700 }}>{tituloDialogo(modo, validas, privada)}</DialogTitle>
           <DialogContent>
-            <Typography>Se guardan todas juntas o no se guarda ninguna. {c.conError > 0 ? `Las ${c.conError} filas con error no entran.` : 'Ninguna fila trae errores.'}{c.conAdvertencia > 0 && ` Las ${c.conAdvertencia} con advertencia entran con el ajuste indicado.`} Desde InnovAccess no se deshace.</Typography>
+            {modo === 'historial' && h ? (
+              <Typography>{cuerpoDialogoHistorial(h, c.conError)}</Typography>
+            ) : (
+              <Typography>Se guardan todas juntas o no se guarda ninguna. {c.conError > 0 ? `Las ${c.conError} filas con error no entran.` : 'Ninguna fila trae errores.'}{c.conAdvertencia > 0 && ` Las ${c.conAdvertencia} con advertencia entran con el ajuste indicado.`} Desde InnovAccess no se deshace.{modo === 'ambos' && h && agregadoDialogoAmbos(h)}</Typography>
+            )}
+            {h && modo !== 'filas' && <AvisoCaja titulo="Hazlo fuera del horario de caja." cuerpo={`Mientras se guarda, los cobros de ${privada} esperan a que termine.`} />}
             {confirmar.isError && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(confirmar.error)} No se guardó nada: puedes reintentar.</Typography>}
           </DialogContent>
           <DialogActions sx={{ p: 4, pt: 0 }}>

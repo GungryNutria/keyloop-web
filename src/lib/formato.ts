@@ -3,6 +3,8 @@
 
 export const ZONA_POR_OMISION = 'America/Monterrey'
 
+const DIAS_SEMANA = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'] as const
+
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] as const
 
 const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
@@ -10,6 +12,11 @@ const moneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MX
 export function formatoMoneda(centavos: number): string {
   if (!Number.isSafeInteger(centavos)) throw new RangeError(`Los centavos deben ser un entero: ${centavos}`)
   return moneda.format(centavos / 100)
+}
+
+/** Con signo explícito (ajustes y efectos en la caja, spec 011): `+$45.50`, `-$600.00` y `$0.00` (sin signo en cero). */
+export function formatoMonedaConSigno(centavos: number): string {
+  return centavos > 0 ? `+${formatoMoneda(centavos)}` : formatoMoneda(centavos)
 }
 
 function nombreMes(mes: number): string {
@@ -31,10 +38,37 @@ export function formatoFecha(iso: string): string {
   return `${dia} ${nombreMes(mes)} ${anio}`
 }
 
+/** "2026-12-14" → "lun 14 dic 2026" (encabezados de día, spec 010). El día de la semana sale de la fecha, sin zona. */
+export function formatoFechaConDia(iso: string): string {
+  const { anio, mes, dia } = partesDeFecha(iso)
+  return `${DIAS_SEMANA[new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay()]} ${formatoFecha(iso)}`
+}
+
 /** "2026-12" o "2026-12-01" → "dic 2026". */
 export function formatoMes(iso: string): string {
   const { anio, mes } = partesDeFecha(iso)
   return `${nombreMes(mes)} ${anio}`
+}
+
+/** "2026-10" o "2026-10-01" → "oct" (etiquetas de la gráfica de gasto por mes, spec 012). */
+export function mesAbreviado(iso: string): string {
+  return nombreMes(partesDeFecha(iso).mes)
+}
+
+/**
+ * Un decimal en porcentajes y promedios (H-8, D-3 de la spec 012). La API ya redondeó a décimas enteras; aquí solo se escribe,
+ * para que el redondeo pase una sola vez. 449 → "44.9 %"; `null` (total en 0, sin dividir entre cero) → "—".
+ */
+export function formatoPorcentaje(decimas: number | null): string {
+  return decimas === null ? '—' : `${formatoDecimas(decimas)} %`
+}
+
+/** Un promedio en décimas enteras con un decimal: 24 → "2.4", 0 → "0.0". */
+export function formatoDecimas(decimas: number): string {
+  if (!Number.isSafeInteger(decimas)) throw new RangeError(`Las décimas deben ser un entero: ${decimas}`)
+  const signo = decimas < 0 ? '-' : ''
+  const n = Math.abs(decimas)
+  return `${signo}${Math.floor(n / 10)}.${n % 10}`
 }
 
 /**
@@ -47,6 +81,20 @@ export function formatoAdeudo({ desde, hasta, meses }: { desde: string; hasta: s
   const rango = a.anio === b.anio && a.mes === b.mes ? formatoMes(desde)
     : a.anio === b.anio ? `${nombreMes(a.mes)}–${formatoMes(hasta)}` : `${formatoMes(desde)}–${formatoMes(hasta)}`
   return `${rango} (${meses} ${meses === 1 ? 'mes' : 'meses'})`
+}
+
+const numero = new Intl.NumberFormat('es-MX')
+
+/** Conteo con separador de miles: 1284 → "1,284". */
+export const formatoNumero = (n: number): string => numero.format(n)
+
+/** Rango de meses con su largo (SPEC 015): "mar 2022–nov 2026 (57 meses)", con el mismo formato que `formatoAdeudo`. */
+export function formatoRangoMeses(desde: string, hasta: string): string {
+  const a = partesDeFecha(desde)
+  const b = partesDeFecha(hasta)
+  const meses = (b.anio - a.anio) * 12 + b.mes - a.mes + 1
+  if (meses < 1) throw new RangeError(`Rango de meses invertido: ${desde} a ${hasta}`)
+  return formatoAdeudo({ desde, hasta, meses })
 }
 
 /** Un instante con zona (p. ej. el `creadoEn` de un ticket) → "5 dic 2026, 14:30" en la zona de la privada. */
@@ -64,6 +112,11 @@ export function formatoFechaHora(instante: string | Date, zona: string = ZONA_PO
   }).formatToParts(fecha)
   const valor = (tipo: string) => partes.find((p) => p.type === tipo)?.value ?? ''
   return `${valor('day')} ${nombreMes(Number(valor('month')))} ${valor('year')}, ${valor('hour')}:${valor('minute')}`
+}
+
+/** Solo la hora ("14:30") de un instante, en la zona de la privada. */
+export function formatoHora(instante: string | Date, zona: string = ZONA_POR_OMISION): string {
+  return formatoFechaHora(instante, zona).split(', ')[1]!
 }
 
 /**

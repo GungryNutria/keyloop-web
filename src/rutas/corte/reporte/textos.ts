@@ -1,0 +1,55 @@
+import type { components } from '../../../api/tipos'
+import { formatoFecha, formatoMoneda } from '../../../lib/formato'
+
+// Spec 012 T-3 (diseño 010-012/spec/03-reporte-pantalla.md): textos del reporte de cierre, sin DOM. Las cifras ya vienen
+// redondeadas de la API (D-3); aquí solo se arman frases.
+
+export type Reporte = components['schemas']['ReporteCierreDto']
+export type Metodo = Reporte['metodos'][number]
+export type Periodo = 'dia' | 'mtd' | 'ytd'
+
+export const METODO: Record<Metodo, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }
+
+const MESES_LARGOS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'] as const
+
+/** "2026-10" → "Octubre" (tabla de gasto YTD por mes). */
+export function mesLargo(mes: string): string {
+  const n = Number(mes.slice(5, 7))
+  const nombre = MESES_LARGOS[n - 1]
+  if (!nombre) throw new RangeError(`Mes inválido: ${mes}`)
+  return nombre
+}
+
+/** Encabezado de cada periodo: DÍA "14 dic 2026", MTD "dic 2026", YTD "2026". */
+export function etiquetasDePeriodo(fecha: string): Record<Periodo, { nombre: string; periodo: string }> {
+  const [anio] = fecha.split('-')
+  return {
+    dia: { nombre: 'DÍA', periodo: formatoFecha(fecha) },
+    mtd: { nombre: 'MTD', periodo: formatoFecha(fecha).replace(/^\d+ /, '') },
+    ytd: { nombre: 'YTD', periodo: anio! },
+  }
+}
+
+const sinAnio = (iso: string) => formatoFecha(iso).replace(/ \d{4}$/, '')
+
+/**
+ * Línea de periodos (B0): "MTD: 1 al 14 dic 2026 · YTD: 1 ene al 14 dic 2026" y, si los datos registrados empiezan después del
+ * inicio del año, la nota del YTD corto (riesgo 1 de la 012). El diseño decía "Datos en Keyloop", pero la marca no puede salir en
+ * la UI (spec 003, AC-6; `verificar-textos-dist`); el PDF dice "datos desde".
+ */
+export function lineaDePeriodos(r: Pick<Reporte, 'fecha' | 'mtdDesde' | 'ytdDesde' | 'datosDesde'>): string {
+  const hasta = formatoFecha(r.fecha)
+  const base = `MTD: ${Number(r.mtdDesde.slice(8, 10))} al ${hasta} · YTD: ${sinAnio(r.ytdDesde)} al ${hasta}`
+  return r.datosDesde && r.datosDesde > r.ytdDesde
+    ? `${base} · Datos registrados desde el ${formatoFecha(r.datosDesde)}, el YTD no incluye lo anterior.`
+    : base
+}
+
+/** UX-D14: la diferencia del conteo en texto, sin rojo (no es un error del usuario). */
+export function textoDiferencia(centavos: number): string {
+  if (centavos === 0) return 'Cuadra'
+  return `${centavos < 0 ? 'Faltan' : 'Sobran'} ${formatoMoneda(Math.abs(centavos))}`
+}
+
+/** Nombre del PDF si el servidor no manda `Content-Disposition`. */
+export const nombrePdf = (fecha: string) => `reporte-cierre-${fecha}.pdf`
