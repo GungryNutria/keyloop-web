@@ -22,11 +22,12 @@ Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG 
 - Tipos de la API: `npm run api:tipos -- <url o archivo openapi.json>`
 
 ## Required checks
+El e2e corre solo en local (`npm run test:e2e` o `npx playwright test e2e/<spec>.spec.ts`) y no en GitHub Actions, por decisión del Chief del 2026-12-15.
+
 | Check | CI job | Local command | Owner |
 |---|---|---|---|
 | lint, tipos, Vitest, build | `calidad` | `npm run lint && npm run typecheck && npm test && npm run build` | specialist |
 | textos prohibidos en dist/ | `calidad` | `VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true node scripts/verificar-textos-dist.mjs dist` (tras `npm run build`) | specialist |
-| E2E Playwright y axe (API simulada) | `e2e` | `npx playwright test <lista de specs de ci.yml>` | Tester |
 | gitleaks (historial completo) | `gitleaks` | n/a | CI-only |
 
 ## Conventions
@@ -39,7 +40,6 @@ Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG 
 
 ## Gotchas
 - `src/api/tipos.ts` es generado (ESLint lo ignora) → Do instead: regenéralo con `npm run api:tipos` desde el `openapi.json` de keyloop-api y cita en el commit la rama/commit de origen; nunca lo edites a mano.
-- `ci.yml` corre una lista explícita de specs e2e; un spec nuevo no corre en CI por sí solo → Do instead: agrégalo a la lista del job `e2e` en la misma PR.
 - `npm run test:e2e` corre todo `e2e/`, incluido `e2e/real/`, que exige la API real con F1 sembrado → Do instead: corre los specs de API simulada por ruta, o `e2e/real` solo con la API levantada (README).
 - `fetch` crudo (PDF de tickets, logo, `lib/descarga.ts`) queda fuera del tipado y del middleware 401/409 → Do instead: usa el cliente tipado `api`; para binarios reutiliza `descargarArchivo` y no agregues `fetch` crudo nuevo.
 - Un texto prohibido en el bundle rompe `calidad` cuando sus variables están activas → Do instead: corre `verificar-textos-dist.mjs` con `VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true` sobre `dist/` antes de abrir PR.
@@ -55,10 +55,11 @@ Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG 
 - `e2e/` solo puede hacer `import type` de `src/api/tipos` (contrato generado) para tipar `api-falsa.ts`; nunca importes código de la app → Do instead: copia la forma o usa los tipos del contrato.
 - En Playwright, `getByRole(…, { name })` es coincidencia parcial y sin distinguir mayúsculas (la tabla 'Entran' también encuentra 'No entran') → Do instead: usa `exact: true` cuando un nombre esté contenido en otro de la misma pantalla.
 - TypeScript está fijado en ~5.9 (typescript-eslint y openapi-typescript no soportan 6/7) → Do instead: no lo subas sin confirmar soporte de ambos.
-- La lista de e2e de `ci.yml` es una sola línea: dos ramas en paralelo que agregan un spec siempre chocan → Do instead: al integrar, resuelve uniendo ambas listas, y lo mismo con los campos nuevos de `api-falsa.ts`.
+- Dos ramas en paralelo que agregan campos nuevos a `api-falsa.ts` chocan → Do instead: al integrar, resuelve uniendo ambos cambios.
 - Estilos `sx` de fila sobre tablas con `'& th, & td'` pierden por especificidad si usan `'& > *'`, y `'& > th, & > td'` solo empata (gana o pierde según el orden en que Emotion insertó las clases, que reutiliza entre tablas) → Do instead: usa `'&& > th, && > td'` (clase duplicada).
+- `POST /proyecciones` no tiene GET de la última corrida (spec 014) → Do instead: guarda el resultado en la caché TanStack (`useQuery` con `queryFn: skipToken` —nunca el POST como `queryFn`: un `refetch` crearía una corrida fantasma—, `staleTime` y `gcTime: Infinity`, y `setQueryData` en el `onSuccess` del mutation, `rutas/reportes/datosProyeccion.ts`) y, sin corrida en la sesión, muestra la última desde `GET /proyecciones/historial`.
+- Un texto "solo para lector" con `position: 'absolute'` dentro de una región `Desplazable` escapa de su `overflow` si nada entre ambos está posicionado, y desborda el documento a 360 (matriz de la 014: 897 px) → Do instead: pon `position: 'relative'` en la tabla (o en el control) que lo contiene.
 
 ## Review
 - Textos de UI en español y sin datos reales; pantallas nuevas con diseño aprobado.
 - Cambios de contrato vía `api:tipos`, no a mano; nada de `fetch` crudo nuevo sin justificación.
-- Spec e2e nuevo añadido a la lista de `ci.yml`.
