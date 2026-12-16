@@ -45,6 +45,14 @@ const SALEN: Record<string, { texto: string; nota?: string; Icono: typeof Logout
 }
 const ORDEN_SALEN = ['SACADO', 'CANCELADO', 'REPOSICION', 'SUSPENDER', 'PENDIENTE_ACTIVAR', 'otro']
 const ENTRAN: Record<string, string> = { nuevo: 'TAG nuevo', 'pagó': 'pagó' }
+// En escritorio la lista cabe en la ventana junto con el encabezado, los totales y Descargar (~29rem); debajo de md, alto fijo.
+const LISTA_DESPLAZABLE = {
+  maxHeight: { xs: 320, md: 'max(15rem, calc(100vh - 29rem))' },
+  overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  pr: 2,
+  '&:focus-visible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 2 },
+} as const
 
 function Grupo({ titulo, nota, icono, cambios, razon }: { titulo: string; nota?: string; icono: ReactNode; cambios: Cambio[]; razon: (c: Cambio) => string }) {
   return (
@@ -115,11 +123,16 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
               <>
                 {!vista.data.cargaAnteriorId && <Typography sx={{ mb: 2 }}>Es la primera carga de {privada}: todo aparece como alta.</Typography>}
                 {vista.data.cargaAnteriorId && !hayCambios && <Typography role="status" sx={{ mb: 2 }}>Sin cambios: no entra ni sale ningún TAG respecto a la carga anterior.</Typography>}
-                {vista.data.entran.length > 0 && <Grupo titulo="Entran" icono={<CheckIcon fontSize="small" aria-hidden="true" />} cambios={vista.data.entran} razon={(c) => ENTRAN[c.motivo] ?? c.motivo} />}
-                {ORDEN_SALEN.filter((k) => salen[k]).map((k) => {
-                  const { texto, nota, Icono } = SALEN[k]!
-                  return <Grupo key={k} titulo={texto} nota={nota} icono={<Icono fontSize="small" aria-hidden="true" />} cambios={salen[k]!} razon={(c) => (k === 'otro' ? 'otra razón' : k === 'REPOSICION' ? `reposición${c.reemplazadoPor ? ` · Reemplazado por ${c.reemplazadoPor.numero}` : ''}` : k)} />
-                })}
+                {hayCambios && (
+                  // Con cientos de TAGs la lista se desplaza dentro de la tarjeta: totales y Descargar siguen a la vista.
+                  <Box role="region" aria-label="Cambios de la carga, desplazable" tabIndex={0} sx={LISTA_DESPLAZABLE}>
+                    {vista.data.entran.length > 0 && <Grupo titulo="Entran" icono={<CheckIcon fontSize="small" aria-hidden="true" />} cambios={vista.data.entran} razon={(c) => ENTRAN[c.motivo] ?? c.motivo} />}
+                    {ORDEN_SALEN.filter((k) => salen[k]).map((k) => {
+                      const { texto, nota, Icono } = SALEN[k]!
+                      return <Grupo key={k} titulo={texto} nota={nota} icono={<Icono fontSize="small" aria-hidden="true" />} cambios={salen[k]!} razon={(c) => (k === 'otro' ? 'otra razón' : k === 'REPOSICION' ? `reposición${c.reemplazadoPor ? ` · Reemplazado por ${c.reemplazadoPor.numero}` : ''}` : k)} />
+                    })}
+                  </Box>
+                )}
                 <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
                   <Typography component="h3" sx={{ fontWeight: 700 }}>Totales</Typography>
                   <Typography>{vista.data.filas} filas · {vista.data.tags} TAGs</Typography>

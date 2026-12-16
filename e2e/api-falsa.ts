@@ -263,6 +263,8 @@ export class ApiFalsa {
   regresos: unknown[] = []
   /** Salidas de la vista previa de la carga al panel (003, REQ-27). */
   salenCarga: unknown[] = []
+  /** Entradas de la vista previa de la carga al panel. */
+  entranCarga: unknown[] = []
   /** Cuerpos recibidos por POST /tags/:id/estado, con el id. */
   estadosDeTag: { id: string; cuerpo: unknown }[] = []
   /** Cuerpos recibidos por POST /privadas (alta por el administrador, spec 003 T-13). */
@@ -1173,7 +1175,7 @@ export class ApiFalsa {
       return this.json(ruta, 200, {
         cargaAnteriorId: null, filas: 3, tags: 5,
         porOrganizacion: [{ tipo: 'residente', organizacion: 'Residentes Norte', filas: 2, tags: 3 }, { tipo: 'proveedor', organizacion: 'Proveedores Norte', filas: 1, tags: 2 }],
-        entran: [], salen: this.salenCarga,
+        entran: this.entranCarga, salen: this.salenCarga,
       })
     }
     if (camino === '/api/v1/cargas' && metodo === 'GET') {
