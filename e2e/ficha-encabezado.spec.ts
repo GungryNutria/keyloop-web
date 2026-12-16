@@ -42,6 +42,16 @@ for (const medida of [{ width: 1366, height: 768 }, { width: 1024, height: 768 }
       await expect(page.getByRole('button', { name: 'Más acciones del titular' })).toBeFocused()
     })
 
+    test('super.norte: Editar, Cobrar F2 y Más acciones miden lo mismo de alto', async ({ page }) => {
+      await abrir(page, 'super.norte', medida)
+      const carpeta = process.env.CAPTURAS_FIX_COBRAR
+      if (carpeta) await page.locator('h1').locator('xpath=../..').screenshot({ path: `${carpeta}/encabezado-${medida.width}.png` })
+      const alto = async (nombre: string | RegExp) => (await page.getByRole('button', { name: nombre }).first().boundingBox())!.height
+      const [e, c, m] = [await alto('Editar'), await alto(/^Cobrar/), await alto('Más acciones del titular')]
+      expect(Math.abs(c - e), `Editar ${e} · Cobrar ${c} · Más acciones ${m}`).toBeLessThan(1)
+      expect(Math.abs(m - e), `Editar ${e} · Cobrar ${c} · Más acciones ${m}`).toBeLessThan(1)
+    })
+
     test('caja.norte: sin Editar ni menú, Cobrar es el primero', async ({ page }) => {
       await abrir(page, 'caja.norte', medida)
       expect(await botonesDelEncabezado(page)).toEqual(['Cobrar F2'])
@@ -58,6 +68,12 @@ test.describe('360 x 740', () => {
     await expect(cobrar).toBeVisible()
     const y = (await cobrar.boundingBox())!.y
     expect(y).toBeGreaterThan((await page.getByRole('button', { name: 'Más acciones del titular' }).boundingBox())!.y)
+    // Objetivos táctiles: 44 px como mínimo en el encabezado y en la barra.
+    for (const nombre of ['Editar', 'Más acciones del titular', /^Cobrar/]) {
+      expect((await page.getByRole('button', { name: nombre }).first().boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+    const carpeta = process.env.CAPTURAS_FIX_COBRAR
+    if (carpeta) await page.screenshot({ path: `${carpeta}/ficha-360.png` })
   })
 
   test('caja.norte: Cobrar en la barra fija', async ({ page }) => {
