@@ -45,7 +45,6 @@ export const cobranza = {
 } as const satisfies Record<string, ParDeEstado>
 
 export const administrativo = {
-  sacado: { bg: '#FFFFFF', ink: '#4B2E83' },
   cancelado: { bg: '#2B3432', ink: '#FFFFFF' },
 } as const satisfies Record<string, ParDeEstado>
 

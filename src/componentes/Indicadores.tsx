@@ -2,7 +2,6 @@ import BlockIcon from '@mui/icons-material/Block'
 import CancelIcon from '@mui/icons-material/CancelOutlined'
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined'
 import DoNotDisturbOnIcon from '@mui/icons-material/DoNotDisturbOn'
-import LogoutIcon from '@mui/icons-material/Logout'
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 import ScheduleIcon from '@mui/icons-material/Schedule'
 import WarningIcon from '@mui/icons-material/WarningAmber'
@@ -50,24 +49,17 @@ export function EstadoCobranza({ estado, suspension, sinCobro = false }: { estad
 export function EstadoAdministrativo({ estado }: { estado: EstadoAdminId }) {
   const { palette } = useTheme()
   if (estado === 'activo') return null
-  const marco = MARCO
-  if (estado === 'sacado') {
-    return (
-      <Box component="span" sx={{ ...marco, color: palette.administrativo.sacado.ink, border: 1, borderColor: palette.administrativo.sacado.ink, bgcolor: palette.administrativo.sacado.bg }}>
-        <LogoutIcon sx={{ fontSize: 16 }} aria-hidden="true" /> SACADO
-      </Box>
-    )
-  }
+  // Spec 017 (D-8): ya no hay "sacado"; los sacados de antes llegan como cancelados con motivo "sacado".
   if (estado === 'cancelado') {
     return (
-      <Box component="span" sx={{ ...marco, color: palette.administrativo.cancelado.ink, bgcolor: palette.administrativo.cancelado.bg }}>
-        <CancelIcon sx={{ fontSize: 16 }} aria-hidden="true" /> CANCELADO
+      <Box component="span" sx={{ ...MARCO, color: palette.administrativo.cancelado.ink, bgcolor: palette.administrativo.cancelado.bg }}>
+        <CancelIcon sx={{ fontSize: 16 }} aria-hidden="true" /> Cancelado
       </Box>
     )
   }
   // Otros estados: etiqueta neutra con borde en tinta secundaria, nunca los colores de cobranza.
   return (
-    <Box component="span" sx={{ ...marco, color: 'text.secondary', border: 1, borderColor: 'text.secondary' }}>
+    <Box component="span" sx={{ ...MARCO, color: 'text.secondary', border: 1, borderColor: 'text.secondary' }}>
       <ScheduleIcon sx={{ fontSize: 16 }} aria-hidden="true" /> SIN ACTIVAR
     </Box>
   )

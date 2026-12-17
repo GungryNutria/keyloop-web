@@ -23,7 +23,7 @@ const NOMBRE_EN_VACIO: Record<Movimiento['tipo'], string> = { titular: 'titular'
 /** Etiqueta neutra de la fila (UX-D6): Titular, TAG, Ticket o Documento. */
 export const etiquetaTipo = (tipo: Movimiento['tipo']) => ETIQUETA_TIPO[tipo]
 
-// `sistema` llega con la spec 017 y aún no está en el contrato; un autor que la web no conoce se lee neutro, sin romper la fila.
+// `sistema` (spec 017, D-5: la migración fin-sacado) está en el contrato; un autor que la web no conoce se lee neutro, sin romper la fila.
 const AUTOR_SIN_USUARIO: Record<string, string> = { residente: 'App del residente', sistema: 'Sistema' }
 export const AUTOR_DESCONOCIDO = 'Origen no identificado'
 

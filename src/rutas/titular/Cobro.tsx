@@ -548,7 +548,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         {/* Los TAGs cubiertos por la casa se listan en su tarjeta, no como aviso. */}
         {avisos.filter((a) => a.motivo !== 'CUBIERTO_POR_CASA').map((a) => (
           <Typography key={a.tagId} role="note" variant="body2" color="text.secondary">
-            El TAG {a.numero} no se cobra: {{ SACADO: 'está SACADO', SIN_COBRO: 'es sin cobro', CANCELADO: 'está cancelado', PENDIENTE_ACTIVAR: 'está sin activar', CUBIERTO_POR_CASA: 'lo cubre su casa' }[a.motivo]}.
+            {/* Spec 017 (D-8, N4): un cancelado (también un sacado migrado) no se cobra ni se repone hasta que se reactiva. */}
+            El TAG {a.numero} no se cobra: {{ SIN_COBRO: 'es sin cobro', CANCELADO: 'está cancelado. Para cobrarlo o reponerlo, primero un supervisor lo reactiva en la ficha', PENDIENTE_ACTIVAR: 'está sin activar', CUBIERTO_POR_CASA: 'lo cubre su casa' }[a.motivo]}.
           </Typography>
         ))}
 
