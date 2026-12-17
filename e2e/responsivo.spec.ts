@@ -224,7 +224,7 @@ test.describe('Tarjetas en lugar de tablas (AC-UX-84)', () => {
     await expect(tags.getByRole('listitem')).toHaveCount(2)
     await expect(page.getByRole('table', { name: 'TAGs del titular' })).toHaveCount(0)
     await expect(tags.getByRole('listitem').first()).toContainText('10000001')
-    await expect(tags.getByRole('listitem').first()).toContainText('MOROSO')
+    await expect(tags.getByRole('listitem').first()).toContainText('Por pagar')
     await expect(tags.getByRole('listitem').first()).toContainText('Pagado hasta oct 2026')
     await expect(tags.getByRole('listitem').first()).toContainText('Próxima carga')
     await page.goto('/reportes')
