@@ -1350,7 +1350,7 @@ export interface components {
             en: string;
             usuarioId: string | null;
             /** @enum {string} */
-            autor: "residente" | "usuario";
+            autor: "residente" | "usuario" | "sistema";
             autorizoId: string | null;
             privadaId: string | null;
             entidad: string;
@@ -1606,7 +1606,9 @@ export interface components {
             suspension: "MOROSO" | "SUSPENDIDO" | null;
             mesesAtraso: number;
             /** @enum {string} */
-            estadoAdmin: "activo" | "sacado" | "cancelado" | "pendiente_activar";
+            estadoAdmin: "activo" | "cancelado" | "pendiente_activar";
+            /** @enum {string|null} */
+            noReactivable: "REPUESTO" | "ANULADO" | null;
             sinCobro: boolean;
             vehiculo: components["schemas"]["VehiculoDeTagDto"] | null;
             motivoEstado: string | null;
@@ -1760,7 +1762,7 @@ export interface components {
             accion: string;
             frase: string;
             /** @enum {string} */
-            autor: "residente" | "usuario";
+            autor: "residente" | "usuario" | "sistema";
             usuario: components["schemas"]["PersonaRefDto"] | null;
             autorizo: components["schemas"]["PersonaRefDto"] | null;
             antes: Record<string, never>;
@@ -1837,14 +1839,14 @@ export interface components {
         };
         CambiarEstadoTagDto: {
             /** @enum {string} */
-            accion: "sacar" | "reintegrar" | "cancelar" | "activar";
+            accion: "cancelar" | "activar" | "reactivar";
             motivo?: string;
         };
         HistorialTagDto: {
             en: string;
             usuarioId: string | null;
             /** @enum {string} */
-            autor: "residente" | "usuario";
+            autor: "residente" | "usuario" | "sistema";
             accion: string;
             antes: Record<string, never>;
             despues: Record<string, never>;
@@ -1878,7 +1880,7 @@ export interface components {
             tagId: string;
             numero: string;
             /** @enum {string} */
-            motivo: "SACADO" | "SIN_COBRO" | "CANCELADO" | "PENDIENTE_ACTIVAR" | "CUBIERTO_POR_CASA";
+            motivo: "SIN_COBRO" | "CANCELADO" | "PENDIENTE_ACTIVAR" | "CUBIERTO_POR_CASA";
         };
         VehiculoCubiertoDto: {
             id: string;
@@ -2188,7 +2190,7 @@ export interface components {
             /** @enum {string} */
             efecto: "regresa_pagado" | "se_cancela" | "vuelve_a_estado";
             /** @enum {string|null} */
-            estadoAdminNuevo: "activo" | "sacado" | "cancelado" | null;
+            estadoAdminNuevo: "activo" | "cancelado" | null;
         };
         SolicitudCreadaDto: {
             solicitudId: string;
@@ -2492,7 +2494,7 @@ export interface components {
             /** @enum {string|null} */
             suspension: "MOROSO" | "SUSPENDIDO" | null;
             /** @enum {string} */
-            estadoAdmin: "activo" | "sacado" | "pendiente_activar";
+            estadoAdmin: "activo" | "pendiente_activar";
             pagadoHasta: string | null;
             venceEl: string | null;
             suspendeEl: string | null;
@@ -2521,7 +2523,7 @@ export interface components {
             /** @enum {string|null} */
             suspension: "MOROSO" | "SUSPENDIDO" | null;
             /** @enum {string} */
-            estadoAdmin: "activo" | "sacado" | "pendiente_activar";
+            estadoAdmin: "activo" | "pendiente_activar";
             pagadoHasta: string | null;
             venceEl: string | null;
             suspendeEl: string | null;
