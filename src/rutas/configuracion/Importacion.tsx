@@ -20,6 +20,7 @@ import { colores } from '../../tema/tokens'
 import { Tecla } from '../../componentes/Tecla'
 import { descargarArchivo } from '../../lib/descarga'
 import { formatoMes } from '../../lib/formato'
+import { textoDeCobranza } from '../../lib/estadoCobranza'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from './datos'
 import { AvisoCaja, ID_NOTA_CAJA, PanelHistorial } from './PanelHistorial'
@@ -31,8 +32,10 @@ type TagImportado = components['schemas']['TagImportadoDto']
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const ADMIN: Record<string, string> = { activo: '—', sacado: 'SACADO', cancelado: 'CANCELADO' }
 
-const porEstado = (t?: Record<string, number>) =>
-  Object.entries(t ?? {}).map(([k, n]) => `${k} ${n}`).join(', ') || 'sin TAGs'
+// El Excel se muestra como venga en el archivo; lo de InnovAccess, con la etiqueta de la spec 017 (sin `suspension` en este DTO,
+// SUSPENDER se dice "Fuera del panel").
+const porEstado = (t?: Record<string, number>, etiqueta: (k: string) => string = (k) => k) =>
+  Object.entries(t ?? {}).map(([k, n]) => `${etiqueta(k)} ${n}`).join(', ') || 'sin TAGs'
 
 /** Título de sección con ícono: el error y la advertencia se distinguen por título, ícono y texto, no solo por color (FX-16). */
 function TituloDeSeccion({ icono, color, children }: { icono: 'error' | 'advertencia'; color: string; children: string }) {
@@ -129,13 +132,13 @@ function PanelTags({ resumen, soloDiferencias, onSoloDiferencias }: { resumen: R
               </td>
               <td>{ADMIN[t.estadoAdmin] ?? t.estadoAdmin}</td>
               <td>{t.estatusExcel ?? '—'}</td>
-              <td>{t.estadoKeyloop}</td>
+              <td>{textoDeCobranza(t.estadoKeyloop)}</td>
               <td style={{ fontWeight: t.diferencia ? 700 : 400 }}>{t.estatusExcel === null ? '—' : t.diferencia ? '≠ DIFERENCIA' : t.estadoAdmin !== 'activo' ? 'no se compara' : 'igual'}</td>
             </tr>
           ))}
         </tbody>
       </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Total por estado. Excel: {porEstado(resumen.diferenciasEstatus.totales.excel)}. InnovAccess: {porEstado(resumen.diferenciasEstatus.totales.keyloop)}.</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Total por estado. Excel: {porEstado(resumen.diferenciasEstatus.totales.excel)}. InnovAccess: {porEstado(resumen.diferenciasEstatus.totales.keyloop, textoDeCobranza)}.</Typography>
       <Typography sx={{ fontWeight: 700, mt: 1 }}>Se importa el estado calculado por InnovAccess. Las diferencias no bloquean la importación. SACAR pasa a SACADO y CANCELAR a CANCELADO.</Typography>
     </Panel>
   )

@@ -31,9 +31,9 @@ export function CuotaDeLaCasa({ casa, hoy, titulares, cierre, conClave, accion }
   accion?: ReactNode
 }) {
   const id = `cuota-casa-${casa.unidadId}`
-  const tira = <TiraDeMeses pagadoHasta={casa.pagadoHasta} hoy={hoy} estado={casa.estadoCobranza} />
+  const tira = <TiraDeMeses pagadoHasta={casa.pagadoHasta} hoy={hoy} estado={casa.estadoCobranza} suspension={casa.suspension} />
   const datos: [string, ReactNode][] = [
-    ['Estado', <EstadoCobranza key="e" estado={casa.estadoCobranza} />],
+    ['Estado', <EstadoCobranza key="e" estado={casa.estadoCobranza} suspension={casa.suspension} />],
     ['Pagado hasta', (
       <Box key="p" component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
         {casa.pagadoHasta ? formatoMes(casa.pagadoHasta) : 'Sin pagos'}

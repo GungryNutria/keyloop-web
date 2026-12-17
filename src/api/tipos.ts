@@ -1602,6 +1602,8 @@ export interface components {
             pagadoHasta: string | null;
             /** @enum {string} */
             estadoCobranza: "OK" | "AVISAR" | "MOROSO" | "SUSPENDER" | "SIN_PAGO";
+            /** @enum {string|null} */
+            suspension: "MOROSO" | "SUSPENDIDO" | null;
             mesesAtraso: number;
             /** @enum {string} */
             estadoAdmin: "activo" | "sacado" | "cancelado" | "pendiente_activar";
@@ -1627,6 +1629,8 @@ export interface components {
             pagadoHasta: string | null;
             /** @enum {string} */
             estadoCobranza: "OK" | "AVISAR" | "MOROSO" | "SUSPENDER" | "SIN_PAGO";
+            /** @enum {string|null} */
+            suspension: "MOROSO" | "SUSPENDIDO" | null;
             mesesAtraso: number;
         };
         UnidadFichaDto: {
@@ -1850,6 +1854,8 @@ export interface components {
             tagId: string;
             numero: string;
             estadoActual: string;
+            /** @enum {string|null} */
+            suspensionActual: "MOROSO" | "SUSPENDIDO" | null;
             /** @enum {string} */
             esquema: "ciclo" | "mensual";
             desdeMes: string | null;
@@ -1891,6 +1897,8 @@ export interface components {
             clave: string;
             pagadoHasta: string | null;
             estadoActual: string;
+            /** @enum {string|null} */
+            suspensionActual: "MOROSO" | "SUSPENDIDO" | null;
             desdeMes: string;
             meses: number;
             precioUnitarioCentavos: number;
@@ -1990,6 +1998,10 @@ export interface components {
             sinNumero: boolean;
             estadoActual: string;
             estadoNuevo: string;
+            /** @enum {string|null} */
+            suspensionActual: "MOROSO" | "SUSPENDIDO" | null;
+            /** @enum {string|null} */
+            suspensionNueva: "MOROSO" | "SUSPENDIDO" | null;
             pagadoHastaAnterior: string | null;
             pagadoHastaNuevo: string;
         };
@@ -1998,6 +2010,10 @@ export interface components {
             clave: string;
             estadoActual: string;
             estadoNuevo: string;
+            /** @enum {string|null} */
+            suspensionActual: "MOROSO" | "SUSPENDIDO" | null;
+            /** @enum {string|null} */
+            suspensionNueva: "MOROSO" | "SUSPENDIDO" | null;
             pagadoHastaAnterior: string | null;
             pagadoHastaNuevo: string | null;
             tagsCubiertos: components["schemas"]["TagCubiertoDto"][];
@@ -2157,6 +2173,7 @@ export interface components {
             domicilio: string | null;
             numeroDeTags: number;
             tagsEnSuspender: number;
+            tagsMorosos: number;
         };
         RespuestaBusquedaDto: {
             resultados: components["schemas"]["ResultadoBusquedaDto"][];
@@ -2252,6 +2269,8 @@ export interface components {
             numero: string;
             titular: string | null;
             motivo: string;
+            /** @enum {string|null} */
+            suspension: "MOROSO" | "SUSPENDIDO" | null;
             reemplazadoPor: {
                 tagId: string;
                 numero: string;
@@ -2470,6 +2489,8 @@ export interface components {
             numero: string;
             /** @enum {string} */
             estadoCobranza: "OK" | "AVISAR" | "MOROSO" | "SUSPENDER" | "SIN_PAGO";
+            /** @enum {string|null} */
+            suspension: "MOROSO" | "SUSPENDIDO" | null;
             /** @enum {string} */
             estadoAdmin: "activo" | "sacado" | "pendiente_activar";
             pagadoHasta: string | null;
@@ -2497,6 +2518,8 @@ export interface components {
             numero: string;
             /** @enum {string} */
             estadoCobranza: "OK" | "AVISAR" | "MOROSO" | "SUSPENDER" | "SIN_PAGO";
+            /** @enum {string|null} */
+            suspension: "MOROSO" | "SUSPENDIDO" | null;
             /** @enum {string} */
             estadoAdmin: "activo" | "sacado" | "pendiente_activar";
             pagadoHasta: string | null;
@@ -4243,8 +4266,9 @@ export interface operations {
     };
     BusquedaController_buscar_v1: {
         parameters: {
-            query: {
-                q: string;
+            query?: {
+                q?: string;
+                estado?: "suspendido" | "moroso";
                 incluirBajas?: boolean;
             };
             header?: never;

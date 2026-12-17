@@ -389,17 +389,18 @@ export function FichaTitular() {
                   key={t.id}
                   titulo={t.numero}
                   nota={reemplazaA(t) ?? undefined}
-                  indicadores={<><EstadoCobranza estado={t.estadoCobranza} /><EstadoAdministrativo estado={t.estadoAdmin} /></>}
+                  indicadores={<><EstadoCobranza estado={t.estadoCobranza} suspension={t.suspension} sinCobro={t.sinCobro} /><EstadoAdministrativo estado={t.estadoAdmin} /></>}
                   extra={
                     // Spec 008 (D-7): un TAG cubierto no lleva tira (vive en la cuota de la casa); su pagado es el de la casa.
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                      {t.cubiertoPorCasa ? <CubiertoPorCasa /> : <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} />}
+                      {t.cubiertoPorCasa ? <CubiertoPorCasa /> : <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} suspension={t.suspension} />}
                       <span>{t.pagadoHasta ? `Pagado hasta ${formatoMes(t.pagadoHasta)}` : 'Sin pagos'}</span>
                     </Box>
                   }
                   pares={[
                     ...(t.vehiculo ? [['Vehículo', t.vehiculo.descripcion] as [string, string]] : []),
-                    ['Atraso', t.mesesAtraso > 0 ? `${t.mesesAtraso} ${t.mesesAtraso === 1 ? 'mes' : 'meses'} de atraso` : 'Al corriente'],
+                    // UX-W2-3: con 0 meses dice "Sin atraso", no "Al corriente", que chocaría con la píldora "Por vencer".
+                    ['Atraso', t.mesesAtraso > 0 ? `${t.mesesAtraso} ${t.mesesAtraso === 1 ? 'mes' : 'meses'} de atraso` : 'Sin atraso'],
                     ...(t.adeudoPrevio && !t.cubiertoPorCasa ? [['Adeudo anterior', formatoAdeudo(t.adeudoPrevio)] as [string, string]] : []),
                     ['Próxima carga', entraEnLaCarga(t) ? 'Entra en la carga' : 'Sale de la carga'],
                   ]}
@@ -430,14 +431,14 @@ export function FichaTitular() {
                   <TableCell>{t.vehiculo?.descripcion}</TableCell>
                   <TableCell>
                     <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-                      <EstadoCobranza estado={t.estadoCobranza} />
+                      <EstadoCobranza estado={t.estadoCobranza} suspension={t.suspension} sinCobro={t.sinCobro} />
                       <EstadoAdministrativo estado={t.estadoAdmin} />
                     </Box>
                   </TableCell>
                   <TableCell>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                       <span>{t.pagadoHasta ? formatoMes(t.pagadoHasta) : 'Sin pagos'}</span>
-                      {t.cubiertoPorCasa ? <CubiertoPorCasa /> : <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} />}
+                      {t.cubiertoPorCasa ? <CubiertoPorCasa /> : <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} suspension={t.suspension} />}
                     </Box>
                     {/* SPEC 005 (R-7): lo que debía al dejar de cobrarse; solo se ve. Tinta normal, sin color de cobranza. Cubierto: no (P-15). */}
                     {t.adeudoPrevio && !t.cubiertoPorCasa && (

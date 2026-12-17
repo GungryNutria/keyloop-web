@@ -27,7 +27,7 @@ El e2e corre solo en local (`npm run test:e2e` o `npx playwright test e2e/<spec>
 | Check | CI job | Local command | Owner |
 |---|---|---|---|
 | lint, tipos, Vitest, build | `calidad` | `npm run lint && npm run typecheck && npm test && npm run build` | specialist |
-| textos prohibidos en dist/ | `calidad` | `VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true node scripts/verificar-textos-dist.mjs dist` (tras `npm run build`) | specialist |
+| textos prohibidos en dist/ | `calidad` | `VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true VERIFICAR_ESTADOS=true node scripts/verificar-textos-dist.mjs dist` (tras `npm run build`) | specialist |
 | gitleaks (historial completo) | `gitleaks` | n/a | CI-only |
 
 ## Conventions
@@ -42,7 +42,7 @@ El e2e corre solo en local (`npm run test:e2e` o `npx playwright test e2e/<spec>
 - `src/api/tipos.ts` es generado (ESLint lo ignora) → Do instead: regenéralo con `npm run api:tipos` desde el `openapi.json` de keyloop-api y cita en el commit la rama/commit de origen; nunca lo edites a mano.
 - `npm run test:e2e` corre todo `e2e/`, incluido `e2e/real/`, que exige la API real con F1 sembrado → Do instead: corre los specs de API simulada por ruta, o `e2e/real` solo con la API levantada (README).
 - `fetch` crudo (PDF de tickets, logo, `lib/descarga.ts`) queda fuera del tipado y del middleware 401/409 → Do instead: usa el cliente tipado `api`; para binarios reutiliza `descargarArchivo` y no agregues `fetch` crudo nuevo.
-- Un texto prohibido en el bundle rompe `calidad` cuando sus variables están activas → Do instead: corre `verificar-textos-dist.mjs` con `VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true` sobre `dist/` antes de abrir PR.
+- Un texto prohibido en el bundle rompe `calidad` cuando sus variables están activas (`VERIFICAR_ESTADOS` siempre lo está en CI: frases con los estados de antes de la 017, como "Salen por SUSPENDER" o "queda en AVISAR") → Do instead: corre `verificar-textos-dist.mjs` con `VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true VERIFICAR_ESTADOS=true` sobre `dist/` antes de abrir PR.
 - Un cambio de DTO de entrada en keyloop-api rompe la web desplegada (`forbidNonWhitelisted`) → Do instead: despliega API y web en la misma ventana, primero la API.
 - El mes en curso depende del día de inicio del periodo de la privada (spec 007), no del calendario → Do instead: usa `config.periodoEnCurso` de `GET /configuracion`; nunca el reloj del navegador (`new Date()`) para meses de cobranza. Al integrar una rama que use `mesDeHoy`/`new Date()` para meses, pasa `periodoEnCurso` por props; `mesDeHoy` ya no existe.
 - Los e2e existentes ubican controles con `getByRole({ name })` sin `exact` (coincidencia parcial) y sin acotar a una región → Do instead: un control nuevo cuyo nombre contenga el de otro de la misma pantalla rompe specs ajenos (AC de "e2e sin cambios"); busca el nombre en `e2e/` antes de agregarlo.
@@ -61,6 +61,7 @@ El e2e corre solo en local (`npm run test:e2e` o `npx playwright test e2e/<spec>
 - `POST /proyecciones` no tiene GET de la última corrida (spec 014) → Do instead: guarda el resultado en la caché TanStack (`useQuery` con `queryFn: skipToken` —nunca el POST como `queryFn`: un `refetch` crearía una corrida fantasma—, `staleTime` y `gcTime: Infinity`, y `setQueryData` en el `onSuccess` del mutation, `rutas/reportes/datosProyeccion.ts`) y, sin corrida en la sesión, muestra la última desde `GET /proyecciones/historial`.
 - Un texto "solo para lector" con `position: 'absolute'` dentro de una región `Desplazable` escapa de su `overflow` si nada entre ambos está posicionado, y desborda el documento a 360 (matriz de la 014: 897 px) → Do instead: pon `position: 'relative'` en la tabla (o en el control) que lo contiene.
 - Tras `navegar()` la URL cambia antes de que se desmonte la pantalla anterior: `toHaveURL` pasa mientras la pantalla anterior sigue montada, y un `page.getByText(...).first()` puede tomar un texto de esa pantalla que se desmonta a media aserción (0 rectángulos; SCRUM-24, `$600.00` del cobro por casa) → Do instead: tras navegar, acota el localizador a una región de la pantalla nueva (`getByRole('region', { name: /^Ticket / })`).
+- El estado de cobranza visible sale de `etiquetaDeCobranza(estado, suspension)` (`src/lib/estadoCobranza.ts`, spec 017): SUSPENDER sin `suspension` se ve "Fuera del panel", y un fixture de e2e sin ese campo cambia la etiqueta (y su ancho) → Do instead: muestra estados solo con `<EstadoCobranza estado suspension />` o `textoDeCobranza`, nunca el código del enum, y en `api-falsa.ts` usa `suspensionDe(estado, mesesAtraso)` al armar TAGs, casas y renglones.
 
 ## Review
 - Textos de UI en español y sin datos reales; pantallas nuevas con diseño aprobado.

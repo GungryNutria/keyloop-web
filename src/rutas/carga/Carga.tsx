@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../api/cliente'
 import type { components } from '../../api/tipos'
 import { Cargando, ErrorConReintento, SinPermiso } from '../../componentes/Estados'
+import { EstadoCobranza } from '../../componentes/Indicadores'
 import { Panel } from '../../componentes/Panel'
 import { Ruta } from '../../componentes/Ruta'
 import { Tecla } from '../../componentes/Tecla'
@@ -33,17 +34,19 @@ const claveVistaPrevia = ['cargas', 'vista-previa'] as const
 
 const bajarCarga = (id: string) => descargarArchivo(`/api/v1/cargas/${id}/archivo`, 'carga-panel.xlsx')
 
-// Razón de cada salida (la API manda un código). Los motivos de SACADO y CANCELADO que escribió el supervisor
-// y los meses de gracia no vienen en la respuesta: hueco anotado en tasks.md.
+// Razón de cada salida (la API manda un código). Los motivos de CANCELADO que escribió el supervisor y los meses de gracia no
+// vienen en la respuesta: hueco anotado en tasks.md. Spec 017 (UX-W2-5): SUSPENDER es "falta de pago" y cada línea lleva la
+// píldora de su `suspension` (nula = nunca ha pagado, SIN_PAGO). SACADO desaparece con la D-8: si llega, va con la cancelación.
 const SALEN: Record<string, { texto: string; nota?: string; Icono: typeof LogoutIcon }> = {
-  SACADO: { texto: 'Salen por SACADO', Icono: LogoutIcon },
-  CANCELADO: { texto: 'Salen por CANCELADO', Icono: CancelIcon },
-  SUSPENDER: { texto: 'Salen por SUSPENDER', Icono: BlockIcon },
+  CANCELADO: { texto: 'Salen por cancelación', Icono: CancelIcon },
   REPOSICION: { texto: 'Salen por reposición', nota: 'Sácalos a mano de los paneles si no esperan a la carga.', Icono: SwapIcon },
+  SUSPENDER: { texto: 'Salen por falta de pago', Icono: BlockIcon },
   PENDIENTE_ACTIVAR: { texto: 'Fuera por TAG sin activar', Icono: LogoutIcon },
   otro: { texto: 'Salen por otra razón', Icono: LogoutIcon },
 }
-const ORDEN_SALEN = ['SACADO', 'CANCELADO', 'REPOSICION', 'SUSPENDER', 'PENDIENTE_ACTIVAR', 'otro']
+const ORDEN_SALEN = ['CANCELADO', 'REPOSICION', 'SUSPENDER', 'PENDIENTE_ACTIVAR', 'otro']
+/** El grupo de cada código: SACADO (anterior a la D-8) cae en la cancelación y un código desconocido en "otra razón". */
+const grupoDe = (motivo: string) => (motivo === 'SACADO' ? 'CANCELADO' : motivo in SALEN ? motivo : 'otro')
 const ENTRAN: Record<string, string> = { nuevo: 'TAG nuevo', 'pagó': 'pagó' }
 // En escritorio la lista cabe en la ventana junto con el encabezado, los totales y Descargar (~29rem); debajo de md, alto fijo.
 const LISTA_DESPLAZABLE = {
@@ -54,14 +57,21 @@ const LISTA_DESPLAZABLE = {
   '&:focus-visible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 2 },
 } as const
 
-function Grupo({ titulo, nota, icono, cambios, razon }: { titulo: string; nota?: string; icono: ReactNode; cambios: Cambio[]; razon: (c: Cambio) => string }) {
+function razonDe(grupo: string, c: Cambio): ReactNode {
+  if (grupo === 'SUSPENDER') return <EstadoCobranza estado={c.suspension ? 'SUSPENDER' : 'SIN_PAGO'} suspension={c.suspension} />
+  if (grupo === 'REPOSICION') return `reposición${c.reemplazadoPor ? ` · Reemplazado por ${c.reemplazadoPor.numero}` : ''}`
+  if (grupo === 'CANCELADO') return c.motivo === 'SACADO' ? 'sacado' : 'cancelado'
+  return grupo === 'otro' ? 'otra razón' : grupo
+}
+
+function Grupo({ titulo, nota, icono, cambios, razon }: { titulo: string; nota?: string; icono: ReactNode; cambios: Cambio[]; razon: (c: Cambio) => ReactNode }) {
   return (
     <Box component="section" aria-label={titulo} sx={{ mb: 2 }}>
       <Typography component="h3" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>{icono}{titulo} ({cambios.length})</Typography>
       {nota && <Typography variant="body2" color="text.secondary" sx={{ pl: 3, mb: 0.5 }}>{nota}</Typography>}
       {cambios.map((c) => (
-        <Typography key={c.tagId} sx={{ pl: 3 }}>
-          <span style={MONO}>{c.numero}</span> · {c.titular ?? 'Sin titular'} · {razon(c)}
+        <Typography key={c.tagId} sx={{ pl: 3, display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1, minHeight: 32 }}>
+          <span><span style={MONO}>{c.numero}</span> · {c.titular ?? 'Sin titular'} ·</span> {razon(c)}
         </Typography>
       ))}
     </Box>
@@ -105,7 +115,7 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
   if (!permitido) return <SinPermiso pantalla="Carga al panel" quien="del supervisor y el administrador" rol={sesion.usuario.rol} />
 
   const anterior: Carga | undefined = historial.data?.find((c) => c.id === vista.data?.cargaAnteriorId)
-  const salen = (vista.data?.salen ?? []).reduce<Record<string, Cambio[]>>((g, c) => ({ ...g, [c.motivo]: [...(g[c.motivo] ?? []), c] }), {})
+  const salen = (vista.data?.salen ?? []).reduce<Record<string, Cambio[]>>((g, c) => ({ ...g, [grupoDe(c.motivo)]: [...(g[grupoDe(c.motivo)] ?? []), c] }), {})
   const hayCambios = !!vista.data && (vista.data.entran.length > 0 || vista.data.salen.length > 0)
 
   return (
@@ -129,7 +139,7 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
                     {vista.data.entran.length > 0 && <Grupo titulo="Entran" icono={<CheckIcon fontSize="small" aria-hidden="true" />} cambios={vista.data.entran} razon={(c) => ENTRAN[c.motivo] ?? c.motivo} />}
                     {ORDEN_SALEN.filter((k) => salen[k]).map((k) => {
                       const { texto, nota, Icono } = SALEN[k]!
-                      return <Grupo key={k} titulo={texto} nota={nota} icono={<Icono fontSize="small" aria-hidden="true" />} cambios={salen[k]!} razon={(c) => (k === 'otro' ? 'otra razón' : k === 'REPOSICION' ? `reposición${c.reemplazadoPor ? ` · Reemplazado por ${c.reemplazadoPor.numero}` : ''}` : k)} />
+                      return <Grupo key={k} titulo={texto} nota={nota} icono={<Icono fontSize="small" aria-hidden="true" />} cambios={salen[k]!} razon={(c) => razonDe(k, c)} />
                     })}
                   </Box>
                 )}

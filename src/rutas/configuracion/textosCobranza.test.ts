@@ -17,7 +17,7 @@ describe('textos de Cobranza (spec 007, AC-9, D-7; spec 017 W-1)', () => {
   })
 
   it('aviso: sin cambio (D-1: N no toca AVISAR)', () => {
-    expect(textoAviso(7, 15)).toBe('Con 7 días de aviso, un TAG que vence el día 15 o en los próximos 7 días queda en AVISAR.')
+    expect(textoAviso(7, 15)).toBe('Con 7 días de aviso, un TAG que vence el día 15 o en los próximos 7 días queda Por vencer.')
     expect(textoAviso(5, 1)).not.toContain('este mes')
   })
 

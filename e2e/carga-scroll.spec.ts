@@ -24,7 +24,8 @@ test('con cientos de TAGs la lista de cambios hace scroll dentro de la tarjeta y
   await entrar(page)
   await page.goto('/carga')
   await expect(page.getByRole('region', { name: 'Entran', exact: true }).getByRole('heading')).toHaveText('Entran (300)')
-  await expect(page.getByRole('region', { name: 'Salen por SACADO' }).getByRole('heading')).toHaveText('Salen por SACADO (200)')
+  // Spec 017 (UX-W2-5): un SACADO de antes de la D-8 sale con la cancelación.
+  await expect(page.getByRole('region', { name: 'Salen por cancelación' }).getByRole('heading')).toHaveText('Salen por cancelación (200)')
 
   // Primero la página (el contenido se desplaza en <main>): sin el arreglo, con 500 cambios mide más de 10 000 px.
   const alto = await page.getByRole('main').evaluate((e) => e.scrollHeight)
