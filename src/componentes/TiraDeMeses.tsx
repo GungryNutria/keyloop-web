@@ -2,27 +2,28 @@ import Box from '@mui/material/Box'
 import { useTheme } from '@mui/material/styles'
 import { formatoMes } from '../lib/formato'
 import { aIndice, rangoDeMeses, sumarMeses } from '../lib/meses'
-import type { EstadoCobranzaId } from './Indicadores'
-
-const CLAVE_ESTADO = { OK: 'ok', AVISAR: 'avisar', MOROSO: 'moroso', SUSPENDER: 'suspender', SIN_PAGO: 'sinPago' } as const
+import { etiquetaDeCobranza, type Suspension } from '../lib/estadoCobranza'
 
 interface Props {
   /** "2026-11" o `null` si nunca ha pagado. */
   pagadoHasta: string | null
   /** El mes en curso, "2026-12". */
   hoy: string
-  estado: EstadoCobranzaId
+  /** Enum de la API (algunos DTO lo tipan como texto). */
+  estado: string
+  /** Con SUSPENDER, el atraso se pinta con el fondo de su etiqueta: Suspendido o Moroso (spec 017, UX-W2-2). */
+  suspension?: Suspension | null
   /** Meses que este ticket va a cobrar. */
   porCobrar?: { desde: string; hasta: string } | null
 }
 
 // Tira de meses (DESIGN.md): 12 celdas de 16 x 20, una por mes. Lleno = pagado, marco = mes en curso,
 // color del estado = atraso, rayado = lo que cobra este ticket. Siempre va con su texto "Pagado hasta ...".
-export function TiraDeMeses({ pagadoHasta, hoy, estado, porCobrar }: Props) {
+export function TiraDeMeses({ pagadoHasta, hoy, estado, suspension, porCobrar }: Props) {
   const { palette } = useTheme()
   const fin = [hoy, pagadoHasta, porCobrar?.hasta].filter((m): m is string => !!m).reduce((a, b) => (aIndice(b) > aIndice(a) ? b : a))
   const meses = rangoDeMeses(sumarMeses(fin, -11), fin)
-  const atraso = palette.cobranza[CLAVE_ESTADO[estado]]
+  const atraso = palette.cobranza[etiquetaDeCobranza(estado, suspension).clave]
   const primario = palette.primary.main
 
   const celda = (mes: string) => {

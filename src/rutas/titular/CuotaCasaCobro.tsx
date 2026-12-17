@@ -7,6 +7,7 @@ import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { EstadoCobranza } from '../../componentes/Indicadores'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import { casaDebe } from '../../lib/casa'
+import type { Suspension } from '../../lib/estadoCobranza'
 import { formatoMes, formatoMoneda } from '../../lib/formato'
 import { sumarMeses } from '../../lib/meses'
 import { SelectorMeses, TOPE_MESES } from './SelectorMeses'
@@ -21,6 +22,8 @@ export interface CasaDelCobro {
   /** "AAAA-MM"; nulo si la casa nunca ha pagado (P-6). */
   pagadoHasta: string | null
   estadoActual: string
+  /** Suspendido o Moroso si `estadoActual` es SUSPENDER (spec 017). */
+  suspensionActual: Suspension | null
   /** Primer mes que se cobraría: el siguiente al pagado por la casa (o el periodo en curso). */
   desdeMes: string
   /** Meses propuestos; 0 si el ticket no cobra la cuota por omisión (casa al corriente, D-9). */
@@ -40,7 +43,7 @@ export function CuotaCasaCobro({ casa, meses, hoy, despues, importe, exigeCuota,
   /** Periodo en curso de la privada ("AAAA-MM"). */
   hoy: string
   /** Cómo queda la casa con este ticket, de la vista previa. */
-  despues: { estadoNuevo: string } | undefined
+  despues: { estadoNuevo: string; suspensionNueva: Suspension | null } | undefined
   /** Lo que cobra la cuota en este ticket (renglón `cuota_unidad`), o `null` mientras calcula. */
   importe: number | null
   /** P-6: la casa no tiene pagos y el ticket vende un TAG: no se baja de 1 mes ni se quita. */
@@ -57,7 +60,7 @@ export function CuotaCasaCobro({ casa, meses, hoy, despues, importe, exigeCuota,
   const idNota = `nota-cuota-${casa.clave}`
   const idCubiertos = `cubiertos-${casa.clave}`
   const alCorriente = !casaDebe(casa.estadoActual)
-  const tira = <TiraDeMeses pagadoHasta={casa.pagadoHasta} hoy={hoy} estado={casa.estadoActual as 'OK'} porCobrar={hasta ? { desde: casa.desdeMes, hasta } : null} />
+  const tira = <TiraDeMeses pagadoHasta={casa.pagadoHasta} hoy={hoy} estado={casa.estadoActual} suspension={casa.suspensionActual} porCobrar={hasta ? { desde: casa.desdeMes, hasta } : null} />
   const cobrarMeses = () => {
     onMeses(1)
     setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Un mes más de cuota"]')?.focus(), 0)
@@ -77,8 +80,8 @@ export function CuotaCasaCobro({ casa, meses, hoy, despues, importe, exigeCuota,
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', md: 'auto minmax(0, 1fr) auto' }, columnGap: 2, rowGap: 1, alignItems: 'center' }}>
         <span>Cuota de la casa <span style={MONO}>{casa.clave}</span></span>
         <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', justifyContent: { md: 'flex-end' }, gridRow: { xs: 2, md: 1 }, gridColumn: { xs: '1 / -1', md: 2 } }}>
-          <EstadoCobranza estado={casa.estadoActual as 'OK'} />
-          {conCuota && despues && <><span aria-hidden="true">›</span><EstadoCobranza estado={despues.estadoNuevo as 'OK'} /></>}
+          <EstadoCobranza estado={casa.estadoActual} suspension={casa.suspensionActual} />
+          {conCuota && despues && <><span aria-hidden="true">›</span><EstadoCobranza estado={despues.estadoNuevo} suspension={despues.suspensionNueva} /></>}
         </Box>
         <span style={{ ...MONO, whiteSpace: 'nowrap', gridRow: 1, gridColumn: -2 }}>{conCuota && importe != null ? formatoMoneda(importe) : '—'}</span>
       </Box>

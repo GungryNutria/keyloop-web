@@ -10,7 +10,7 @@ type UnidadFicha = components['schemas']['UnidadFichaDto']
  * corriente no se cobra cuota por omisión (D-9); desde "Cobrar" se propone como un TAG (al menos 1 mes, REQ-60). */
 export function casaDePropuesta(c: NonNullable<Propuesta['cuotaCasa']>, soloSiDebe: boolean): CasaDelCobro {
   return {
-    clave: c.clave, pagadoHasta: c.pagadoHasta, estadoActual: c.estadoActual, desdeMes: c.desdeMes,
+    clave: c.clave, pagadoHasta: c.pagadoHasta, estadoActual: c.estadoActual, suspensionActual: c.suspensionActual, desdeMes: c.desdeMes,
     meses: soloSiDebe && !casaDebe(c.estadoActual) ? 0 : c.meses, precioUnitarioCentavos: c.precioUnitarioCentavos, tagsCubiertos: c.tagsCubiertos,
   }
 }
@@ -20,7 +20,7 @@ export function casaDeUnidad(u: UnidadFicha, hoy: string, precio: number): CasaD
   const c = u.casa
   if (!c) return undefined
   return {
-    clave: c.clave, pagadoHasta: c.pagadoHasta, estadoActual: c.estadoCobranza, desdeMes: c.pagadoHasta ? sumarMeses(c.pagadoHasta, 1) : hoy,
+    clave: c.clave, pagadoHasta: c.pagadoHasta, estadoActual: c.estadoCobranza, suspensionActual: c.suspension, desdeMes: c.pagadoHasta ? sumarMeses(c.pagadoHasta, 1) : hoy,
     // Lo que debe la casa hasta el periodo en curso (sin pagos: 1 mes, P-6), como la propuesta de la API.
     meses: casaDebe(c.estadoCobranza) ? Math.max(1, c.mesesAtraso) : 0,
     precioUnitarioCentavos: precio,

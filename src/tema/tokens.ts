@@ -39,6 +39,8 @@ export const cobranza = {
   avisar: { bg: '#FFF1CC', ink: '#6B4E00' },
   moroso: { bg: '#FFE2CC', ink: '#8A3B00' },
   suspender: { bg: '#FBE0DE', ink: '#8C1D18' },
+  // Spec 017 (P-C): Moroso (SUSPENDER con 2 cortes o más sin pagar) es la única píldora oscura, para no confundirse con Suspendido.
+  suspenderMoroso: { bg: '#8C1D18', ink: '#FFFFFF' },
   sinPago: { bg: '#ECECEC', ink: '#4A4A4A' },
 } as const satisfies Record<string, ParDeEstado>
 

@@ -23,6 +23,7 @@ import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import { formatoMes, formatoMoneda } from '../../lib/formato'
 import { textoDeCuotas, textoDeRenglon } from '../../lib/renglones'
 import { casaDebe, esPorCasa, textoDeTagNuevoEnCasa } from '../../lib/casa'
+import { textoDeCobranza, type Suspension } from '../../lib/estadoCobranza'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
@@ -50,6 +51,8 @@ interface Fila {
   altaIndice: number | null
   numero: string
   estadoActual: string
+  /** Suspendido o Moroso si `estadoActual` es SUSPENDER (spec 017); `null` en los TAGs nuevos. */
+  suspensionActual: Suspension | null
   original: 'mensual' | 'ciclo'
   esquema: 'mensual' | 'ciclo' | 'anual'
   desdeMes: string | null
@@ -76,6 +79,7 @@ const filaDe = (r: Propuesta['renglones'][number]): Fila => {
     altaIndice: null,
     numero: r.numero,
     estadoActual: r.estadoActual,
+    suspensionActual: r.suspensionActual,
     original: r.esquema,
     esquema: r.esquema,
     desdeMes: r.desdeMes,
@@ -137,12 +141,12 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
               const c = vista.casa
               const n = c.tagsCubiertos.length
               const conTags = n > 0 && !casaDebe(c.estadoNuevo) ? ` · ${n} ${n === 1 ? 'TAG' : 'TAGs'} al corriente` : ''
-              return <Typography variant="body2" color="text.secondary">Casa pagada hasta {c.pagadoHastaNuevo ? formatoMes(c.pagadoHastaNuevo) : '—'} · {c.estadoNuevo}{conTags}</Typography>
+              return <Typography variant="body2" color="text.secondary">Casa pagada hasta {c.pagadoHastaNuevo ? formatoMes(c.pagadoHastaNuevo) : '—'} · {textoDeCobranza(c.estadoNuevo, c.suspensionNueva)}{conTags}</Typography>
             })()}
             {r.tipo === 'nuevo_tag' && enCasa && <Typography variant="body2" color="text.secondary">Plástico · cubierto por la casa</Typography>}
             {r.numero && vista.renglones.findLastIndex((x) => x.numero === r.numero) === i && (() => {
               const t = vista.tags.find((x) => x.numero === r.numero)
-              return t ? <Typography variant="body2" color="text.secondary">Pagado hasta {formatoMes(t.pagadoHastaNuevo)} · {t.estadoNuevo}</Typography> : null
+              return t ? <Typography variant="body2" color="text.secondary">Pagado hasta {formatoMes(t.pagadoHastaNuevo)} · {textoDeCobranza(t.estadoNuevo, t.suspensionNueva)}</Typography> : null
             })()}
           </Box>
         ))}
@@ -515,7 +519,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     // En una casa el TAG nuevo es solo el plástico (sin meses propios); si la casa no tiene pagos, el ticket lleva 1 mes de cuota (P-6).
     if (casa && casa.pagadoHasta === null && mesesCuota === 0) cambiarCuota(1)
     setFilas((fs) => [...fs, {
-      clave, tagId: null, altaIndice: null, numero: '', estadoActual: 'SIN_PAGO', original: 'mensual', esquema: 'mensual', desdeMes: hoy, meses: casa ? 0 : 1,
+      clave, tagId: null, altaIndice: null, numero: '', estadoActual: 'SIN_PAGO', suspensionActual: null, original: 'mensual', esquema: 'mensual', desdeMes: hoy, meses: casa ? 0 : 1,
       vigenteHasta: '', anualidad: tipo === 'residente' ? { desde: hoy, hasta: sumarMeses(hoy, 11) } : null, vencidas: null, nuevo: { vehiculo: '', marcaModelo: '', placas: '', porta: false },
     }])
   }
@@ -544,7 +548,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         {/* Los TAGs cubiertos por la casa se listan en su tarjeta, no como aviso. */}
         {avisos.filter((a) => a.motivo !== 'CUBIERTO_POR_CASA').map((a) => (
           <Typography key={a.tagId} role="note" variant="body2" color="text.secondary">
-            El TAG {a.numero} no se cobra: {{ SACADO: 'está SACADO', SIN_COBRO: 'es sin cobro', CANCELADO: 'está CANCELADO', PENDIENTE_ACTIVAR: 'está sin activar', CUBIERTO_POR_CASA: 'lo cubre su casa' }[a.motivo]}.
+            El TAG {a.numero} no se cobra: {{ SACADO: 'está SACADO', SIN_COBRO: 'es sin cobro', CANCELADO: 'está cancelado', PENDIENTE_ACTIVAR: 'está sin activar', CUBIERTO_POR_CASA: 'lo cubre su casa' }[a.motivo]}.
           </Typography>
         ))}
 
@@ -575,7 +579,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             const vehiculo = f.nuevo ? vehiculoDeTag(elegido && { descripcion: elegido.marcaModelo, placas: elegido.placas }) : vehiculoDeTag(ficha?.tags.find((t) => t.id === f.tagId)?.vehiculo)
             const errorVehiculo = f.nuevo && intento && faltaVehiculoNuevo(conVehiculo(f)) ? MSG_VEHICULO_NUEVO : undefined
             const hasta = f.esquema === 'mensual' && f.desdeMes && f.meses > 0 ? sumarMeses(f.desdeMes, f.meses - 1) : null
-            const tira = <TiraDeMeses pagadoHasta={tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={f.estadoActual as 'OK'} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? f.anualidad : null} />
+            const tira = <TiraDeMeses pagadoHasta={tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={f.estadoActual} suspension={f.suspensionActual} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? f.anualidad : null} />
             // El campo del número: el de un TAG nuevo y el de la reposición son el mismo (FX-4 y FX-5). Enter sin número no guarda.
             const campoNumero = entrada && campoDeNumero(entrada, f.nuevo ? 'Número del TAG nuevo (8 dígitos)' : `Número del TAG nuevo que repone al ${f.numero} (8 dígitos)`, (n) => {
               if (f.nuevo) setFilas((fs) => fs.map((x, k) => (k === i ? { ...x, numero: n } : x)))
@@ -604,8 +608,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                     {!f.nuevo && (repone
                       ? <Typography variant="body2" color="text.secondary" noWrap sx={{ flex: '0 0 auto' }}>{tag?.pagadoHastaAnterior ? `Pagado hasta ${formatoMes(tag.pagadoHastaAnterior)}` : 'Sin pago'}</Typography>
                       : <>
-                          <EstadoCobranza estado={f.estadoActual as 'OK'} />
-                          {tag && <><span aria-hidden="true">›</span><EstadoCobranza estado={tag.estadoNuevo as 'OK'} /></>}
+                          <EstadoCobranza estado={f.estadoActual} suspension={f.suspensionActual} />
+                          {tag && <><span aria-hidden="true">›</span><EstadoCobranza estado={tag.estadoNuevo} suspension={tag.suspensionNueva} /></>}
                         </>)}
                   </Box>
                   <span style={{ ...MONO, whiteSpace: 'nowrap', gridRow: 1, gridColumn: -2 }}>{importe != null ? formatoMoneda(importe) : '—'}</span>
@@ -812,7 +816,7 @@ export function Cobro() {
       : unidadAlta && unidad.data ? casaDeUnidad(unidad.data, hoy, tarifa.data?.mensualUnidad ?? 0) : undefined
     // En una casa los TAGs del alta son solo el plástico: no llevan mensualidad propia (422 TAG_CUBIERTO_POR_CASA).
     const filas: Fila[] = casa ? [] : alta.tags.map((t, i) => ({
-      clave: `alta-${i}`, tagId: null, altaIndice: i, numero: t.numero, estadoActual: 'SIN_PAGO', original: 'mensual', esquema: 'mensual',
+      clave: `alta-${i}`, tagId: null, altaIndice: i, numero: t.numero, estadoActual: 'SIN_PAGO', suspensionActual: null, original: 'mensual', esquema: 'mensual',
       desdeMes: hoy, meses: 1, vigenteHasta: '', anualidad: tipo === 'residente' ? { desde: hoy, hasta: sumarMeses(hoy, 11) } : null, vencidas: null,
     }))
     return <FormCobro titularId={alta.titularId} nombre={alta.nombre} filas={filas} avisos={[]} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} casa={casa} />
