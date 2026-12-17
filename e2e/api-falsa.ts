@@ -61,7 +61,7 @@ export const suspensionDe = (estado: string, mesesAtraso: number) => (estado !==
 /** María Ejemplo (escenario F1): residente con 2 TAGs que deben, celular sin capturar y 2 vehículos. */
 export function fichaDeMaria(): Ficha {
   const tag = (id: string, numero: string, pagadoHasta: string, estadoCobranza: string, mesesAtraso: number, vehiculo: { id: string; descripcion: string; placas: string }) => ({
-    id, numero, pagadoHasta, estadoCobranza, suspension: suspensionDe(estadoCobranza, mesesAtraso), mesesAtraso, estadoAdmin: 'activo', sinCobro: false, vehiculo,
+    id, numero, pagadoHasta, estadoCobranza, suspension: suspensionDe(estadoCobranza, mesesAtraso), mesesAtraso, estadoAdmin: 'activo', noReactivable: null, sinCobro: false, vehiculo,
     motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null, adeudoPrevio: null,
   })
   return {
@@ -274,6 +274,10 @@ export class ApiFalsa {
   entranCarga: unknown[] = []
   /** Cuerpos recibidos por POST /tags/:id/estado, con el id. */
   estadosDeTag: { id: string; cuerpo: unknown }[] = []
+  /** Spec 017 (W-3): error con que responde POST /tags/:id/estado (p. ej. 409 TITULAR_EN_BAJA); `null` = éxito. */
+  errorEstadoTag: { status: number; codigo: string; mensaje: string } | null = null
+  /** `avisos` de la propuesta de cobro (TAGs que no se cobran, p. ej. un cancelado). */
+  avisosDePropuesta: components['schemas']['AvisoPropuestaDto'][] = []
   /** Cuerpos recibidos por POST /privadas (alta por el administrador, spec 003 T-13). */
   altasPrivada: unknown[] = []
   private privadasNuevas: { id: string; nombre: string }[] = []
@@ -1142,7 +1146,16 @@ export class ApiFalsa {
     }
     const estadoDeTag = /^\/api\/v1\/tags\/([^/]+)\/estado$/.exec(camino)
     if (estadoDeTag && metodo === 'POST') {
-      this.estadosDeTag.push({ id: estadoDeTag[1]!, cuerpo: req.postDataJSON() })
+      const cuerpo = req.postDataJSON() as { accion: string }
+      this.estadosDeTag.push({ id: estadoDeTag[1]!, cuerpo })
+      if (this.errorEstadoTag) return this.json(ruta, this.errorEstadoTag.status, { codigo: this.errorEstadoTag.codigo, mensaje: this.errorEstadoTag.mensaje })
+      // Reactivar (spec 017, S-4): el TAG vuelve a activo con su pagado; la ficha guardada lo refleja al releerla.
+      if (cuerpo.accion === 'reactivar') {
+        for (const f of this.titulares.values()) {
+          const t = (f.tags as Record<string, unknown>[] | undefined)?.find((x) => x.id === estadoDeTag[1])
+          if (t) Object.assign(t, { estadoAdmin: 'activo', motivoEstado: null, bajaEn: null, noReactivable: null })
+        }
+      }
       return this.json(ruta, 200, fichaDeMaria())
     }
     if (camino === '/api/v1/solicitudes') {
@@ -1244,7 +1257,7 @@ export class ApiFalsa {
       const renglones = this.estadosDePropuesta
         ? this.estadosDePropuesta.map((e, i) => renglon(`tm${i + 1}`, `1000000${i + 1}`, e, e === 'OK' ? '2026-12' : '2026-11', 1))
         : [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)]
-      return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones, avisos: [] })
+      return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones, avisos: this.avisosDePropuesta })
     }
     if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') {
       const cuerpo = req.postDataJSON() as CuerpoCobro

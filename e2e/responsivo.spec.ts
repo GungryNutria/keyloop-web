@@ -271,9 +271,10 @@ test.describe('Diálogos (AC-UX-85)', () => {
     await page.keyboard.press('Escape')
     await expect(clave).toHaveCount(0)
 
-    // Confirmación con motivo (Sacar un TAG): centrada, 16 px por lado, foco en el motivo, botones de 44 px.
-    await page.getByRole('button', { name: 'Sacar el TAG 10000001' }).click()
-    const conf = page.getByRole('dialog', { name: /Sacar el TAG 10000001/ })
+    // Confirmación con motivo (Cancelar un TAG; Sacar ya no existe, spec 017 D-8): centrada, 16 px por lado, foco en el motivo, botones de 44 px.
+    // En la tarjeta, Reponer y Cancelar van como botones de texto (2 acciones; con más irían en "Más acciones").
+    await page.getByRole('button', { name: 'Cancelar el TAG 10000001' }).click()
+    const conf = page.getByRole('dialog', { name: /Cancelar el TAG 10000001/ })
     const papel = (await conf.boundingBox())!
     expect(papel.x).toBe(16)
     expect(papel.width).toBe(vista.width - 32)
