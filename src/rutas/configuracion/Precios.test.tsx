@@ -75,7 +75,8 @@ describe('Precios de una privada sin tarifa (REQ-94)', () => {
     await u.click(within(panel).getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(peticiones.some((p) => p.metodo === 'POST' && p.ruta === '/api/v1/tarifas')).toBe(true))
     expect(peticiones.find((p) => p.metodo === 'POST')?.cuerpo).toMatchObject({ mensualResidente: 10000, anualidadMesesCobrados: 11, ivaBp: 1600 })
-  })
+    // Teclea 9 campos con userEvent: con la suite completa en paralelo pasa de los 5 s por omisión (tester de W-2, spec 017).
+  }, 20_000)
 
   it('otro error (500) sigue siendo un error con Reintentar', async () => {
     tarifaVigente = () => json(500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo falló en el servidor.' })
