@@ -1,3 +1,4 @@
+import type { Suspension } from '../../lib/estadoCobranza'
 import { formatoMes } from '../../lib/formato'
 import { aIndice, sumarMeses } from '../../lib/meses'
 import { textoDe } from './campos'
@@ -27,7 +28,10 @@ export function cobraComo(tipo: TipoTitular, mensualPersonalEspecial: number | n
 type FichaParaEfectos = Pick<Ficha, 'tipo' | 'tenencia' | 'telefonoProvisional' | 'tags'>
 
 /** Una casa en una privada por casa (spec 008, P-15): su clave, lo pagado y su estado de cobranza. */
-export interface CasaDelCambio { clave: string; pagadoHasta: string | null; estado: string }
+/** `suspension`: Suspendida o Morosa si la casa está en SUSPENDER (spec 017); sin el dato, no se adivina. */
+export interface CasaDelCambio { clave: string; pagadoHasta: string | null; estado: string; suspension?: Suspension | null }
+
+const CASA_FUERA: Record<Suspension | 'sinDato', string> = { SUSPENDIDO: 'La casa está Suspendida', MOROSO: 'La casa está Morosa', sinDato: 'La casa debe la cuota' }
 
 /**
  * Spec 008 (pantalla 7): en una privada por casa. `destino`: la casa de la unidad elegida al volverse residente (`null` si aún no
@@ -80,7 +84,7 @@ export function efectosDelCambio(f: FichaParaEfectos, destino: TipoTitular, mens
     }
     const carga = `En la carga ${v('pasa', 'pasan')} al grupo de ${T}.`
     lineas.push(vigentes.some((t) => t.pagadoHasta === null)
-      ? `Como nunca ha pagado, ${v('queda', 'quedan')} SIN PAGO y ${v('sale', 'salen')} de la siguiente carga al panel hasta que pague. ${carga}`
+      ? `Como nunca ha pagado, ${v('sale', 'salen')} de la siguiente carga al panel hasta que pague. ${carga}`
       : `Con atraso, ${v('su TAG sale', 'sus TAGs salen')} de la siguiente carga al panel hasta que pague. ${carga}`)
   } else if (antes && despues) {
     lineas.push(`${sus} se ${v('sigue', 'siguen')} cobrando, ahora como ${T}. Lo pagado no cambia.`)
@@ -114,9 +118,9 @@ function efectosHaciaLaCasa(f: FichaParaEfectos, casa: CasaDelCambio | null, n: 
     ? `${sus} ${v('queda cubierto', 'quedan cubiertos')} por la casa ${casa.clave} y ${v('toma', 'toman')} su pagado hasta: ${formatoMes(casa.pagadoHasta)}.`
     : `${sus} ${v('queda cubierto', 'quedan cubiertos')} por la casa ${casa.clave}, que todavía no tiene pagos.`]
   if (vigentes.some((t) => t.adeudoPrevio !== null || t.mesesAtraso > 0)) lineas.push('No se cobra adeudo anterior por TAG: desde hoy se paga solo la cuota de la casa.')
-  if (!casa.pagadoHasta) lineas.push(`${v('Queda', 'Quedan')} SIN PAGO y ${v('sale', 'salen')} de la siguiente carga al panel hasta que se pague la cuota de la casa. ${grupo}`)
-  else if (casa.estado === 'SUSPENDER') lineas.push(`La casa está en SUSPENDER: ${v('su TAG sale', 'sus TAGs salen')} de la siguiente carga al panel hasta que se pague la cuota de la casa. ${grupo}`)
-  else if (casa.estado === 'MOROSO') lineas.push(`La casa está en MOROSO: ${v('su TAG queda igual y sigue', 'sus TAGs quedan igual y siguen')} en la siguiente carga al panel. ${grupo}`)
+  if (!casa.pagadoHasta) lineas.push(`Como nunca ha pagado, ${v('sale', 'salen')} de la siguiente carga al panel hasta que se pague la cuota de la casa. ${grupo}`)
+  else if (casa.estado === 'SUSPENDER') lineas.push(`${CASA_FUERA[casa.suspension ?? 'sinDato']}: ${v('su TAG sale', 'sus TAGs salen')} de la siguiente carga al panel hasta que se pague la cuota de la casa. ${grupo}`)
+  else if (casa.estado === 'MOROSO') lineas.push(`La casa tiene la cuota por pagar: ${v('su TAG queda igual y sigue', 'sus TAGs quedan igual y siguen')} en la siguiente carga al panel. ${grupo}`)
   else lineas.push(`La casa está al corriente: ${v('su TAG entra', 'sus TAGs entran')} en la siguiente carga al panel. ${grupo}`)
   return lineas
 }

@@ -30,10 +30,10 @@ describe('efectosDelCambio (SPEC 005, "Qué cambia")', () => {
     ])
   })
 
-  it('visita sin pagos → residente: empieza a cobrarse y queda SIN PAGO', () => {
+  it('visita sin pagos → residente: empieza a cobrarse y, como nunca ha pagado, sale de la carga', () => {
     expect(efectosDelCambio(ficha('visita_programada', [tag(null, { sinCobro: true })]), 'residente', 0, HOY)).toEqual([
       'Su TAG empieza a cobrarse como Residente desde este mes.',
-      'Como nunca ha pagado, queda SIN PAGO y sale de la siguiente carga al panel hasta que pague. En la carga pasa al grupo de Residente.',
+      'Como nunca ha pagado, sale de la siguiente carga al panel hasta que pague. En la carga pasa al grupo de Residente.',
     ])
   })
 
@@ -84,12 +84,12 @@ describe('cobraComo y pideTelefono', () => {
 describe('efectosDelCambio en una privada por casa (spec 008, P-15)', () => {
   const casa = (pagadoHasta: string | null, estado: string) => ({ clave: 'UNO-A-102', pagadoHasta, estado })
 
-  it('a residente, casa en MOROSO: quedan cubiertos con el pagado de la casa y sin adeudo anterior por TAG', () => {
+  it('a residente, casa con la cuota por pagar (MOROSO del enum): quedan cubiertos con el pagado de la casa y sin adeudo anterior por TAG', () => {
     const f = ficha('visita_programada', [tag('2026-08', { sinCobro: true, adeudoPrevio: { desde: '2026-09', hasta: '2026-10', meses: 2 } }), tag(null, { sinCobro: true })])
     expect(efectosDelCambio(f, 'residente', 0, HOY, { destino: casa('2026-11', 'MOROSO'), actual: null })).toEqual([
       'Sus 2 TAGs quedan cubiertos por la casa UNO-A-102 y toman su pagado hasta: nov 2026.',
       'No se cobra adeudo anterior por TAG: desde hoy se paga solo la cuota de la casa.',
-      'La casa está en MOROSO: sus TAGs quedan igual y siguen en la siguiente carga al panel. En la carga pasan al grupo de Residente.',
+      'La casa tiene la cuota por pagar: sus TAGs quedan igual y siguen en la siguiente carga al panel. En la carga pasan al grupo de Residente.',
     ])
   })
 
@@ -97,11 +97,22 @@ describe('efectosDelCambio en una privada por casa (spec 008, P-15)', () => {
     const f = ficha('proveedor', [tag('2026-12')])
     expect(efectosDelCambio(f, 'residente', 0, HOY, { destino: casa(null, 'SIN_PAGO'), actual: null })).toEqual([
       'Su TAG queda cubierto por la casa UNO-A-102, que todavía no tiene pagos.',
-      'Queda SIN PAGO y sale de la siguiente carga al panel hasta que se pague la cuota de la casa. En la carga pasa al grupo de Residente.',
+      'Como nunca ha pagado, sale de la siguiente carga al panel hasta que se pague la cuota de la casa. En la carga pasa al grupo de Residente.',
     ])
     expect(efectosDelCambio(f, 'residente', 0, HOY, { destino: null, actual: null })).toEqual(['Al elegir la unidad verás cómo queda con la cuota de su casa.'])
     expect(efectosDelCambio(f, 'residente', 0, HOY, { destino: casa('2026-12', 'OK'), actual: null })[1])
       .toBe('La casa está al corriente: su TAG entra en la siguiente carga al panel. En la carga pasa al grupo de Residente.')
+  })
+
+  it('a residente, casa en SUSPENDER: Suspendida o Morosa según su suspension; sin el dato no se adivina (spec 017, UX-W2-6)', () => {
+    const f = ficha('proveedor', [tag('2026-12')])
+    const linea = (suspension?: 'SUSPENDIDO' | 'MOROSO' | null) =>
+      efectosDelCambio(f, 'residente', 0, HOY, { destino: { ...casa('2026-08', 'SUSPENDER'), suspension }, actual: null })[1]
+    const cola = ': su TAG sale de la siguiente carga al panel hasta que se pague la cuota de la casa. En la carga pasa al grupo de Residente.'
+    expect(linea('SUSPENDIDO')).toBe(`La casa está Suspendida${cola}`)
+    expect(linea('MOROSO')).toBe(`La casa está Morosa${cola}`)
+    expect(linea(null)).toBe(`La casa debe la cuota${cola}`)
+    expect(linea()).toBe(`La casa debe la cuota${cola}`)
   })
 
   it('residente → proveedor: deja la casa con su pagado y paga por TAG; la casa sigue con los demás', () => {
