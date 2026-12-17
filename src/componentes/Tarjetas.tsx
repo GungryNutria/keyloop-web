@@ -52,7 +52,7 @@ function Acciones({ acciones, de }: { acciones: AccionDeTarjeta[]; de: string })
   )
 }
 
-export function TarjetaDeLista({ titulo, indicadores, nota, extra, pares, acciones }: {
+export function TarjetaDeLista({ titulo, indicadores, nota, extra, pares, acciones, pie }: {
   /** El identificador (TAG, folio): va en monoespaciada. */
   titulo: string
   indicadores?: ReactNode
@@ -62,6 +62,8 @@ export function TarjetaDeLista({ titulo, indicadores, nota, extra, pares, accion
   extra?: ReactNode
   pares: [etiqueta: string, valor: ReactNode, monto?: boolean][]
   acciones?: AccionDeTarjeta[]
+  /** Una acción con otra forma que los botones de texto (Reactivar a ancho completo, spec 017), debajo de los pares. */
+  pie?: ReactNode
 }) {
   return (
     <Box component="li" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3 }}>
@@ -80,6 +82,7 @@ export function TarjetaDeLista({ titulo, indicadores, nota, extra, pares, accion
         ))}
       </Box>
       {acciones && acciones.length > 0 && <Acciones acciones={acciones} de={titulo} />}
+      {pie && <Box sx={{ mt: 2 }}>{pie}</Box>}
     </Box>
   )
 }
