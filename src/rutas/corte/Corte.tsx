@@ -15,6 +15,7 @@ import { useCierreDia } from './datos'
 import { EstadoDelDia } from './Etiquetas'
 import type { Gasto } from './gastos'
 import { ListaDeGastos } from './ListaDeGastos'
+import { ReembolsosDelDia } from './ReembolsosDelDia'
 import { RegistrarGasto } from './RegistrarGasto'
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
@@ -101,7 +102,11 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
         // UX-D3: Cierre (1.1fr) | Gastos (1fr) desde lg; por debajo, una columna con el Cierre primero.
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.1fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
           <CierreDelDia consulta={cierre} privada={sesion.privadaActiva?.nombre ?? ''} privadaId={privadaId} admin={sesion.usuario.rol === 'administrador'} zona={zona} />
-          <Box sx={{ display: 'grid', gap: 4, minWidth: 0 }}>{gastos}</Box>
+          <Box sx={{ display: 'grid', gap: 4, minWidth: 0 }}>
+            {gastos}
+            {/* Spec 019 (UX-7, frame 23): se registran al aprobar la solicitud; aquí solo se leen. */}
+            <ReembolsosDelDia reembolsos={cierre.data?.reembolsos ?? []} />
+          </Box>
         </Box>
       ) : (
         // UX-D3: formulario de 360 px y la lista desde md; una columna por debajo.

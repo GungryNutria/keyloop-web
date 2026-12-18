@@ -66,7 +66,8 @@ test.describe('W-2 · Ficha (frame 02)', () => {
     const fila = (n: number) => tabla.getByRole('row').nth(n)
     await expect(fila(1)).toContainText('Al corriente')
     await expect(fila(1)).toContainText('Sin atraso')
-    await expect(fila(2)).toContainText('Por pagar')
+    // Spec 019: el MOROSO del enum (dentro de la gracia) se dice "Al corriente".
+    await expect(fila(2)).toContainText('Al corriente')
     await expect(fila(2)).toContainText('1 mes')
     await expect(fila(3)).toContainText('Moroso')
     await expect(fila(4)).toContainText('Moroso')
@@ -84,15 +85,15 @@ test.describe('W-2 · Ficha (frame 02)', () => {
     await captura(page, '02-ficha-etiquetas-1366')
   })
 
-  test('en tarjetas el atraso en 0 dice "Sin atraso", no "Al corriente" (UX-W2-3)', async ({ page }) => {
+  test('en tarjetas el atraso en 0 dice "Sin atraso" y AVISAR se dice "Al corriente" (UX-W2-3, spec 019)', async ({ page }) => {
     await page.setViewportSize(MOVIL)
     const api = await entrar(page)
     api.titulares.set('maria', { ...mariaConEtiquetas(), tags: [tag('t1', '00051290', '2026-12', 'AVISAR', null, 0, 'Nissan Versa')] } as never)
     await page.goto('/titular/maria')
     const tarjeta = page.getByRole('list', { name: 'TAGs del titular' }).getByRole('listitem').first()
-    await expect(tarjeta).toContainText('Por vencer')
+    await expect(tarjeta).toContainText('Al corriente')
     await expect(tarjeta).toContainText('Sin atraso')
-    await expect(tarjeta).not.toContainText('Al corriente')
+    await expect(tarjeta).not.toContainText('Por vencer')
     await sinDesborde(page)
   })
 })
@@ -100,7 +101,7 @@ test.describe('W-2 · Ficha (frame 02)', () => {
 test.describe('W-2 · Búsqueda (frames 03 y 04)', () => {
   const resultado = (id: string, titulo: string, tipo: Resultado['tipo'], tagsEnSuspender: number, tagsMorosos: number, extra: Partial<Resultado> = {}): Resultado => ({
     tipo, id, titulo, coincide: 'nombre', exacta: false, titularId: id, titularNombre: titulo, tipoTitular: 'residente', domicilio: 'CR-114',
-    numeroDeTags: 4, tagsEnSuspender, tagsMorosos, ...extra,
+    numeroDeTags: 4, tagsEnSuspender, tagsMorosos, tagsSuspendidos: 0, ...extra,
   })
   const RESULTADOS = [
     resultado('mariana', 'Mariana Robles Ibarra', 'titular', 3, 1),
@@ -125,7 +126,7 @@ test.describe('W-2 · Búsqueda (frames 03 y 04)', () => {
     await expect(lista).not.toContainText(/SUSPENDER|Suspendido/)
 
     const filtro = page.getByRole('group', { name: 'Filtrar por estado' })
-    await expect(filtro.getByRole('button')).toHaveText(['Todos', 'Moroso'])
+    await expect(filtro.getByRole('button')).toHaveText(['Todos', 'Moroso', 'Suspendido'])
     await expect(filtro.getByRole('button', { name: 'Todos' })).toHaveAttribute('aria-pressed', 'true')
     const alto = (await filtro.getByRole('button', { name: 'Todos' }).boundingBox())!.height
     expect(alto).toBe(28)
@@ -222,17 +223,17 @@ test.describe('W-2 · Carga al panel (frame 05)', () => {
 })
 
 test.describe('W-2 · Cobro (frame 06)', () => {
-  test('antes › después con las etiquetas nuevas: Moroso › Por vencer y Por pagar › Por vencer', async ({ page }) => {
+  test('antes › después con las etiquetas nuevas: Moroso › Al corriente, y sin flecha si la etiqueta no cambia (spec 019)', async ({ page }) => {
     await page.setViewportSize(ESCRITORIO)
     await entrar(page, 'caja.norte')
     await page.goto('/titular/maria/cobrar')
     const tarjeta = (n: string) => page.getByRole('group', { name: `TAG ${n}` })
-    await expect(tarjeta('10000002').locator('.MuiChip-label')).toHaveText(['Moroso', 'Por vencer'])
-    await expect(tarjeta('10000001').locator('.MuiChip-label')).toHaveText(['Por pagar', 'Por vencer'])
+    await expect(tarjeta('10000002').locator('.MuiChip-label')).toHaveText(['Moroso', 'Al corriente'])
+    await expect(tarjeta('10000001').locator('.MuiChip-label')).toHaveText(['Al corriente'])
     expect(await fondo(tarjeta('10000002').getByText('Moroso', { exact: true }))).toBe(MOROSO_BG)
     // El talón dice el estado nuevo con su etiqueta, no con el código de la API.
     const talon = page.getByRole('region', { name: 'Vista previa del cobro' })
-    await expect(talon).toContainText('Pagado hasta nov 2026 · Por vencer')
+    await expect(talon).toContainText('Pagado hasta nov 2026 · Al corriente')
     await expect(talon).not.toContainText(/\b(OK|AVISAR|MOROSO|SUSPENDER)\b/)
     await sinDesborde(page)
     await captura(page, '06-cobro-1366')

@@ -6,6 +6,7 @@ import { formatoFechaConDia, formatoMoneda } from '../../lib/formato'
 // API (D-1) y solo sirven de vista previa: la cifra que vale es la que devuelve la API.
 
 export type CierreDia = components['schemas']['CierreDiaDto']
+export type ReembolsoDelDia = components['schemas']['ReembolsoDelDiaDto']
 export type Movimiento = components['schemas']['MovimientoPosteriorDto']
 
 export const LARGO_OBSERVACIONES = 300
@@ -18,7 +19,8 @@ export const LARGO_MOTIVO_AJUSTE = 300
 export function esperadoDe(d: CierreDia, saldoCapturado: number | null): number | null {
   if (d.esperadoCentavos !== null) return d.esperadoCentavos
   if (!d.requiereSaldoInicial || saldoCapturado === null) return null
-  return saldoCapturado + d.efectivoCobradoCentavos - d.gastosEfectivoCentavos
+  // Spec 019: los reembolsos en efectivo también salen de la caja.
+  return saldoCapturado + d.efectivoCobradoCentavos - d.gastosEfectivoCentavos - d.reembolsosEfectivoCentavos
 }
 
 /**
@@ -133,7 +135,7 @@ export function errorAlCerrar(e: unknown): ErrorAlCerrar {
   return { tipo: 'general', mensaje: e.message }
 }
 
-export type CifraDelFlujo = 'saldoInicial' | 'efectivo' | 'gastos' | 'esperado'
+export type CifraDelFlujo = 'saldoInicial' | 'efectivo' | 'gastos' | 'reembolsos' | 'esperado'
 
 /** Tras un 409 `CIFRAS_CAMBIARON`, qué filas del flujo cambiaron entre lo que se revisó y lo que hay ahora (se resaltan). */
 export function cifrasQueCambiaron(antes: CierreDia, despues: CierreDia, saldoCapturado: number | null = null): CifraDelFlujo[] {
@@ -141,6 +143,7 @@ export function cifrasQueCambiaron(antes: CierreDia, despues: CierreDia, saldoCa
     ['saldoInicial', antes.saldoInicial?.centavos, despues.saldoInicial?.centavos],
     ['efectivo', antes.efectivoCobradoCentavos, despues.efectivoCobradoCentavos],
     ['gastos', antes.gastosEfectivoCentavos, despues.gastosEfectivoCentavos],
+    ['reembolsos', antes.reembolsosEfectivoCentavos, despues.reembolsosEfectivoCentavos],
     // En el primer cierre la API da el esperado nulo (D-14): se compara el que se ve.
     ['esperado', esperadoDe(antes, saldoCapturado), esperadoDe(despues, saldoCapturado)],
   ]

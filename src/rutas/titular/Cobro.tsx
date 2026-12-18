@@ -23,11 +23,12 @@ import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import { formatoMes, formatoMoneda } from '../../lib/formato'
 import { textoDeCuotas, textoDeRenglon } from '../../lib/renglones'
 import { casaDebe, esPorCasa, textoDeTagNuevoEnCasa } from '../../lib/casa'
-import { textoDeCobranza, type Suspension } from '../../lib/estadoCobranza'
+import { etiquetaDeCobranza, textoDeCobranza, type Suspension } from '../../lib/estadoCobranza'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
-import { exigir } from '../../sesion/sesion'
+import { exigir, useSesion } from '../../sesion/sesion'
+import { AvisoSuspendido, tituloCasaSuspendida, tituloTagSuspendido } from './AvisoSuspendido'
 import { esSinTarifa, mensajeDe, useConfiguracion, useTarifa, type MetodoPago } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
@@ -258,6 +259,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const [motivo, setMotivo] = useState('')
   const [metodoElegido, setMetodoElegido] = useState<MetodoPago | null>(null)
   const contenedor = useRef<HTMLDivElement>(null)
+  const rol = useSesion().data?.usuario.rol
+  const supervisa = rol === 'supervisor' || rol === 'administrador'
+  const casaSuspendida = ficha?.casa?.suspendido?.vigente ? ficha.casa.suspendido : null
 
   const metodos = config.data?.metodosPago.activos ?? []
   const metodo: MetodoPago = metodoElegido && metodos.includes(metodoElegido) ? metodoElegido : config.data?.metodosPago.porOmision ?? 'efectivo'
@@ -545,11 +549,28 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             : 'Un ticket es de un solo titular. Su casa está al corriente: este ticket cobra solo lo que agregues.'}
         </Typography>
         {ficha?.nota && <Box sx={{ mb: 3 }}><NotaDelTitular nota={ficha.nota} /></Box>}
+        {/* Spec 019 (UX-8, frames 13 a 15): lo suspendido va en un aviso violeta; con la casa suspendida, sus TAGs no se repiten. */}
+        {casaSuspendida && ficha?.casa && (
+          <Box sx={{ display: 'grid', gap: 2, mb: 2 }}>
+            <AvisoSuspendido objetivo="casa" titulo={tituloCasaSuspendida(ficha.casa.clave, casaSuspendida.desde)} titularId={titularId} supervisa={supervisa} />
+            <Box sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, px: 3, py: 2 }}>
+              <Typography color="text.secondary">Cuota de la casa {ficha.casa.clave} · no se cobra en este ticket</Typography>
+            </Box>
+          </Box>
+        )}
+        {!casaSuspendida && avisos.filter((a) => a.motivo === 'SUSPENDIDO').map((a) => {
+          const t = ficha?.tags.find((x) => x.id === a.tagId)
+          return (
+            <Box key={a.tagId} sx={{ mb: 2 }}>
+              <AvisoSuspendido objetivo="tag" titulo={tituloTagSuspendido(a.numero, t?.vehiculo?.descripcion, t?.suspendido?.desde)} titularId={titularId} supervisa={supervisa} />
+            </Box>
+          )
+        })}
         {/* Los TAGs cubiertos por la casa se listan en su tarjeta, no como aviso. */}
-        {avisos.filter((a) => a.motivo !== 'CUBIERTO_POR_CASA').map((a) => (
+        {avisos.filter((a) => a.motivo !== 'CUBIERTO_POR_CASA' && a.motivo !== 'SUSPENDIDO').map((a) => (
           <Typography key={a.tagId} role="note" variant="body2" color="text.secondary">
             {/* Spec 017 (D-8, N4): un cancelado (también un sacado migrado) no se cobra ni se repone hasta que se reactiva. */}
-            El TAG {a.numero} no se cobra: {{ SIN_COBRO: 'es sin cobro', CANCELADO: 'está cancelado. Para cobrarlo o reponerlo, primero un supervisor lo reactiva en la ficha', PENDIENTE_ACTIVAR: 'está sin activar', CUBIERTO_POR_CASA: 'lo cubre su casa' }[a.motivo]}.
+            El TAG {a.numero} no se cobra: {{ SIN_COBRO: 'es sin cobro', CANCELADO: 'está cancelado. Para cobrarlo o reponerlo, primero un supervisor lo reactiva en la ficha', PENDIENTE_ACTIVAR: 'está sin activar', CUBIERTO_POR_CASA: 'lo cubre su casa', SUSPENDIDO: 'está suspendido' }[a.motivo]}.
           </Typography>
         ))}
 
@@ -610,7 +631,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                       ? <Typography variant="body2" color="text.secondary" noWrap sx={{ flex: '0 0 auto' }}>{tag?.pagadoHastaAnterior ? `Pagado hasta ${formatoMes(tag.pagadoHastaAnterior)}` : 'Sin pago'}</Typography>
                       : <>
                           <EstadoCobranza estado={f.estadoActual} suspension={f.suspensionActual} />
-                          {tag && <><span aria-hidden="true">›</span><EstadoCobranza estado={tag.estadoNuevo} suspension={tag.suspensionNueva} /></>}
+                          {/* Spec 019: con "Por pagar" y "Por vencer" fuera, antes y después suelen decir "Al corriente": la flecha solo si la etiqueta cambia. */}
+                          {tag && etiquetaDeCobranza(tag.estadoNuevo, tag.suspensionNueva).texto !== etiquetaDeCobranza(f.estadoActual, f.suspensionActual).texto
+                            && <><span aria-hidden="true">›</span><EstadoCobranza estado={tag.estadoNuevo} suspension={tag.suspensionNueva} /></>}
                         </>)}
                   </Box>
                   <span style={{ ...MONO, whiteSpace: 'nowrap', gridRow: 1, gridColumn: -2 }}>{importe != null ? formatoMoneda(importe) : '—'}</span>

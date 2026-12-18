@@ -15,6 +15,7 @@ import { esErrorDeFecha, mensajeDelPdf, useDescargarPdf, usePrecargarDia, useRep
 import { DelDia } from './DelDia'
 import { FormaDePago } from './FormaDePago'
 import { GastosDelDia } from './GastosDelDia'
+import { ReembolsosDelDia } from '../ReembolsosDelDia'
 import { GastosYtd } from './GastosYtd'
 import { Recaudacion } from './Recaudacion'
 import { Resultados } from './Resultados'
@@ -143,6 +144,7 @@ export function ReporteCierre({ sesion }: { sesion: SesionVista }) {
           <Recaudacion reporte={reporte} />
           <GastosYtd reporte={reporte} />
           <GastosDelDia gastos={reporte.gastosDelDia} />
+          <ReembolsosDelDia reembolsos={reporte.reembolsosDelDia ?? []} />
         </Box>
       )}
     </>

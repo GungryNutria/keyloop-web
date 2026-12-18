@@ -115,7 +115,7 @@ test.describe('Spec 014: proyección de ingresos en /reportes/proyeccion', () =>
 
     // B4 · cohorte y supuestos tal cual de la API.
     expect(await celdas(filaDe(tabla(page, 'Quiénes entran'), 'En la proyección'))).toEqual(['412', '100.0 %'])
-    await expect(page.getByText('Fuera de la proyección: 65 (sacados 31, cancelados 4, por activar 6, sin cobro 3, sin pagos 12, con 2 o más periodos de atraso 9).')).toBeVisible()
+    await expect(page.getByText('Fuera de la proyección: 67 (sacados 31, cancelados 4, por activar 6, sin cobro 3, sin pagos 12, con 2 o más periodos de atraso 9, suspendidos 2).')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Supuestos' }).getByRole('listitem')).toHaveCount(6)
     await expect(page.getByText('Probabilidad de pago: 94.6 % al corriente y 75.4 % con 1 periodo de atraso. Confianza medida contra 9 periodos anteriores; baja en cada mes siguiente.')).toBeVisible()
 
@@ -186,7 +186,7 @@ test.describe('Spec 014: proyección de ingresos en /reportes/proyeccion', () =>
     expect(await celdas(filaDe(porPrivada, 'Total'))).toEqual(['$275,760.00', '$104,040.00', '$205,920.00', '$271,800.00', '72.0 %'])
     await expect(page.getByText('La mitad de lo pendiente se supone por transferencia; la otra mitad, según la mezcla por método del año a la fecha.', { exact: false })).toBeVisible()
     await expect(page.getByText(/Hoy la sostienen: 96\.7 % de los TAGs al corriente, 3\.3 % con 1 periodo de atraso y 2\.1 % con algún pago atípico\./)).toBeVisible()
-    await expect(page.getByText('Fuera de la proyección: 104 (sacados 49, cancelados 7, por activar 10, sin cobro 5, sin pagos 19, con 2 o más periodos de atraso 14).')).toBeVisible()
+    await expect(page.getByText('Fuera de la proyección: 107 (sacados 49, cancelados 7, por activar 10, sin cobro 5, sin pagos 19, con 2 o más periodos de atraso 14, suspendidos 3).')).toBeVisible()
     await expect(page.getByRole('table', { name: /^Meses pagados/ })).toHaveCount(0)
 
     // Volver a "Demo Norte (activa)" no corre nada: estado inicial de ese alcance.

@@ -224,7 +224,8 @@ test.describe('Tarjetas en lugar de tablas (AC-UX-84)', () => {
     await expect(tags.getByRole('listitem')).toHaveCount(2)
     await expect(page.getByRole('table', { name: 'TAGs del titular' })).toHaveCount(0)
     await expect(tags.getByRole('listitem').first()).toContainText('10000001')
-    await expect(tags.getByRole('listitem').first()).toContainText('Por pagar')
+    // Spec 019: el MOROSO del enum (dentro de la gracia) se dice "Al corriente".
+    await expect(tags.getByRole('listitem').first()).toContainText('Al corriente')
     await expect(tags.getByRole('listitem').first()).toContainText('Pagado hasta oct 2026')
     await expect(tags.getByRole('listitem').first()).toContainText('Próxima carga')
     await page.goto('/reportes')
@@ -235,7 +236,8 @@ test.describe('Tarjetas en lugar de tablas (AC-UX-84)', () => {
     } else {
       await expect(page.getByRole('table', { name: 'Tickets' })).toBeVisible()
       await page.goto('/titular/maria')
-      await expect(page.getByRole('table', { name: 'Últimos tickets' })).toBeVisible()
+      // Spec 019 (UX-3): desde sm, "Últimos tickets" es una lista compacta (folio · fecha | total | Ver) que cabe en un tercio.
+      await expect(page.getByRole('list', { name: 'Últimos tickets' })).toBeVisible()
     }
     await sinDesborde(page, 'tarjetas')
   })
@@ -272,8 +274,9 @@ test.describe('Diálogos (AC-UX-85)', () => {
     await expect(clave).toHaveCount(0)
 
     // Confirmación con motivo (Cancelar un TAG; Sacar ya no existe, spec 017 D-8): centrada, 16 px por lado, foco en el motivo, botones de 44 px.
-    // En la tarjeta, Reponer y Cancelar van como botones de texto (2 acciones; con más irían en "Más acciones").
-    await page.getByRole('button', { name: 'Cancelar el TAG 10000001' }).click()
+    // Spec 019 (UX-2): en la tarjeta, Cancelar va en el menú ⋮ del TAG.
+    await page.getByRole('button', { name: 'Más acciones del TAG 10000001' }).click()
+    await page.getByRole('menuitem', { name: 'Cancelar TAG' }).click()
     const conf = page.getByRole('dialog', { name: /Cancelar el TAG 10000001/ })
     const papel = (await conf.boundingBox())!
     expect(papel.x).toBe(16)

@@ -117,7 +117,7 @@ export function cohorte(p: Proyeccion): Cohorte {
   const outliers = suma((c) => c.outliers)
   const total = alCorriente + atraso
   const claves = Object.keys(EXCLUIDOS) as (keyof Excluidos)[]
-  const excluidos = Object.fromEntries(claves.map((k) => [k, suma((c) => c.excluidos[k])])) as unknown as Excluidos
+  const excluidos = Object.fromEntries(claves.map((k) => [k, suma((c) => c.excluidos[k] ?? 0)])) as unknown as Excluidos
   return {
     alCorriente, atraso, outliers, excluidos, porCasa,
     porcentajeAlCorrienteDecimas: decimas(alCorriente, total),
@@ -133,12 +133,16 @@ const EXCLUIDOS: Record<keyof Excluidos, string> = {
   sin_cobro: 'sin cobro',
   sin_pago: 'sin pagos',
   atraso_2_o_mas: 'con 2 o más periodos de atraso',
+  // Spec 019: los suspendidos no generan cobro, así que no se proyectan.
+  suspendido: 'suspendidos',
 }
 
 export function fueraDeLaProyeccion(e: Excluidos): string {
   const claves = Object.keys(EXCLUIDOS) as (keyof Excluidos)[]
-  const total = claves.reduce((s, k) => s + e[k], 0)
-  return `Fuera de la proyección: ${total} (${claves.map((k) => `${EXCLUIDOS[k]} ${e[k]}`).join(', ')}).`
+  // Una corrida anterior a la spec 019 (historial) no trae `suspendido`: cuenta 0.
+  const n = (k: keyof Excluidos) => e[k] ?? 0
+  const total = claves.reduce((s, k) => s + n(k), 0)
+  return `Fuera de la proyección: ${total} (${claves.map((k) => `${EXCLUIDOS[k]} ${n(k)}`).join(', ')}).`
 }
 
 /** Párrafo bajo la lectura de la confianza (B3). */

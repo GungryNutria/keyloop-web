@@ -53,3 +53,14 @@ export function textoDiferencia(centavos: number): string {
 
 /** Nombre del PDF si el servidor no manda `Content-Disposition`. */
 export const nombrePdf = (fecha: string) => `reporte-cierre-${fecha}.pdf`
+
+/**
+ * Spec 019 (mockup 25): monto de la fila "− Reembolsos", que la API manda en negativo. Con el signo menos tipográfico (U+2212) del
+ * diseño, no el guion de `Intl`; el cero va sin signo.
+ */
+export const montoNegativo = (centavos: number): string => (centavos === 0 ? formatoMoneda(0) : `−${formatoMoneda(Math.abs(centavos))}`)
+
+/** La nota de Resultados: con reembolsos, el Total los descuenta y restan en el periodo en que se aprobaron. */
+export const notaDeResultados = (conReembolsos: boolean): string => conReembolsos
+  ? 'Neto = ingresos − gastos; el Total descuenta además los reembolsos (efectivo y transferencia), en el periodo en que se aprobaron. Todos los gastos son en efectivo.'
+  : 'Neto = ingresos − gastos. Todos los gastos son en efectivo.'

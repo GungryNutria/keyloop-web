@@ -29,8 +29,8 @@ it('de MOROSO a SUSPENDIDO, ambos en SUSPENDER: una sola píldora "Moroso" y sin
   expect(fila().textContent).not.toContain('›')
 })
 
-it('si la etiqueta cambia (Moroso › Por vencer) sí muestra antes › después', () => {
+it('si la etiqueta cambia (Moroso › Al corriente; spec 019: AVISAR se dice Al corriente) sí muestra antes › después', () => {
   pintar(casa({ estadoNuevo: 'AVISAR', suspensionNueva: null }))
-  expect([...fila().querySelectorAll('.MuiChip-label')].map((e) => e.textContent)).toEqual(['Moroso', 'Por vencer'])
+  expect([...fila().querySelectorAll('.MuiChip-label')].map((e) => e.textContent)).toEqual(['Moroso', 'Al corriente'])
   expect(fila().textContent).toContain('›')
 })

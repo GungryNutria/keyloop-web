@@ -39,6 +39,20 @@ export const useSolicitudes = (filtro: { estado?: EstadoSolicitud; mias?: boolea
       exigir(api.GET('/api/v1/solicitudes', { params: { query: { estado: filtro.estado, mias: filtro.mias ? 'true' : undefined, tamano: 200 } } })),
   })
 
+/**
+ * Spec 019 (UX-1): los TAGs y las casas con una solicitud de suspensión pendiente, para la marca y el botón deshabilitado. La ficha de la
+ * API no lo trae: sale de `GET /solicitudes?estado=pendiente`, que al cajero solo le da las suyas (una pendiente de otro cajero se ve
+ * hasta que la API responde 409 `SOLICITUD_PENDIENTE`).
+ */
+export function useSuspensionesPendientes() {
+  const lista = useSolicitudes({ estado: 'pendiente' })
+  const pendientes = (lista.data?.items ?? []).filter((s) => s.tipo === 'suspension' && s.estado === 'pendiente')
+  return {
+    tags: new Set(pendientes.map((s) => s.suspension?.tagId ?? s.tagId).filter((x): x is string => !!x)),
+    casas: new Set(pendientes.map((s) => s.suspension?.unidadId).filter((x): x is string => !!x)),
+  }
+}
+
 /** Contador del riel: las pendientes que este usuario puede autorizar (`autorizable`). */
 export function useContadorBandeja(sesion: SesionVista): number {
   const supervisa = sesion.usuario.rol === 'supervisor' || sesion.usuario.rol === 'administrador'
