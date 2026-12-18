@@ -89,4 +89,4 @@ export function textoGracia(gracia: number, dia: number, dias: number): string {
 }
 
 export const textoAviso = (dias: number, dia: number): string =>
-  `Con ${dias} días de aviso, un TAG que vence el día ${dia} o en los próximos ${dias} días se le avisa al cobrar que su pago vence pronto.`
+  `Con ${dias} días de aviso, un TAG que vence el día ${dia} o en los próximos ${dias} días se marca como próximo a vencer; en pantalla sigue «Al corriente».`

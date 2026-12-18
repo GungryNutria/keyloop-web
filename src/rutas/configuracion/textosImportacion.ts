@@ -16,6 +16,6 @@ export function totalesInnovAccess(t?: Record<string, number>): string {
     grupos.set(etiqueta, (grupos.get(etiqueta) ?? 0) + n)
   }
   const partes = [...grupos].map(([etiqueta, n]) => `${etiqueta} ${n}`)
-  if (mixtos) partes.push(`${mixtos} con atraso dentro de la gracia o morosos que el Excel marca MOROSO`)
+  if (mixtos) partes.push(`MOROSO del Excel ${mixtos} (deben el periodo en curso o ya son morosos)`)
   return partes.join(', ') || 'sin TAGs'
 }
