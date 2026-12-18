@@ -50,6 +50,16 @@ describe('textoReactivar (spec 017, UX-W3-3)', () => {
   })
 })
 
+describe('textoReactivar con un TAG sin cobro (review de W-3, N2)', () => {
+  it('texto neutro: sin adeudo ni descuento, aunque su pagado sea viejo', () => {
+    expect(textoReactivar({ tag: { pagadoHasta: '2026-01', estadoCobranza: 'OK', sinCobro: true }, periodoEnCurso: PERIODO })).toEqual({
+      parrafo: 'Vuelve a quedar activo, sin cobro.',
+      nota: 'Entra en la siguiente carga al panel.',
+      notaResto: '',
+    })
+  })
+})
+
 describe('porQueNoSeReactiva (UX-W3-2)', () => {
   it('repuesto, anulado o reactivable', () => {
     expect(porQueNoSeReactiva('REPUESTO')).toBe('Lo reemplazó otro TAG: no se reactiva.')

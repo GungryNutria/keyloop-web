@@ -57,4 +57,5 @@ it('al elegir Moroso o Suspendido manda `estado` con la misma consulta; con Todo
   fireEvent.click(screen.getByRole('button', { name: 'Todos' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Todos' }).getAttribute('aria-pressed')).toBe('true'))
   expect(busquedas.every((b) => b.get('estado') !== '')).toBe(true)
-})
+  // Monta MUI y espera 3 consultas con su debounce: con la suite completa en paralelo pasa de los 5 s (review de W-3, N3; como Precios).
+}, 20_000)

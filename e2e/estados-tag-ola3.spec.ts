@@ -139,6 +139,11 @@ test.describe('W-3 · Ficha del supervisor (frames 07 y 08)', () => {
     await dialogo.getByRole('textbox', { name: /Motivo/ }).fill('Regresó')
     await dialogo.getByRole('button', { name: 'Reactivar TAG' }).click()
     await expect(dialogo.getByRole('alert')).toHaveText('El titular está dado de baja: no se puede reactivar su TAG.')
+    // Al cerrar y volver a abrir, el error del intento anterior no reaparece (review de W-3, N4).
+    await dialogo.getByRole('button', { name: 'Volver' }).click()
+    await page.getByRole('button', { name: 'Reactivar el TAG 00037745' }).click()
+    await expect(page.getByRole('dialog', { name: 'Reactivar el TAG 00037745' })).toBeVisible()
+    await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0)
   })
 
   test('el diálogo Cancelar dice que un supervisor puede reactivarlo', async ({ page }) => {

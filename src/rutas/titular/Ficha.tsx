@@ -128,11 +128,12 @@ export function FichaTitular() {
       exigir(api.POST('/api/v1/tags/{id}/estado', { params: { path: { id: tag.id } }, body: { accion: tipo, motivo } })),
     onSuccess: async (_, { tag, tipo }) => {
       if (tipo !== 'reactivar') return refrescar()
-      // UX-W3-3: el TAG vuelve a "TAGs" con su etiqueta; el foco pasa a Cobrar cuando la ficha ya lo trae activo.
+      // UX-W3-3: el TAG vuelve a "TAGs" con su etiqueta; el foco pasa a Cobrar cuando la ficha ya lo trae activo. Si Cobrar
+      // está deshabilitado (p. ej. el único TAG es sin cobro), va al encabezado "TAGs" (review de W-3, N1).
       setAccion(null)
       await clientes.invalidateQueries({ queryKey: ['titular', id] })
       avisar(`Se reactivó el TAG ${tag.numero}.`)
-      setTimeout(() => document.querySelector<HTMLElement>('[data-accion-principal]')?.focus(), 0)
+      setTimeout(() => (document.querySelector<HTMLElement>('[data-accion-principal]:not(:disabled)') ?? document.getElementById('sec-tags'))?.focus(), 0)
     },
   })
   const baja = useMutation({
@@ -329,7 +330,7 @@ export function FichaTitular() {
           accion={<Button component={Link} to={`/unidad/${f.casa.unidadId}`} variant="text" size={bajoMd ? 'medium' : 'small'} aria-label={`Ver la casa ${f.casa.clave}`} sx={{ minHeight: { xs: 44, md: 32 }, whiteSpace: 'nowrap', ml: { xs: -4, md: 0 } }}>Ver la casa</Button>} />
       )}
 
-      <Seccion id="sec-tags" titulo={`TAGs (${tagsVigentes.length})`} superficie={!tagsEnTarjetas || sinTags}
+      <Seccion id="sec-tags" enfocable titulo={`TAGs (${tagsVigentes.length})`} superficie={!tagsEnTarjetas || sinTags}
         accion={!sinTags && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} onClick={() => navegar(`/titular/${id}/agregar-tag`)} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar TAG</Button> : undefined}>
         {sinTags ? (
           <Box sx={{ ...FILA, justifyContent: 'space-between', py: 2 }}>
@@ -504,7 +505,8 @@ export function FichaTitular() {
           cargando={estado.isPending}
           error={mensajeDe(estado.error)}
           onConfirmar={(motivo) => estado.mutate({ tag: accion.tag, tipo: accion.tipo, motivo })}
-          onCerrar={() => setAccion(null)}
+          // Sin reset, el error del intento anterior reaparece al abrir el diálogo de otro TAG (review de W-3, N4).
+          onCerrar={() => { estado.reset(); setAccion(null) }}
         />
       )}
       {accion === 'baja' && (
