@@ -212,7 +212,7 @@ test.describe('Cobro, Confirmación y fichas (spec 008, pantallas 4 a 6)', () =>
     await page.getByLabel('Número de TAG 1 (8 dígitos)').fill('10000999')
     await page.getByRole('button', { name: /^Cobrar/ }).click()
     await expect(page.getByText('Un ticket es de un solo titular. Su casa está al corriente: este ticket cobra solo lo que agregues.')).toBeVisible()
-    await expect(cuota(page)).toContainText('Al corriente: pagado hasta dic 2026. No se cobra cuota en este ticket.')
+    await expect(cuota(page)).toContainText('Pagado hasta dic 2026. No se cobra cuota en este ticket.')
     await calculado(page)
     expect(api.borradores.at(-1)).toEqual({ titularId: 'maria', alta: { tags: [{ numero: '10000999' }] }, metodo: 'efectivo', renglones: [], extras: { nuevoTag: 1 } })
     await captura(page, '14-cobro-solo-plastico-1366')

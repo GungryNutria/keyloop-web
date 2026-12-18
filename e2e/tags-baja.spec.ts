@@ -18,16 +18,16 @@ async function entrar(page: Page) {
   return api
 }
 
-const base = { motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null, sinCobro: false, adeudoPrevio: null }
+const base = { motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null, noReactivable: null, sinCobro: false, adeudoPrevio: null }
 const vehiculo = (id: string, descripcion: string, placas: string) => ({ id: `v-${id}`, descripcion, placas })
 
-/** María después de reponer 10000002 por 10000777 (AC-24), con un TAG SACADO. */
+/** María después de reponer 10000002 por 10000777 (AC-24). Desde la spec 017 (D-8) no hay sacados: los 3 vigentes son activos. */
 function mariaRepuesta(extra: Record<string, unknown> = {}, conBajas = true) {
   const tags = [
     { ...base, id: 't1', numero: '10000001', pagadoHasta: '2026-11', estadoCobranza: 'MOROSO', mesesAtraso: 1, estadoAdmin: 'activo', vehiculo: vehiculo('1', 'Versa gris', 'ABC-123') },
     { ...base, id: 't7', numero: '10000777', pagadoHasta: '2026-12', estadoCobranza: 'AVISAR', mesesAtraso: 0, estadoAdmin: 'activo', vehiculo: vehiculo('7', 'Aveo rojo', 'XYZ-456'), reemplazaA: { id: 't2', numero: '10000002' } },
-    { ...base, id: 't3', numero: '10000003', pagadoHasta: '2027-01', estadoCobranza: 'OK', mesesAtraso: 0, estadoAdmin: 'sacado', vehiculo: vehiculo('3', 'Mazda blanca', 'MZD-221') },
-    ...(conBajas ? [{ ...base, id: 't2', numero: '10000002', pagadoHasta: '2026-09', estadoCobranza: 'SUSPENDER', mesesAtraso: 3, estadoAdmin: 'cancelado', vehiculo: null,
+    { ...base, id: 't3', numero: '10000003', pagadoHasta: '2027-01', estadoCobranza: 'OK', mesesAtraso: 0, estadoAdmin: 'activo', vehiculo: vehiculo('3', 'Mazda blanca', 'MZD-221') },
+    ...(conBajas ? [{ ...base, id: 't2', numero: '10000002', pagadoHasta: '2026-09', estadoCobranza: 'SUSPENDER', mesesAtraso: 3, estadoAdmin: 'cancelado', vehiculo: null, noReactivable: 'REPUESTO',
       motivoEstado: 'reposición', bajaEn: '2026-12-06T16:00:00.000Z', reemplazadoPor: { id: 't7', numero: '10000777' } }] : []),
   ]
   return { ...fichaDeMaria(), tags, ...extra }
@@ -41,7 +41,7 @@ async function abrir(page: Page, api: ApiFalsa, ficha: ReturnType<typeof mariaRe
 }
 
 test.describe('TAGs dados de baja en la ficha (REQ-21)', () => {
-  test('AC-19: "TAGs (3)" con activos y SACADO; la baja va aparte, colapsada, con fecha, motivo y reemplazo', async ({ page }) => {
+  test('AC-19: "TAGs (3)" con los activos; la baja va aparte, colapsada, con fecha, motivo y reemplazo', async ({ page }) => {
     const api = await entrar(page)
     await abrir(page, api, mariaRepuesta())
     await expect(page.getByRole('heading', { level: 2, name: 'TAGs (3)' })).toBeVisible()
@@ -49,7 +49,7 @@ test.describe('TAGs dados de baja en la ficha (REQ-21)', () => {
     await expect(tabla.getByRole('row')).toHaveCount(4)
     await expect(tabla).toContainText('10000001')
     await expect(tabla).toContainText('10000777')
-    await expect(tabla).toContainText('SACADO')
+    await expect(tabla).toContainText('10000003')
     await expect(tabla.getByRole('row', { name: /^10000002/ })).toHaveCount(0)
     // "Reemplaza a" va en la línea secundaria del TAG nuevo.
     await expect(tabla.getByRole('row', { name: /10000777/ })).toContainText('Reemplaza a 10000002')
@@ -65,8 +65,9 @@ test.describe('TAGs dados de baja en la ficha (REQ-21)', () => {
     await expect(fila).toContainText('Reposición')
     await expect(fila).toContainText('Reemplazado por 10000777')
     await expect(fila).toContainText('CANCELADO')
-    // Sin acciones de cobro ni indicador de cobranza.
-    await expect(fila.getByRole('button')).toHaveCount(0)
+    // Sin acciones de cobro ni indicador de cobranza; un repuesto no se reactiva (spec 017, UX-W3-2): el botón no hace nada.
+    await expect(fila.getByRole('button')).toHaveCount(1)
+    await expect(fila.getByRole('button', { name: 'Reactivar el TAG 10000002' })).toHaveAttribute('aria-disabled', 'true')
     await expect(fila).not.toContainText('SUSPENDER')
   })
 

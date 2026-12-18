@@ -6,7 +6,6 @@ import type { components } from '../../api/tipos'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { EstadoCobranza } from '../../componentes/Indicadores'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
-import { casaDebe } from '../../lib/casa'
 import type { Suspension } from '../../lib/estadoCobranza'
 import { formatoMes, formatoMoneda } from '../../lib/formato'
 import { sumarMeses } from '../../lib/meses'
@@ -59,7 +58,6 @@ export function CuotaCasaCobro({ casa, meses, hoy, despues, importe, exigeCuota,
   const hasta = conCuota ? sumarMeses(casa.desdeMes, meses - 1) : null
   const idNota = `nota-cuota-${casa.clave}`
   const idCubiertos = `cubiertos-${casa.clave}`
-  const alCorriente = !casaDebe(casa.estadoActual)
   const tira = <TiraDeMeses pagadoHasta={casa.pagadoHasta} hoy={hoy} estado={casa.estadoActual} suspension={casa.suspensionActual} porCobrar={hasta ? { desde: casa.desdeMes, hasta } : null} />
   const cobrarMeses = () => {
     onMeses(1)
@@ -110,7 +108,7 @@ export function CuotaCasaCobro({ casa, meses, hoy, despues, importe, exigeCuota,
         <Box sx={{ mt: 2 }}>
           {tira}
           <Typography variant="body2" sx={{ mt: 1 }}>
-            {alCorriente && casa.pagadoHasta ? `Al corriente: pagado hasta ${formatoMes(casa.pagadoHasta)}. ` : `${casa.pagadoHasta ? `Pagado hasta ${formatoMes(casa.pagadoHasta)}` : 'Sin pagos'}. `}
+            {casa.pagadoHasta ? `Pagado hasta ${formatoMes(casa.pagadoHasta)}. ` : 'Sin pagos. '}
             No se cobra cuota en este ticket.
           </Typography>
           <Button variant="outlined" onClick={cobrarMeses} sx={{ mt: 2, minHeight: { xs: 44, md: 36 } }}>Cobrar meses de cuota</Button>

@@ -1,5 +1,3 @@
-import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
-import ArrowRightIcon from '@mui/icons-material/ArrowRight'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -47,6 +45,8 @@ import { ValorCompletable } from './Completar'
 import type { CampoCompletable } from './campos'
 import { entraEnLaCarga, TIPO_TITULAR, useFicha, type TagVista } from './datos'
 import { CuotaDeLaCasa, titularesCubiertos } from './CuotaDeLaCasa'
+import { textoReactivar } from './reactivar'
+import { TagsDadosDeBaja } from './TagsDadosDeBaja'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { conVista, vistaDe, type Vista } from './historial'
 import { HistorialDelTitular } from './HistorialDelTitular'
@@ -64,78 +64,6 @@ const FILA = {
   borderTop: 1, borderColor: 'hairline',
   '& [data-completar]': { position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', m: 0 },
 } as const
-
-/** Fecha de baja ("6 dic 2026") de un instante ISO, en la zona de la privada. */
-const diaDeBaja = (instante: string) => formatoFechaHora(instante).split(',')[0]
-const MOTIVO_SIN_DATO = 'Sin motivo'
-const conInicialMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
-
-/** "TAGs dados de baja (N)": colapsada por omisión; el botón del encabezado la abre (UX-D8, FX-2 paso 4). */
-function TagsDadosDeBaja({ tags, enTarjetas }: { tags: TagVista[]; enTarjetas: boolean }) {
-  const [abierta, setAbierta] = useState(false)
-  const cuerpo = 'tags-baja-cuerpo'
-  const dato = (t: TagVista) => ({
-    baja: t.bajaEn ? diaDeBaja(t.bajaEn) : '—',
-    motivo: t.motivoEstado ? conInicialMayuscula(t.motivoEstado) : MOTIVO_SIN_DATO,
-    reemplazo: t.reemplazadoPor ? `Reemplazado por ${t.reemplazadoPor.numero}` : '—',
-  })
-  return (
-    <Box component="section" aria-labelledby="sec-tags-baja" sx={{ minWidth: 0, ...SUPERFICIE }}>
-      <Typography id="sec-tags-baja" component="h2" sx={{ m: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.25 }}>
-        <Box component="button" type="button" aria-expanded={abierta} aria-controls={cuerpo} onClick={() => setAbierta((a) => !a)}
-          sx={{ all: 'unset', boxSizing: 'border-box', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, px: 4, minHeight: 44, cursor: 'pointer', borderRadius: 1.5,
-            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
-          <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
-            {abierta ? <ArrowDropDownIcon aria-hidden="true" /> : <ArrowRightIcon aria-hidden="true" />}
-            TAGs dados de baja ({tags.length})
-          </Box>
-          <Box component="span" aria-hidden="true" sx={{ fontSize: 14, fontWeight: 400, color: 'text.secondary' }}>{abierta ? 'Ocultar' : 'Mostrar'}</Box>
-        </Box>
-      </Typography>
-      <Box id={cuerpo} hidden={!abierta}>
-        {abierta && (enTarjetas ? (
-          <Box sx={{ px: 3, pb: 3 }}>
-            <ListaDeTarjetas etiqueta="TAGs dados de baja">
-              {tags.map((t) => {
-                const d = dato(t)
-                return (
-                  <TarjetaDeLista key={t.id} titulo={t.numero} indicadores={<EstadoAdministrativo estado={t.estadoAdmin} />}
-                    pares={[['Baja', d.baja], ['Motivo', d.motivo], ...(t.reemplazadoPor ? [['Reemplazo', d.reemplazo] as [string, string]] : [])]} />
-                )
-              })}
-            </ListaDeTarjetas>
-          </Box>
-        ) : (
-          <Table aria-label="TAGs dados de baja" sx={{ '& .MuiTableCell-root': { px: 2 }, '& .MuiTableCell-root:first-of-type': { pl: 4 }, '& .MuiTableCell-root:last-of-type': { pr: 4 } }}>
-            <TableHead>
-              <TableRow>
-                <TableCell>TAG</TableCell>
-                <TableCell>Baja</TableCell>
-                <TableCell>Motivo</TableCell>
-                <TableCell>Reemplazo</TableCell>
-                <TableCell align="right">Estado</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {tags.map((t) => {
-                const d = dato(t)
-                return (
-                  <TableRow key={t.id} sx={{ height: 48 }}>
-                    <TableCell sx={MONO}>{t.numero}</TableCell>
-                    <TableCell>{d.baja}</TableCell>
-                    <TableCell>{d.motivo}</TableCell>
-                    <TableCell>{d.reemplazo}</TableCell>
-                    <TableCell align="right"><EstadoAdministrativo estado={t.estadoAdmin} /></TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-        ))}
-      </Box>
-    </Box>
-  )
-}
 
 /** "Reemplaza a 10000002" en la línea secundaria del TAG nuevo. */
 const reemplazaA = (t: TagVista) => (t.reemplazaA ? `Reemplaza a ${t.reemplazaA.numero}` : null)
@@ -160,7 +88,29 @@ function MenuDelTitular({ onBaja, onCambiarTipo }: { onBaja: () => void; onCambi
   )
 }
 
-// Captura 11 (T-18, con la tira de meses de T-19). El cajero no ve Editar, Sacar ni Reintegrar (T-25).
+type AccionDeTag = components['schemas']['CambiarEstadoTagDto']['accion']
+
+// Spec 017 (D-8): Sacar y Reintegrar ya no existen; un cancelado se reactiva (UX-W3-3) y su texto depende de su pagado.
+const ACCION_DE_TAG: Record<AccionDeTag, { verbo: string; texto?: string; placeholder: string }> = {
+  cancelar: { verbo: 'Cancelar', texto: 'Sale de la carga al panel; su historial se conserva. Un supervisor puede reactivarlo.', placeholder: 'Por qué se cancela' },
+  activar: { verbo: 'Activar', texto: 'Queda activo y entra en la siguiente carga al panel. Se cobra con normalidad.', placeholder: 'Por qué se activa' },
+  reactivar: { verbo: 'Reactivar', placeholder: 'Por qué se reactiva' },
+}
+
+/** Párrafo y nota del diálogo Reactivar (la nota con el patrón de `NOTA_SIN_PAGOS`: borde en tinta, `role="note"`). */
+function TextoReactivar({ tag, casa, periodoEnCurso }: { tag: TagVista; casa?: Parameters<typeof textoReactivar>[0]['casa']; periodoEnCurso: string }) {
+  const t = textoReactivar({ tag, casa, periodoEnCurso })
+  return (
+    <>
+      <Typography component="p" sx={{ m: 0 }}>{t.parrafo}</Typography>
+      <Typography role="note" variant="body2" sx={{ mt: 2, px: 2, py: 1.5, border: 1, borderColor: 'text.primary', borderRadius: 1 }}>
+        <Box component="strong" sx={{ fontWeight: 700 }}>{t.nota}</Box>{t.notaResto && ` ${t.notaResto}`}
+      </Typography>
+    </>
+  )
+}
+
+// Captura 11 (T-18, con la tira de meses de T-19). El cajero no ve Editar, Cancelar ni Reactivar (T-25, spec 017 UX-W3-2).
 export function FichaTitular() {
   const { id = '' } = useParams()
   const navegar = useNavigate()
@@ -170,13 +120,21 @@ export function FichaTitular() {
   const [params, setParams] = useSearchParams()
   const vista = vistaDe(params, supervisa)
   const clientes = useQueryClient()
-  const [accion, setAccion] = useState<{ tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' | 'activar' } | 'baja' | 'editar' | 'nota' | 'tipo' | null>(null)
+  const [accion, setAccion] = useState<{ tag: TagVista; tipo: AccionDeTag } | 'baja' | 'editar' | 'nota' | 'tipo' | null>(null)
   const avisar = useAviso()
   const refrescar = () => { void clientes.invalidateQueries({ queryKey: ['titular', id] }); setAccion(null) }
   const estado = useMutation({
-    mutationFn: ({ tag, tipo, motivo }: { tag: TagVista; tipo: 'sacar' | 'reintegrar' | 'cancelar' | 'activar'; motivo: string }) =>
+    mutationFn: ({ tag, tipo, motivo }: { tag: TagVista; tipo: AccionDeTag; motivo: string }) =>
       exigir(api.POST('/api/v1/tags/{id}/estado', { params: { path: { id: tag.id } }, body: { accion: tipo, motivo } })),
-    onSuccess: refrescar,
+    onSuccess: async (_, { tag, tipo }) => {
+      if (tipo !== 'reactivar') return refrescar()
+      // UX-W3-3: el TAG vuelve a "TAGs" con su etiqueta; el foco pasa a Cobrar cuando la ficha ya lo trae activo. Si Cobrar
+      // está deshabilitado (p. ej. el único TAG es sin cobro), va al encabezado "TAGs" (review de W-3, N1).
+      setAccion(null)
+      await clientes.invalidateQueries({ queryKey: ['titular', id] })
+      avisar(`Se reactivó el TAG ${tag.numero}.`)
+      setTimeout(() => (document.querySelector<HTMLElement>('[data-accion-principal]:not(:disabled)') ?? document.getElementById('sec-tags'))?.focus(), 0)
+    },
   })
   const baja = useMutation({
     mutationFn: (motivo: string) => exigir(api.POST('/api/v1/titulares/{id}/baja', { params: { path: { id } }, body: { motivo } })),
@@ -217,7 +175,7 @@ export function FichaTitular() {
   const hoy = config.data.periodoEnCurso
 
   const puedeCompletar = f.estado === 'activo'
-  // REQ-21: "TAGs" lleva los activos y los SACADOS (y el legado pendiente); los CANCELADOS van aparte.
+  // REQ-21: "TAGs" lleva los activos y los pendientes de activar; los cancelados (incluidos los sacados migrados, D-8) van aparte.
   const tagsVigentes = f.tags.filter((t) => t.estadoAdmin !== 'cancelado')
   const tagsDeBaja = f.tags.filter((t) => t.estadoAdmin === 'cancelado')
   const sinTags = tagsVigentes.length === 0
@@ -256,9 +214,7 @@ export function FichaTitular() {
   // Acciones del TAG: las mismas en la tabla y en la tarjeta.
   const accionesDe = (t: TagVista): AccionDeTarjeta[] => !activo ? [] : [
     ...(t.estadoAdmin === 'activo' && !t.sinCobro ? [{ etiqueta: 'Reponer', nombre: `Reponer el TAG ${t.numero}`, onClick: () => navegar(`/titular/${id}/cobrar`, { state: { reponer: t.id } }) }] : []),
-    ...(supervisa && t.estadoAdmin === 'activo' ? [{ etiqueta: 'Sacar', nombre: `Sacar el TAG ${t.numero}`, onClick: () => setAccion({ tag: t, tipo: 'sacar' }) }] : []),
-    ...(supervisa && t.estadoAdmin === 'sacado' ? [{ etiqueta: 'Reintegrar', nombre: `Reintegrar el TAG ${t.numero}`, onClick: () => setAccion({ tag: t, tipo: 'reintegrar' }) }] : []),
-    ...(supervisa && (t.estadoAdmin === 'activo' || t.estadoAdmin === 'sacado') ? [{ etiqueta: 'Cancelar', nombre: `Cancelar el TAG ${t.numero}`, onClick: () => setAccion({ tag: t, tipo: 'cancelar' }), peligro: true }] : []),
+    ...(supervisa && t.estadoAdmin === 'activo' ? [{ etiqueta: 'Cancelar', nombre: `Cancelar el TAG ${t.numero}`, onClick: () => setAccion({ tag: t, tipo: 'cancelar' }), peligro: true }] : []),
   ]
   // Supervisor: solo "Dar de baja"; el administrador además "Cambiar tipo" (SPEC 005, R-9). El cajero no ve el menú.
   const hayMenu = supervisa && activo
@@ -374,7 +330,7 @@ export function FichaTitular() {
           accion={<Button component={Link} to={`/unidad/${f.casa.unidadId}`} variant="text" size={bajoMd ? 'medium' : 'small'} aria-label={`Ver la casa ${f.casa.clave}`} sx={{ minHeight: { xs: 44, md: 32 }, whiteSpace: 'nowrap', ml: { xs: -4, md: 0 } }}>Ver la casa</Button>} />
       )}
 
-      <Seccion id="sec-tags" titulo={`TAGs (${tagsVigentes.length})`} superficie={!tagsEnTarjetas || sinTags}
+      <Seccion id="sec-tags" enfocable titulo={`TAGs (${tagsVigentes.length})`} superficie={!tagsEnTarjetas || sinTags}
         accion={!sinTags && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} onClick={() => navegar(`/titular/${id}/agregar-tag`)} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar TAG</Button> : undefined}>
         {sinTags ? (
           <Box sx={{ ...FILA, justifyContent: 'space-between', py: 2 }}>
@@ -464,7 +420,7 @@ export function FichaTitular() {
         )}
       </Seccion>
 
-      {tagsDeBaja.length > 0 && <TagsDadosDeBaja tags={tagsDeBaja} enTarjetas={tagsEnTarjetas} />}
+      {tagsDeBaja.length > 0 && <TagsDadosDeBaja tags={tagsDeBaja} enTarjetas={tagsEnTarjetas} onReactivar={supervisa && activo ? (t) => setAccion({ tag: t, tipo: 'reactivar' }) : undefined} />}
 
       {f.tags.some((t) => t.estadoAdmin === 'pendiente_activar') && (
         <Box role="note" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
@@ -542,19 +498,15 @@ export function FichaTitular() {
       )}
       {typeof accion === 'object' && accion !== null && (
         <DialogoMotivo
-          titulo={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar', activar: 'Activar' }[accion.tipo]} el TAG ${accion.tag.numero}`}
-          texto={{
-            sacar: 'Sale de la siguiente carga al panel. Su estado de cobranza sigue calculándose. Un supervisor puede reintegrarlo.',
-            reintegrar: 'Vuelve a entrar en la carga al panel y se puede cobrar de nuevo. Solo aparece en TAGs SACADOS.',
-            cancelar: 'Se cancela y no se puede reintegrar. Sale de la carga al panel; su historial se conserva.',
-            activar: 'Queda activo y entra en la siguiente carga al panel. Se cobra con normalidad.',
-          }[accion.tipo]}
-          etiquetaAccion={`${{ sacar: 'Sacar', reintegrar: 'Reintegrar', cancelar: 'Cancelar', activar: 'Activar' }[accion.tipo]} TAG`}
-          placeholder={{ sacar: 'Por qué sale el TAG', reintegrar: 'Por qué se reintegra', cancelar: 'Por qué se cancela', activar: 'Por qué se activa' }[accion.tipo]}
+          titulo={`${ACCION_DE_TAG[accion.tipo].verbo} el TAG ${accion.tag.numero}`}
+          texto={accion.tipo === 'reactivar' ? <TextoReactivar tag={accion.tag} casa={f.casa ?? undefined} periodoEnCurso={hoy} /> : ACCION_DE_TAG[accion.tipo].texto}
+          etiquetaAccion={`${ACCION_DE_TAG[accion.tipo].verbo} TAG`}
+          placeholder={ACCION_DE_TAG[accion.tipo].placeholder}
           cargando={estado.isPending}
           error={mensajeDe(estado.error)}
           onConfirmar={(motivo) => estado.mutate({ tag: accion.tag, tipo: accion.tipo, motivo })}
-          onCerrar={() => setAccion(null)}
+          // Sin reset, el error del intento anterior reaparece al abrir el diálogo de otro TAG (review de W-3, N4).
+          onCerrar={() => { estado.reset(); setAccion(null) }}
         />
       )}
       {accion === 'baja' && (

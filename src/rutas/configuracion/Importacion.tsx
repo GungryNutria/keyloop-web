@@ -30,10 +30,13 @@ type Resumen = components['schemas']['ResumenImportacionDto']
 type TagImportado = components['schemas']['TagImportadoDto']
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
-const ADMIN: Record<string, string> = { activo: '—', sacado: 'SACADO', cancelado: 'CANCELADO' }
+const ADMIN: Record<string, string> = { activo: '—', cancelado: 'CANCELADO' }
 
 // El Excel se muestra como venga en el archivo; lo de InnovAccess, con la etiqueta de la spec 017 (sin `suspension` en este DTO,
 // SUSPENDER se dice "Fuera del panel").
+// En los totales de InnovAccess, la columna MOROSO también cuenta a los Morosos (SUSPENDER con etiqueta MOROSO) cuyo ESTATUS
+// del Excel dice MOROSO (keyloop-api #66, para que cuadren con `porTag`): ahí no es solo "Por pagar".
+const etiquetaDeTotal = (k: string) => (k === 'MOROSO' ? 'Por pagar o Moroso' : textoDeCobranza(k))
 const porEstado = (t?: Record<string, number>, etiqueta: (k: string) => string = (k) => k) =>
   Object.entries(t ?? {}).map(([k, n]) => `${etiqueta(k)} ${n}`).join(', ') || 'sin TAGs'
 
@@ -138,8 +141,8 @@ function PanelTags({ resumen, soloDiferencias, onSoloDiferencias }: { resumen: R
           ))}
         </tbody>
       </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Total por estado. Excel: {porEstado(resumen.diferenciasEstatus.totales.excel)}. InnovAccess: {porEstado(resumen.diferenciasEstatus.totales.keyloop, textoDeCobranza)}.</Typography>
-      <Typography sx={{ fontWeight: 700, mt: 1 }}>Se importa el estado calculado por InnovAccess. Las diferencias no bloquean la importación. SACAR pasa a SACADO y CANCELAR a CANCELADO.</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Total por estado. Excel: {porEstado(resumen.diferenciasEstatus.totales.excel)}. InnovAccess: {porEstado(resumen.diferenciasEstatus.totales.keyloop, etiquetaDeTotal)}.</Typography>
+      <Typography sx={{ fontWeight: 700, mt: 1 }}>Se importa el estado calculado por InnovAccess. Las diferencias no bloquean la importación. SACAR y CANCELAR del Excel pasan a Cancelado.</Typography>
     </Panel>
   )
 }
