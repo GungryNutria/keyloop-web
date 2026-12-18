@@ -1,0 +1,154 @@
+import { useQuery } from '@tanstack/react-query'
+import createClient, { type Middleware } from 'openapi-fetch'
+import { comoErrorDeApi, ErrorDeApi, errorDeRed, esErrorApi } from '../api/errores'
+import type { components, paths } from '../api/tipos'
+import { descargarArchivo } from '../lib/descarga'
+import { exigir } from '../sesion/sesion'
+
+// Cliente del portal del residente (spec 020). Va aparte del cliente del panel: su sesión es la cookie HttpOnly
+// `__Host-keyloop-residente` (la pone la API; el token nunca llega al JavaScript) y sus avisos de sesión tienen sus propios
+// eventos, para que un 401 del residente nunca saque al personal de su sesión, ni al revés.
+
+export type Yo = components['schemas']['YoDto']
+export type SesionResidente = components['schemas']['SesionResidenteDto']
+
+export const eventosResidente = new EventTarget()
+export const SESION_VENCIDA = 'residente-sesion-vencida'
+export const ELEGIR_TITULAR = 'residente-elegir-titular'
+
+/** Las de entrada responden 401 por contraseña incorrecta; `/yo` lo atiende el guardián de rutas. Ninguna es "sesión vencida". */
+const SIN_AVISO_401 = /\/residente\/(acceso\/|sesion$|yo$|cuenta\/eliminar$)/
+
+const avisos: Middleware = {
+  async onResponse({ request, response }) {
+    if (response.status === 401 && !SIN_AVISO_401.test(new URL(request.url).pathname)) {
+      eventosResidente.dispatchEvent(new Event(SESION_VENCIDA))
+    } else if (response.status === 409) {
+      const cuerpo: unknown = await response.clone().json().catch(() => null)
+      if (esErrorApi(cuerpo) && cuerpo.codigo === 'ELEGIR_TITULAR') eventosResidente.dispatchEvent(new Event(ELEGIR_TITULAR))
+    }
+  },
+}
+
+/** `credentials: 'include'`: la cookie del residente viaja siempre (la API la exige con `Origin`, que el navegador manda). */
+export function crearClienteResidente(baseUrl = '', fetch?: typeof globalThis.fetch) {
+  const cliente = createClient<paths>({ baseUrl, credentials: 'include', fetch })
+  cliente.use(avisos)
+  return cliente
+}
+
+export const apiR = crearClienteResidente()
+
+/** Claves de TanStack Query del residente: todas bajo `residente`, para borrarlas juntas al salir sin tocar las del panel. */
+export const claves = {
+  todo: ['residente'] as const,
+  yo: ['residente', 'yo'] as const,
+  inicio: ['residente', 'inicio'] as const,
+  adeudo: ['residente', 'adeudo'] as const,
+  tag: (id: string) => ['residente', 'tag', id] as const,
+  tickets: ['residente', 'tickets'] as const,
+  vehiculos: ['residente', 'vehiculos'] as const,
+  perfil: ['residente', 'perfil'] as const,
+}
+
+/** Quién entró. `null` = sin sesión (401: nunca entró, salió o venció). */
+export async function pedirYo(): Promise<Yo | null> {
+  let r: { data?: Yo; error?: unknown; response: Response }
+  try {
+    r = await apiR.GET('/api/v1/residente/yo')
+  } catch {
+    throw errorDeRed()
+  }
+  if (r.response.status === 401) return null
+  if (!r.response.ok) throw comoErrorDeApi(r.response.status, r.error)
+  return r.data as Yo
+}
+
+export function useYo() {
+  return useQuery({ queryKey: claves.yo, queryFn: pedirYo, staleTime: Infinity })
+}
+
+/** El titular que se está viendo (barra superior y saludo). */
+export function titularActivo(yo: Yo) {
+  return yo.titulares.find((t) => t.id === yo.titularActivoId) ?? null
+}
+
+export const acceso = {
+  celular: (celular: string) => exigir(apiR.POST('/api/v1/residente/acceso/celular', { body: { celular } })),
+  codigo: (celular: string, proposito: 'activar' | 'recuperar') => exigir(apiR.POST('/api/v1/residente/acceso/codigo', { body: { celular, proposito } })),
+  verificar: (celular: string, proposito: 'activar' | 'recuperar', codigo: string) =>
+    exigir(apiR.POST('/api/v1/residente/acceso/verificar', { body: { celular, proposito, codigo } })),
+  crearContrasena: (celular: string, proposito: 'activar' | 'recuperar', verificacion: string, contrasena: string) =>
+    exigir(apiR.POST('/api/v1/residente/acceso/contrasena', { body: { celular, proposito, verificacion, contrasena } })),
+  entrar: (celular: string, contrasena: string) => exigir(apiR.POST('/api/v1/residente/sesion', { body: { celular, contrasena } })),
+  salir: () => exigir(apiR.DELETE('/api/v1/residente/sesion')),
+  elegirTitular: (titularId: string) => exigir(apiR.PUT('/api/v1/residente/sesion/titular', { body: { titularId } })),
+  eliminarCuenta: (contrasena: string) => exigir(apiR.POST('/api/v1/residente/cuenta/eliminar', { body: { contrasena } })),
+}
+
+export const consultas = {
+  inicio: () => exigir(apiR.GET('/api/v1/residente/inicio')),
+  adeudo: () => exigir(apiR.GET('/api/v1/residente/adeudo')),
+  tag: (id: string) => exigir(apiR.GET('/api/v1/residente/tags/{id}', { params: { path: { id } } })),
+  tickets: (pagina: number, tamano: number) => exigir(apiR.GET('/api/v1/residente/tickets', { params: { query: { pagina, tamano } } })),
+  vehiculos: () => exigir(apiR.GET('/api/v1/residente/vehiculos')),
+  perfil: () => exigir(apiR.GET('/api/v1/residente/perfil')),
+  completar: (tenencia: string) => exigir(apiR.POST('/api/v1/residente/completar', { body: { tenencia } })),
+  completarVehiculo: (id: string, body: { placas?: string; marcaModelo?: string }) =>
+    exigir(apiR.POST('/api/v1/residente/vehiculos/{id}/completar', { params: { path: { id } }, body })),
+}
+
+/** El PDF de un ticket propio (el mismo que da la caja). Un 401 aquí también es sesión vencida. */
+export async function descargarTicket(id: string, folio: number): Promise<void> {
+  try {
+    await descargarArchivo(`/api/v1/residente/tickets/${id}/pdf`, `ticket-${folio}.pdf`)
+  } catch (e) {
+    if (e instanceof ErrorDeApi && e.estado === 401) eventosResidente.dispatchEvent(new Event(SESION_VENCIDA))
+    throw e
+  }
+}
+
+// El navegador recuerda solo el celular (nunca la contraseña) y si había una sesión abierta, para distinguir
+// "Tu sesión venció" de una primera visita. Sin almacenamiento, solo no se recuerda.
+const CLAVE_CELULAR = 'residente.celular'
+const CLAVE_ACTIVA = 'residente.sesionAbierta'
+
+function leer(clave: string): string | null {
+  try {
+    return localStorage.getItem(clave)
+  } catch {
+    return null
+  }
+}
+function escribir(clave: string, valor: string | null): void {
+  try {
+    if (valor === null) localStorage.removeItem(clave)
+    else localStorage.setItem(clave, valor)
+  } catch {
+    // sin almacenamiento
+  }
+}
+
+export const celularRecordado = (): string => leer(CLAVE_CELULAR) ?? ''
+
+/** Al entrar: recuerda el celular y marca la sesión como abierta. */
+export function sesionAbierta(celular: string): void {
+  escribir(CLAVE_CELULAR, celular)
+  escribir(CLAVE_ACTIVA, '1')
+}
+
+/** Solo lee (seguro en render): ¿había una sesión abierta en este navegador? */
+export const haySesionAbierta = (): boolean => leer(CLAVE_ACTIVA) === '1'
+
+/** Al salir o al vencer. Devuelve si había una sesión abierta (entonces la pantalla dice "Tu sesión venció"). */
+export function sesionCerrada(): boolean {
+  const habia = leer(CLAVE_ACTIVA) === '1'
+  escribir(CLAVE_ACTIVA, null)
+  return habia
+}
+
+/** Eliminar la cuenta también olvida el celular. */
+export function olvidarCelular(): void {
+  escribir(CLAVE_CELULAR, null)
+  escribir(CLAVE_ACTIVA, null)
+}
