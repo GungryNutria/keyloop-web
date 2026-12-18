@@ -131,7 +131,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await expect(page.getByRole('status').filter({ hasText: 'UNO-A-101' })).toBeVisible()
   })
 
-  test('AC-UX-57/36: el supervisor da de alta personal especial sin cobro, saca, reintegra y cancela un TAG con motivo', async ({ page }) => {
+  test('AC-UX-57/36: el supervisor da de alta personal especial sin cobro, cancela y reactiva un TAG con motivo (spec 017: sin Sacar ni Reintegrar)', async ({ page }) => {
     await entrarComo(page, 'super.norte')
     await abrirAlta(page)
     await page.getByRole('button', { name: 'Personal especial' }).click()
@@ -149,33 +149,31 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await page.getByRole('button', { name: /^Guardar/ }).click()
     await expect(page.getByRole('table', { name: 'TAGs del titular' })).toContainText(tag)
 
-    await page.getByRole('button', { name: `Sacar el TAG ${tag}` }).click()
-    const dialogo = page.getByRole('dialog', { name: `Sacar el TAG ${tag}` })
+    await expect(page.getByRole('button', { name: /^(Sacar|Reintegrar) el TAG/ })).toHaveCount(0)
+    await page.getByRole('button', { name: `Cancelar el TAG ${tag}` }).click()
+    const dialogo = page.getByRole('dialog', { name: `Cancelar el TAG ${tag}` })
     await expect(dialogo.getByLabel('Motivo (obligatorio)')).toBeFocused() // el foco no está en la acción
-    await expect(dialogo.getByRole('button', { name: 'Sacar TAG' })).toBeDisabled()
+    await expect(dialogo.getByRole('button', { name: 'Cancelar TAG' })).toBeDisabled()
     await sinViolacionesGraves(page)
     await dialogo.getByLabel('Motivo (obligatorio)').fill('Sale de turno')
-    await dialogo.getByRole('button', { name: 'Sacar TAG' }).click()
-    await expect(page.getByRole('table', { name: 'TAGs del titular' })).toContainText('SACADO')
-    await page.getByRole('button', { name: `Reintegrar el TAG ${tag}` }).click()
-    await page.getByRole('dialog').getByLabel('Motivo (obligatorio)').fill('Regresa')
-    await page.getByRole('dialog').getByRole('button', { name: 'Reintegrar TAG' }).click()
-    await expect(page.getByRole('table', { name: 'TAGs del titular' })).not.toContainText('SACADO')
-    await page.getByRole('button', { name: `Cancelar el TAG ${tag}` }).click()
-    await page.getByRole('dialog').getByLabel('Motivo (obligatorio)').fill('Se perdió')
-    await page.getByRole('dialog').getByRole('button', { name: 'Cancelar TAG' }).click()
-    // Un TAG cancelado sale de "TAGs" y pasa a "TAGs dados de baja" (003/REQ-21).
-    await expect(page.getByRole('button', { name: /^TAGs dados de baja/ })).toBeVisible()
+    await dialogo.getByRole('button', { name: 'Cancelar TAG' }).click()
+    // Un TAG cancelado sale de "TAGs" y pasa a "TAGs dados de baja" (003/REQ-21); de ahí se reactiva (spec 017, S-4).
+    await page.getByRole('button', { name: /^TAGs dados de baja/ }).click()
+    await page.getByRole('button', { name: `Reactivar el TAG ${tag}` }).click()
+    await page.getByRole('dialog').getByLabel('Motivo (obligatorio)').fill('Regresa de turno')
+    await page.getByRole('dialog').getByRole('button', { name: 'Reactivar TAG' }).click()
+    await expect(page.getByText(`Se reactivó el TAG ${tag}.`)).toBeVisible()
+    await expect(page.getByRole('table', { name: 'TAGs del titular' })).toContainText(tag)
   })
 
-  test('El cajero no ve Sacar, Reintegrar ni Editar; sí Agregar TAG y Reponer', async ({ page }) => {
+  test('El cajero no ve Cancelar ni Editar; sí Agregar TAG y Reponer', async ({ page }) => {
     await entrarComo(page, 'caja.norte')
     await buscador(page).fill('ejemplo')
     await expect(page.getByRole('option').first()).toBeVisible()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('button', { name: 'Agregar TAG' })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Reponer el TAG/ }).first()).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Sacar el TAG/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Cancelar el TAG/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Editar' })).toHaveCount(0)
   })
 

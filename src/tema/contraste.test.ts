@@ -67,6 +67,11 @@ describe('contraste de la paleta InnovAccess (RNF-6, AC-UX-20)', () => {
   it.each(trabajo)('texto de trabajo %s: 7:1', (_n, t, f) => expect(contraste(t, f)).toBeGreaterThanOrEqual(7))
   it.each(texto)('texto %s: 4.5:1', (_n, t, f) => expect(contraste(t, f)).toBeGreaterThanOrEqual(4.5))
   it.each(bordes)('no texto %s: 3:1', (_n, t, f) => expect(contraste(t, f)).toBeGreaterThanOrEqual(3))
+  it('Moroso (spec 017, P-C): blanco sobre #8C1D18 pasa de 9:1 y es la única píldora oscura', () => {
+    expect(contraste(cobranza.suspenderMoroso.ink, cobranza.suspenderMoroso.bg)).toBeGreaterThanOrEqual(9)
+    const oscuras = Object.entries(cobranza).filter(([, v]) => luz(v.bg) < luz(v.ink)).map(([k]) => k)
+    expect(oscuras).toEqual(['suspenderMoroso'])
+  })
   it('SIN PAGO es gris neutro (R = G = B) con 4.5:1', () => {
     for (const hex of [cobranza.sinPago.bg, cobranza.sinPago.ink]) {
       expect(hex.slice(1, 3)).toBe(hex.slice(3, 5))

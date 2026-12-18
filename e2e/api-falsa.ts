@@ -55,10 +55,13 @@ export function fichaDeJose(): Ficha {
   return { ...fichaDeRosa(), id: 'jose', nombre: 'José Muestra', telefonoProvisional: true }
 }
 
+/** Spec 017 (D-3), regla simulada: SUSPENDER con 3 meses de atraso o más es Moroso; con menos, Suspendido. */
+export const suspensionDe = (estado: string, mesesAtraso: number) => (estado !== 'SUSPENDER' ? null : mesesAtraso >= 3 ? 'MOROSO' : 'SUSPENDIDO')
+
 /** María Ejemplo (escenario F1): residente con 2 TAGs que deben, celular sin capturar y 2 vehículos. */
 export function fichaDeMaria(): Ficha {
   const tag = (id: string, numero: string, pagadoHasta: string, estadoCobranza: string, mesesAtraso: number, vehiculo: { id: string; descripcion: string; placas: string }) => ({
-    id, numero, pagadoHasta, estadoCobranza, mesesAtraso, estadoAdmin: 'activo', sinCobro: false, vehiculo,
+    id, numero, pagadoHasta, estadoCobranza, suspension: suspensionDe(estadoCobranza, mesesAtraso), mesesAtraso, estadoAdmin: 'activo', noReactivable: null, sinCobro: false, vehiculo,
     motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null, adeudoPrevio: null,
   })
   return {
@@ -263,10 +266,18 @@ export class ApiFalsa {
   regresos: unknown[] = []
   /** Salidas de la vista previa de la carga al panel (003, REQ-27). */
   salenCarga: unknown[] = []
+  /** Spec 017 (UX-W2-4): resultados de `/busqueda` para cualquier consulta; `null` = los de María y la unidad del escenario. */
+  resultadosBusqueda: components['schemas']['ResultadoBusquedaDto'][] | null = null
+  /** Los `estado` con que se pidió `/busqueda` (filtro del servidor). */
+  estadosBuscados: (string | null)[] = []
   /** Entradas de la vista previa de la carga al panel. */
   entranCarga: unknown[] = []
   /** Cuerpos recibidos por POST /tags/:id/estado, con el id. */
   estadosDeTag: { id: string; cuerpo: unknown }[] = []
+  /** Spec 017 (W-3): error con que responde POST /tags/:id/estado (p. ej. 409 TITULAR_EN_BAJA); `null` = éxito. */
+  errorEstadoTag: { status: number; codigo: string; mensaje: string } | null = null
+  /** `avisos` de la propuesta de cobro (TAGs que no se cobran, p. ej. un cancelado). */
+  avisosDePropuesta: components['schemas']['AvisoPropuestaDto'][] = []
   /** Cuerpos recibidos por POST /privadas (alta por el administrador, spec 003 T-13). */
   altasPrivada: unknown[] = []
   private privadasNuevas: { id: string; nombre: string }[] = []
@@ -392,7 +403,8 @@ export class ApiFalsa {
   private casaVista() {
     const p = this.pagadoCasa
     const estado = this.estadoDe(p)
-    return { unidadId: 'u101', clave: 'UNO-A-101', pagadoHasta: p, estadoCobranza: estado, mesesAtraso: p && (estado === 'MOROSO' || estado === 'SUSPENDER') ? aIndice(this.periodo()) - aIndice(p) : 0 }
+    const mesesAtraso = p && (estado === 'MOROSO' || estado === 'SUSPENDER') ? aIndice(this.periodo()) - aIndice(p) : 0
+    return { unidadId: 'u101', clave: 'UNO-A-101', pagadoHasta: p, estadoCobranza: estado, suspension: suspensionDe(estado, mesesAtraso), mesesAtraso }
   }
 
   /** Los TAGs que cubre la casa: los 2 de María y el de Jorge Muestra (otro residente de la misma casa, P-9). */
@@ -408,7 +420,7 @@ export class ApiFalsa {
   private conCasa(f: Ficha): Ficha {
     if (this.modalidad !== 'por_unidad' || f.id !== 'maria') return f
     const c = this.casaVista()
-    return { ...f, casa: c, tags: (f.tags as Record<string, unknown>[]).map((t) => ({ ...t, cubiertoPorCasa: true, pagadoHasta: c.pagadoHasta, estadoCobranza: c.estadoCobranza, mesesAtraso: c.mesesAtraso })) }
+    return { ...f, casa: c, tags: (f.tags as Record<string, unknown>[]).map((t) => ({ ...t, cubiertoPorCasa: true, pagadoHasta: c.pagadoHasta, estadoCobranza: c.estadoCobranza, suspension: c.suspension, mesesAtraso: c.mesesAtraso })) }
   }
 
   /** Cómo queda la casa con la cuota del borrador (`casa` de la vista previa y del ticket). */
@@ -416,7 +428,8 @@ export class ApiFalsa {
     const p = this.pagadoCasa
     const desde = p ? deIndice(aIndice(p) + 1) : this.periodo()
     const nuevo = cuota ? deIndice(aIndice(desde) + cuota.meses - 1) : p
-    return { unidadId: 'u101', clave: 'UNO-A-101', estadoActual: this.estadoDe(p), estadoNuevo: this.estadoDe(nuevo), pagadoHastaAnterior: p, pagadoHastaNuevo: nuevo, tagsCubiertos: this.tagsCubiertos() }
+    const suspension = (m: string | null) => suspensionDe(this.estadoDe(m), m === null ? 0 : aIndice(this.periodo()) - aIndice(m))
+    return { unidadId: 'u101', clave: 'UNO-A-101', estadoActual: this.estadoDe(p), estadoNuevo: this.estadoDe(nuevo), suspensionActual: suspension(p), suspensionNueva: suspension(nuevo), pagadoHastaAnterior: p, pagadoHastaNuevo: nuevo, tagsCubiertos: this.tagsCubiertos() }
   }
 
   /** 422 de la API en por casa: un TAG cubierto no paga mensualidad propia (R-4) y una casa sin pagos no compra TAGs sin cuota (P-6). */
@@ -653,13 +666,21 @@ export class ApiFalsa {
     if (tipo && metodo === 'POST') return this.convertirTipo(ruta, tipo[1]!, (req.postDataJSON() ?? {}) as Record<string, unknown>)
     if (ruta_ === '/api/v1/busqueda' && metodo === 'GET') {
       // Solo la unidad del escenario: lo que el alta necesita para elegir el domicilio del residente.
-      const q = (new URL(req.url()).searchParams.get('q') ?? '').toLowerCase()
+      const params = new URL(req.url()).searchParams
+      const q = (params.get('q') ?? '').toLowerCase()
+      // Spec 017 (P-A): el filtro se aplica en el servidor; aquí, por las píldoras del resultado.
+      const estado = params.get('estado')
+      this.estadosBuscados.push(estado)
+      const conEstado = (r: { tagsEnSuspender: number; tagsMorosos: number }) =>
+        estado === 'moroso' ? r.tagsMorosos > 0 : estado === 'suspendido' ? r.tagsEnSuspender - r.tagsMorosos > 0 : true
+      if (this.resultadosBusqueda) return this.json(ruta, 200, { resultados: this.resultadosBusqueda.filter(conEstado) })
       const titulares = [
-        { tipo: 'tag', id: 'tm1', titulo: '10000001', coincide: 'número de TAG', exacta: q === '10000001', titularId: 'maria', titularNombre: 'María Ejemplo', tipoTitular: 'residente', domicilio: 'Calle Uno · Torre A · 101', numeroDeTags: 2, tagsEnSuspender: 0 },
-        { tipo: 'titular', id: 'maria', titulo: 'María Ejemplo', coincide: 'nombre', exacta: false, titularId: 'maria', titularNombre: 'María Ejemplo', tipoTitular: 'residente', domicilio: 'Calle Uno · Torre A · 101', numeroDeTags: 2, tagsEnSuspender: 1 },
+        { tipo: 'tag', id: 'tm1', titulo: '10000001', coincide: 'número de TAG', exacta: q === '10000001', titularId: 'maria', titularNombre: 'María Ejemplo', tipoTitular: 'residente', domicilio: 'Calle Uno · Torre A · 101', numeroDeTags: 2, tagsEnSuspender: 0, tagsMorosos: 0 },
+        { tipo: 'titular', id: 'maria', titulo: 'María Ejemplo', coincide: 'nombre', exacta: false, titularId: 'maria', titularNombre: 'María Ejemplo', tipoTitular: 'residente', domicilio: 'Calle Uno · Torre A · 101', numeroDeTags: 2, tagsEnSuspender: 1, tagsMorosos: 1 },
       ]
-      const unidad = { tipo: 'unidad', id: 'u102', titulo: 'UNO-A-102', coincide: 'clave', exacta: false, titularId: null, titularNombre: null, tipoTitular: null, domicilio: 'Calle Uno · Torre A · 102', numeroDeTags: 0, tagsEnSuspender: 0 }
-      return this.json(ruta, 200, { resultados: [...(q.includes('ejemplo') || q.includes('1000000') ? titulares : []), ...(q.includes('uno') ? [unidad] : [])] })
+      const unidad = { tipo: 'unidad', id: 'u102', titulo: 'UNO-A-102', coincide: 'clave', exacta: false, titularId: null, titularNombre: null, tipoTitular: null, domicilio: 'Calle Uno · Torre A · 102', numeroDeTags: 0, tagsEnSuspender: 0, tagsMorosos: 0 }
+      const resultados = [...(q.includes('ejemplo') || q.includes('1000000') ? titulares : []), ...(q.includes('uno') && !estado ? [unidad] : [])]
+      return this.json(ruta, 200, { resultados: resultados.filter(conEstado) })
     }
     if (ruta_ === '/api/v1/titulares/sin-telefono' && metodo === 'GET') {
       if (this.persona!.rol === 'cajero') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
@@ -771,7 +792,8 @@ export class ApiFalsa {
       this.sinCobroDesde.delete(String(t.id))
       const nuevo = p === null ? null : deIndice(aIndice(p) + Math.max(0, hoy - (desde ? Math.max(aIndice(desde), aIndice(p) + 1) : aIndice(p) + 1)))
       const atraso = nuevo === null ? 0 : Math.max(0, hoy - aIndice(nuevo))
-      Object.assign(t, { sinCobro, pagadoHasta: nuevo, adeudoPrevio: null, mesesAtraso: atraso, estadoCobranza: nuevo === null ? 'SIN_PAGO' : atraso === 0 ? 'OK' : atraso === 1 ? 'MOROSO' : 'SUSPENDER' })
+      const estado = nuevo === null ? 'SIN_PAGO' : atraso === 0 ? 'OK' : atraso === 1 ? 'MOROSO' : 'SUSPENDER'
+      Object.assign(t, { sinCobro, pagadoHasta: nuevo, adeudoPrevio: null, mesesAtraso: atraso, estadoCobranza: estado, suspension: suspensionDe(estado, atraso) })
     }
     return this.json(ruta, 200, f)
   }
@@ -1124,7 +1146,16 @@ export class ApiFalsa {
     }
     const estadoDeTag = /^\/api\/v1\/tags\/([^/]+)\/estado$/.exec(camino)
     if (estadoDeTag && metodo === 'POST') {
-      this.estadosDeTag.push({ id: estadoDeTag[1]!, cuerpo: req.postDataJSON() })
+      const cuerpo = req.postDataJSON() as { accion: string }
+      this.estadosDeTag.push({ id: estadoDeTag[1]!, cuerpo })
+      if (this.errorEstadoTag) return this.json(ruta, this.errorEstadoTag.status, { codigo: this.errorEstadoTag.codigo, mensaje: this.errorEstadoTag.mensaje })
+      // Reactivar (spec 017, S-4): el TAG vuelve a activo con su pagado; la ficha guardada lo refleja al releerla.
+      if (cuerpo.accion === 'reactivar') {
+        for (const f of this.titulares.values()) {
+          const t = (f.tags as Record<string, unknown>[] | undefined)?.find((x) => x.id === estadoDeTag[1])
+          if (t) Object.assign(t, { estadoAdmin: 'activo', motivoEstado: null, bajaEn: null, noReactivable: null })
+        }
+      }
       return this.json(ruta, 200, fichaDeMaria())
     }
     if (camino === '/api/v1/solicitudes') {
@@ -1199,7 +1230,7 @@ export class ApiFalsa {
       // Spec 008: la casa y otro residente con un TAG cubierto y uno sin cobro (P-1: ese no lo cubre la casa).
       const c = this.casaVista()
       const tagDeJorge = (id: string, numero: string, sinCobro: boolean) => ({
-        id, numero, pagadoHasta: sinCobro ? null : c.pagadoHasta, estadoCobranza: sinCobro ? 'OK' : c.estadoCobranza, mesesAtraso: sinCobro ? 0 : c.mesesAtraso, estadoAdmin: 'activo', sinCobro,
+        id, numero, pagadoHasta: sinCobro ? null : c.pagadoHasta, estadoCobranza: sinCobro ? 'OK' : c.estadoCobranza, suspension: sinCobro ? null : c.suspension, mesesAtraso: sinCobro ? 0 : c.mesesAtraso, estadoAdmin: 'activo', sinCobro,
         vehiculo: sinCobro ? null : { id: 'vj1', descripcion: 'Kia Rio', placas: 'JMR-552' }, motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null, adeudoPrevio: null, cubiertoPorCasa: !sinCobro,
       })
       return this.json(ruta, 200, { ...base, casa: c, titulares: [...base.titulares, { id: 'jorge', nombre: 'Jorge Muestra', tipo: 'residente', estado: 'activo', tags: [tagDeJorge('tj1', '10000789', false), tagDeJorge('tj2', '10000790', true)] }] })
@@ -1212,21 +1243,21 @@ export class ApiFalsa {
         titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones: [],
         avisos: [{ tagId: 'tm1', numero: '10000001', motivo: 'CUBIERTO_POR_CASA' }, { tagId: 'tm2', numero: '10000002', motivo: 'CUBIERTO_POR_CASA' }],
         cuotaCasa: {
-          unidadId: 'u101', clave: c.clave, pagadoHasta: p, estadoActual: c.estadoCobranza, desdeMes: p ? deIndice(aIndice(p) + 1) : this.periodo(),
+          unidadId: 'u101', clave: c.clave, pagadoHasta: p, estadoActual: c.estadoCobranza, suspensionActual: c.suspension, desdeMes: p ? deIndice(aIndice(p) + 1) : this.periodo(),
           meses: p ? Math.max(1, aIndice(this.periodo()) - aIndice(p)) : 1, precioUnitarioCentavos: this.cuotaCasa, tagsCubiertos: this.tagsCubiertos(),
         },
       })
     }
     if (camino === '/api/v1/cobro/propuesta') {
       const renglon = (tagId: string, numero: string, estadoActual: string, desdeMes: string, meses: number) => ({
-        tagId, numero, estadoActual, esquema: 'mensual', desdeMes, meses, vigenteHastaSugerida: null, rango: { min: desdeMes, max: '2027-11' },
+        tagId, numero, estadoActual, suspensionActual: suspensionDe(estadoActual, meses), esquema: 'mensual', desdeMes, meses, vigenteHastaSugerida: null, rango: { min: desdeMes, max: '2027-11' },
         // Hoy es nov 2026: la anualidad arranca este mes y, si hay atraso, lo vencido va antes (REQ-59).
         anualidad: this.sinAnualidad ? null : { vencidas: desdeMes < '2026-11' ? { desde: desdeMes, meses: 2 } : null, desde: '2026-11', hasta: '2027-10' },
       })
       const renglones = this.estadosDePropuesta
         ? this.estadosDePropuesta.map((e, i) => renglon(`tm${i + 1}`, `1000000${i + 1}`, e, e === 'OK' ? '2026-12' : '2026-11', 1))
         : [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)]
-      return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones, avisos: [] })
+      return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones, avisos: this.avisosDePropuesta })
     }
     if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') {
       const cuerpo = req.postDataJSON() as CuerpoCobro
@@ -1287,7 +1318,7 @@ export class ApiFalsa {
     return {
       renglones,
       ...(casa ? { casa } : {}),
-      tags: mensuales.filter((r) => r.numero && mensuales.findLast((x) => x.numero === r.numero) === r).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' ? r.hastaMes : '2026-11' })),
+      tags: mensuales.filter((r) => r.numero && mensuales.findLast((x) => x.numero === r.numero) === r).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', suspensionActual: null, suspensionNueva: null, pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' ? r.hastaMes : '2026-11' })),
       subtotalCentavos: sinIva - descuento, ajusteCentavos: 0, descuentoCentavos: descuento, extrasCentavos: extras, totalSinIvaCentavos: sinIva - descuento, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva - descuento + iva,
     }
   }

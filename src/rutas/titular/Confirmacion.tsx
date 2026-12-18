@@ -157,7 +157,7 @@ export function Confirmacion() {
                 {tag && (
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
                     <Typography variant="body2" color="text.secondary">Pagado hasta {formatoMes(tag.pagadoHastaNuevo)} · ahora</Typography>
-                    <EstadoCobranza estado={tag.estadoNuevo as 'OK'} />
+                    <EstadoCobranza estado={tag.estadoNuevo} suspension={tag.suspensionNueva} />
                   </Box>
                 )}
                 {r.tipo === 'cuota_unidad' && t.casa && (
@@ -165,7 +165,7 @@ export function Confirmacion() {
                     <Typography variant="body2" color="text.secondary">
                       Casa: {t.casa.pagadoHastaAnterior ? `pagado hasta ${formatoMes(t.casa.pagadoHastaAnterior)}` : 'sin pagos'} → {t.casa.pagadoHastaNuevo ? formatoMes(t.casa.pagadoHastaNuevo) : '—'} · ahora
                     </Typography>
-                    <EstadoCobranza estado={t.casa.estadoNuevo as 'OK'} />
+                    <EstadoCobranza estado={t.casa.estadoNuevo} suspension={t.casa.suspensionNueva} />
                   </Box>
                 )}
                 {r.tipo === 'nuevo_tag' && t.casa && <Typography variant="body2" color="text.secondary">Plástico · cubierto por la casa</Typography>}
@@ -280,7 +280,7 @@ type CasaDelTicket = NonNullable<TicketCreado['casa']>
 function TagsDeLaCasa({ casa, titularId, creados }: { casa: CasaDelTicket; titularId?: string; creados: TicketCreado['tagsCreados'] }) {
   const nuevos = creados.filter((c) => !casa.tagsCubiertos.some((x) => x.numero === c.numero))
   const total = casa.tagsCubiertos.length + nuevos.length
-  const cambio = casa.estadoActual !== casa.estadoNuevo
+  const cambio = casa.estadoActual !== casa.estadoNuevo || casa.suspensionActual !== casa.suspensionNueva
   const vehiculo = (v: CasaDelTicket['tagsCubiertos'][number]['vehiculo']) => v?.descripcion ?? ''
   return (
     <Box component="section" aria-labelledby="tags-de-la-casa" sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 3 }}>
@@ -293,8 +293,8 @@ function TagsDeLaCasa({ casa, titularId, creados }: { casa: CasaDelTicket; titul
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={MONO}>{x.numero}</span>
               <Typography component="span">{vehiculo(x.vehiculo)}{x.titularId !== titularId && <Box component="span" sx={{ color: 'text.secondary' }}>{vehiculo(x.vehiculo) ? ' · ' : ''}de {x.titular}</Box>}</Typography>
-              {cambio && <><EstadoCobranza estado={casa.estadoActual as 'OK'} /><span aria-hidden="true">›</span></>}
-              <EstadoCobranza estado={casa.estadoNuevo as 'OK'} />
+              {cambio && <><EstadoCobranza estado={casa.estadoActual} suspension={casa.suspensionActual} /><span aria-hidden="true">›</span></>}
+              <EstadoCobranza estado={casa.estadoNuevo} suspension={casa.suspensionNueva} />
             </Box>
             <Typography variant="body2" color="text.secondary">{textoDeTagEnConfirmacion(casa.estadoActual, casa.estadoNuevo, casa.pagadoHastaNuevo)}</Typography>
           </Box>
@@ -304,7 +304,7 @@ function TagsDeLaCasa({ casa, titularId, creados }: { casa: CasaDelTicket; titul
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={MONO}>{c.numero}</span>
               <Typography component="span">nuevo</Typography>
-              <EstadoCobranza estado={casa.estadoNuevo as 'OK'} />
+              <EstadoCobranza estado={casa.estadoNuevo} suspension={casa.suspensionNueva} />
             </Box>
             <Typography variant="body2" color="text.secondary">{textoDeTagEnConfirmacion(null, casa.estadoNuevo, casa.pagadoHastaNuevo)}</Typography>
           </Box>

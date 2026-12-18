@@ -163,7 +163,7 @@ test.describe('AC-10: diálogo "Cambiar tipo"', () => {
     await expect(dialogo(page)).toContainText('Residente pide teléfono y este titular no tiene uno real.')
     await expect(queCambia(page).getByRole('listitem')).toHaveText([
       'Su TAG empieza a cobrarse como Residente desde este mes.',
-      'Como nunca ha pagado, queda SIN PAGO y sale de la siguiente carga al panel hasta que pague. En la carga pasa al grupo de Residente.',
+      'Como nunca ha pagado, sale de la siguiente carga al panel hasta que pague. En la carga pasa al grupo de Residente.',
     ])
     // Tipo de residente y teléfono, lado a lado a 1366.
     const a = (await dialogo(page).getByRole('combobox', { name: 'Tipo de residente (opcional)' }).boundingBox())!

@@ -29,15 +29,15 @@ test.describe('T-28: carga al panel (API real)', () => {
     await page.getByRole('table', { name: 'Historial de cargas' }).getByRole('button', { name: /^Descargar/ }).first().click()
     await otra
 
-    // El supervisor saca el TAG con motivo: la siguiente carga lo muestra en "Salen por SACADO".
+    // El supervisor cancela el TAG con motivo (Sacar ya no existe, spec 017 D-8): la siguiente carga lo muestra en "Salen por cancelación".
     await abrirFicha(page, nombre)
-    await page.getByRole('button', { name: `Sacar el TAG ${tag}` }).click()
+    await page.getByRole('button', { name: `Cancelar el TAG ${tag}` }).click()
     await page.getByLabel('Motivo (obligatorio)').fill('cambio de domicilio')
-    await page.getByRole('button', { name: 'Sacar TAG' }).click()
+    await page.getByRole('button', { name: 'Cancelar TAG' }).click()
     await page.getByRole('link', { name: 'Carga al panel' }).click()
-    const sacados = page.getByRole('region', { name: /^Salen por SACADO/ })
-    await expect(sacados).toContainText(tag)
-    await expect(sacados).toContainText(nombre)
+    const cancelados = page.getByRole('region', { name: /^Salen por cancelación/ })
+    await expect(cancelados).toContainText(tag)
+    await expect(cancelados).toContainText(nombre)
     await sinViolacionesGraves(page)
   })
 

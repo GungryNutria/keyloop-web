@@ -15,7 +15,7 @@ const unidad = (casa: Partial<Casa> | null): UnidadFicha => ({
       { id: 'tm2', numero: '10000002', vehiculo: 'Aveo', cubiertoPorCasa: false },
     ],
   }],
-  casa: casa === null ? undefined : { unidadId: 'u1', clave: 'UNO-A-101', pagadoHasta: '2026-11', estadoCobranza: 'OK', mesesAtraso: 0, ...casa },
+  casa: casa === null ? undefined : { unidadId: 'u1', clave: 'UNO-A-101', pagadoHasta: '2026-11', estadoCobranza: 'OK', suspension: null, mesesAtraso: 0, ...casa },
 } as unknown as UnidadFicha)
 
 // Spec 008, review F-3: la casa del alta de un residente nuevo sale de su unidad, en los 5 estados de cobranza.
@@ -38,7 +38,8 @@ describe('casaDeUnidad', () => {
   })
 
   it('SUSPENDER: propone los meses de atraso', () => {
-    expect(casaDeUnidad(unidad({ pagadoHasta: '2026-08', estadoCobranza: 'SUSPENDER', mesesAtraso: 4 }), HOY, 60000)).toMatchObject({ desdeMes: '2026-09', meses: 4 })
+    expect(casaDeUnidad(unidad({ pagadoHasta: '2026-08', estadoCobranza: 'SUSPENDER', suspension: 'MOROSO', mesesAtraso: 4 }), HOY, 60000))
+      .toMatchObject({ desdeMes: '2026-09', meses: 4, estadoActual: 'SUSPENDER', suspensionActual: 'MOROSO' })
   })
 
   it('SIN_PAGO: al menos 1 mes (P-6), desde el mes en curso', () => {
@@ -53,10 +54,14 @@ describe('casaDeUnidad', () => {
 })
 
 describe('casaDePropuesta', () => {
-  const cuota = { unidadId: 'u1', clave: 'UNO-A-101', pagadoHasta: '2026-12', estadoActual: 'OK' as const, desdeMes: '2027-01', meses: 1, precioUnitarioCentavos: 60000, tagsCubiertos: [] }
+  const cuota = { unidadId: 'u1', clave: 'UNO-A-101', pagadoHasta: '2026-12', estadoActual: 'OK' as const, suspensionActual: null, desdeMes: '2027-01', meses: 1, precioUnitarioCentavos: 60000, tagsCubiertos: [] }
   it('para vender o reponer un TAG, una casa al corriente no lleva cuota por omisión (D-9)', () => {
     expect(casaDePropuesta(cuota, true).meses).toBe(0)
     expect(casaDePropuesta(cuota, false).meses).toBe(1)
     expect(casaDePropuesta({ ...cuota, estadoActual: 'MOROSO', meses: 2 }, true).meses).toBe(2)
+  })
+
+  it('conserva la suspension de la casa para su etiqueta (spec 017)', () => {
+    expect(casaDePropuesta({ ...cuota, estadoActual: 'SUSPENDER', suspensionActual: 'SUSPENDIDO', meses: 2 }, true).suspensionActual).toBe('SUSPENDIDO')
   })
 })

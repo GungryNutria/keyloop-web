@@ -33,17 +33,24 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/dist-malo" "$RUNNER_TEMP/dist-limpio"
           echo 'Emitido con Keyloop 0000000000' > "$RUNNER_TEMP/dist-malo/a.js"
+          mkdir -p "$RUNNER_TEMP/dist-estados"
+          echo 'Salen por SUSPENDER' > "$RUNNER_TEMP/dist-estados/a.js"
+          if VERIFICAR_ESTADOS=true node scripts/verificar-textos-dist.mjs "$RUNNER_TEMP/dist-estados"; then
+            echo 'El script debia fallar con un estado de antes de la spec 017'; exit 1
+          fi
           echo 'InnovAccess' > "$RUNNER_TEMP/dist-limpio/a.js"
           if VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true node scripts/verificar-textos-dist.mjs "$RUNNER_TEMP/dist-malo"; then
             echo 'El script debia fallar con texto prohibido'; exit 1
           fi
-          VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true node scripts/verificar-textos-dist.mjs "$RUNNER_TEMP/dist-limpio"
+          VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true VERIFICAR_ESTADOS=true node scripts/verificar-textos-dist.mjs "$RUNNER_TEMP/dist-limpio"
       # Se activan con variables del repo (Settings > Variables > Actions) = true,
       # una vez mergeadas T-25 (Keyloop) y T-23 (0000000000 / Pendiente de activar).
       - name: Textos prohibidos en dist/
         env:
           VERIFICAR_KEYLOOP: ${{ vars.VERIFICAR_KEYLOOP }}
           VERIFICAR_PENDIENTE: ${{ vars.VERIFICAR_PENDIENTE }}
+          # Spec 017 (W-2): siempre activa; no depende de una variable del repo.
+          VERIFICAR_ESTADOS: 'true'
         run: node scripts/verificar-textos-dist.mjs dist
 
   gitleaks:

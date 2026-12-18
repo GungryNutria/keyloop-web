@@ -40,12 +40,11 @@ export function FichaUnidad() {
           {t.tags.map((g) => (
             <Box key={g.id} sx={{ display: 'flex', gap: 3, alignItems: 'center', py: 1, flexWrap: 'wrap' }}>
               <span style={{ fontFamily: "'Atkinson Hyperlegible Mono', monospace" }}>{g.numero}</span>
-              <EstadoCobranza estado={g.estadoCobranza} />
+              {/* Spec 008 (P-1) y 017 (UX-W2-1): el TAG sin cobro lleva su marco "Sin cobro" en lugar de la píldora. */}
+              <EstadoCobranza estado={g.estadoCobranza} suspension={g.suspension} sinCobro={g.sinCobro} />
               <EstadoAdministrativo estado={g.estadoAdmin} />
               <span>{g.pagadoHasta ? `Pagado hasta ${formatoMes(g.pagadoHasta)}` : 'Sin pagos'}</span>
               {g.cubiertoPorCasa && <CubiertoPorCasa />}
-              {/* Spec 008 (P-1): en una casa, el TAG sin cobro no lo cubre la cuota; se dice con su marco, sin la etiqueta. */}
-              {u.casa && g.sinCobro && <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, color: 'text.secondary', border: 1, borderColor: 'text.secondary' }}>Sin cobro</Box>}
             </Box>
           ))}
         </Panel>

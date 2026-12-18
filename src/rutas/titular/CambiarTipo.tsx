@@ -70,9 +70,9 @@ export function CambiarTipo({ ficha, periodoEnCurso, onCerrar, onCambiado }: { f
   const casaDestino = useUnidad(porCasa && elegido === 'residente' ? unidad?.id : undefined).data?.casa
   const actual = useUnidad(porCasa && ficha.casa ? ficha.casa.unidadId : undefined).data
   const enCasa: CambioEnCasa | undefined = !porCasa ? undefined : {
-    destino: casaDestino ? { clave: casaDestino.clave, pagadoHasta: casaDestino.pagadoHasta, estado: casaDestino.estadoCobranza } : null,
+    destino: casaDestino ? { clave: casaDestino.clave, pagadoHasta: casaDestino.pagadoHasta, estado: casaDestino.estadoCobranza, suspension: casaDestino.suspension } : null,
     actual: ficha.casa ? {
-      clave: ficha.casa.clave, pagadoHasta: ficha.casa.pagadoHasta, estado: ficha.casa.estadoCobranza,
+      clave: ficha.casa.clave, pagadoHasta: ficha.casa.pagadoHasta, estado: ficha.casa.estadoCobranza, suspension: ficha.casa.suspension,
       otrosResidentes: !!actual?.titulares.some((t) => t.id !== ficha.id && t.tipo === 'residente' && t.estado === 'activo'),
     } : null,
   }

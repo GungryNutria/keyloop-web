@@ -20,15 +20,15 @@ async function entrar(page: Page, usuario = 'super.norte') {
 }
 
 const tag = (id: string, numero: string, pagadoHasta: string, estadoCobranza: string, mesesAtraso: number, estadoAdmin: string, vehiculo: string, placas: string | null) =>
-  ({ id, numero, pagadoHasta, estadoCobranza, mesesAtraso, estadoAdmin, sinCobro: false, vehiculo: { id: `v-${id}`, descripcion: vehiculo, placas },
-    motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null, adeudoPrevio: null })
+  ({ id, numero, pagadoHasta, estadoCobranza, mesesAtraso, estadoAdmin, noReactivable: null, sinCobro: false,
+    vehiculo: { id: `v-${id}`, descripcion: vehiculo, placas }, motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null, adeudoPrevio: null })
 
-/** María del diseño: tenencia sin capturar, 3 vehículos (uno sin placas) y TAGs OK, MOROSO y SACADO. */
+/** María del diseño: tenencia sin capturar, 3 vehículos (uno sin placas) y TAGs OK, MOROSO y SUSPENDER (el sacado de antes de la D-8 ya no existe). */
 function mariaV2(extra: Record<string, unknown> = {}, tags = 3) {
   const todos = [
     tag('t1', '10000001', '2026-12', 'OK', 0, 'activo', 'Nissan Versa', 'ABC-123'),
     tag('t2', '10000002', '2026-10', 'MOROSO', 1, 'activo', 'Chevrolet Aveo', 'XYZ-456'),
-    tag('t3', '10000003', '2026-06', 'SUSPENDER', 6, 'sacado', 'Auto Demo', null),
+    tag('t3', '10000003', '2026-06', 'SUSPENDER', 6, 'activo', 'Auto Demo', null),
     tag('t4', '10000004', '2026-12', 'OK', 0, 'activo', 'Mazda 3', 'MZD-004'),
     tag('t5', '10000005', '2026-08', 'SUSPENDER', 4, 'activo', 'Honda Fit', 'HFT-005'),
   ]
@@ -222,7 +222,7 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
     const api = await entrar(page)
     await abrir(page, api, mariaV2({ estado: 'baja', motivoBaja: 'Cambio de domicilio' }, 3))
     await expect(page.getByText('Dado de baja · Cambio de domicilio')).toBeVisible()
-    for (const n of [/^Cobrar/, 'Editar', /^Completar/, 'Agregar TAG', /^Reponer/, /^Sacar/, /^Reintegrar/, /^Cancelar/, 'Más acciones del titular']) {
+    for (const n of [/^Cobrar/, 'Editar', /^Completar/, 'Agregar TAG', /^Reponer/, /^Cancelar/, /^Reactivar/, 'Más acciones del titular']) {
       await expect(page.getByRole('button', { name: n })).toHaveCount(0)
     }
     await expect(page.getByRole('button', { name: 'Ver ticket 40248' })).toBeVisible()
@@ -252,14 +252,15 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
     await sinViolacionesGraves(page)
   })
 
-  test('en 390 px los TAGs son tarjetas con su vehículo y el SACADO ofrece Reintegrar', async ({ page }) => {
+  test('en 390 px los TAGs son tarjetas con su vehículo; ninguna ofrece Sacar ni Reintegrar (spec 017, D-8)', async ({ page }) => {
     const api = await entrar(page)
     await abrir(page, api, mariaV2())
     const tarjetas = page.getByRole('list', { name: 'TAGs del titular' }).getByRole('listitem')
     await expect(tarjetas).toHaveCount(3)
     await expect(tarjetas.nth(0)).toContainText('Nissan Versa')
-    await expect(tarjetas.nth(2).getByRole('button', { name: 'Reintegrar el TAG 10000003' })).toBeVisible()
-    await expect(tarjetas.nth(2).getByRole('button', { name: /^(Reponer|Sacar)/ })).toHaveCount(0)
+    await expect(tarjetas.nth(2).getByRole('button', { name: 'Reponer el TAG 10000003' })).toBeVisible()
+    await expect(tarjetas.nth(2).getByRole('button', { name: 'Cancelar el TAG 10000003' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^(Sacar|Reintegrar)/ })).toHaveCount(0)
     await sinViolacionesGraves(page)
   })
 
