@@ -128,7 +128,7 @@ export function Confirmacion() {
                       <span style={MONO}>{c.numero}</span> · {c.origen === 'nuevo' ? 'TAG nuevo · activo' : `activo · Reemplaza a ${c.reemplazaA?.numero ?? ''}`}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                      {/* Spec 008 (P-7): plástico sin cuota; el TAG nace con el estado de su casa (suspendida: no entra en la carga). */}
+                      {/* Spec 008 (P-7): plástico sin cuota; el TAG nace con el estado de su casa (en Moroso: no entra en la carga). */}
                       {c.origen === 'nuevo' && state?.casa ? textoDeTagEnConfirmacion(null, state.casa.estadoNuevo, state.casa.pagadoHastaNuevo)
                         : `${hasta}${c.origen === 'nuevo' ? ' · entra en la siguiente carga' : ''}`}
                     </Typography>

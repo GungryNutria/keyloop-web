@@ -51,7 +51,7 @@ interface Fila {
   altaIndice: number | null
   numero: string
   estadoActual: string
-  /** Suspendido o Moroso si `estadoActual` es SUSPENDER (spec 017); `null` en los TAGs nuevos. */
+  /** Dato de la API con `estadoActual` en SUSPENDER (spec 017); la etiqueta siempre es "Moroso" (R2). `null` en los TAGs nuevos. */
   suspensionActual: Suspension | null
   original: 'mensual' | 'ciclo'
   esquema: 'mensual' | 'ciclo' | 'anual'

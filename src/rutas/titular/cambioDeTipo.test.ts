@@ -104,15 +104,12 @@ describe('efectosDelCambio en una privada por casa (spec 008, P-15)', () => {
       .toBe('La casa está al corriente: su TAG entra en la siguiente carga al panel. En la carga pasa al grupo de Residente.')
   })
 
-  it('a residente, casa en SUSPENDER: Suspendida o Morosa según su suspension; sin el dato no se adivina (spec 017, UX-W2-6)', () => {
+  it('a residente, casa en SUSPENDER: "en Moroso" con o sin suspension (spec 017, UX-W2-6; decisión del Chief del 2026-12-18)', () => {
     const f = ficha('proveedor', [tag('2026-12')])
     const linea = (suspension?: 'SUSPENDIDO' | 'MOROSO' | null) =>
       efectosDelCambio(f, 'residente', 0, HOY, { destino: { ...casa('2026-08', 'SUSPENDER'), suspension }, actual: null })[1]
     const cola = ': su TAG sale de la siguiente carga al panel hasta que se pague la cuota de la casa. En la carga pasa al grupo de Residente.'
-    expect(linea('SUSPENDIDO')).toBe(`La casa está Suspendida${cola}`)
-    expect(linea('MOROSO')).toBe(`La casa está Morosa${cola}`)
-    expect(linea(null)).toBe(`La casa debe la cuota${cola}`)
-    expect(linea()).toBe(`La casa debe la cuota${cola}`)
+    for (const s of ['SUSPENDIDO', 'MOROSO', null, undefined] as const) expect(linea(s)).toBe(`La casa está en Moroso${cola}`)
   })
 
   it('residente → proveedor: deja la casa con su pagado y paga por TAG; la casa sigue con los demás', () => {
