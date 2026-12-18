@@ -24,21 +24,21 @@ const TIPO: Record<Resultado['tipo'], string> = {
 type FiltroEstado = NonNullable<NonNullable<operations['BusquedaController_buscar_v1']['parameters']['query']>['estado']>
 
 // Spec 017 (UX-W2-4, P-A): el filtro viaja como `estado` y se aplica en el servidor, antes del tope de 10 resultados.
-const FILTROS: { valor: FiltroEstado | null; etiqueta: string }[] = [
+// Decisión del Chief (2026-12-18): solo Moroso. `moroso` trae cualquier TAG en SUSPENDER (keyloop-api #69); la web ya no
+// manda `suspendido`, alias deprecado de la API.
+type FiltroWeb = Extract<FiltroEstado, 'moroso'>
+const FILTROS: { valor: FiltroWeb | null; etiqueta: string }[] = [
   { valor: null, etiqueta: 'Todos' },
-  { valor: 'suspendido', etiqueta: 'Suspendido' },
   { valor: 'moroso', etiqueta: 'Moroso' },
 ]
-const CON_TAGS: Record<FiltroEstado, string> = { suspendido: 'con TAGs suspendidos', moroso: 'con TAGs morosos' }
+const CON_TAGS: Record<FiltroWeb, string> = { moroso: 'con TAGs morosos' }
 
-/** Hasta 2 píldoras por resultado: Moroso y Suspendido (`tagsEnSuspender` cuenta los dos; D-3, S-2). */
+/** Una píldora "Moroso" si el resultado tiene algún TAG en SUSPENDER (`tagsEnSuspender`; `tagsMorosos` son solo los de 2 cortes o más). */
 function Pildoras({ r }: { r: Resultado }) {
-  const suspendidos = r.tagsEnSuspender - r.tagsMorosos
-  if (r.tagsMorosos <= 0 && suspendidos <= 0) return null
+  if (r.tagsEnSuspender <= 0) return null
   return (
     <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>
-      {r.tagsMorosos > 0 && <EstadoCobranza estado="SUSPENDER" suspension="MOROSO" />}
-      {suspendidos > 0 && <EstadoCobranza estado="SUSPENDER" suspension="SUSPENDIDO" />}
+      <EstadoCobranza estado="SUSPENDER" />
     </Box>
   )
 }
@@ -53,7 +53,7 @@ export function Buscador({ campo, movil = false, onCerrar, topResultados = 56 }:
   const [texto, setTexto] = useState('')
   const [consulta, setConsulta] = useState('')
   const [bajas, setBajas] = useState(false)
-  const [estado, setEstado] = useState<FiltroEstado | null>(null)
+  const [estado, setEstado] = useState<FiltroWeb | null>(null)
   const [indice, setIndice] = useState(0)
   const [enfocado, setEnfocado] = useState(false)
   const idLista = useId()

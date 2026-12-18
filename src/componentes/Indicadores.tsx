@@ -1,4 +1,3 @@
-import BlockIcon from '@mui/icons-material/Block'
 import CancelIcon from '@mui/icons-material/CancelOutlined'
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined'
 import DoNotDisturbOnIcon from '@mui/icons-material/DoNotDisturbOn'
@@ -14,11 +13,10 @@ import { etiquetaDeCobranza, type ClaveCobranza, type Suspension } from '../lib/
 export type { EstadoCobranzaId } from '../lib/estadoCobranza'
 export type EstadoAdminId = components['schemas']['TagVistaDto']['estadoAdmin']
 
-const ICONO: Record<ClaveCobranza, typeof BlockIcon> = {
+const ICONO: Record<ClaveCobranza, typeof CheckCircleIcon> = {
   ok: CheckCircleIcon,
   avisar: ScheduleIcon,
   moroso: WarningIcon,
-  suspender: BlockIcon,
   suspenderMoroso: DoNotDisturbOnIcon,
   sinPago: RadioButtonUncheckedIcon,
 }
@@ -27,7 +25,7 @@ const MARCO = { display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 
 
 /**
  * Estado de cobranza: calculado, nadie lo edita. Píldora con ícono y texto, nunca solo color (DESIGN.md). `estado` es el enum de la
- * API (algunos DTO lo tipan como texto); `suspension` parte SUSPENDER en Suspendido o Moroso (spec 017, D-3). Un TAG sin cobro
+ * API (algunos DTO lo tipan como texto); todo SUSPENDER se ve "Moroso" (spec 017, decisión del Chief del 2026-12-18). Un TAG sin cobro
  * lleva la marca rectangular neutra "Sin cobro" en lugar de la píldora (UX-W2-1).
  */
 export function EstadoCobranza({ estado, suspension, sinCobro = false }: { estado: string; suspension?: Suspension | null; sinCobro?: boolean }) {

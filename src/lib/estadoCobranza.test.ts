@@ -6,16 +6,21 @@ describe('etiquetaDeCobranza (spec 017, UX-W2-1)', () => {
     ['OK', null, 'ok', 'Al corriente'],
     ['AVISAR', null, 'avisar', 'Por vencer'],
     ['MOROSO', null, 'moroso', 'Por pagar'],
-    ['SUSPENDER', 'SUSPENDIDO', 'suspender', 'Suspendido'],
+    ['SUSPENDER', 'SUSPENDIDO', 'suspenderMoroso', 'Moroso'],
     ['SUSPENDER', 'MOROSO', 'suspenderMoroso', 'Moroso'],
     ['SIN_PAGO', null, 'sinPago', 'Sin pagos'],
   ] as const)('%s + %s → %s "%s"', (estado, suspension, clave, texto) => {
     expect(etiquetaDeCobranza(estado, suspension)).toEqual({ clave, texto })
   })
 
-  it('SUSPENDER sin suspension (nula o ausente) es "Fuera del panel" con los colores de Suspendido, nunca un Suspendido adivinado', () => {
-    expect(etiquetaDeCobranza('SUSPENDER', null)).toEqual({ clave: 'suspender', texto: 'Fuera del panel' })
-    expect(etiquetaDeCobranza('SUSPENDER')).toEqual({ clave: 'suspender', texto: 'Fuera del panel' })
+  it('SUSPENDER sin suspension (nula o ausente, el antiguo "Fuera del panel") también es Moroso (decisión del Chief, 2026-12-18)', () => {
+    expect(etiquetaDeCobranza('SUSPENDER', null)).toEqual({ clave: 'suspenderMoroso', texto: 'Moroso' })
+    expect(etiquetaDeCobranza('SUSPENDER')).toEqual({ clave: 'suspenderMoroso', texto: 'Moroso' })
+  })
+
+  it('ningún estado se dice "Suspendido" ni "Fuera del panel"', () => {
+    const textos = (['OK', 'AVISAR', 'MOROSO', 'SUSPENDER', 'SIN_PAGO'] as const).flatMap((e) => [undefined, null, 'SUSPENDIDO', 'MOROSO'].map((s) => textoDeCobranza(e, s as never)))
+    for (const t of textos) expect(t).not.toMatch(/Suspendid|Fuera del panel/)
   })
 
   it('la suspension solo cuenta con SUSPENDER: un MOROSO del enum con suspension sigue siendo "Por pagar"', () => {

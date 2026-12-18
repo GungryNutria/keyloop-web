@@ -4,7 +4,8 @@ import type { components } from '../src/api/tipos'
 import { ApiFalsa, CONTRASENA, fichaDeMaria } from './api-falsa'
 
 // Spec 017, ola 2 (W-2): etiquetas de estado. Contrato: keyloop-api PR #65 (develop e02c632). Diseño: docs/diseno/017b/spec/02-ola2-3.md
-// (frames 01 a 06). Datos ficticios, API simulada. Con CAPTURAS_017=<carpeta> guarda las capturas con los nombres de los frames.
+// (frames 01 a 06). Decisión del Chief (2026-12-18): solo Moroso; todo SUSPENDER se ve "Moroso" y el filtro es Todos / Moroso
+// (keyloop-api #69). Datos ficticios, API simulada. Con CAPTURAS_017=<carpeta> guarda las capturas con los nombres de los frames.
 
 type Resultado = components['schemas']['ResultadoBusquedaDto']
 
@@ -43,7 +44,7 @@ const tag = (id: string, numero: string, pagadoHasta: string | null, estadoCobra
   ({ id, numero, pagadoHasta, estadoCobranza, suspension, mesesAtraso, estadoAdmin: 'activo', sinCobro: false, vehiculo: { id: `v-${id}`, descripcion: vehiculo, placas: null },
     motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null, adeudoPrevio: null })
 
-/** Frame 02: 4 TAGs, uno por etiqueta. */
+/** Frame 02: 4 TAGs; los dos en SUSPENDER (1er corte y 2 o más) se ven "Moroso". */
 const mariaConEtiquetas = () => ({
   ...fichaDeMaria(),
   tags: [
@@ -55,7 +56,7 @@ const mariaConEtiquetas = () => ({
 })
 
 test.describe('W-2 · Ficha (frame 02)', () => {
-  test('una etiqueta por estado, Moroso oscura, la tira pinta el atraso con su color y la tabla cabe a 1366 × 768', async ({ page }) => {
+  test('una etiqueta por estado, todo SUSPENDER es Moroso oscura, la tira pinta el atraso con su color y la tabla cabe a 1366 × 768', async ({ page }) => {
     await page.setViewportSize(ESCRITORIO)
     const api = await entrar(page)
     api.titulares.set('maria', mariaConEtiquetas() as never)
@@ -67,11 +68,11 @@ test.describe('W-2 · Ficha (frame 02)', () => {
     await expect(fila(1)).toContainText('Sin atraso')
     await expect(fila(2)).toContainText('Por pagar')
     await expect(fila(2)).toContainText('1 mes')
-    await expect(fila(3)).toContainText('Suspendido')
+    await expect(fila(3)).toContainText('Moroso')
     await expect(fila(4)).toContainText('Moroso')
-    await expect(tabla).not.toContainText(/\b(OK|AVISAR|MOROSO|SUSPENDER|SIN PAGO)\b/)
+    await expect(tabla).not.toContainText(/\b(OK|AVISAR|MOROSO|SUSPENDER|SIN PAGO)\b|Suspendido|Fuera del panel/)
     expect(await fondo(fila(4).getByText('Moroso', { exact: true }))).toBe(MOROSO_BG)
-    expect(await fondo(fila(3).getByText('Suspendido', { exact: true }))).not.toBe(MOROSO_BG)
+    expect(await fondo(fila(3).getByText('Moroso', { exact: true }))).toBe(MOROSO_BG)
     // UX-W2-2: con Moroso, las celdas en atraso de la tira van en #8C1D18.
     const celdas = await fila(4).getByRole('img').locator(':scope > div').evaluateAll((es) => es.map((e) => getComputedStyle(e).backgroundColor))
     expect(celdas.filter((c) => c === MOROSO_BG).length).toBeGreaterThan(0)
@@ -109,7 +110,7 @@ test.describe('W-2 · Búsqueda (frames 03 y 04)', () => {
   ]
   const preparar = (api: ApiFalsa) => { api.resultadosBusqueda = RESULTADOS }
 
-  test('hasta 2 píldoras (Moroso y Suspendido), filtro en el servidor, conteo con el filtro y Esc vuelve a "Todos"', async ({ page }) => {
+  test('una sola píldora Moroso con cualquier TAG en SUSPENDER, filtro Todos / Moroso en el servidor, conteo con el filtro y Esc vuelve a "Todos"', async ({ page }) => {
     await page.setViewportSize(ESCRITORIO)
     const api = await entrar(page, 'super.norte', preparar)
     const campo = page.getByRole('combobox', { name: 'Buscar' })
@@ -117,14 +118,14 @@ test.describe('W-2 · Búsqueda (frames 03 y 04)', () => {
     const lista = page.getByRole('listbox', { name: 'Resultados' })
     await expect(lista.getByRole('option')).toHaveCount(4)
     const opcion = (n: number) => lista.getByRole('option').nth(n)
-    await expect(opcion(0).locator('.MuiChip-label')).toHaveText(['Moroso', 'Suspendido'])
-    await expect(opcion(1).locator('.MuiChip-label')).toHaveText(['Suspendido'])
+    await expect(opcion(0).locator('.MuiChip-label')).toHaveText(['Moroso'])
+    await expect(opcion(1).locator('.MuiChip-label')).toHaveText(['Moroso'])
     await expect(opcion(2).locator('.MuiChip-label')).toHaveCount(0)
     await expect(opcion(3).locator('.MuiChip-label')).toHaveText(['Moroso'])
-    await expect(lista).not.toContainText('SUSPENDER')
+    await expect(lista).not.toContainText(/SUSPENDER|Suspendido/)
 
     const filtro = page.getByRole('group', { name: 'Filtrar por estado' })
-    await expect(filtro.getByRole('button')).toHaveText(['Todos', 'Suspendido', 'Moroso'])
+    await expect(filtro.getByRole('button')).toHaveText(['Todos', 'Moroso'])
     await expect(filtro.getByRole('button', { name: 'Todos' })).toHaveAttribute('aria-pressed', 'true')
     const alto = (await filtro.getByRole('button', { name: 'Todos' }).boundingBox())!.height
     expect(alto).toBe(28)
@@ -134,9 +135,10 @@ test.describe('W-2 · Búsqueda (frames 03 y 04)', () => {
     await filtro.getByRole('button', { name: 'Moroso' }).click()
     await expect(filtro.getByRole('button', { name: 'Moroso' })).toHaveAttribute('aria-pressed', 'true')
     await expect(filtro.getByRole('button', { name: 'Todos' })).toHaveAttribute('aria-pressed', 'false')
-    await expect(lista.getByRole('option')).toHaveCount(2)
-    await expect(page.getByRole('status').filter({ hasText: 'resultados' })).toHaveText('2 resultados con TAGs morosos · la coincidencia exacta va primero')
+    await expect(lista.getByRole('option')).toHaveCount(3)
+    await expect(page.getByRole('status').filter({ hasText: 'resultados' })).toHaveText('3 resultados con TAGs morosos · la coincidencia exacta va primero')
     expect(api.estadosBuscados).toContain('moroso')
+    expect(api.estadosBuscados).not.toContain('suspendido')
     // Con el ratón el foco sigue en el campo: ↓ y Enter abren el segundo resultado.
     await expect(campo).toBeFocused()
 
@@ -149,7 +151,7 @@ test.describe('W-2 · Búsqueda (frames 03 y 04)', () => {
 
   test('sin resultados con filtro: lo dice y ofrece "Incluir bajas"; los chips se alcanzan con Tab, no con las flechas', async ({ page }) => {
     await page.setViewportSize(ESCRITORIO)
-    await entrar(page, 'super.norte', (api) => { api.resultadosBusqueda = [resultado('jorge', 'Jorge Robles Salinas', 'titular', 1, 0)] })
+    await entrar(page, 'super.norte', (api) => { api.resultadosBusqueda = [resultado('patricia', 'Patricia Robledo Leal', 'titular', 0, 0)] })
     const campo = page.getByRole('combobox', { name: 'Buscar' })
     await campo.fill('robles')
     await expect(page.getByRole('option')).toHaveCount(1)
@@ -157,7 +159,6 @@ test.describe('W-2 · Búsqueda (frames 03 y 04)', () => {
     await expect(campo).toBeFocused()
     await campo.press('Tab')
     await expect(page.getByRole('button', { name: 'Todos' })).toBeFocused()
-    await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     await expect(page.getByRole('button', { name: 'Moroso' })).toBeFocused()
     await page.keyboard.press('Enter')
@@ -176,7 +177,7 @@ test.describe('W-2 · Búsqueda (frames 03 y 04)', () => {
     const filtro = page.getByRole('group', { name: 'Filtrar por estado' })
     await filtro.getByRole('button', { name: 'Moroso' }).click()
     const lista = page.getByRole('listbox', { name: 'Resultados' })
-    await expect(lista.getByRole('option')).toHaveCount(2)
+    await expect(lista.getByRole('option')).toHaveCount(3)
     const chips = await filtro.getByRole('button').evaluateAll((es) => es.map((e) => e.getBoundingClientRect()).map((r) => ({ y: r.y, h: r.height })))
     expect(chips.every((c) => c.h === 44 && c.y === chips[0]!.y)).toBe(true)
     const primera = lista.getByRole('option').first()
@@ -192,7 +193,7 @@ test.describe('W-2 · Búsqueda (frames 03 y 04)', () => {
 test.describe('W-2 · Carga al panel (frame 05)', () => {
   const cambio = (tagId: string, numero: string, titular: string, motivo: string, suspension: string | null) => ({ tagId, numero, titular, motivo, suspension, reemplazadoPor: null })
 
-  test('"Salen por falta de pago" con la etiqueta de cada TAG (nula = Sin pagos) y "Salen por cancelación" con los SACADO de antes', async ({ page }) => {
+  test('"Salen por falta de pago" con Moroso en todo SUSPENDER (nula = Sin pagos) y "Salen por cancelación" con los SACADO de antes', async ({ page }) => {
     await page.setViewportSize(ESCRITORIO)
     await entrar(page, 'super.norte', (api) => {
       api.entranCarga = [{ tagId: 'e1', numero: '00051290', titular: 'Mariana Robles Ibarra', motivo: 'pagó', suspension: null, reemplazadoPor: null }]
@@ -209,12 +210,12 @@ test.describe('W-2 · Carga al panel (frame 05)', () => {
     const lista = page.getByRole('region', { name: 'Cambios de la carga, desplazable' })
     await expect(lista.getByRole('heading', { level: 3 })).toHaveText(['Entran (1)', 'Salen por cancelación (2)', 'Salen por falta de pago (4)'])
     const pago = page.getByRole('region', { name: 'Salen por falta de pago' })
-    await expect(pago.locator('.MuiChip-label')).toHaveText(['Suspendido', 'Suspendido', 'Sin pagos', 'Moroso'])
-    expect(await fondo(pago.getByText('Moroso', { exact: true }))).toBe(MOROSO_BG)
+    await expect(pago.locator('.MuiChip-label')).toHaveText(['Moroso', 'Moroso', 'Sin pagos', 'Moroso'])
+    for (const m of await pago.getByText('Moroso', { exact: true }).all()) expect(await fondo(m)).toBe(MOROSO_BG)
     const cancelacion = page.getByRole('region', { name: 'Salen por cancelación' })
     await expect(cancelacion).toContainText('00037745 · Mariana Robles Ibarra · cancelado')
     await expect(cancelacion).toContainText('00038801 · Pedro Muestra · sacado')
-    await expect(lista).not.toContainText(/SUSPENDER|SACADO|CANCELADO/)
+    await expect(lista).not.toContainText(/SUSPENDER|SACADO|CANCELADO|Suspendido/)
     await sinViolacionesGraves(page)
     await captura(page, '05-carga-salen-1366')
   })
