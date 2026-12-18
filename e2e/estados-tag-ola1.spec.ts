@@ -48,7 +48,7 @@ test.describe('W-1: días para pagar en Configuración > Cobranza', () => {
     'Cada periodo va del 15 al 15 del mes siguiente y lleva el nombre del mes en que empieza. Por ejemplo, dic 2026 va del 15 dic 2026 al 15 ene 2027.',
     'Con 10 días para pagar, quien no pagó el periodo que empezó el 15 sale de la carga el 26. Del 16 al 25 debe el periodo, pero sigue en la carga.',
     'Sin meses de gracia: en el corte del 26 sale quien deba el periodo en curso.',
-    'Con 7 días de aviso, un TAG que vence el día 15 o en los próximos 7 días queda Por vencer.',
+    'Con 7 días de aviso, un TAG que vence el día 15 o en los próximos 7 días se marca como próximo a vencer; en pantalla sigue «Al corriente».',
   ]
 
   async function abrir(page: Page) {

@@ -125,6 +125,8 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await expect(cifra(page, 'saldoInicial')).toContainText('Saldo a continuar del cierre del dom 13 dic 2026.')
     await expect(cifra(page, 'efectivo')).toContainText('Efectivo cobrado9 tickets en efectivo$6,850.00')
     await expect(cifra(page, 'gastos')).toContainText('Gastos en efectivo3 gastos (sin 1 cancelado)$2,325.50')
+    // Spec 019 (UX-7): la fila de reembolsos siempre se ve, también en $0.00.
+    await expect(cifra(page, 'reembolsos')).toContainText('Reembolsos en efectivoSin reembolsos$0.00')
     await expect(cifra(page, 'esperado')).toContainText('Esperado en caja$8,739.80')
     await expect(panel(page)).toContainText(/Cifras en vivo · \d\d:\d\d/)
     await expect(panel(page).getByLabel('Contado antes de retirar')).toBeFocused()
@@ -153,7 +155,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await expect(dialogo(page).getByRole('button', { name: 'Volver' })).toBeFocused()
     const resumen = dialogo(page).getByRole('table', { name: 'Resumen del cierre del lun 14 dic 2026' })
     await expect(resumen.getByRole('row')).toHaveText([
-      'Saldo inicial$4,215.30', '+ Efectivo cobrado$6,850.00', '− Gastos en efectivo$2,325.50', 'Esperado en caja$8,739.80',
+      'Saldo inicial$4,215.30', '+ Efectivo cobrado$6,850.00', '− Gastos en efectivo$2,325.50', '− Reembolsos en efectivo$0.00', 'Esperado en caja$8,739.80',
       'Contado$8,689.80', 'DiferenciaFaltan $50.00', '− Retiro al banco$6,000.00', 'Saldo a continuar$2,739.80',
     ])
     await expect(dialogo(page)).toContainText('Observaciones: Faltan $50 de cambio; se revisa mañana con la caja.')

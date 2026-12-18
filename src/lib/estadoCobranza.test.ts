@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { etiquetaDeCobranza, textoDeCobranza } from './estadoCobranza'
+import { etiquetaDeCobranza, suspendidoVigente, textoDeCobranza } from './estadoCobranza'
 
-describe('etiquetaDeCobranza (spec 017, UX-W2-1)', () => {
+describe('etiquetaDeCobranza (spec 017, UX-W2-1; spec 019, UX-1)', () => {
   it.each([
     ['OK', null, 'ok', 'Al corriente'],
-    ['AVISAR', null, 'avisar', 'Por vencer'],
-    ['MOROSO', null, 'moroso', 'Por pagar'],
+    ['AVISAR', null, 'ok', 'Al corriente'],
+    ['MOROSO', null, 'ok', 'Al corriente'],
     ['SUSPENDER', 'SUSPENDIDO', 'suspenderMoroso', 'Moroso'],
     ['SUSPENDER', 'MOROSO', 'suspenderMoroso', 'Moroso'],
     ['SIN_PAGO', null, 'sinPago', 'Sin pagos'],
@@ -18,13 +18,23 @@ describe('etiquetaDeCobranza (spec 017, UX-W2-1)', () => {
     expect(etiquetaDeCobranza('SUSPENDER')).toEqual({ clave: 'suspenderMoroso', texto: 'Moroso' })
   })
 
-  it('ningún estado se dice "Suspendido" ni "Fuera del panel"', () => {
+  it('spec 019 (P1): "Por vencer" y "Por pagar" ya no se dicen; sin suspensión vigente ningún estado se dice "Suspendido" ni "Fuera del panel"', () => {
     const textos = (['OK', 'AVISAR', 'MOROSO', 'SUSPENDER', 'SIN_PAGO'] as const).flatMap((e) => [undefined, null, 'SUSPENDIDO', 'MOROSO'].map((s) => textoDeCobranza(e, s as never)))
-    for (const t of textos) expect(t).not.toMatch(/Suspendid|Fuera del panel/)
+    for (const t of textos) expect(t).not.toMatch(/Suspendid|Fuera del panel|Por vencer|Por pagar/)
   })
 
-  it('la suspension solo cuenta con SUSPENDER: un MOROSO del enum con suspension sigue siendo "Por pagar"', () => {
-    expect(textoDeCobranza('MOROSO', 'MOROSO')).toBe('Por pagar')
+  it('spec 019: la suspensión vigente manda sobre el enum, con su mes o sin él', () => {
+    for (const e of ['OK', 'MOROSO', 'SUSPENDER', 'SIN_PAGO']) {
+      expect(etiquetaDeCobranza(e, null, { desde: '2026-10' })).toEqual({ clave: 'suspendido', texto: 'Suspendido desde oct 2026' })
+      expect(etiquetaDeCobranza(e, null, { desde: null })).toEqual({ clave: 'suspendido', texto: 'Suspendido' })
+    }
+  })
+
+  it('spec 019: solo la suspensión vigente cuenta (una nula o que no ha empezado no cambia la etiqueta)', () => {
+    expect(suspendidoVigente({ desde: '2026-12', vigente: true })).toEqual({ desde: '2026-12' })
+    expect(suspendidoVigente({ desde: '2027-01', vigente: false })).toBeNull()
+    expect(suspendidoVigente(null)).toBeNull()
+    expect(textoDeCobranza('OK', null, suspendidoVigente({ desde: '2027-01', vigente: false }))).toBe('Al corriente')
   })
 
   it('ningún texto es un código de la API', () => {

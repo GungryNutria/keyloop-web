@@ -68,11 +68,12 @@ const alto = async (loc: ReturnType<Page['locator']>) => (await loc.boundingBox(
 
 test.describe('detalle del titular v2 (UX-D8)', () => {
   for (const [nombre, medida] of [['360', MOVIL_360], ['390', MOVIL_390], ['1366', ESCRITORIO]] as const) {
-    test(`AC-UX-92: encabezado, Datos, Vehículos (N) y TAGs (N) en ese orden, a ${nombre} px`, async ({ page }) => {
+    // Spec 019 (UX-3): los TAGs suben antes de Datos y Vehículos.
+    test(`AC-UX-92: encabezado, TAGs (N), Datos y Vehículos (N) en ese orden, a ${nombre} px`, async ({ page }) => {
       const api = await entrar(page)
       await abrir(page, api, mariaV2(), medida)
       const titulos = await page.getByRole('main').getByRole('heading').allTextContents()
-      expect(titulos.slice(0, 4)).toEqual(['María Ejemplo · Residente', 'Datos', 'Vehículos (3)', 'TAGs (3)'])
+      expect(titulos.slice(0, 4)).toEqual(['María Ejemplo · Residente', 'TAGs (3)', 'Datos', 'Vehículos (3)'])
       const datos = page.getByRole('region', { name: 'Datos' }).locator('dl')
       await expect(datos).toHaveCount(1)
       await expect(datos).not.toContainText('Auto Demo')
@@ -124,7 +125,7 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
       const h2 = (id: string) => caja(`#${id}`)
       const huecos: number[] = []
       if (medida === MOVIL_390) {
-        const orden = ['sec-datos', 'sec-vehiculos', 'sec-tags', 'sec-tickets']
+        const orden = ['sec-tags', 'sec-datos', 'sec-vehiculos', 'sec-tickets']
         for (let i = 0; i < orden.length - 1; i++) {
           const a = await seccion(orden[i]!)
           const b = await h2(orden[i + 1]!)
@@ -137,8 +138,8 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
         const derechas = await Promise.all([0, 1].map(async (i) => { const b = (await botones.nth(i).boundingBox())!; return Math.round(b.x + b.width) }))
         expect(derechas[0]).toBe(derechas[1])
       } else {
-        const a = await seccion('sec-datos')
-        const t = await h2('sec-tags')
+        const a = await seccion('sec-tags')
+        const t = await h2('sec-datos')
         expect(Math.round(t.y - (a.y + a.height)) - 1).toBe(esperado.entre)
       }
     })
@@ -229,14 +230,14 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
     await sinViolacionesGraves(page)
   })
 
-  test('AC-UX-98 y AC-UX-15: en 1366 × 768 Datos y Vehículos van lado a lado y TAGs y Cobrar se ven sin desplazarse', async ({ page }) => {
+  test('AC-UX-98 y AC-UX-15: en 1366 × 768 Datos y Vehículos van lado a lado (3 columnas, spec 019) y TAGs y Cobrar se ven sin desplazarse', async ({ page }) => {
     const api = await entrar(page)
     // Un TAG CANCELADO: "TAGs dados de baja (1)" aparece, así se mide la ficha con su sección de bajas presente.
     const ficha = mariaV2({}, 5)
     ficha.tags.push({ ...tag('t6', '10000006', '2026-09', 'SUSPENDER', 3, 'cancelado', 'Tsuru', null),
       motivoEstado: 'reposición', bajaEn: '2026-12-06T16:00:00.000Z', reemplazadoPor: { id: 't7', numero: '10000007' } } as never)
     await abrir(page, api, ficha, ESCRITORIO)
-    await expect(page.getByRole('button', { name: 'TAGs dados de baja (1)' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Dados de baja (1)' })).toBeVisible()
     const d = (await page.locator('#sec-datos').boundingBox())!
     const v = (await page.locator('#sec-vehiculos').boundingBox())!
     expect(Math.abs(d.y - v.y)).toBeLessThan(1)
@@ -259,7 +260,7 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
     await expect(tarjetas).toHaveCount(3)
     await expect(tarjetas.nth(0)).toContainText('Nissan Versa')
     await expect(tarjetas.nth(2).getByRole('button', { name: 'Reponer el TAG 10000003' })).toBeVisible()
-    await expect(tarjetas.nth(2).getByRole('button', { name: 'Cancelar el TAG 10000003' })).toBeVisible()
+    await expect(tarjetas.nth(2).getByRole('button', { name: 'Más acciones del TAG 10000003' })).toBeVisible()
     await expect(page.getByRole('button', { name: /^(Sacar|Reintegrar)/ })).toHaveCount(0)
     await sinViolacionesGraves(page)
   })

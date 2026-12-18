@@ -2,6 +2,7 @@ import BlockIcon from '@mui/icons-material/Block'
 import SwapIcon from '@mui/icons-material/SwapHoriz'
 import CancelIcon from '@mui/icons-material/CancelOutlined'
 import CheckIcon from '@mui/icons-material/Check'
+import PauseIcon from '@mui/icons-material/PauseCircleOutlined'
 import LogoutIcon from '@mui/icons-material/Logout'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -40,11 +41,13 @@ const bajarCarga = (id: string) => descargarArchivo(`/api/v1/cargas/${id}/archiv
 const SALEN: Record<string, { texto: string; nota?: string; Icono: typeof LogoutIcon }> = {
   CANCELADO: { texto: 'Salen por cancelación', Icono: CancelIcon },
   REPOSICION: { texto: 'Salen por reposición', nota: 'Sácalos a mano de los paneles si no esperan a la carga.', Icono: SwapIcon },
+  // Spec 019 (UX-1, frame 26): la suspensión aprobada es su propio grupo; la píldora no lleva mes (la API no lo manda).
+  SUSPENDIDO: { texto: 'Salen por suspensión', Icono: PauseIcon },
   SUSPENDER: { texto: 'Salen por falta de pago', Icono: BlockIcon },
   PENDIENTE_ACTIVAR: { texto: 'Fuera por TAG sin activar', Icono: LogoutIcon },
   otro: { texto: 'Salen por otra razón', Icono: LogoutIcon },
 }
-const ORDEN_SALEN = ['CANCELADO', 'REPOSICION', 'SUSPENDER', 'PENDIENTE_ACTIVAR', 'otro']
+const ORDEN_SALEN = ['CANCELADO', 'SUSPENDIDO', 'SUSPENDER', 'REPOSICION', 'PENDIENTE_ACTIVAR', 'otro']
 /** El grupo de cada código: SACADO (anterior a la D-8) cae en la cancelación y un código desconocido en "otra razón". */
 const grupoDe = (motivo: string) => (motivo === 'SACADO' ? 'CANCELADO' : motivo in SALEN ? motivo : 'otro')
 const ENTRAN: Record<string, string> = { nuevo: 'TAG nuevo', 'pagó': 'pagó' }
@@ -58,6 +61,7 @@ const LISTA_DESPLAZABLE = {
 } as const
 
 function razonDe(grupo: string, c: Cambio): ReactNode {
+  if (grupo === 'SUSPENDIDO') return <EstadoCobranza estado="OK" suspension={null} suspendido={{ desde: null }} />
   if (grupo === 'SUSPENDER') return <EstadoCobranza estado={c.suspension ? 'SUSPENDER' : 'SIN_PAGO'} suspension={c.suspension} />
   if (grupo === 'REPOSICION') return `reposición${c.reemplazadoPor ? ` · Reemplazado por ${c.reemplazadoPor.numero}` : ''}`
   if (grupo === 'CANCELADO') return c.motivo === 'SACADO' ? 'sacado' : 'cancelado'

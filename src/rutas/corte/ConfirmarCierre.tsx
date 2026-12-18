@@ -19,6 +19,8 @@ export interface ResumenDelCierre {
   saldoInicial: number
   efectivo: number
   gastos: number
+  /** Spec 019: reembolsos en efectivo del día. */
+  reembolsos: number
   esperado: number
   contado: number
   diferencia: ReactNode
@@ -44,6 +46,7 @@ export function ConfirmarCierre({ dia, r, cargando, error, onVolver, onConfirmar
     ['Saldo inicial', formatoMoneda(r.saldoInicial)],
     ['+ Efectivo cobrado', formatoMoneda(r.efectivo)],
     ['− Gastos en efectivo', formatoMoneda(r.gastos)],
+    ['− Reembolsos en efectivo', formatoMoneda(r.reembolsos)],
     ['Esperado en caja', formatoMoneda(r.esperado), 'fuerte'],
     ['Contado', formatoMoneda(r.contado)],
     ['Diferencia', r.diferencia],

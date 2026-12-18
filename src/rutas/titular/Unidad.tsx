@@ -13,6 +13,10 @@ import { TIPO_TITULAR, type Ficha } from './datos'
 import { CuotaDeLaCasa, titularesCubiertos } from './CuotaDeLaCasa'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { useConfiguracion } from '../configuracion/datos'
+import { suspendidoVigente } from '../../lib/estadoCobranza'
+import { useSesion } from '../../sesion/sesion'
+import { useSuspensionesPendientes } from '../solicitudes/datos'
+import { AccionEstadoCasa } from './AccionEstadoCasa'
 
 // Captura 12: la unidad con sus titulares y los TAGs ligados. Aquí no se cobra: se cobra desde el titular.
 export function FichaUnidad() {
@@ -20,6 +24,8 @@ export function FichaUnidad() {
   const unidad = useQuery({ queryKey: ['unidad', id], queryFn: () => exigir(api.GET('/api/v1/unidades/{id}', { params: { path: { id } } })) })
   // La tira de la casa (spec 008) necesita el periodo en curso; en una privada por TAG no se espera a la configuración.
   const config = useConfiguracion()
+  const rol = useSesion().data?.usuario.rol
+  const pendientes = useSuspensionesPendientes()
   if (unidad.isPending || (unidad.data?.casa && config.isPending)) return <Cargando />
   if (unidad.isError) return <ErrorConReintento error={unidad.error} onReintentar={() => void unidad.refetch()} />
   const u = unidad.data
@@ -31,7 +37,12 @@ export function FichaUnidad() {
         <Typography color="text.secondary">{u.calle}{u.edificio ? `, ${u.edificio}` : ''}, {u.interior}</Typography>
       </Box>
       {u.casa && config.data && (
-        <CuotaDeLaCasa casa={u.casa} hoy={config.data.periodoEnCurso} conClave={false} titulares={titularesCubiertos(u)} cierre="Se cobra desde la ficha de cualquiera de sus residentes." />
+        <CuotaDeLaCasa casa={u.casa} hoy={config.data.periodoEnCurso} conClave={false} titulares={titularesCubiertos(u)} cierre="Se cobra desde la ficha de cualquiera de sus residentes."
+          pendiente={pendientes.casas.has(u.casa.unidadId)}
+          // Spec 019 (UX-5, frame 10): al reanudar se va al cobro del primer residente activo con TAGs cubiertos.
+          accionEstado={<AccionEstadoCasa casa={u.casa} supervisa={rol === 'supervisor' || rol === 'administrador'} pendiente={pendientes.casas.has(u.casa.unidadId)}
+            periodoEnCurso={config.data.periodoEnCurso} tags={titularesCubiertos(u).length}
+            titularId={u.titulares.find((t) => t.estado === 'activo' && t.tags.some((g) => g.cubiertoPorCasa))?.id ?? null} />} />
       )}
       {u.titulares.length === 0 && <Typography color="text.secondary">Esta unidad todavía no tiene titulares.</Typography>}
       {u.titulares.map((t) => (
@@ -41,7 +52,7 @@ export function FichaUnidad() {
             <Box key={g.id} sx={{ display: 'flex', gap: 3, alignItems: 'center', py: 1, flexWrap: 'wrap' }}>
               <span style={{ fontFamily: "'Atkinson Hyperlegible Mono', monospace" }}>{g.numero}</span>
               {/* Spec 008 (P-1) y 017 (UX-W2-1): el TAG sin cobro lleva su marco "Sin cobro" en lugar de la píldora. */}
-              <EstadoCobranza estado={g.estadoCobranza} suspension={g.suspension} sinCobro={g.sinCobro} />
+              <EstadoCobranza estado={g.estadoCobranza} suspension={g.suspension} suspendido={suspendidoVigente(g.suspendido)} sinCobro={g.sinCobro} />
               <EstadoAdministrativo estado={g.estadoAdmin} />
               <span>{g.pagadoHasta ? `Pagado hasta ${formatoMes(g.pagadoHasta)}` : 'Sin pagos'}</span>
               {g.cubiertoPorCasa && <CubiertoPorCasa />}

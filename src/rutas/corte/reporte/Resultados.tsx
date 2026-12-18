@@ -3,7 +3,8 @@ import { Fragment, useId } from 'react'
 import { Panel } from '../../../componentes/Panel'
 import { formatoMoneda } from '../../../lib/formato'
 import { Desplazable, NUM, Nota, TABLA, TOTAL } from './piezas'
-import { etiquetasDePeriodo, METODO, type Periodo, type Reporte } from './textos'
+import { METODO_REEMBOLSO } from '../../../lib/suspension'
+import { etiquetasDePeriodo, METODO, montoNegativo, notaDeResultados, type Periodo, type Reporte } from './textos'
 
 const PERIODOS: readonly Periodo[] = ['dia', 'mtd', 'ytd']
 // Neto cierra cada grupo con una línea a su derecha (separa DÍA | MTD | YTD).
@@ -17,6 +18,8 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
   const idTitulo = useId()
   const etiquetas = etiquetasDePeriodo(reporte.fecha)
   const fila = (p: Periodo, m: Reporte['metodos'][number]) => reporte.resultados[p].filas.find((f) => f.etiqueta === m)
+  // Spec 019 (frame 25): la API manda la fila en los 3 periodos solo si hubo reembolsos en el año; sin ella la tabla queda igual.
+  const conReembolsos = PERIODOS.some((p) => !!reporte.resultados[p].reembolsos)
 
   return (
     <Panel titulo="Resultados: ingresos, gastos y neto" idTitulo={idTitulo}>
@@ -61,6 +64,26 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
                 })}
               </tr>
             ))}
+            {conReembolsos && (
+              <tr>
+                <th scope="row">− Reembolsos</th>
+                {PERIODOS.map((p, i) => {
+                  const r = reporte.resultados[p].reembolsos
+                  return (
+                    <Fragment key={p}>
+                      <Box component="td" sx={NUM}>—</Box>
+                      <Box component="td" sx={NUM}>—</Box>
+                      <Box component="td" sx={{ ...NUM, ...(i < 2 ? SEPARADOR : {}) }}>
+                        {montoNegativo(r?.totalCentavos ?? 0)}
+                        {r?.porMetodo.map((x) => (
+                          <Box key={x.metodo} component="span" sx={{ display: 'block', fontSize: 11, color: 'text.secondary' }}>{METODO_REEMBOLSO[x.metodo]} {montoNegativo(x.centavos)}</Box>
+                        ))}
+                      </Box>
+                    </Fragment>
+                  )
+                })}
+              </tr>
+            )}
             <Box component="tr" sx={TOTAL}>
               <th scope="row">Total</th>
               {PERIODOS.map((p, i) => {
@@ -77,7 +100,7 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
           </tbody>
         </Box>
       </Desplazable>
-      <Nota>Neto = ingresos − gastos. Todos los gastos son en efectivo.</Nota>
+      <Nota>{notaDeResultados(conReembolsos)}</Nota>
     </Panel>
   )
 }

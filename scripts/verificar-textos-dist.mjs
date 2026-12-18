@@ -9,8 +9,10 @@
 //                             SIN_PAGO) siguen en el bundle porque la app los compara; por eso solo se buscan las frases.
 //                             W-3 (D-8): la etiqueta " SACADO", "está SACADO", "pasa a SACADO" y las acciones Sacar/Reintegrar.
 //                             El código "SACADO" sigue en Carga.tsx (cargas de antes de la D-8), sin espacio delante.
-//                             Solo Moroso (decisión del Chief, 2026-12-18): "Suspendido/a", "Fuera del panel", "TAGs suspendidos"
-//                             y "Nace suspendido" (sensible a mayúsculas: el valor `suspendido` de la API no es texto visible).
+//                             Solo Moroso (decisión del Chief, 2026-12-18): "Fuera del panel" y "Nace suspendido". La spec 019
+//                             trae de vuelta "Suspendido" (suspensión aprobada por un supervisor) y "TAGs suspendidos" (filtro
+//                             del Buscador): ya no se buscan. "Por vencer" (spec 019: AVISAR se dice "Al corriente") sí;
+//                             "Por pagar" no, porque es el nombre del reporte en pausa.
 // Ignora nombres internos que no cambian: paquete "keyloop-web", dominio keyloop[-dev].mejsoftware.com,
 // clave de localStorage "keyloop.ultimaPrivada", campos de contrato "estadoKeyloop" y "totales.keyloop" y rutas "/api".
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -21,7 +23,7 @@ const activa = (nombre) => process.env[nombre] === 'true'
 const comprobaciones = [
   { variable: 'VERIFICAR_KEYLOOP', patron: /keyloop/i },
   { variable: 'VERIFICAR_PENDIENTE', patron: /0000000000|Pendiente de activar/ },
-  { variable: 'VERIFICAR_ESTADOS', patron: /Salen por (SUSPENDER|SACADO|CANCELADO)|(queda|quedan|está) en (AVISAR|MOROSO|SUSPENDER)|SIN PAGO|\(MOROSO\)|está CANCELADO|está SACADO|pasa a SACADO| SACADO"|(Sacar|Reintegrar) el TAG|Suspendid[oa]|Fuera del panel|TAGs suspendidos|Nace suspendido/ },
+  { variable: 'VERIFICAR_ESTADOS', patron: /Salen por (SUSPENDER|SACADO|CANCELADO)|(queda|quedan|está) en (AVISAR|MOROSO|SUSPENDER)|SIN PAGO|\(MOROSO\)|está CANCELADO|está SACADO|pasa a SACADO| SACADO"|(Sacar|Reintegrar) el TAG|Fuera del panel|Nace suspendido|Por vencer/ },
 ].filter((c) => activa(c.variable))
 
 const raiz = process.argv[2] ?? 'dist'

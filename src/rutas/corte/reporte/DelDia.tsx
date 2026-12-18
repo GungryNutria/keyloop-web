@@ -41,6 +41,8 @@ function EfectivoEnCaja({ caja, fecha }: { caja: Caja | null; fecha: string }) {
         <Renglon op="" etiqueta="Saldo inicial" valor={formatoMoneda(caja.saldoInicialCentavos)} />
         <Renglon op="+" etiqueta="Efectivo cobrado" valor={formatoMoneda(caja.efectivoCobradoCentavos)} />
         <Renglon op="−" etiqueta="Gastos en efectivo" valor={formatoMoneda(caja.gastosEfectivoCentavos)} />
+        {/* Spec 019: solo si el cierre trae reembolsos en efectivo (snapshot v2 con alguno). */}
+        {caja.reembolsosEfectivoCentavos !== undefined && <Renglon op="−" etiqueta="Reembolsos en efectivo" valor={formatoMoneda(Math.abs(caja.reembolsosEfectivoCentavos))} />}
         <Renglon op="−" etiqueta="Retiro al banco" valor={formatoMoneda(caja.retiroBancoCentavos)} />
         {caja.ajusteSaldoCentavos !== 0 && <Renglon op="±" etiqueta="Ajuste de saldo" valor={formatoMonedaConSigno(caja.ajusteSaldoCentavos)} />}
         <Renglon op="=" etiqueta="Saldo a continuar" valor={formatoMoneda(caja.saldoAContinuarCentavos)} total />

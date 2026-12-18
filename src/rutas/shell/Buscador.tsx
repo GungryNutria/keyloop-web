@@ -24,21 +24,26 @@ const TIPO: Record<Resultado['tipo'], string> = {
 type FiltroEstado = NonNullable<NonNullable<operations['BusquedaController_buscar_v1']['parameters']['query']>['estado']>
 
 // Spec 017 (UX-W2-4, P-A): el filtro viaja como `estado` y se aplica en el servidor, antes del tope de 10 resultados.
-// Decisión del Chief (2026-12-18): solo Moroso. `moroso` trae cualquier TAG en SUSPENDER (keyloop-api #69); la web ya no
-// manda `suspendido`, alias deprecado de la API.
-type FiltroWeb = Extract<FiltroEstado, 'moroso'>
-const FILTROS: { valor: FiltroWeb | null; etiqueta: string }[] = [
+// `moroso` trae cualquier TAG en SUSPENDER (keyloop-api #69). Spec 019 (UX-1): `suspendido` vuelve con otro sentido, los TAGs con
+// suspensión vigente (los suspendió un supervisor), y es el tercer filtro.
+const FILTROS: { valor: FiltroEstado | null; etiqueta: string }[] = [
   { valor: null, etiqueta: 'Todos' },
   { valor: 'moroso', etiqueta: 'Moroso' },
+  { valor: 'suspendido', etiqueta: 'Suspendido' },
 ]
-const CON_TAGS: Record<FiltroWeb, string> = { moroso: 'con TAGs morosos' }
+const CON_TAGS: Record<FiltroEstado, string> = { moroso: 'con TAGs morosos', suspendido: 'con TAGs suspendidos' }
 
-/** Una píldora "Moroso" si el resultado tiene algún TAG en SUSPENDER (`tagsEnSuspender`; `tagsMorosos` son solo los de 2 cortes o más). */
+/**
+ * "Moroso" si el resultado tiene algún TAG en SUSPENDER (`tagsEnSuspender`; `tagsMorosos` son solo los de 2 cortes o más) y
+ * "Suspendido" si tiene alguno con suspensión vigente (spec 019, `tagsSuspendidos`).
+ */
 function Pildoras({ r }: { r: Resultado }) {
-  if (r.tagsEnSuspender <= 0) return null
+  const suspendidos = r.tagsSuspendidos ?? 0
+  if (r.tagsEnSuspender <= 0 && suspendidos <= 0) return null
   return (
     <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>
-      <EstadoCobranza estado="SUSPENDER" />
+      {r.tagsEnSuspender > 0 && <EstadoCobranza estado="SUSPENDER" />}
+      {suspendidos > 0 && <EstadoCobranza estado="OK" suspendido={{ desde: null }} />}
     </Box>
   )
 }
@@ -53,7 +58,7 @@ export function Buscador({ campo, movil = false, onCerrar, topResultados = 56 }:
   const [texto, setTexto] = useState('')
   const [consulta, setConsulta] = useState('')
   const [bajas, setBajas] = useState(false)
-  const [estado, setEstado] = useState<FiltroWeb | null>(null)
+  const [estado, setEstado] = useState<FiltroEstado | null>(null)
   const [indice, setIndice] = useState(0)
   const [enfocado, setEnfocado] = useState(false)
   const idLista = useId()

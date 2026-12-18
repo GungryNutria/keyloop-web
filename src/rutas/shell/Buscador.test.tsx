@@ -28,7 +28,7 @@ afterEach(() => {
   busquedas.length = 0
 })
 
-it('solo ofrece Todos y Moroso; Moroso manda `estado=moroso` con la misma consulta y Todos no lo manda (nunca `suspendido`)', async () => {
+it('ofrece Todos, Moroso y Suspendido (spec 019); cada uno manda su `estado` con la misma consulta y Todos no lo manda', async () => {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ThemeProvider theme={tema}>
@@ -44,7 +44,7 @@ it('solo ofrece Todos y Moroso; Moroso manda `estado=moroso` con la misma consul
   expect(busquedas[0]!.has('estado')).toBe(false)
 
   const filtro = screen.getByRole('group', { name: 'Filtrar por estado' })
-  expect([...filtro.querySelectorAll('[role="button"], button')].map((b) => b.textContent)).toEqual(['Todos', 'Moroso'])
+  expect([...filtro.querySelectorAll('[role="button"], button')].map((b) => b.textContent)).toEqual(['Todos', 'Moroso', 'Suspendido'])
 
   fireEvent.click(screen.getByRole('button', { name: 'Moroso' }))
   await waitFor(() => expect(busquedas).toHaveLength(2))
@@ -52,9 +52,14 @@ it('solo ofrece Todos y Moroso; Moroso manda `estado=moroso` con la misma consul
   expect(busquedas[1]!.get('estado')).toBe('moroso')
   expect(screen.getByRole('button', { name: 'Moroso' }).getAttribute('aria-pressed')).toBe('true')
 
+  fireEvent.click(screen.getByRole('button', { name: 'Suspendido' }))
+  await waitFor(() => expect(busquedas).toHaveLength(3))
+  expect(busquedas[2]!.get('q')).toBe('robles')
+  expect(busquedas[2]!.get('estado')).toBe('suspendido')
+
   // "Todos" vuelve a la consulta sin filtro, que ya está en caché: no hace falta otra petición, y ninguna lleva `estado` vacío.
   fireEvent.click(screen.getByRole('button', { name: 'Todos' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Todos' }).getAttribute('aria-pressed')).toBe('true'))
-  expect(busquedas.every((b) => b.get('estado') !== '' && b.get('estado') !== 'suspendido')).toBe(true)
+  expect(busquedas.every((b) => b.get('estado') !== '')).toBe(true)
   // Monta MUI y espera 2 consultas con su debounce: con la suite completa en paralelo pasa de los 5 s (review de W-3, N3; como Precios).
 }, 20_000)

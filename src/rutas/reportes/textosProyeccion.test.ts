@@ -15,7 +15,7 @@ function privada(nombre: string, cambios: Partial<PrivadaProyectada> = {}): Priv
     privadaId: nombre, nombre, modalidad: 'por_tag', fechaCorrida: '2026-12-15', diaInicioPeriodo: 1, mes: '2026-12', tarifaMensualCentavos: 50000, version: 1,
     meses: [mes('2026-12', 1, 100, 50), mes('2027-01', 2, 200, null), mes('2027-02', 3, 300, null)],
     mezcla: { fuente: 'ytd', porcentajes: [{ metodo: 'efectivo', porcentajeDecimas: 475 }, { metodo: 'tarjeta', porcentajeDecimas: 233 }, { metodo: 'transferencia', porcentajeDecimas: 292 }] },
-    conteos: { alCorriente: 398, atraso: 14, outliers: 9, porcentajeAlCorrienteDecimas: 966, porcentajeAtrasoDecimas: 34, porcentajeOutliersDecimas: 22, excluidos: { sacado: 31, cancelado: 4, pendiente_activar: 6, sin_cobro: 3, sin_pago: 12, atraso_2_o_mas: 9 } },
+    conteos: { alCorriente: 398, atraso: 14, outliers: 9, porcentajeAlCorrienteDecimas: 966, porcentajeAtrasoDecimas: 34, porcentajeOutliersDecimas: 22, excluidos: { sacado: 31, cancelado: 4, pendiente_activar: 6, sin_cobro: 3, sin_pago: 12, atraso_2_o_mas: 9, suspendido: 2 } },
     parametros: { wapeDecimas: [], pGrupoDecimas: { al_corriente: 946, atraso: 754 }, origenes: 9, avanceDecimas: 0, exposicionDecimas: 0, arranque: null },
     ...cambios,
   }
@@ -55,11 +55,11 @@ describe('textos de la proyección (spec 014, diseño B0-B6)', () => {
   })
 
   it('cohorte de "Todas": suma y recalcula los % sobre la cohorte sumada', () => {
-    const sur = privada('Demo Sur', { conteos: { alCorriente: 241, atraso: 8, outliers: 5, porcentajeAlCorrienteDecimas: 0, porcentajeAtrasoDecimas: 0, porcentajeOutliersDecimas: 0, excluidos: { sacado: 18, cancelado: 3, pendiente_activar: 4, sin_cobro: 2, sin_pago: 7, atraso_2_o_mas: 5 } } })
+    const sur = privada('Demo Sur', { conteos: { alCorriente: 241, atraso: 8, outliers: 5, porcentajeAlCorrienteDecimas: 0, porcentajeAtrasoDecimas: 0, porcentajeOutliersDecimas: 0, excluidos: { sacado: 18, cancelado: 3, pendiente_activar: 4, sin_cobro: 2, sin_pago: 7, atraso_2_o_mas: 5, suspendido: 1 } } })
     const c = cohorte(todas([privada('Demo Norte'), sur]))
     expect([c.alCorriente, c.atraso, c.outliers]).toEqual([639, 22, 14])
     expect([c.porcentajeAlCorrienteDecimas, c.porcentajeAtrasoDecimas, c.porcentajeOutliersDecimas]).toEqual([967, 33, 21])
-    expect(fueraDeLaProyeccion(c.excluidos)).toBe('Fuera de la proyección: 104 (sacados 49, cancelados 7, por activar 10, sin cobro 5, sin pagos 19, con 2 o más periodos de atraso 14).')
+    expect(fueraDeLaProyeccion(c.excluidos)).toBe('Fuera de la proyección: 107 (sacados 49, cancelados 7, por activar 10, sin cobro 5, sin pagos 19, con 2 o más periodos de atraso 14, suspendidos 3).')
     expect(comoSeMideLaConfianza(todas([privada('Demo Norte'), sur]))).toBe('Se mide en cada privada contra sus periodos anteriores. Baja en cada mes siguiente porque se proyecta más lejos. Hoy la sostienen: 96.7 % de los TAGs al corriente, 3.3 % con 1 periodo de atraso y 2.1 % con algún pago atípico.')
   })
 

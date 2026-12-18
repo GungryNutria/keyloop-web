@@ -73,11 +73,11 @@ function privada(id: string, nombre: string, cifras: Cifras[], conteos: Privada[
 
 const CONTEOS_NORTE: Privada['conteos'] = {
   alCorriente: 398, atraso: 14, outliers: 9, porcentajeAlCorrienteDecimas: 966, porcentajeAtrasoDecimas: 34, porcentajeOutliersDecimas: 22,
-  excluidos: { sacado: 31, cancelado: 4, pendiente_activar: 6, sin_cobro: 3, sin_pago: 12, atraso_2_o_mas: 9 },
+  excluidos: { sacado: 31, cancelado: 4, pendiente_activar: 6, sin_cobro: 3, sin_pago: 12, atraso_2_o_mas: 9, suspendido: 2 },
 }
 const CONTEOS_SUR: Privada['conteos'] = {
   alCorriente: 241, atraso: 8, outliers: 5, porcentajeAlCorrienteDecimas: 968, porcentajeAtrasoDecimas: 32, porcentajeOutliersDecimas: 20,
-  excluidos: { sacado: 18, cancelado: 3, pendiente_activar: 4, sin_cobro: 2, sin_pago: 7, atraso_2_o_mas: 5 },
+  excluidos: { sacado: 18, cancelado: 3, pendiente_activar: 4, sin_cobro: 2, sin_pago: 7, atraso_2_o_mas: 5, suspendido: 1 },
 }
 
 export const SUPUESTOS_UNA = [

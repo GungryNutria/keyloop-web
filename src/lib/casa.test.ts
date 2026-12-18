@@ -36,7 +36,7 @@ describe('cobro por casa (spec 008)', () => {
 
   it('el TAG nuevo nace con su casa (P-4, P-7)', () => {
     expect(textoDeTagNuevoEnCasa('OK', '2027-02')).toBe('Se cobra solo el plástico. Nace pagado hasta feb 2027 con su casa y entra en la siguiente carga.')
-    expect(textoDeTagNuevoEnCasa('MOROSO', '2026-10')).toBe('Se cobra solo el plástico. Nace con el estado de su casa (Por pagar) y entra en la siguiente carga.')
+    expect(textoDeTagNuevoEnCasa('MOROSO', '2026-10')).toBe('Se cobra solo el plástico. Nace con el estado de su casa (Al corriente) y entra en la siguiente carga.')
     expect(textoDeTagNuevoEnCasa('SUSPENDER', '2026-08')).toBe('Se cobra solo el plástico. Nace como Moroso, igual que su casa, y no entra en la carga hasta que se pague la cuota.')
   })
 

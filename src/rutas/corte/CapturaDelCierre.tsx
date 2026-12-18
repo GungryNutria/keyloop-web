@@ -9,6 +9,7 @@ import { Campo } from '../../componentes/Campo'
 import { CampoMonto } from '../../componentes/CampoMonto'
 import { Tecla } from '../../componentes/Tecla'
 import { formatoFecha, formatoFechaConDia, formatoMoneda } from '../../lib/formato'
+import { textoDeReembolsosDelDia } from '../../lib/suspension'
 import {
   diferenciaDe, errorAlCerrar, esperadoDe, LARGO_OBSERVACIONES, MSG_RETIRO, origenDelSaldo, saldoAContinuarDe, textoDeDiaSinCerrar,
   textoDeGastosDelCierre, textoDeTickets, validarCierre, cifrasQueCambiaron, type CampoCierre, type CierreDia, type CifraDelFlujo,
@@ -59,6 +60,11 @@ export function filasDelFlujo(d: CierreDia, saldoCapturado: number | null): Fila
     },
     { clave: 'efectivo', operador: '+', concepto: 'Efectivo cobrado', sub: textoDeTickets(d.ticketsEfectivo), monto: d.efectivoCobradoCentavos },
     { clave: 'gastos', operador: '−', concepto: 'Gastos en efectivo', sub: textoDeGastosDelCierre(d.gastosRegistrados, d.gastosCancelados), monto: d.gastosEfectivoCentavos },
+    // Spec 019 (UX-7): siempre visible, también con $0.00; solo el efectivo resta (la transferencia no sale de la caja).
+    {
+      clave: 'reembolsos', operador: '−', concepto: 'Reembolsos en efectivo', monto: d.reembolsosEfectivoCentavos,
+      sub: textoDeReembolsosDelDia(d.reembolsos.filter((r) => r.metodo === 'efectivo').map((r) => r.concepto)),
+    },
     { clave: 'esperado', operador: '=', concepto: 'Esperado en caja', monto: esperadoDe(d, saldoCapturado) },
   ]
 }
@@ -259,7 +265,7 @@ export function CapturaDelCierre({ d, privada, privadaId, admin, onRefrescar, on
           dia={revisando.fecha}
           r={{
             saldoInicial: primerCierre ? saldoInicial ?? 0 : revisando.saldoInicial?.centavos ?? 0, efectivo: revisando.efectivoCobradoCentavos,
-            gastos: revisando.gastosEfectivoCentavos, esperado: esperadoRevisado, contado,
+            gastos: revisando.gastosEfectivoCentavos, reembolsos: revisando.reembolsosEfectivoCentavos, esperado: esperadoRevisado, contado,
             diferencia: <Diferencia contado={contado} esperado={esperadoRevisado} />, retiro: retiro ?? 0, saldoAContinuar: saldoRevisado,
             observaciones: observaciones.trim(),
           }}

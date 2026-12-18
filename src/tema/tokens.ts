@@ -42,7 +42,12 @@ export const cobranza = {
   // Spec 017 (P-C): Moroso (SUSPENDER, desde el primer corte sin pagar; decisión del Chief del 2026-12-18) es la única píldora oscura.
   suspenderMoroso: { bg: '#8C1D18', ink: '#FFFFFF' },
   sinPago: { bg: '#ECECEC', ink: '#4A4A4A' },
+  // Spec 019 (UX-1): Suspendido, la pausa del cobro que aprueba un supervisor o administrador. Violeta, lejos de los demás estados.
+  suspendido: { bg: '#EDE7F6', ink: '#4527A0' },
 } as const satisfies Record<string, ParDeEstado>
+
+/** Spec 019 (UX-1): la marca "Suspensión pendiente" (contorno punteado sobre fondo blanco); acompaña a la píldora, nunca la sustituye. */
+export const suspensionPendiente = { borde: '#7E57C2', ink: '#4527A0' } as const
 
 export const administrativo = {
   cancelado: { bg: '#2B3432', ink: '#FFFFFF' },

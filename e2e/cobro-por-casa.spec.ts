@@ -244,7 +244,7 @@ test.describe('Cobro, Confirmación y fichas (spec 008, pantallas 4 a 6)', () =>
     await entrar(page, 'caja.norte', porCasa)
     await page.goto('/titular/maria')
     const seccion = page.getByRole('region', { name: 'Cuota de la casa UNO-A-101' })
-    await expect(seccion).toContainText('Por pagar')
+    await expect(seccion).toContainText('Al corriente')
     await expect(seccion).toContainText('nov 2026')
     await expect(seccion).toContainText('1 mes')
     await expect(seccion).toContainText('Sus TAGs entran en la carga')
