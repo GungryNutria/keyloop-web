@@ -28,10 +28,8 @@ export function cobraComo(tipo: TipoTitular, mensualPersonalEspecial: number | n
 type FichaParaEfectos = Pick<Ficha, 'tipo' | 'tenencia' | 'telefonoProvisional' | 'tags'>
 
 /** Una casa en una privada por casa (spec 008, P-15): su clave, lo pagado y su estado de cobranza. */
-/** `suspension`: Suspendida o Morosa si la casa está en SUSPENDER (spec 017); sin el dato, no se adivina. */
+/** `suspension` llega de la API, pero ya no cambia el texto: toda casa en SUSPENDER está "en Moroso" (spec 017, decisión del Chief del 2026-12-18). */
 export interface CasaDelCambio { clave: string; pagadoHasta: string | null; estado: string; suspension?: Suspension | null }
-
-const CASA_FUERA: Record<Suspension | 'sinDato', string> = { SUSPENDIDO: 'La casa está Suspendida', MOROSO: 'La casa está Morosa', sinDato: 'La casa debe la cuota' }
 
 /**
  * Spec 008 (pantalla 7): en una privada por casa. `destino`: la casa de la unidad elegida al volverse residente (`null` si aún no
@@ -119,7 +117,7 @@ function efectosHaciaLaCasa(f: FichaParaEfectos, casa: CasaDelCambio | null, n: 
     : `${sus} ${v('queda cubierto', 'quedan cubiertos')} por la casa ${casa.clave}, que todavía no tiene pagos.`]
   if (vigentes.some((t) => t.adeudoPrevio !== null || t.mesesAtraso > 0)) lineas.push('No se cobra adeudo anterior por TAG: desde hoy se paga solo la cuota de la casa.')
   if (!casa.pagadoHasta) lineas.push(`Como nunca ha pagado, ${v('sale', 'salen')} de la siguiente carga al panel hasta que se pague la cuota de la casa. ${grupo}`)
-  else if (casa.estado === 'SUSPENDER') lineas.push(`${CASA_FUERA[casa.suspension ?? 'sinDato']}: ${v('su TAG sale', 'sus TAGs salen')} de la siguiente carga al panel hasta que se pague la cuota de la casa. ${grupo}`)
+  else if (casa.estado === 'SUSPENDER') lineas.push(`La casa está en Moroso: ${v('su TAG sale', 'sus TAGs salen')} de la siguiente carga al panel hasta que se pague la cuota de la casa. ${grupo}`)
   else if (casa.estado === 'MOROSO') lineas.push(`La casa tiene la cuota por pagar: ${v('su TAG queda igual y sigue', 'sus TAGs quedan igual y siguen')} en la siguiente carga al panel. ${grupo}`)
   else lineas.push(`La casa está al corriente: ${v('su TAG entra', 'sus TAGs entran')} en la siguiente carga al panel. ${grupo}`)
   return lineas

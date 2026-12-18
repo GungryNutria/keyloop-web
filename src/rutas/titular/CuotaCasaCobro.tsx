@@ -21,7 +21,7 @@ export interface CasaDelCobro {
   /** "AAAA-MM"; nulo si la casa nunca ha pagado (P-6). */
   pagadoHasta: string | null
   estadoActual: string
-  /** Suspendido o Moroso si `estadoActual` es SUSPENDER (spec 017). */
+  /** Dato de la API con `estadoActual` en SUSPENDER (spec 017); la etiqueta siempre es "Moroso" (R2). */
   suspensionActual: Suspension | null
   /** Primer mes que se cobraría: el siguiente al pagado por la casa (o el periodo en curso). */
   desdeMes: string

@@ -55,7 +55,7 @@ export function fichaDeJose(): Ficha {
   return { ...fichaDeRosa(), id: 'jose', nombre: 'José Muestra', telefonoProvisional: true }
 }
 
-/** Spec 017 (D-3), regla simulada: SUSPENDER con 3 meses de atraso o más es Moroso; con menos, Suspendido. */
+/** Spec 017 (D-3), regla simulada del dato `suspension` de la API (la web muestra "Moroso" en los dos): 3 meses de atraso o más es MOROSO; con menos, SUSPENDIDO. */
 export const suspensionDe = (estado: string, mesesAtraso: number) => (estado !== 'SUSPENDER' ? null : mesesAtraso >= 3 ? 'MOROSO' : 'SUSPENDIDO')
 
 /** María Ejemplo (escenario F1): residente con 2 TAGs que deben, celular sin capturar y 2 vehículos. */
@@ -668,11 +668,12 @@ export class ApiFalsa {
       // Solo la unidad del escenario: lo que el alta necesita para elegir el domicilio del residente.
       const params = new URL(req.url()).searchParams
       const q = (params.get('q') ?? '').toLowerCase()
-      // Spec 017 (P-A): el filtro se aplica en el servidor; aquí, por las píldoras del resultado.
+      // Spec 017 (P-A): el filtro se aplica en el servidor; aquí, por los conteos del resultado. Como keyloop-api #69: `moroso`
+      // es cualquier TAG en SUSPENDER y `suspendido` (alias deprecado que la web ya no manda) solo los del primer corte.
       const estado = params.get('estado')
       this.estadosBuscados.push(estado)
       const conEstado = (r: { tagsEnSuspender: number; tagsMorosos: number }) =>
-        estado === 'moroso' ? r.tagsMorosos > 0 : estado === 'suspendido' ? r.tagsEnSuspender - r.tagsMorosos > 0 : true
+        estado === 'moroso' ? r.tagsEnSuspender > 0 : estado === 'suspendido' ? r.tagsEnSuspender - r.tagsMorosos > 0 : true
       if (this.resultadosBusqueda) return this.json(ruta, 200, { resultados: this.resultadosBusqueda.filter(conEstado) })
       const titulares = [
         { tipo: 'tag', id: 'tm1', titulo: '10000001', coincide: 'número de TAG', exacta: q === '10000001', titularId: 'maria', titularNombre: 'María Ejemplo', tipoTitular: 'residente', domicilio: 'Calle Uno · Torre A · 101', numeroDeTags: 2, tagsEnSuspender: 0, tagsMorosos: 0 },

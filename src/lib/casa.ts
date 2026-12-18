@@ -41,7 +41,7 @@ export function advertenciaPorCasa(disparejas: number | 'contando' | null): { ti
 
 /** Pie de la tarjeta "TAG nuevo" en una casa (P-4, P-7): cómo nace según la casa después del ticket. */
 export function textoDeTagNuevoEnCasa(estadoNuevo: string, pagadoHastaNuevo: string | null): string {
-  if (estadoNuevo === 'SUSPENDER') return 'Se cobra solo el plástico. Nace suspendido como su casa y no entra en la carga hasta que se pague la cuota.'
+  if (estadoNuevo === 'SUSPENDER') return 'Se cobra solo el plástico. Nace como Moroso, igual que su casa, y no entra en la carga hasta que se pague la cuota.'
   if (estadoNuevo === 'MOROSO') return 'Se cobra solo el plástico. Nace con el estado de su casa (Por pagar) y entra en la siguiente carga.'
   if (pagadoHastaNuevo === null) return 'Se cobra solo el plástico. Nace sin pagos como su casa y no entra en la carga hasta que se pague la cuota.'
   return `Se cobra solo el plástico. Nace pagado hasta ${formatoMes(pagadoHastaNuevo)} con su casa y entra en la siguiente carga.`

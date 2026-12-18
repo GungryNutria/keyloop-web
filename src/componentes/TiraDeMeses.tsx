@@ -11,7 +11,7 @@ interface Props {
   hoy: string
   /** Enum de la API (algunos DTO lo tipan como texto). */
   estado: string
-  /** Con SUSPENDER, el atraso se pinta con el fondo de su etiqueta: Suspendido o Moroso (spec 017, UX-W2-2). */
+  /** No cambia el color: todo SUSPENDER pinta el atraso con el fondo de Moroso (spec 017, UX-W2-2; decisión del Chief del 2026-12-18). */
   suspension?: Suspension | null
   /** Meses que este ticket va a cobrar. */
   porCobrar?: { desde: string; hasta: string } | null
