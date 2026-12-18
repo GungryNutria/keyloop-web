@@ -53,7 +53,7 @@ export function EstadoAdministrativo({ estado }: { estado: EstadoAdminId }) {
   if (estado === 'cancelado') {
     return (
       <Box component="span" sx={{ ...MARCO, color: palette.administrativo.cancelado.ink, bgcolor: palette.administrativo.cancelado.bg }}>
-        <CancelIcon sx={{ fontSize: 16 }} aria-hidden="true" /> Cancelado
+        <CancelIcon sx={{ fontSize: 16 }} aria-hidden="true" /> CANCELADO
       </Box>
     )
   }

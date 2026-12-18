@@ -176,7 +176,7 @@ test.describe('AC-23 y AC-UX-9: reposición activa', () => {
     const que = page.getByRole('region', { name: 'Qué pasó con cada TAG' })
     await expect(que).toContainText('10000777 · activo · Reemplaza a 10000002')
     await expect(que).toContainText('10000002')
-    await expect(que).toContainText('Cancelado')
+    await expect(que).toContainText('CANCELADO')
     await expect(que).toContainText('reposición')
     await expect(que).toContainText('10000889 · TAG nuevo · activo')
     expect(await page.locator('body').innerText()).not.toMatch(/pendiente de activar/i)

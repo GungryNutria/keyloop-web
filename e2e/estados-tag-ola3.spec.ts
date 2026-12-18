@@ -83,7 +83,7 @@ test.describe('W-3 · Ficha del supervisor (frames 07 y 08)', () => {
     await expect(bajas.getByRole('columnheader', { name: 'Acciones' })).toBeVisible()
     const sacado = bajas.getByRole('row', { name: /00037745/ })
     await expect(sacado).toContainText('Sacado')
-    await expect(sacado).toContainText('Cancelado')
+    await expect(sacado).toContainText('CANCELADO')
     await expect(sacado.getByRole('button', { name: 'Reactivar el TAG 00037745' })).not.toHaveAttribute('aria-disabled')
 
     for (const [numero, porque] of [['00048812', 'Lo reemplazó otro TAG: no se reactiva.'], ['00050031', 'Su ticket se anuló: no se reactiva.']]) {

@@ -64,7 +64,7 @@ test.describe('TAGs dados de baja en la ficha (REQ-21)', () => {
     await expect(fila).toContainText('6 dic 2026')
     await expect(fila).toContainText('Reposición')
     await expect(fila).toContainText('Reemplazado por 10000777')
-    await expect(fila).toContainText('Cancelado')
+    await expect(fila).toContainText('CANCELADO')
     // Sin acciones de cobro ni indicador de cobranza; un repuesto no se reactiva (spec 017, UX-W3-2): el botón no hace nada.
     await expect(fila.getByRole('button')).toHaveCount(1)
     await expect(fila.getByRole('button', { name: 'Reactivar el TAG 10000002' })).toHaveAttribute('aria-disabled', 'true')

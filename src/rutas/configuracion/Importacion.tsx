@@ -30,7 +30,7 @@ type Resumen = components['schemas']['ResumenImportacionDto']
 type TagImportado = components['schemas']['TagImportadoDto']
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
-const ADMIN: Record<string, string> = { activo: '—', cancelado: 'Cancelado' }
+const ADMIN: Record<string, string> = { activo: '—', cancelado: 'CANCELADO' }
 
 // El Excel se muestra como venga en el archivo; lo de InnovAccess, con la etiqueta de la spec 017 (sin `suspension` en este DTO,
 // SUSPENDER se dice "Fuera del panel").

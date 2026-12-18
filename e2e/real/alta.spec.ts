@@ -71,7 +71,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await page.getByRole('button', { name: /^Confirmar/ }).click()
     const que = page.getByRole('region', { name: 'Qué pasó con cada TAG' })
     await expect(que).toContainText(`${nuevo} · activo · Reemplaza a ${tag}`)
-    await expect(que).toContainText('Cancelado')
+    await expect(que).toContainText('CANCELADO')
     await page.getByRole('button', { name: /^Siguiente/ }).click()
   })
 
