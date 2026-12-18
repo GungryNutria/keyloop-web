@@ -32,10 +32,10 @@ type TagImportado = components['schemas']['TagImportadoDto']
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const ADMIN: Record<string, string> = { activo: '—', cancelado: 'CANCELADO' }
 
-// El Excel se muestra como venga en el archivo; lo de InnovAccess, con la etiqueta de la spec 017 (sin `suspension` en este DTO,
-// SUSPENDER se dice "Fuera del panel").
-// En los totales de InnovAccess, la columna MOROSO también cuenta a los Morosos (SUSPENDER con etiqueta MOROSO) cuyo ESTATUS
-// del Excel dice MOROSO (keyloop-api #66, para que cuadren con `porTag`): ahí no es solo "Por pagar".
+// El Excel se muestra como venga en el archivo; lo de InnovAccess, con la etiqueta de la spec 017: SUSPENDER es "Moroso" y el
+// MOROSO del enum, "Por pagar" (decisión del Chief, 2026-12-18).
+// En los totales de InnovAccess, la columna MOROSO también cuenta a los SUSPENDER (Moroso) cuyo ESTATUS del Excel dice MOROSO
+// (keyloop-api #66 y #69, para que cuadren con `porTag`): ahí no es solo "Por pagar".
 const etiquetaDeTotal = (k: string) => (k === 'MOROSO' ? 'Por pagar o Moroso' : textoDeCobranza(k))
 const porEstado = (t?: Record<string, number>, etiqueta: (k: string) => string = (k) => k) =>
   Object.entries(t ?? {}).map(([k, n]) => `${etiqueta(k)} ${n}`).join(', ') || 'sin TAGs'
