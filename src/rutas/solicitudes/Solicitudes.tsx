@@ -18,7 +18,7 @@ import { mensajeDe } from '../configuracion/datos'
 import { claveCierre, claveGastos } from '../corte/datos'
 import type { TicketDetalle } from '../titular/datos'
 import { ErrorDeApi } from '../../api/errores'
-import { avisoDeResolucion, decisionDeReembolso, errorDeMonto } from '../../lib/suspension'
+import { avisoDeResolucion, cuerpoDeAprobar, errorDeMonto } from '../../lib/suspension'
 import { AlAprobar, DatosDeSuspension, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
 import { claveSolicitudes, hace, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
 
@@ -176,7 +176,7 @@ function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; tic
   const aprobar = useMutation({
     mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/aprobar', {
       params: { path: { id: s.id } },
-      body: s.tipo === 'suspension' ? { reembolso: decisionDeReembolso({ ...decision, sugerido }) } : {},
+      body: cuerpoDeAprobar(s.tipo, { ...decision, sugerido }),
     })),
     onSuccess: () => {
       resolver.onSuccess()

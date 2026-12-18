@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  avisoDeResolucion, decisionDeReembolso, errorDeMonto, mesesNoUsados, razonNoSuspende, rangoSinConteo, textoDeAprobacion, textoDeReembolsosDelDia, textoReanudar, textoSolicitar,
+  avisoDeResolucion, cuerpoDeAprobar, decisionDeReembolso, errorDeMonto, mesesNoUsados, razonNoSuspende, rangoSinConteo, textoDeAprobacion, textoDeReembolsosDelDia, textoReanudar, textoSolicitar,
 } from './suspension'
 
 // Spec 019 (diseño rev. 2, UX-2, UX-4, UX-6 y UX-7). Hoy, 20 dic 2026; periodo en curso dic 2026.
@@ -92,5 +92,18 @@ describe('textoDeAprobacion (Reembolsos del día)', () => {
     expect(textoDeAprobacion('Luis Medina', [1301, 1342])).toBe('Aprobó Luis Medina · tickets 1301 y 1342')
     expect(textoDeAprobacion('Luis Medina', [1, 2, 3])).toBe('Aprobó Luis Medina · tickets 1, 2 y 3')
     expect(textoDeAprobacion('Luis Medina', [])).toBe('Aprobó Luis Medina')
+  })
+})
+
+describe('cuerpo de aprobar (review W2)', () => {
+  const d = { metodo: 'efectivo' as const, sugerido: 27000 }
+  it('una suspensión siempre lleva `reembolso`, también sin reembolso (monto 0)', () => {
+    expect(cuerpoDeAprobar('suspension', { ...d, reembolsar: true, monto: 18000 })).toEqual({ reembolso: { montoCentavos: 18000, metodo: 'efectivo', sugeridoCentavos: 27000 } })
+    expect(cuerpoDeAprobar('suspension', { ...d, reembolsar: false, monto: 18000 })).toEqual({ reembolso: { montoCentavos: 0, sugeridoCentavos: 27000 } })
+    expect(cuerpoDeAprobar('suspension', { ...d, reembolsar: true, monto: null })).toEqual({ reembolso: { montoCentavos: 0, sugeridoCentavos: 27000 } })
+    expect(cuerpoDeAprobar('suspension', { metodo: 'efectivo', sugerido: 0, reembolsar: false, monto: null })).toEqual({ reembolso: { montoCentavos: 0, sugeridoCentavos: 0 } })
+  })
+  it('los demás tipos van vacíos', () => {
+    for (const tipo of ['anulacion', 'descuento_libre', 'gasto_cancelacion', 'cierre_ajuste']) expect(cuerpoDeAprobar(tipo, { ...d, reembolsar: true, monto: 100 })).toEqual({})
   })
 })

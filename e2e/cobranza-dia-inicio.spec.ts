@@ -71,7 +71,7 @@ test.describe('Spec 007: día de inicio del periodo (AC-9)', () => {
     await expect(dia(page)).toHaveCSS('text-align', 'right')
     // Spec 017 (UX-W1-1): rejilla 2×2, todos de 200 px.
     expect((await dia(page).boundingBox())!.width).toBe((await gracia(page).boundingBox())!.width)
-    expect(await ayudas(page)).toEqual([PERIODO_D1, SIN_DIAS_G1(1), GRACIA_1(1), 'Con 5 días de aviso, un TAG que vence el día 1 o en los próximos 5 días queda Por vencer.'])
+    expect(await ayudas(page)).toEqual([PERIODO_D1, SIN_DIAS_G1(1), GRACIA_1(1), 'Con 5 días de aviso, un TAG que vence el día 1 o en los próximos 5 días se le avisa al cobrar que su pago vence pronto.'])
     await expect(revisar(page)).toBeDisabled()
     await sinViolacionesGraves(page)
     await captura(page, '01-cobranza-d1-1366')
@@ -82,7 +82,7 @@ test.describe('Spec 007: día de inicio del periodo (AC-9)', () => {
     await abrirCobranza(page)
     await expect(dia(page)).toHaveValue('15')
     const textos = await ayudas(page)
-    expect(textos).toEqual([PERIODO_D15_DIC, SIN_DIAS_G1(15), GRACIA_1(15), 'Con 7 días de aviso, un TAG que vence el día 15 o en los próximos 7 días queda Por vencer.'])
+    expect(textos).toEqual([PERIODO_D15_DIC, SIN_DIAS_G1(15), GRACIA_1(15), 'Con 7 días de aviso, un TAG que vence el día 15 o en los próximos 7 días se le avisa al cobrar que su pago vence pronto.'])
     expect(textos.join(' ')).not.toContain('este mes')
     // El campo apunta a la ayuda del periodo.
     const ayudaId = await dia(page).getAttribute('aria-describedby')
@@ -115,7 +115,7 @@ test.describe('Spec 007: día de inicio del periodo (AC-9)', () => {
       PERIODO_D15_DIC, // el ejemplo usa el periodo en curso con el día guardado (D=1, hoy 2026-12-05): dic 2026
       SIN_DIAS_G1(15),
       GRACIA_1(15),
-      'Con 5 días de aviso, un TAG que vence el día 15 o en los próximos 5 días queda Por vencer.',
+      'Con 5 días de aviso, un TAG que vence el día 15 o en los próximos 5 días se le avisa al cobrar que su pago vence pronto.',
     ])
     await captura(page, '03-cobranza-editando-1366')
   })

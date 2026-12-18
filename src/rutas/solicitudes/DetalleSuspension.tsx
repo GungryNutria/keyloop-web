@@ -186,9 +186,11 @@ export function AlAprobar({ s, d, onCambio, errorMonto }: { s: Solicitud; d: Dec
   return (
     <Box sx={{ mb: 3 }}>
       <Typography id="al-aprobar" sx={{ fontWeight: 700, mb: 1 }}>Al aprobar</Typography>
-      <RadioGroup aria-labelledby="al-aprobar" value={d.reembolsar ? 'reembolsar' : 'sin'} onChange={(_, v) => onCambio({ ...d, reembolsar: v === 'reembolsar' })} sx={{ gap: 1.5 }}>
+      <RadioGroup aria-labelledby="al-aprobar" value={d.reembolsar ? 'reembolsar' : 'sin'} onChange={(_, v) => { if (!(sinReembolso && v === 'reembolsar')) onCambio({ ...d, reembolsar: v === 'reembolsar' }) }} sx={{ gap: 1.5 }}>
         <Box sx={{ ...OPCION, ...(d.reembolsar ? ELEGIDA : {}), ...(sinReembolso ? { opacity: 0.6 } : {}) }}>
-          <FormControlLabel value="reembolsar" disabled={sinReembolso} control={<Radio slotProps={{ input: { 'aria-describedby': sinReembolso ? 'reembolsar-porque' : undefined } }} />} label="Reembolsar" sx={{ m: 0 }} />
+          {/* UX-6: con sugerido 0, deshabilitada pero enfocable (`aria-disabled`, nunca `disabled`) para que su porqué se lea con el foco. */}
+          <FormControlLabel value="reembolsar" control={<Radio slotProps={{ input: sinReembolso ? { 'aria-disabled': true, 'aria-describedby': 'reembolsar-porque' } : {} }} />} label="Reembolsar"
+            sx={{ m: 0, ...(sinReembolso ? { cursor: 'not-allowed', '& *': { cursor: 'not-allowed' } } : {}) }} />
           {sinReembolso && <Typography id="reembolsar-porque" variant="body2" color="text.secondary" sx={{ pl: 4.5, fontSize: 13 }}>{porQue}</Typography>}
           {d.reembolsar && !sinReembolso && (
             <Box sx={{ pl: { xs: 0, sm: 4.5 }, display: 'grid', gap: 2, mt: 1 }}>

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
-import { reporteF1Vacio } from './reporte-f1'
+import { reporteF1, reporteF1Vacio } from './reporte-f1'
 
 // Spec 012 T-3 (AC-11, AC-2, AC-5, AC-6, D-9/D-14, D-19): reporte de cierre en `/corte/reporte`. Diseño docs/diseno/010-012
 // (frames 14 a 16, spec/03-reporte-pantalla.md). Las cifras son las del oráculo `_generar.py` (escenario F1, lun 14 dic 2026),
@@ -153,6 +153,39 @@ test.describe('Spec 012: reporte de cierre en /corte/reporte', () => {
     expect(api.peticiones.filter((p) => p.startsWith('GET /api/v1/reportes/cierre'))).toEqual(['GET /api/v1/reportes/cierre'])
     await sinViolacionesGraves(page)
     await captura(page, '14-reporte-1366')
+  })
+
+  test('spec 019 (frame 25, review W5): la fila "− Reembolsos" va antes del Total, en negativo con el signo menos del diseño, y el Total la descuenta', async ({ page }) => {
+    const api = new ApiFalsa()
+    type Tabla = { granTotal: number } & Record<string, unknown>
+    const r = reporteF1() as unknown as { resultados: Record<string, Tabla>; efectivoEnCaja: Record<string, unknown> } & Record<string, unknown>
+    // $1,200.00 en efectivo y $900.00 por transferencia, el mismo día: los 3 periodos los llevan (la API ya descuenta el Total).
+    const fila = { totalCentavos: -210000, porMetodo: [{ metodo: 'efectivo', centavos: -120000 }, { metodo: 'transferencia', centavos: -90000 }] }
+    for (const p of ['dia', 'mtd', 'ytd']) r.resultados[p] = { ...r.resultados[p], reembolsos: fila, granTotal: r.resultados[p].granTotal - 210000 }
+    r.efectivoEnCaja = { ...r.efectivoEnCaja, reembolsosEfectivoCentavos: 120000 }
+    r.reembolsosDelDia = [{
+      id: 're1', en: '2026-12-14T22:10:00.000Z', hora: '16:10', concepto: 'Suspensión del TAG 10000001', titularNombre: 'María Ejemplo',
+      autorizoPor: { id: 'u3', nombre: 'super.norte' }, metodo: 'efectivo', montoCentavos: 120000, ticketFolios: [1301, 1342],
+    }]
+    api.reporteCierre = r
+    await entrar(page, 'super.norte', api)
+    await page.goto(RUTA)
+    const res = tabla(page, 'Resultados: ingresos, gastos y neto')
+    await expect(res.getByRole('row')).toHaveCount(7)
+    const filas = await res.getByRole('row').allTextContents()
+    expect(filas.findIndex((f) => f.startsWith('− Reembolsos'))).toBe(filas.length - 2)
+    const reembolsos = await celdas(filaDe(res, '− Reembolsos'))
+    expect(reembolsos).toEqual(Array.from({ length: 3 }, () => ['—', '—', '\u2212$2,100.00Efectivo \u2212$1,200.00Transferencia \u2212$900.00']).flat())
+    // El signo es U+2212 (el del mockup 25), no el guion de `Intl`.
+    for (const c of reembolsos) expect(c).not.toContain('-$')
+    expect((await celdas(filaDe(res, 'Total')))[2]).toBe('$10,870.00')
+    await expect(page.getByText(/el Total descuenta además los reembolsos .* en el periodo en que se aprobaron/)).toBeVisible()
+    const caja = page.getByRole('region', { name: /^Efectivo en caja/ })
+    await expect(caja.getByRole('term').filter({ hasText: 'Reembolsos en efectivo' })).toBeVisible()
+    await expect(caja).toContainText('Reembolsos en efectivo$1,200.00')
+    const seccion = page.getByRole('region', { name: 'Reembolsos del día (1)' })
+    await expect(seccion).toContainText('Aprobó super.norte · tickets 1301 y 1342')
+    await sinViolacionesGraves(page)
   })
 
   test('frame 15: día sin cobros ni cierre con ceros, "—" en los % sin total y "Sin cobros"; sin dividir entre cero (AC-4, D-19)', async ({ page }) => {

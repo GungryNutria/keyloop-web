@@ -101,3 +101,11 @@ export function textoDeAprobacion(aprobo: string, folios: number[]): string {
   const lista = folios.length === 1 ? String(folios[0]) : `${folios.slice(0, -1).join(', ')} y ${folios.at(-1)}`
   return `Aprobó ${aprobo} · ${folios.length === 1 ? 'ticket' : 'tickets'} ${lista}`
 }
+
+/**
+ * Cuerpo de `POST /solicitudes/{id}/aprobar` (UX-6): una suspensión SIEMPRE lleva `reembolso` (monto 0 = sin reembolso; sin él la
+ * API responde 422 `REEMBOLSO_REQUERIDO` si el sugerido es mayor que 0); los demás tipos van vacíos.
+ */
+export function cuerpoDeAprobar(tipo: string, d: { reembolsar: boolean; monto: number | null; metodo: MetodoReembolso; sugerido: number }) {
+  return tipo === 'suspension' ? { reembolso: decisionDeReembolso(d) } : {}
+}

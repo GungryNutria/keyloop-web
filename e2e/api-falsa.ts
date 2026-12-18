@@ -408,6 +408,8 @@ export class ApiFalsa {
    * sale de `sugeridos` (por id); sin entrada, 0 sin desglose. La regla del adeudo es la de la API (P null, SUSPENDER o P < H − 1).
    */
   suspensiones: SuspensionFalsa[] = []
+  /** Spec 019: `suspendido` de la casa UNO-A-101 (en por casa); `null` = no está suspendida. */
+  suspendidoCasa: components['schemas']['SuspendidoDto'] | null = null
   sugeridos: Record<string, components['schemas']['SugeridoReembolsoDto']> = {}
   reembolsos: (components['schemas']['ReembolsoDelDiaDto'] & { dia: string })[] = []
   /** Cuerpos de POST /tags/:id/solicitar-suspension y de POST /solicitudes/ss-:id/aprobar, en orden. */
@@ -434,7 +436,7 @@ export class ApiFalsa {
     const p = this.pagadoCasa
     const estado = this.estadoDe(p)
     const mesesAtraso = p && (estado === 'MOROSO' || estado === 'SUSPENDER') ? aIndice(this.periodo()) - aIndice(p) : 0
-    return { unidadId: 'u101', clave: 'UNO-A-101', pagadoHasta: p, estadoCobranza: estado, suspension: suspensionDe(estado, mesesAtraso), mesesAtraso }
+    return { unidadId: 'u101', clave: 'UNO-A-101', pagadoHasta: p, estadoCobranza: estado, suspension: suspensionDe(estado, mesesAtraso), mesesAtraso, suspendido: this.suspendidoCasa }
   }
 
   /** Los TAGs que cubre la casa: los 2 de María y el de Jorge Muestra (otro residente de la misma casa, P-9). */

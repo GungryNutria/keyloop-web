@@ -48,6 +48,8 @@ async function captura(page: Page, nombre: string) {
 
 test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
   test('el cajero solicita, el supervisor aprueba con reembolso a la baja y el reembolso resta en /corte', async ({ page }) => {
+    // Dos sesiones, 4 pantallas y 4 pasadas de axe: con la suite en paralelo pasa de los 30 s (falló una vez bajo carga).
+    test.setTimeout(120_000)
     await page.setViewportSize({ width: 1366, height: 768 })
     const api = new ApiFalsa()
     escenario(api)
@@ -57,6 +59,7 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
     await entrar(page, api, 'caja.norte')
     await page.goto('/titular/maria')
     const tabla = page.getByRole('table', { name: 'TAGs del titular' })
+    await expect(tabla.getByRole('row')).toHaveCount(3, { timeout: 15_000 })
     await expect(tabla.getByRole('row', { name: /10000002/ })).toContainText('Primero paga su adeudo')
     await expect(tabla.getByRole('button', { name: 'Solicitar suspensión del TAG 10000002' })).toHaveAttribute('aria-disabled', 'true')
     const solicitar = tabla.getByRole('button', { name: 'Solicitar suspensión del TAG 10000001' })
@@ -94,9 +97,26 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
     await monto.fill('180')
     await sinViolacionesGraves(page)
     await captura(page, '02-bandeja-aprobar-1366')
+
+    // Review R2: el sugerido cambia mientras se revisa (otro ticket se anuló): 409 SUGERIDO_CAMBIO, la bandeja se relee y la
+    // decisión vuelve a arrancar con el sugerido nuevo; al aprobar otra vez se declara el nuevo.
+    api.sugeridos.tm1 = {
+      desde: '2027-01', hasta: '2027-02', meses: 2, mesesSinTicket: 0, centavos: 18000,
+      desglose: [{ ticketId: 't0', folio: 100, en: '2026-10-05T16:00:00.000Z', tipo: 'mensual', desde: '2027-01', hasta: '2027-02', meses: 2, porMesCentavos: 9000, subtotalCentavos: 18000 }],
+    }
     await detalle.getByRole('button', { name: /^Aprobar y reembolsar \$180\.00/ }).click()
-    await expect(page.getByText('Suspensión aprobada · reembolso $180.00 en efectivo.')).toBeVisible()
-    expect(api.aprobacionesSuspension).toEqual([{ id: 'ss-1', cuerpo: { reembolso: { montoCentavos: 18000, metodo: 'efectivo', sugeridoCentavos: 27000 } } }])
+    await expect(detalle.getByRole('alert')).toHaveText('El reembolso sugerido cambió mientras revisabas. Revisa el nuevo antes de aprobar.')
+    const nuevo = detalle.getByRole('textbox', { name: 'Monto (hasta $180.00)' })
+    await expect(nuevo).toHaveValue('$180.00')
+    await expect(opcion).toHaveCount(0)
+    await expect(page.getByRole('option', { name: /Suspensión del TAG 10000001 · sugerido \$180\.00/ })).toBeVisible()
+    await nuevo.fill('150')
+    await detalle.getByRole('button', { name: /^Aprobar y reembolsar \$150\.00/ }).click()
+    await expect(page.getByText('Suspensión aprobada · reembolso $150.00 en efectivo.')).toBeVisible()
+    expect(api.aprobacionesSuspension).toEqual([
+      { id: 'ss-1', cuerpo: { reembolso: { montoCentavos: 18000, metodo: 'efectivo', sugeridoCentavos: 27000 } } },
+      { id: 'ss-1', cuerpo: { reembolso: { montoCentavos: 15000, metodo: 'efectivo', sugeridoCentavos: 18000 } } },
+    ])
 
     // 3. /corte: "− Reembolsos en efectivo" con el monto y la sección "Reembolsos del día".
     await page.goto('/corte')
@@ -105,7 +125,8 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
     const reembolsos = page.getByRole('region', { name: 'Reembolsos del día (1)' })
     await expect(reembolsos).toContainText('Suspensión del TAG 10000001 · María Ejemplo')
     await expect(reembolsos).toContainText('Aprobó super.norte · ticket 100')
-    await expect(reembolsos).toContainText('$180.00')
+    await expect(reembolsos).toContainText('$150.00')
+    await expect(page.locator('[data-cifra="reembolsos"]')).toContainText('$150.00')
     await sinDesborde(page)
     await sinViolacionesGraves(page)
     await captura(page, '03-corte-reembolsos-1366')
@@ -137,12 +158,60 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
     await page.goto('/solicitudes')
     await expect(page.getByRole('option', { name: /Suspensión del TAG 10000001 · sin reembolso sugerido/ })).toBeVisible()
     const detalle = page.getByRole('region', { name: 'Detalle de la solicitud' })
-    await expect(detalle.getByRole('radio', { name: 'Reembolsar' })).toBeDisabled()
-    await expect(detalle.getByRole('radio', { name: 'Reembolsar' })).toHaveAccessibleDescription(/los meses vienen de la importación/)
+    // UX-6 (review N1): deshabilitada pero enfocable, con su porqué; ni el clic ni Espacio la eligen.
+    const reembolsar = detalle.getByRole('radio', { name: 'Reembolsar' })
+    await expect(reembolsar).toHaveAttribute('aria-disabled', 'true')
+    await expect(reembolsar).toHaveAccessibleDescription(/los meses vienen de la importación/)
+    await reembolsar.click({ force: true })
+    await reembolsar.focus()
+    await expect(reembolsar).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect(reembolsar).not.toBeChecked()
     await expect(detalle.getByRole('radio', { name: 'Sin reembolso' })).toBeChecked()
     await sinViolacionesGraves(page)
     await detalle.getByRole('button', { name: /^Aprobar sin reembolso/ }).click()
     await expect(page.getByText('Suspensión aprobada sin reembolso.')).toBeVisible()
     expect(api.aprobacionesSuspension).toEqual([{ id: 'ss-1', cuerpo: { reembolso: { montoCentavos: 0, sugeridoCentavos: 0 } } }])
+  })
+
+  test('el cajero no reanuda: "Lo reanuda un supervisor" en el TAG y "La reanuda un supervisor" en la casa (review W1)', async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width: 1366, height: 768 })
+    const api = new ApiFalsa()
+    escenario(api)
+    Object.assign((api.titulares.get('maria')!.tags as Record<string, unknown>[])[0]!, { suspendido: { desde: '2026-12', vigente: true, adeudoPrevio: null } })
+    await api.instalar(page)
+
+    // TAG suspendido (por TAG).
+    await entrar(page, api, 'caja.norte')
+    await page.goto('/titular/maria')
+    let fila = page.getByRole('table', { name: 'TAGs del titular' }).getByRole('row', { name: /10000001/ })
+    await expect(fila).toContainText('Suspendido desde dic 2026')
+    await expect(fila).toContainText('Lo reanuda un supervisor')
+    await expect(fila.getByRole('button', { name: /^Reanudar/ })).toHaveCount(0)
+    await entrar(page, api, 'super.norte')
+    await page.goto('/titular/maria')
+    fila = page.getByRole('table', { name: 'TAGs del titular' }).getByRole('row', { name: /10000001/ })
+    await expect(fila.getByRole('button', { name: 'Reanudar el TAG 10000001' })).toBeVisible()
+    await expect(fila).not.toContainText('Lo reanuda un supervisor')
+
+    // Casa suspendida (por casa): en la ficha y en la Unidad.
+    api.modalidad = 'por_unidad'
+    api.suspendidoCasa = { desde: '2026-12', vigente: true, adeudoPrevio: null }
+    await entrar(page, api, 'caja.norte')
+    for (const ruta of ['/titular/maria', '/unidad/u101']) {
+      await page.goto(ruta)
+      const casa = page.getByRole('region', { name: /Cuota de la casa/ })
+      await expect(casa).toContainText('La reanuda un supervisor')
+      await expect(casa.getByRole('button', { name: /^Reanudar casa/ })).toHaveCount(0)
+    }
+    await sinViolacionesGraves(page)
+    await entrar(page, api, 'super.norte')
+    for (const ruta of ['/titular/maria', '/unidad/u101']) {
+      await page.goto(ruta)
+      const casa = page.getByRole('region', { name: /Cuota de la casa/ })
+      await expect(casa.getByRole('button', { name: 'Reanudar casa UNO-A-101' })).toBeVisible()
+      await expect(casa).not.toContainText('La reanuda un supervisor')
+    }
   })
 })
