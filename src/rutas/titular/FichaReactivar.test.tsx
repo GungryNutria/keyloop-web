@@ -63,7 +63,7 @@ it('Reactivar no confirma sin motivo (ni con solo espacios) y manda accion "reac
       </ThemeProvider>
     </QueryClientProvider>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: 'TAGs dados de baja (1)' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Dados de baja (1)' }))
   fireEvent.click(screen.getByRole('button', { name: 'Reactivar el TAG 00037745' }))
   const dialogo = await screen.findByRole('dialog', { name: 'Reactivar el TAG 00037745' })
   const confirmar = within(dialogo).getByRole('button', { name: 'Reactivar TAG' }) as HTMLButtonElement

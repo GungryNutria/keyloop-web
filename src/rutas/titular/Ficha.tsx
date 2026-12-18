@@ -31,11 +31,12 @@ import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe, useConfiguracion } from '../configuracion/datos'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
-import { EstadoAdministrativo, EstadoCobranza } from '../../componentes/Indicadores'
-import { ListaDeTarjetas, TarjetaDeLista, type AccionDeTarjeta } from '../../componentes/Tarjetas'
+import { EstadoAdministrativo, EstadoCobranza, MarcaSuspensionPendiente } from '../../componentes/Indicadores'
+import { ListaDeTarjetas, TarjetaDeLista } from '../../componentes/Tarjetas'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { Tecla } from '../../componentes/Tecla'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
+import { suspendidoVigente } from '../../lib/estadoCobranza'
 import { formatoAdeudo, formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { useAnchoMinimo, useBajoMd, useBajoSm } from '../../lib/medidas'
 import { colores } from '../../tema/tokens'
@@ -46,7 +47,11 @@ import type { CampoCompletable } from './campos'
 import { entraEnLaCarga, TIPO_TITULAR, useFicha, type TagVista } from './datos'
 import { CuotaDeLaCasa, titularesCubiertos } from './CuotaDeLaCasa'
 import { textoReactivar } from './reactivar'
-import { TagsDadosDeBaja } from './TagsDadosDeBaja'
+import { BotonDadosDeBaja, CuerpoDadosDeBaja, TagsDadosDeBaja } from './TagsDadosDeBaja'
+import { AccionesDelTagEnTabla, AccionesDelTagEnTarjeta, idPendiente, type Manejadores } from './AccionesDelTag'
+import { AccionEstadoCasa } from './AccionEstadoCasa'
+import { DialogoReanudar, DialogoSolicitarSuspension, enfocarSolicitar } from './DialogosSuspension'
+import { useSuspensionesPendientes } from '../solicitudes/datos'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { conVista, vistaDe, type Vista } from './historial'
 import { HistorialDelTitular } from './HistorialDelTitular'
@@ -88,7 +93,8 @@ function MenuDelTitular({ onBaja, onCambiarTipo }: { onBaja: () => void; onCambi
   )
 }
 
-type AccionDeTag = components['schemas']['CambiarEstadoTagDto']['accion']
+// Spec 019: suspender ya no es directo (se solicita) y reanudar tiene su propio diálogo (DialogosSuspension).
+type AccionDeTag = Exclude<components['schemas']['CambiarEstadoTagDto']['accion'], 'suspender' | 'reanudar'>
 
 // Spec 017 (D-8): Sacar y Reintegrar ya no existen; un cancelado se reactiva (UX-W3-3) y su texto depende de su pagado.
 const ACCION_DE_TAG: Record<AccionDeTag, { verbo: string; texto?: string; placeholder: string }> = {
@@ -121,6 +127,9 @@ export function FichaTitular() {
   const vista = vistaDe(params, supervisa)
   const clientes = useQueryClient()
   const [accion, setAccion] = useState<{ tag: TagVista; tipo: AccionDeTag } | 'baja' | 'editar' | 'nota' | 'tipo' | null>(null)
+  const [suspension, setSuspension] = useState<{ tag: TagVista; tipo: 'solicitar' | 'reanudar' } | null>(null)
+  const [bajasAbiertas, setBajasAbiertas] = useState(false)
+  const pendientes = useSuspensionesPendientes()
   const avisar = useAviso()
   const refrescar = () => { void clientes.invalidateQueries({ queryKey: ['titular', id] }); setAccion(null) }
   const estado = useMutation({
@@ -211,11 +220,30 @@ export function FichaTitular() {
       Cobrar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>F2</Tecla>
     </Button>
   )
-  // Acciones del TAG: las mismas en la tabla y en la tarjeta.
-  const accionesDe = (t: TagVista): AccionDeTarjeta[] => !activo ? [] : [
-    ...(t.estadoAdmin === 'activo' && !t.sinCobro ? [{ etiqueta: 'Reponer', nombre: `Reponer el TAG ${t.numero}`, onClick: () => navegar(`/titular/${id}/cobrar`, { state: { reponer: t.id } }) }] : []),
-    ...(supervisa && t.estadoAdmin === 'activo' ? [{ etiqueta: 'Cancelar', nombre: `Cancelar el TAG ${t.numero}`, onClick: () => setAccion({ tag: t, tipo: 'cancelar' }), peligro: true }] : []),
-  ]
+  // Acciones del TAG (spec 019, UX-2): las mismas decisiones en la tabla y en la tarjeta.
+  const manejadores: Manejadores = {
+    onReponer: (t) => navegar(`/titular/${id}/cobrar`, { state: { reponer: t.id } }),
+    onSolicitar: (t) => setSuspension({ tag: t, tipo: 'solicitar' }),
+    onReanudar: (t) => setSuspension({ tag: t, tipo: 'reanudar' }),
+    onCancelar: (t) => setAccion({ tag: t, tipo: 'cancelar' }),
+  }
+  const accionesDe = (t: TagVista, enTarjeta: boolean) => {
+    if (!activo) return null
+    const props = { t, supervisa, pendiente: pendientes.tags.has(t.id), periodoEnCurso: hoy, m: manejadores }
+    return enTarjeta ? <AccionesDelTagEnTarjeta {...props} /> : <AccionesDelTagEnTabla {...props} />
+  }
+  const estadoDe = (t: TagVista, enTabla: boolean) => (
+    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', ...(enTabla ? { flexDirection: 'column', alignItems: 'flex-start' } : {}) }}>
+      <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+        <EstadoCobranza estado={t.estadoCobranza} suspension={t.suspension} suspendido={suspendidoVigente(t.suspendido)} sinCobro={t.sinCobro} />
+        <EstadoAdministrativo estado={t.estadoAdmin} />
+      </Box>
+      {pendientes.tags.has(t.id) && <MarcaSuspensionPendiente id={idPendiente(t.id)} />}
+    </Box>
+  )
+  const atrasoDe = (t: TagVista, largo: boolean) => suspendidoVigente(t.suspendido) ? 'No corre'
+    : t.mesesAtraso > 0 ? `${t.mesesAtraso} ${t.mesesAtraso === 1 ? 'mes' : 'meses'}${largo ? ' de atraso' : ''}` : 'Sin atraso'
+  const entran = tagsVigentes.filter(entraEnLaCarga).length
   // Supervisor: solo "Dar de baja"; el administrador además "Cambiar tipo" (SPEC 005, R-9). El cajero no ve el menú.
   const hayMenu = supervisa && activo
   const aMasAcciones = () => setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Más acciones del titular"]')?.focus(), 0)
@@ -279,13 +307,131 @@ export function FichaTitular() {
       {/* SPEC 004: la nota va entre la cabecera y la rejilla; de un titular en baja solo se lee. */}
       <NotaDelTitular nota={f.nota} accion={activo && <Button variant="text" size="small" data-editar-nota onClick={() => setAccion('nota')} sx={{ minHeight: { xs: 44, md: 32 } }}>Editar nota</Button>} />
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: 'inherit', alignItems: 'start' }}>
+      {f.casa && (
+        <CuotaDeLaCasa casa={f.casa} hoy={hoy} conClave cierre="Al cobrar, la cuota se paga una vez para toda la casa."
+          titulares={unidadCasa.data ? titularesCubiertos(unidadCasa.data) : null}
+          pendiente={pendientes.casas.has(f.casa.unidadId)}
+          accionEstado={activo && (
+            <AccionEstadoCasa casa={f.casa} supervisa={supervisa} pendiente={pendientes.casas.has(f.casa.unidadId)} periodoEnCurso={hoy}
+              tags={unidadCasa.data ? titularesCubiertos(unidadCasa.data).length : tagsVigentes.filter((t) => t.cubiertoPorCasa).length} titularId={id} />
+          )}
+          accion={<Button component={Link} to={`/unidad/${f.casa.unidadId}`} variant="text" size={bajoMd ? 'medium' : 'small'} aria-label={`Ver la casa ${f.casa.clave}`} sx={{ minHeight: { xs: 44, md: 32 }, whiteSpace: 'nowrap' }}>Ver la casa</Button>} />
+      )}
+
+      {/* Spec 019 (UX-3): los TAGs van arriba; con la tabla, "Dados de baja" se pliega en su cabecera y abre dentro de la sección. */}
+      <Seccion id="sec-tags" enfocable titulo={`TAGs (${tagsVigentes.length})`} superficie={!tagsEnTarjetas || sinTags}
+        subtitulo={sinTags ? undefined : `${entran} de ${tagsVigentes.length} ${entran === 1 && tagsVigentes.length === 1 ? 'entra' : 'entran'} en la siguiente carga al panel`}
+        accion={(!sinTags && activo) || (!tagsEnTarjetas && tagsDeBaja.length > 0) ? (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            {!tagsEnTarjetas && tagsDeBaja.length > 0 && <BotonDadosDeBaja n={tagsDeBaja.length} abierta={bajasAbiertas} onAlternar={() => setBajasAbiertas((x) => !x)} />}
+            {!sinTags && activo && <Button variant="text" size={bajoMd ? 'medium' : 'small'} onClick={() => navegar(`/titular/${id}/agregar-tag`)} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar TAG</Button>}
+          </Box>
+        ) : undefined}>
+        {sinTags ? (
+          <Box sx={{ ...FILA, justifyContent: 'space-between', py: 2 }}>
+            <Typography sx={{ color: 'text.secondary' }}>Sin TAG: no se cobra hasta que tenga uno.</Typography>
+            {activo && <Button variant="contained" data-accion-principal onClick={() => navegar(`/titular/${id}/agregar-tag`)}>Agregar TAG</Button>}
+          </Box>
+        ) : (
+          tagsEnTarjetas ? (
+            <ListaDeTarjetas etiqueta="TAGs del titular">
+              {tagsVigentes.map((t) => (
+                <TarjetaDeLista
+                  key={t.id}
+                  titulo={t.numero}
+                  nota={reemplazaA(t) ?? undefined}
+                  indicadores={<>
+                    <EstadoCobranza estado={t.estadoCobranza} suspension={t.suspension} suspendido={suspendidoVigente(t.suspendido)} sinCobro={t.sinCobro} />
+                    <EstadoAdministrativo estado={t.estadoAdmin} />
+                    {pendientes.tags.has(t.id) && <MarcaSuspensionPendiente id={idPendiente(t.id)} />}
+                  </>}
+                  extra={
+                    // Spec 008 (D-7): un TAG cubierto no lleva tira (vive en la cuota de la casa); su pagado es el de la casa.
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                      {t.cubiertoPorCasa ? <CubiertoPorCasa /> : <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} suspension={t.suspension} suspendido={suspendidoVigente(t.suspendido)} />}
+                      <span>{t.pagadoHasta ? `Pagado hasta ${formatoMes(t.pagadoHasta)}` : 'Sin pagos'}</span>
+                    </Box>
+                  }
+                  pares={[
+                    ...(t.vehiculo ? [['Vehículo', t.vehiculo.descripcion] as [string, string]] : []),
+                    ['Atraso', atrasoDe(t, true)],
+                    ...(t.adeudoPrevio && !t.cubiertoPorCasa ? [['Adeudo anterior', formatoAdeudo(t.adeudoPrevio)] as [string, string]] : []),
+                    ['Próxima carga', entraEnLaCarga(t) ? 'Entra en la carga' : 'Sale de la carga'],
+                  ]}
+                  pie={accionesDe(t, true)}
+                />
+              ))}
+            </ListaDeTarjetas>
+          ) : (
+          <>
+          <Table aria-label="TAGs del titular" sx={{ '& .MuiTableCell-root': { px: 2 }, '& .MuiTableCell-root:not(:nth-of-type(2)):not(:nth-of-type(3))': { whiteSpace: 'nowrap' } }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>TAG</TableCell>
+                <TableCell>Vehículo</TableCell>
+                <TableCell>Estado</TableCell>
+                <TableCell>Pagado hasta</TableCell>
+                <TableCell>Atraso</TableCell>
+                <TableCell>Acciones</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {tagsVigentes.map((t) => (
+                <TableRow key={t.id} sx={{ height: 48 }}>
+                  <TableCell sx={MONO}>
+                    {t.numero}
+                    {reemplazaA(t) && <Box component="span" sx={{ display: 'block', fontSize: 12, lineHeight: '16px', color: 'text.secondary', fontFamily: (tema) => tema.typography.fontFamily }}>{reemplazaA(t)}</Box>}
+                  </TableCell>
+                  <TableCell>
+                    {t.vehiculo?.descripcion}
+                    {t.vehiculo?.placas && <Box component="span" sx={{ ...MONO, display: 'block', fontSize: 13, lineHeight: '18px', color: 'text.secondary' }}>{t.vehiculo.placas}</Box>}
+                  </TableCell>
+                  <TableCell>{estadoDe(t, true)}</TableCell>
+                  <TableCell>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                      <span>{t.pagadoHasta ? formatoMes(t.pagadoHasta) : 'Sin pagos'}</span>
+                      {t.cubiertoPorCasa ? <CubiertoPorCasa /> : <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} suspension={t.suspension} suspendido={suspendidoVigente(t.suspendido)} />}
+                    </Box>
+                    {/* SPEC 005 (R-7): lo que debía al dejar de cobrarse; solo se ve. Tinta normal, sin color de cobranza. Cubierto: no (P-15). */}
+                    {t.adeudoPrevio && !t.cubiertoPorCasa && (
+                      <Box sx={{ fontSize: 13, lineHeight: '18px', mt: 0.5, whiteSpace: 'nowrap' }}>
+                        <Box component="span" sx={{ color: 'text.secondary' }}>Adeudo anterior:</Box> {formatoAdeudo(t.adeudoPrevio)}
+                      </Box>
+                    )}
+                  </TableCell>
+                  <TableCell sx={suspendidoVigente(t.suspendido) ? { color: 'text.secondary', fontSize: 13 } : undefined}>{atrasoDe(t, false)}</TableCell>
+                  <TableCell sx={{ py: 0.5 }}>{accionesDe(t, false)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {tagsDeBaja.length > 0 && <CuerpoDadosDeBaja tags={tagsDeBaja} enTarjetas={false} abierta={bajasAbiertas} conTitulo onReactivar={supervisa && activo ? (t) => setAccion({ tag: t, tipo: 'reactivar' }) : undefined} />}
+          </>
+          )
+        )}
+      </Seccion>
+
+      {tagsEnTarjetas && tagsDeBaja.length > 0 && <TagsDadosDeBaja tags={tagsDeBaja} enTarjetas onReactivar={supervisa && activo ? (t) => setAccion({ tag: t, tipo: 'reactivar' }) : undefined} />}
+
+      {f.tags.some((t) => t.estadoAdmin === 'pendiente_activar') && (
+        <Box role="note" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} quedó pendiente de activar antes de que la reposición dejara el TAG nuevo activo al cobrar. Un supervisor lo resuelve a mano. Hasta entonces queda fuera de la carga al panel.
+          </Typography>
+          {supervisa && activo && f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => (
+            <Button key={t.id} variant="outlined" size="small" onClick={() => setAccion({ tag: t, tipo: 'activar' })} aria-label={`Activar el TAG ${t.numero}`}>Activar</Button>
+          ))}
+        </Box>
+      )}
+
+      {/* UX-3: Datos · Vehículos · Últimos tickets en 3 columnas desde lg (la ficha cabe en 1366 × 768); 2 en md y 1 en móvil. */}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' }, gap: 'inherit', alignItems: 'start' }}>
         <Seccion id="sec-datos" titulo="Datos"
           accion={!f.nota && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} data-agregar-nota onClick={() => setAccion('nota')} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar nota</Button> : undefined}>
           <Box component="dl" sx={{ m: 0 }}>
             {datos.map((d) => (
               <Box key={d.clave} sx={{ ...FILA, ...(d.reserva ? { pr: 28 } : {}) }}>
-                <Typography component="dt" sx={{ color: 'text.secondary', width: { xs: 96, md: 112 }, flexShrink: 0 }}>{d.etiqueta}</Typography>
+                <Typography component="dt" sx={{ color: 'text.secondary', width: { xs: 96, md: 96 }, flexShrink: 0 }}>{d.etiqueta}</Typography>
                 <Box component="dd" sx={{ m: 0, minWidth: 0, flex: 1, overflowWrap: 'anywhere', ...(d.clave === 'celular' && f.celular ? MONO : {}) }}>{d.nodo}</Box>
               </Box>
             ))}
@@ -321,119 +467,7 @@ export function FichaTitular() {
             </Box>
           )}
         </Seccion>
-      </Box>
 
-      {f.casa && (
-        <CuotaDeLaCasa casa={f.casa} hoy={hoy} conClave cierre="Al cobrar, la cuota se paga una vez para toda la casa."
-          titulares={unidadCasa.data ? titularesCubiertos(unidadCasa.data) : null}
-          // A 360 el enlace baja bajo el título: el -16 px de margen alinea su texto con el del título (el botón tiene 16 px de relleno).
-          accion={<Button component={Link} to={`/unidad/${f.casa.unidadId}`} variant="text" size={bajoMd ? 'medium' : 'small'} aria-label={`Ver la casa ${f.casa.clave}`} sx={{ minHeight: { xs: 44, md: 32 }, whiteSpace: 'nowrap', ml: { xs: -4, md: 0 } }}>Ver la casa</Button>} />
-      )}
-
-      <Seccion id="sec-tags" enfocable titulo={`TAGs (${tagsVigentes.length})`} superficie={!tagsEnTarjetas || sinTags}
-        accion={!sinTags && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} onClick={() => navegar(`/titular/${id}/agregar-tag`)} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar TAG</Button> : undefined}>
-        {sinTags ? (
-          <Box sx={{ ...FILA, justifyContent: 'space-between', py: 2 }}>
-            <Typography sx={{ color: 'text.secondary' }}>Sin TAG: no se cobra hasta que tenga uno.</Typography>
-            {activo && <Button variant="contained" data-accion-principal onClick={() => navegar(`/titular/${id}/agregar-tag`)}>Agregar TAG</Button>}
-          </Box>
-        ) : (
-          tagsEnTarjetas ? (
-            <ListaDeTarjetas etiqueta="TAGs del titular">
-              {tagsVigentes.map((t) => (
-                <TarjetaDeLista
-                  key={t.id}
-                  titulo={t.numero}
-                  nota={reemplazaA(t) ?? undefined}
-                  indicadores={<><EstadoCobranza estado={t.estadoCobranza} suspension={t.suspension} sinCobro={t.sinCobro} /><EstadoAdministrativo estado={t.estadoAdmin} /></>}
-                  extra={
-                    // Spec 008 (D-7): un TAG cubierto no lleva tira (vive en la cuota de la casa); su pagado es el de la casa.
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                      {t.cubiertoPorCasa ? <CubiertoPorCasa /> : <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} suspension={t.suspension} />}
-                      <span>{t.pagadoHasta ? `Pagado hasta ${formatoMes(t.pagadoHasta)}` : 'Sin pagos'}</span>
-                    </Box>
-                  }
-                  pares={[
-                    ...(t.vehiculo ? [['Vehículo', t.vehiculo.descripcion] as [string, string]] : []),
-                    // UX-W2-3: con 0 meses dice "Sin atraso", no "Al corriente", que chocaría con la píldora "Por vencer".
-                    ['Atraso', t.mesesAtraso > 0 ? `${t.mesesAtraso} ${t.mesesAtraso === 1 ? 'mes' : 'meses'} de atraso` : 'Sin atraso'],
-                    ...(t.adeudoPrevio && !t.cubiertoPorCasa ? [['Adeudo anterior', formatoAdeudo(t.adeudoPrevio)] as [string, string]] : []),
-                    ['Próxima carga', entraEnLaCarga(t) ? 'Entra en la carga' : 'Sale de la carga'],
-                  ]}
-                  acciones={accionesDe(t)}
-                />
-              ))}
-            </ListaDeTarjetas>
-          ) : (
-          <Table aria-label="TAGs del titular" sx={{ '& .MuiTableCell-root': { px: 2 }, '& .MuiTableCell-root:not(:nth-of-type(2)):not(:nth-of-type(3))': { whiteSpace: 'nowrap' } }}>
-            <TableHead>
-              <TableRow>
-                <TableCell>TAG</TableCell>
-                <TableCell>Vehículo</TableCell>
-                <TableCell>Estado</TableCell>
-                <TableCell>Pagado hasta</TableCell>
-                <TableCell>Atraso</TableCell>
-                <TableCell>Próxima carga</TableCell>
-                <TableCell>Acciones</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {tagsVigentes.map((t) => (
-                <TableRow key={t.id} sx={{ height: 48 }}>
-                  <TableCell sx={MONO}>
-                    {t.numero}
-                    {reemplazaA(t) && <Box component="span" sx={{ display: 'block', fontSize: 12, lineHeight: '16px', color: 'text.secondary', fontFamily: (tema) => tema.typography.fontFamily }}>{reemplazaA(t)}</Box>}
-                  </TableCell>
-                  <TableCell>{t.vehiculo?.descripcion}</TableCell>
-                  <TableCell>
-                    <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-                      <EstadoCobranza estado={t.estadoCobranza} suspension={t.suspension} sinCobro={t.sinCobro} />
-                      <EstadoAdministrativo estado={t.estadoAdmin} />
-                    </Box>
-                  </TableCell>
-                  <TableCell>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                      <span>{t.pagadoHasta ? formatoMes(t.pagadoHasta) : 'Sin pagos'}</span>
-                      {t.cubiertoPorCasa ? <CubiertoPorCasa /> : <TiraDeMeses pagadoHasta={t.pagadoHasta} hoy={hoy} estado={t.estadoCobranza} suspension={t.suspension} />}
-                    </Box>
-                    {/* SPEC 005 (R-7): lo que debía al dejar de cobrarse; solo se ve. Tinta normal, sin color de cobranza. Cubierto: no (P-15). */}
-                    {t.adeudoPrevio && !t.cubiertoPorCasa && (
-                      <Box sx={{ fontSize: 13, lineHeight: '18px', mt: 0.5, whiteSpace: 'nowrap' }}>
-                        <Box component="span" sx={{ color: 'text.secondary' }}>Adeudo anterior:</Box> {formatoAdeudo(t.adeudoPrevio)}
-                      </Box>
-                    )}
-                  </TableCell>
-                  <TableCell>{t.mesesAtraso > 0 ? `${t.mesesAtraso} ${t.mesesAtraso === 1 ? 'mes' : 'meses'}` : 'Sin atraso'}</TableCell>
-                  <TableCell>{entraEnLaCarga(t) ? 'Entra en la carga' : 'Sale de la carga'}</TableCell>
-                  <TableCell>
-                    <Box sx={{ display: 'flex', gap: 1 }}>
-                      {accionesDe(t).map((a) => (
-                        <Button key={a.etiqueta} variant="text" size="small" color={a.peligro ? 'error' : 'primary'} aria-label={a.nombre} onClick={a.onClick}>{a.etiqueta}</Button>
-                      ))}
-                    </Box>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          )
-        )}
-      </Seccion>
-
-      {tagsDeBaja.length > 0 && <TagsDadosDeBaja tags={tagsDeBaja} enTarjetas={tagsEnTarjetas} onReactivar={supervisa && activo ? (t) => setAccion({ tag: t, tipo: 'reactivar' }) : undefined} />}
-
-      {f.tags.some((t) => t.estadoAdmin === 'pendiente_activar') && (
-        <Box role="note" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
-          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} quedó pendiente de activar antes de que la reposición dejara el TAG nuevo activo al cobrar. Un supervisor lo resuelve a mano. Hasta entonces queda fuera de la carga al panel.
-          </Typography>
-          {supervisa && activo && f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => (
-            <Button key={t.id} variant="outlined" size="small" onClick={() => setAccion({ tag: t, tipo: 'activar' })} aria-label={`Activar el TAG ${t.numero}`}>Activar</Button>
-          ))}
-        </Box>
-      )}
-
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: f.datosFiscales.length > 0 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)' }, gap: 'inherit', alignItems: 'start' }}>
       <Seccion id="sec-tickets" titulo="Últimos tickets" superficie={!bajoSm || f.ultimosTickets.length === 0}>
         {f.ultimosTickets.length === 0 ? (
           <Box sx={FILA}><Typography sx={{ color: 'text.secondary' }}>Todavía no hay tickets.</Typography></Box>
@@ -454,28 +488,21 @@ export function FichaTitular() {
               ))}
             </ListaDeTarjetas>
           ) : (
-          <Table aria-label="Últimos tickets">
-            <TableHead>
-              <TableRow>
-                <TableCell>Folio</TableCell>
-                <TableCell>Fecha</TableCell>
-                <TableCell align="right">Total</TableCell>
-                <TableCell>Estado</TableCell>
-                <TableCell>Acciones</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {f.ultimosTickets.map((t) => (
-                <TableRow key={t.id}>
-                  <TableCell sx={MONO}>{t.folio ?? 'En espera'}</TableCell>
-                  <TableCell>{formatoFechaHora(t.creadoEn)}</TableCell>
-                  <TableCell align="right" sx={MONO}>{formatoMoneda(t.totalCentavos)}</TableCell>
-                  <TableCell>{t.estado === 'vigente' ? 'Vigente' : t.estado === 'anulado' ? 'ANULADO' : t.estado}</TableCell>
-                  <TableCell>{t.folio !== null && <Button variant="text" size="small" aria-label={`Ver ticket ${t.folio}`} onClick={() => navegar(`/ticket/${t.id}`)}>Ver ticket</Button>}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          // UX-3 (frame 02): renglón compacto "folio · fecha" | total | Ver, para que quepa en un tercio de la ficha.
+          <Box component="ul" aria-label="Últimos tickets" sx={{ m: 0, p: 0, listStyle: 'none' }}>
+            {f.ultimosTickets.map((t) => (
+              <Box key={t.id} component="li" sx={{ ...FILA, pr: 2, justifyContent: 'space-between' }}>
+                <Box component="span" sx={{ minWidth: 0 }}>
+                  <Box component="span" sx={MONO}>{t.folio ?? 'En espera'}</Box> · {formatoFechaHora(t.creadoEn)}
+                  {t.estado !== 'vigente' && <Box component="span" sx={{ fontWeight: 700 }}> · {t.estado === 'anulado' ? 'ANULADO' : t.estado}</Box>}
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+                  <Box component="span" sx={MONO}>{formatoMoneda(t.totalCentavos)}</Box>
+                  {t.folio !== null && <Button variant="text" size="small" aria-label={`Ver ticket ${t.folio}`} onClick={() => navegar(`/ticket/${t.id}`)} sx={{ minWidth: 0 }}>Ver</Button>}
+                </Box>
+              </Box>
+            ))}
+          </Box>
           )
         )}
       </Seccion>
@@ -495,6 +522,14 @@ export function FichaTitular() {
       )}
       </Box>
       </Box>
+      )}
+      {suspension?.tipo === 'solicitar' && (
+        <DialogoSolicitarSuspension objetivo={{ tipo: 'tag', id: suspension.tag.id, numero: suspension.tag.numero, pagadoHasta: suspension.tag.pagadoHasta }} periodoEnCurso={hoy}
+          onCerrar={() => setSuspension(null)} onEnviada={() => { setSuspension(null); enfocarSolicitar(suspension.tag.id) }} />
+      )}
+      {suspension?.tipo === 'reanudar' && suspension.tag.suspendido && (
+        <DialogoReanudar objetivo={{ tipo: 'tag', id: suspension.tag.id, numero: suspension.tag.numero, pagadoHasta: suspension.tag.pagadoHasta }} desde={suspension.tag.suspendido.desde}
+          periodoEnCurso={hoy} titularId={id} onCerrar={() => setSuspension(null)} />
       )}
       {typeof accion === 'object' && accion !== null && (
         <DialogoMotivo

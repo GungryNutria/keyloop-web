@@ -17,14 +17,18 @@ import { exigir, type SesionVista } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { claveCierre, claveGastos } from '../corte/datos'
 import type { TicketDetalle } from '../titular/datos'
+import { ErrorDeApi } from '../../api/errores'
+import { avisoDeResolucion, decisionDeReembolso, errorDeMonto } from '../../lib/suspension'
+import { AlAprobar, DatosDeSuspension, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
 import { claveSolicitudes, hace, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const marco = { display: 'inline-flex', alignItems: 'center', gap: 0.5, minHeight: 24, px: 1.5, border: 1, borderColor: 'text.secondary', borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', alignSelf: 'flex-start' } as const
 
 /** Título por tipo: el `switch` es exhaustivo, así que un tipo nuevo del contrato no compila hasta tener su texto. */
-function titulo(s: Solicitud, total?: number): string {
+function titulo(s: Solicitud, total?: number, conSugerido = false): string {
   switch (s.tipo) {
+    case 'suspension': return tituloDeSuspension(s, conSugerido)
     case 'anulacion': return `Anulación del ticket ${s.ticketFolio ?? ''}${total !== undefined ? ` · ${formatoMoneda(total)}` : ''}`
     case 'activacion_reposicion': return `Activación del TAG repuesto ${s.tagNumero ?? ''}`
     case 'gasto_cancelacion': return `Cancelación del gasto ${s.gasto?.folio ?? ''}${s.gasto ? ` · ${formatoMoneda(s.gasto.montoCentavos)}` : ''}`
@@ -120,19 +124,20 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
                 sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, p: 2, cursor: 'pointer', borderLeft: 3, borderColor: s.id === actual?.id ? 'primary.main' : 'transparent', bgcolor: s.id === actual?.id ? 'action.selected' : 'transparent' }}
               >
                 <Box>
-                  <Typography sx={{ fontWeight: 700 }}>{titulo(s, t?.totalCentavos)}</Typography>
+                  <Typography sx={{ fontWeight: 700 }}>{titulo(s, t?.totalCentavos, true)}</Typography>
                   <Typography variant="body2" color="text.secondary">
                     {s.tipo === 'descuento_libre' ? 'Cobró' : 'Pidió'} {s.solicitadaPor.nombre} · {hace(s.creadaEn)}
                     {s.tipo === 'cierre_ajuste' && s.cierreAjuste && <> · {saldosDelAjuste(s.cierreAjuste)}</>}
                     {(s.tipo === 'anulacion' || s.tipo === 'gasto_cancelacion' || s.tipo === 'cierre_ajuste') && <> · Motivo: {s.motivo}</>}
                     {nombreDe(t) && s.tipo !== 'activacion_reposicion' && <> · {nombreDe(t)}</>}
-                    {s.tipo === 'descuento_libre' && <> · Justificación: {s.motivo}</>}
+                    {s.tipo === 'suspension' && s.suspension?.titularNombre && <> · {s.suspension.titularNombre}</>}
+                    {(s.tipo === 'descuento_libre' || s.tipo === 'suspension') && <> · Justificación: {s.motivo}</>}
                   </Typography>
                   {s.tipo === 'gasto_cancelacion' && s.gasto && <Typography variant="body2" color="text.secondary">{s.gasto.concepto}</Typography>}
                 </Box>
                 <Box sx={{ display: 'grid', gap: 1, justifyItems: 'end', alignSelf: 'flex-start' }}>
                   {noAutoriza(s)
-                    ? <Box component="span" sx={marco}>Lo autoriza el administrador</Box>
+                    ? <Box component="span" sx={marco}>{s.tipo === 'suspension' ? 'Lo autoriza otra persona' : 'Lo autoriza el administrador'}</Box>
                     : <Box component="span" sx={marco}><ScheduleIcon sx={{ fontSize: 14 }} aria-hidden="true" /> POR AUTORIZAR</Box>}
                   {anulado(s) && <Box component="span" sx={{ ...marco, borderColor: 'error.main', color: 'error.main' }}>TICKET ANULADO</Box>}
                 </Box>
@@ -141,15 +146,21 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
           })}
         </Box>
       </Box>
-      {actual && <Detalle key={actual.id} s={actual} ticket={tickets.get(actual.ticketId ?? '')} ajena={noAutoriza(actual)} onResuelta={() => caja.current?.focus()} />}
+      {actual && <Detalle key={actual.id} s={actual} ticket={tickets.get(actual.ticketId ?? '')} ajena={noAutoriza(actual)} onResuelta={() => caja.current?.focus()} onReleer={() => void lista.refetch()} />}
     </Box>
   )
 }
 
-function Detalle({ s, ticket, ajena, onResuelta }: { s: Solicitud; ticket?: TicketDetalle; ajena: boolean; onResuelta: () => void }) {
+function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; ticket?: TicketDetalle; ajena: boolean; onResuelta: () => void; onReleer: () => void }) {
   const clientes = useQueryClient()
   const avisar = useAviso()
   const [motivo, setMotivo] = useState('')
+  // Spec 019 (UX-6): la decisión del reembolso; aprobar la manda SIEMPRE (monto 0 = sin reembolso).
+  const sugerido = s.suspension?.sugerido?.centavos ?? 0
+  const [decision, setDecision] = useDecisionReembolso(sugerido)
+  const [intento, setIntento] = useState(false)
+  const errorMonto = s.tipo === 'suspension' && decision.reembolsar && intento ? errorDeMonto(decision.monto, sugerido) : null
+  const montoAprobado = decision.reembolsar ? decision.monto ?? 0 : 0
   const resolver = {
     onSuccess: () => {
       void clientes.invalidateQueries({ queryKey: claveSolicitudes })
@@ -157,23 +168,46 @@ function Detalle({ s, ticket, ajena, onResuelta }: { s: Solicitud; ticket?: Tick
       void clientes.invalidateQueries({ queryKey: ['ticket'] })
       void clientes.invalidateQueries({ queryKey: claveGastos })
       void clientes.invalidateQueries({ queryKey: claveCierre })
+      void clientes.invalidateQueries({ queryKey: ['unidad'] })
+      void clientes.invalidateQueries({ queryKey: ['busqueda'] })
       onResuelta()
     },
   }
   const aprobar = useMutation({
-    mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/aprobar', { params: { path: { id: s.id } }, body: {} })),
+    mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/aprobar', {
+      params: { path: { id: s.id } },
+      body: s.tipo === 'suspension' ? { reembolso: decisionDeReembolso({ ...decision, sugerido }) } : {},
+    })),
     onSuccess: () => {
       resolver.onSuccess()
       if (s.tipo === 'gasto_cancelacion' && s.gasto) avisar(`Gasto ${s.gasto.folio} cancelado.`)
+      if (s.tipo === 'suspension') avisar(avisoDeResolucion({ aprobada: true, montoCentavos: montoAprobado, metodo: decision.metodo }))
+    },
+    // 409 SUGERIDO_CAMBIO: el sugerido se recalculó; se relee la bandeja y la decisión arranca con el nuevo.
+    onError: (e) => { if (e instanceof ErrorDeApi && e.error.codigo === 'SUGERIDO_CAMBIO') onReleer() },
+  })
+  const rechazar = useMutation({
+    mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/rechazar', { params: { path: { id: s.id } }, body: { motivo: motivo.trim() } })),
+    onSuccess: () => {
+      resolver.onSuccess()
+      if (s.tipo === 'suspension') avisar(avisoDeResolucion({ aprobada: false, montoCentavos: 0 }))
     },
   })
-  const rechazar = useMutation({ mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/rechazar', { params: { path: { id: s.id } }, body: { motivo: motivo.trim() } })), ...resolver })
+  const alAprobar = () => {
+    if (s.tipo === 'suspension' && decision.reembolsar) {
+      setIntento(true)
+      if (errorDeMonto(decision.monto, sugerido)) { document.getElementById('monto-reembolso')?.focus(); return }
+    }
+    aprobar.mutate()
+  }
+  const textoAprobar = s.tipo !== 'suspension' ? 'Aprobar' : montoAprobado > 0 && decision.reembolsar ? `Aprobar y reembolsar ${formatoMoneda(montoAprobado)}` : 'Aprobar sin reembolso'
   const error = mensajeDe(aprobar.error) ?? mensajeDe(rechazar.error)
   const ocupado = aprobar.isPending || rechazar.isPending
 
   return (
     <Box component="section" aria-label="Detalle de la solicitud" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 4 }}>
       <Typography variant="h2" component="h2" sx={{ fontSize: 22, fontWeight: 700, mb: 2 }}>{titulo(s)}</Typography>
+      {s.tipo === 'suspension' && <DatosDeSuspension s={s} />}
       {s.tipo === 'anulacion' && ticket && (
         <>
           <Typography>Folio {s.ticketFolio} · {nombreDe(ticket)} · {formatoMoneda(ticket.totalCentavos)} · {formatoFechaHora(ticket.fecha)}</Typography>
@@ -196,7 +230,7 @@ function Detalle({ s, ticket, ajena, onResuelta }: { s: Solicitud; ticket?: Tick
         <Typography>{s.gasto.concepto} · <span style={MONO}>{formatoMoneda(s.gasto.montoCentavos)}</span></Typography>
       )}
       {s.tipo === 'cierre_ajuste' && s.cierreAjuste && <Typography>{saldosDelAjuste(s.cierreAjuste)}</Typography>}
-      {s.tipo !== 'descuento_libre' && (
+      {s.tipo !== 'descuento_libre' && s.tipo !== 'suspension' && (
         <>
           <Typography>Motivo: {s.motivo}</Typography>
           <Typography>Pidió {s.solicitadaPor.nombre} {hace(s.creadaEn)}</Typography>
@@ -208,13 +242,16 @@ function Detalle({ s, ticket, ajena, onResuelta }: { s: Solicitud; ticket?: Tick
         {s.tipo === 'descuento_libre' && 'Al aprobar: queda revisado. Al rechazar: el cobro no cambia y queda como reporte rechazado.'}
       </Typography>
       {ajena ? (
-        <Typography role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, p: 2 }}>Lo autoriza el administrador: nadie autoriza lo que pidió o lo que cobró.</Typography>
+        <Typography role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, p: 2 }}>
+          {s.tipo === 'suspension' ? 'Lo autoriza otra persona: nadie aprueba lo que pidió.' : 'Lo autoriza el administrador: nadie autoriza lo que pidió o lo que cobró.'}
+        </Typography>
       ) : (
         <>
+          {s.tipo === 'suspension' && <AlAprobar s={s} d={decision} onCambio={setDecision} errorMonto={errorMonto} />}
           <Box sx={{ display: 'flex', gap: 3, mb: 3, alignItems: 'center', flexWrap: 'wrap' }}>
             {s.tipo === 'activacion_reposicion'
               ? <Typography>Se resuelve desde la ficha del TAG (Activar)</Typography>
-              : <Button id="aprobar-solicitud" variant="contained" disabled={ocupado} onClick={() => aprobar.mutate()} sx={{ gap: 2 }}>Aprobar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>}
+              : <Button id="aprobar-solicitud" variant="contained" disabled={ocupado} onClick={alAprobar} sx={{ gap: 2 }}>{textoAprobar} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>}
             <Button variant="outlined" color="error" disabled={ocupado} onClick={() => document.getElementById('rechazo-motivo')?.focus()} sx={{ gap: 2 }}>Rechazar <Tecla>R</Tecla></Button>
           </Box>
           <Campo etiqueta="Rechazar siempre pide motivo" id="rechazo-motivo" multiline minRows={2} placeholder="Por qué se rechaza" value={motivo} onChange={(e) => setMotivo(e.target.value)} />

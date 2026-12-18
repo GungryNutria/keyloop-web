@@ -19,6 +19,7 @@ function filasDe(d: CierreDia, c: Cierre): Fila[] {
     { concepto: 'Saldo inicial', sub: origenDelSaldo(d, true), valor: formatoMoneda(d.saldoInicial?.centavos ?? 0) },
     { operador: '+', concepto: 'Efectivo cobrado', valor: formatoMoneda(d.efectivoCobradoCentavos) },
     { operador: '−', concepto: 'Gastos en efectivo', valor: formatoMoneda(d.gastosEfectivoCentavos) },
+    { operador: '−', concepto: 'Reembolsos en efectivo', valor: formatoMoneda(d.reembolsosEfectivoCentavos) },
     { operador: '=', concepto: 'Esperado en caja', valor: formatoMoneda(d.esperadoCentavos ?? 0), total: true },
     { concepto: 'Contado', valor: formatoMoneda(c.contadoCentavos) },
     { concepto: 'Diferencia', valor: dif.tipo === 'cuadra' ? <Cuadra /> : dif.tipo === 'vacia' ? '—' : <b>{dif.texto}</b> },

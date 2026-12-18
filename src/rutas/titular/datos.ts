@@ -30,9 +30,9 @@ export const useHistorial = (id: string, tipo: Filtro, pagina: number) =>
 export const useTicket = (id: string) =>
   useQuery({ queryKey: ['ticket', id], queryFn: () => exigir(api.GET('/api/v1/tickets/{id}', { params: { path: { id } } })) })
 
-/** Entra a la carga al panel: activo y en OK, AVISAR o MOROSO (plan.md, estado de cobranza). */
+/** Entra a la carga al panel: activo, en OK, AVISAR o MOROSO (plan.md, estado de cobranza) y sin suspensión vigente (spec 019, R-2). */
 export const entraEnLaCarga = (t: TagVista) =>
-  t.estadoAdmin === 'activo' && (t.estadoCobranza === 'OK' || t.estadoCobranza === 'AVISAR' || t.estadoCobranza === 'MOROSO')
+  t.estadoAdmin === 'activo' && !t.suspendido?.vigente && (t.estadoCobranza === 'OK' || t.estadoCobranza === 'AVISAR' || t.estadoCobranza === 'MOROSO')
 
 export const TIPO_TITULAR: Record<Ficha['tipo'], string> = {
   residente: 'Residente',

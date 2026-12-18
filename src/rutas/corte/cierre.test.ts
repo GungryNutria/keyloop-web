@@ -9,7 +9,7 @@ import {
 const abierto: CierreDia = {
   fecha: '2026-12-14', hoy: '2026-12-14', estado: 'abierto', requiereSaldoInicial: false,
   saldoInicial: { centavos: 421530, origen: 'arrastre', desdeCierre: '2026-12-13', diasSinCerrar: [] },
-  efectivoCobradoCentavos: 685000, gastosEfectivoCentavos: 232550, esperadoCentavos: 873980, ticketsEfectivo: 9, gastosRegistrados: 3, gastosCancelados: 1,
+  efectivoCobradoCentavos: 685000, gastosEfectivoCentavos: 232550, reembolsosEfectivoCentavos: 0, reembolsos: [], esperadoCentavos: 873980, ticketsEfectivo: 9, gastosRegistrados: 3, gastosCancelados: 1,
   cierre: null, movimientosPosteriores: [], efectoPosteriorCentavos: 0, saldoConMovimientosCentavos: null, ajustePendiente: null, esUltimoCierre: false,
   ultimoCierreFecha: '2026-12-13', primerCierreFecha: '2026-10-01',
 }
@@ -24,6 +24,9 @@ describe('esperado y saldo (D-1, D-14)', () => {
     expect(esperadoDe(primero, null)).toBeNull()
     expect(esperadoDe(primero, 0)).toBe(452450)
     expect(esperadoDe(primero, 10000)).toBe(462450)
+  })
+  it('spec 019: en el primer cierre los reembolsos en efectivo también restan del esperado', () => {
+    expect(esperadoDe({ ...primero, reembolsosEfectivoCentavos: 120000 }, 0)).toBe(332450)
   })
   it('sin saldo inicial fuera del primer cierre (día anterior al primero) no hay esperado', () => {
     expect(esperadoDe({ ...primero, requiereSaldoInicial: false, estado: 'fueraDeOrden' }, 500)).toBeNull()
@@ -107,6 +110,10 @@ describe('cifrasQueCambiaron (D-11)', () => {
     const despues = { ...abierto, efectivoCobradoCentavos: 715000, ticketsEfectivo: 10, esperadoCentavos: 903980 }
     expect(cifrasQueCambiaron(abierto, despues)).toEqual(['efectivo', 'esperado'])
     expect(cifrasQueCambiaron(abierto, abierto)).toEqual([])
+  })
+  it('spec 019: un reembolso aprobado mientras se cuenta marca su fila', () => {
+    const despues = { ...abierto, reembolsosEfectivoCentavos: 120000, esperadoCentavos: 753980 }
+    expect(cifrasQueCambiaron(abierto, despues)).toEqual(['reembolsos', 'esperado'])
   })
   it('en el primer cierre (esperado nulo en la API) también marca el esperado que se ve', () => {
     const despues = { ...primero, efectivoCobradoCentavos: 715000 }

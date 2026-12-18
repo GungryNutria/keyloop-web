@@ -372,6 +372,22 @@ export interface paths {
         patch: operations["UnidadesController_editar_v1"];
         trace?: never;
     };
+    "/api/v1/unidades/{id}/estado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UnidadesController_estado_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titulares": {
         parameters: {
             query?: never;
@@ -734,6 +750,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["AnulacionController_solicitar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tags/{id}/solicitar-suspension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SuspensionTagController_solicitar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/unidades/{id}/solicitar-suspension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SuspensionCasaController_solicitar_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1596,6 +1644,11 @@ export interface components {
             hasta: string;
             meses: number;
         };
+        SuspendidoDto: {
+            desde: string;
+            vigente: boolean;
+            adeudoPrevio: components["schemas"]["AdeudoPrevioDto"] | null;
+        };
         TagVistaDto: {
             id: string;
             numero: string;
@@ -1616,6 +1669,7 @@ export interface components {
             reemplazaA: components["schemas"]["TagRelacionadoDto"] | null;
             reemplazadoPor: components["schemas"]["TagRelacionadoDto"] | null;
             adeudoPrevio: components["schemas"]["AdeudoPrevioDto"] | null;
+            suspendido: components["schemas"]["SuspendidoDto"] | null;
             cubiertoPorCasa?: boolean;
         };
         TitularEnUnidadDto: {
@@ -1634,6 +1688,7 @@ export interface components {
             /** @enum {string|null} */
             suspension: "MOROSO" | "SUSPENDIDO" | null;
             mesesAtraso: number;
+            suspendido: components["schemas"]["SuspendidoDto"] | null;
         };
         UnidadFichaDto: {
             id: string;
@@ -1643,6 +1698,12 @@ export interface components {
             interior: string;
             titulares: components["schemas"]["TitularEnUnidadDto"][];
             casa?: components["schemas"]["CasaVistaDto"];
+        };
+        CambiarEstadoUnidadDto: {
+            /** @enum {string} */
+            accion: "suspender" | "reanudar";
+            motivo?: string;
+            desde?: string;
         };
         EditarUnidadDto: {
             /** Format: uuid */
@@ -1839,8 +1900,9 @@ export interface components {
         };
         CambiarEstadoTagDto: {
             /** @enum {string} */
-            accion: "cancelar" | "activar" | "reactivar";
+            accion: "cancelar" | "activar" | "reactivar" | "suspender" | "reanudar";
             motivo?: string;
+            desde?: string;
         };
         HistorialTagDto: {
             en: string;
@@ -1880,7 +1942,7 @@ export interface components {
             tagId: string;
             numero: string;
             /** @enum {string} */
-            motivo: "SIN_COBRO" | "CANCELADO" | "PENDIENTE_ACTIVAR" | "CUBIERTO_POR_CASA";
+            motivo: "SUSPENDIDO" | "SIN_COBRO" | "CANCELADO" | "PENDIENTE_ACTIVAR" | "CUBIERTO_POR_CASA";
         };
         VehiculoCubiertoDto: {
             id: string;
@@ -2164,7 +2226,7 @@ export interface components {
         };
         ResultadoBusquedaDto: {
             /** @enum {string} */
-            tipo: "titular" | "ticket" | "unidad" | "vehiculo" | "tag" | "marbete";
+            tipo: "titular" | "ticket" | "unidad" | "tag" | "vehiculo" | "marbete";
             id: string;
             titulo: string;
             coincide: string;
@@ -2176,6 +2238,7 @@ export interface components {
             numeroDeTags: number;
             tagsEnSuspender: number;
             tagsMorosos: number;
+            tagsSuspendidos: number;
         };
         RespuestaBusquedaDto: {
             resultados: components["schemas"]["ResultadoBusquedaDto"][];
@@ -2195,6 +2258,33 @@ export interface components {
         SolicitudCreadaDto: {
             solicitudId: string;
             regresos: components["schemas"]["RegresoDto"][];
+        };
+        SolicitarSuspensionDto: {
+            motivo?: string;
+        };
+        DesgloseReembolsoDto: {
+            ticketId: string;
+            folio: number | null;
+            en: string;
+            /** @enum {string} */
+            tipo: "ciclo" | "mensual" | "anual" | "cuota_unidad";
+            desde: string;
+            hasta: string;
+            meses: number;
+            porMesCentavos: number;
+            subtotalCentavos: number;
+        };
+        SugeridoReembolsoDto: {
+            desde: string | null;
+            hasta: string | null;
+            meses: number;
+            mesesSinTicket: number;
+            centavos: number;
+            desglose: components["schemas"]["DesgloseReembolsoDto"][];
+        };
+        SuspensionSolicitadaDto: {
+            solicitudId: string;
+            sugerido: components["schemas"]["SugeridoReembolsoDto"];
         };
         DescuentoTagSolicitudDto: {
             tagId: string;
@@ -2220,6 +2310,31 @@ export interface components {
             saldoCalculadoCentavos: number;
             ajusteCentavos: number;
         };
+        SuspensionSolicitudDto: {
+            /** @enum {string} */
+            objetivo: "tag" | "casa";
+            tagId: string | null;
+            tagNumero: string | null;
+            unidadId: string | null;
+            unidadClave: string | null;
+            titularId: string | null;
+            titularNombre: string | null;
+            pagadoHasta: string | null;
+            periodoEnCurso: string;
+            sugerido: components["schemas"]["SugeridoReembolsoDto"] | null;
+        };
+        ReembolsoSolicitudDto: {
+            id: string;
+            montoCentavos: number;
+            sugeridoCentavos: number;
+            /** @enum {string} */
+            metodo: "efectivo" | "transferencia";
+            ticketIds: string[];
+            desde: string;
+            hasta: string;
+            meses: number;
+            en: string;
+        };
         PersonaDto: {
             id: string;
             nombre: string;
@@ -2227,7 +2342,7 @@ export interface components {
         SolicitudDto: {
             id: string;
             /** @enum {string} */
-            tipo: "activacion_reposicion" | "descuento_libre" | "anulacion" | "gasto_cancelacion" | "cierre_ajuste";
+            tipo: "suspension" | "activacion_reposicion" | "descuento_libre" | "anulacion" | "gasto_cancelacion" | "cierre_ajuste";
             /** @enum {string} */
             estado: "pendiente" | "rechazada" | "aprobada";
             ticketId: string | null;
@@ -2239,6 +2354,8 @@ export interface components {
             descuento: components["schemas"]["DescuentoSolicitudDto"] | null;
             gasto: components["schemas"]["GastoSolicitudDto"] | null;
             cierreAjuste: components["schemas"]["CierreAjusteSolicitudDto"] | null;
+            suspension: components["schemas"]["SuspensionSolicitudDto"] | null;
+            reembolso: components["schemas"]["ReembolsoSolicitudDto"] | null;
             motivo: string;
             solicitadaPor: components["schemas"]["PersonaDto"];
             resueltaPor: components["schemas"]["PersonaDto"] | null;
@@ -2252,8 +2369,15 @@ export interface components {
             items: components["schemas"]["SolicitudDto"][];
             pendientes: number;
         };
+        ReembolsoAprobarDto: {
+            montoCentavos: number;
+            /** @enum {string} */
+            metodo?: "efectivo" | "transferencia";
+            sugeridoCentavos: number;
+        };
         AprobarDto: {
             credenciales?: Record<string, never>;
+            reembolso?: components["schemas"]["ReembolsoAprobarDto"];
         };
         RechazarDto: {
             motivo?: string;
@@ -2605,6 +2729,7 @@ export interface components {
             fecha: string;
             efectivoCentavos: number;
             gastosCentavos: number;
+            reembolsosCentavos?: number;
             netoCentavos: number;
         };
         SaldoInicialDto: {
@@ -2613,6 +2738,18 @@ export interface components {
             origen: "captura" | "arrastre";
             desdeCierre: string | null;
             diasSinCerrar: components["schemas"]["DiaSinCerrarDto"][];
+        };
+        ReembolsoDelDiaDto: {
+            id: string;
+            en: string;
+            hora: string;
+            concepto: string;
+            titularNombre: string | null;
+            autorizoPor: components["schemas"]["PersonaDto"];
+            /** @enum {string} */
+            metodo: "efectivo" | "transferencia";
+            montoCentavos: number;
+            ticketFolios: number[];
         };
         AjusteAplicadoDto: {
             motivo: string;
@@ -2639,7 +2776,7 @@ export interface components {
             tipo: "ticket_anulado" | "ticket_cobrado" | "gasto_cancelado";
             folio: number | null;
             /** @enum {string|null} */
-            metodo: "efectivo" | "tarjeta" | "transferencia" | null;
+            metodo: "efectivo" | "transferencia" | "tarjeta" | null;
             montoCentavos: number;
             en: string;
             hora: string;
@@ -2660,6 +2797,8 @@ export interface components {
             saldoInicial: components["schemas"]["SaldoInicialDto"] | null;
             efectivoCobradoCentavos: number;
             gastosEfectivoCentavos: number;
+            reembolsosEfectivoCentavos: number;
+            reembolsos: components["schemas"]["ReembolsoDelDiaDto"][];
             esperadoCentavos: number | null;
             ticketsEfectivo: number;
             gastosRegistrados: number;
@@ -2687,12 +2826,22 @@ export interface components {
         };
         FilaResultadoDto: {
             /** @enum {string} */
-            etiqueta: "efectivo" | "tarjeta" | "transferencia";
+            etiqueta: "efectivo" | "transferencia" | "tarjeta";
             valores: number[];
             total: number;
         };
+        ReembolsoMetodoDto: {
+            /** @enum {string} */
+            metodo: "efectivo" | "transferencia";
+            centavos: number;
+        };
+        ReembolsosResultadoDto: {
+            totalCentavos: number;
+            porMetodo: components["schemas"]["ReembolsoMetodoDto"][];
+        };
         TablaResultadosDto: {
             filas: components["schemas"]["FilaResultadoDto"][];
+            reembolsos?: components["schemas"]["ReembolsosResultadoDto"];
             totalesColumna: number[];
             granTotal: number;
         };
@@ -2703,7 +2852,7 @@ export interface components {
         };
         SegmentoPagoDto: {
             /** @enum {string} */
-            metodo: "efectivo" | "tarjeta" | "transferencia";
+            metodo: "efectivo" | "transferencia" | "tarjeta";
             centavos: number;
             porcentajeDecimas: number | null;
         };
@@ -2723,6 +2872,7 @@ export interface components {
             saldoInicialCentavos: number;
             efectivoCobradoCentavos: number;
             gastosEfectivoCentavos: number;
+            reembolsosEfectivoCentavos?: number;
             retiroBancoCentavos: number;
             saldoCalculadoCentavos: number;
             ajusteSaldoCentavos: number;
@@ -2800,7 +2950,7 @@ export interface components {
             mtdDesde: string;
             ytdDesde: string;
             datosDesde: string | null;
-            metodos: ("efectivo" | "tarjeta" | "transferencia")[];
+            metodos: ("efectivo" | "transferencia" | "tarjeta")[];
             resultados: components["schemas"]["ResultadosDto"];
             formaDePago: components["schemas"]["FormaDePagoDto"];
             efectivoEnCaja: components["schemas"]["EfectivoEnCajaDto"] | null;
@@ -2808,6 +2958,7 @@ export interface components {
             recaudacionDiaria: components["schemas"]["RecaudacionDiariaDto"];
             gastosYtdPorMes: components["schemas"]["GastosYtdDto"];
             gastosDelDia: components["schemas"]["GastosDelDiaDto"];
+            reembolsosDelDia: components["schemas"]["ReembolsoDelDiaDto"][];
         };
         CorrerProyeccionDto: {
             /** @enum {string} */
@@ -2815,7 +2966,7 @@ export interface components {
         };
         SegmentoRepartoDto: {
             /** @enum {string} */
-            metodo: "efectivo" | "tarjeta" | "transferencia" | "sin_metodo";
+            metodo: "efectivo" | "transferencia" | "tarjeta" | "sin_metodo";
             porcentajeDecimas: number;
             centavos: number;
         };
@@ -2837,7 +2988,7 @@ export interface components {
         };
         PorcentajeMetodoDto: {
             /** @enum {string} */
-            metodo: "efectivo" | "tarjeta" | "transferencia" | "sin_metodo";
+            metodo: "efectivo" | "transferencia" | "tarjeta" | "sin_metodo";
             porcentajeDecimas: number;
         };
         MezclaProyeccionDto: {
@@ -2852,6 +3003,7 @@ export interface components {
             sin_cobro: number;
             sin_pago: number;
             atraso_2_o_mas: number;
+            suspendido: number;
         };
         ConteosProyeccionDto: {
             alCorriente: number;
@@ -3725,6 +3877,31 @@ export interface operations {
             };
         };
     };
+    UnidadesController_estado_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarEstadoUnidadDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnidadFichaDto"];
+                };
+            };
+        };
+    };
     TitularesController_crear_v1: {
         parameters: {
             query?: never;
@@ -4310,6 +4487,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SolicitudCreadaDto"];
+                };
+            };
+        };
+    };
+    SuspensionTagController_solicitar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SolicitarSuspensionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuspensionSolicitadaDto"];
+                };
+            };
+        };
+    };
+    SuspensionCasaController_solicitar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SolicitarSuspensionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuspensionSolicitadaDto"];
                 };
             };
         };

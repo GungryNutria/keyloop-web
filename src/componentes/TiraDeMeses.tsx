@@ -2,7 +2,7 @@ import Box from '@mui/material/Box'
 import { useTheme } from '@mui/material/styles'
 import { formatoMes } from '../lib/formato'
 import { aIndice, rangoDeMeses, sumarMeses } from '../lib/meses'
-import { etiquetaDeCobranza, type Suspension } from '../lib/estadoCobranza'
+import { etiquetaDeCobranza, type Suspendido, type Suspension } from '../lib/estadoCobranza'
 
 interface Props {
   /** "2026-11" o `null` si nunca ha pagado. */
@@ -15,21 +15,25 @@ interface Props {
   suspension?: Suspension | null
   /** Meses que este ticket va a cobrar. */
   porCobrar?: { desde: string; hasta: string } | null
+  /** Spec 019 (UX-1): la suspensión vigente; sus meses sin pagar (de `desde` al mes en curso) van rayados en violeta y no son atraso. */
+  suspendido?: Suspendido | null
 }
 
 // Tira de meses (DESIGN.md): 12 celdas de 16 x 20, una por mes. Lleno = pagado, marco = mes en curso,
 // color del estado = atraso, rayado = lo que cobra este ticket. Siempre va con su texto "Pagado hasta ...".
-export function TiraDeMeses({ pagadoHasta, hoy, estado, suspension, porCobrar }: Props) {
+export function TiraDeMeses({ pagadoHasta, hoy, estado, suspension, porCobrar, suspendido }: Props) {
   const { palette } = useTheme()
   const fin = [hoy, pagadoHasta, porCobrar?.hasta].filter((m): m is string => !!m).reduce((a, b) => (aIndice(b) > aIndice(a) ? b : a))
   const meses = rangoDeMeses(sumarMeses(fin, -11), fin)
   const atraso = palette.cobranza[etiquetaDeCobranza(estado, suspension).clave]
   const primario = palette.primary.main
+  const violeta = palette.cobranza.suspendido.ink
 
   const celda = (mes: string) => {
     const pagado = pagadoHasta !== null && aIndice(mes) <= aIndice(pagadoHasta)
     const cobra = !!porCobrar && aIndice(mes) >= aIndice(porCobrar.desde) && aIndice(mes) <= aIndice(porCobrar.hasta)
-    const enAtraso = !pagado && !cobra && aIndice(mes) <= aIndice(hoy)
+    const pausado = !pagado && !!suspendido?.desde && aIndice(mes) >= aIndice(suspendido.desde) && aIndice(mes) <= aIndice(hoy)
+    const enAtraso = !pagado && !cobra && !pausado && aIndice(mes) <= aIndice(hoy)
     return (
       <Box
         key={mes}
@@ -43,12 +47,13 @@ export function TiraDeMeses({ pagadoHasta, hoy, estado, suspension, porCobrar }:
           ...(cobra && !pagado
             ? { backgroundImage: `repeating-linear-gradient(135deg, ${primario}66 0 3px, transparent 3px 6px)`, borderColor: primario }
             : {}),
+          ...(pausado ? { backgroundImage: `repeating-linear-gradient(135deg, ${violeta}66 0 3px, transparent 3px 6px)`, borderColor: violeta } : {}),
         }}
       />
     )
   }
 
-  const descripcion = `${pagadoHasta ? `Pagado hasta ${formatoMes(pagadoHasta)}` : 'Sin pagos'}, de ${formatoMes(meses[0]!)} a ${formatoMes(fin)}`
+  const descripcion = `${pagadoHasta ? `Pagado hasta ${formatoMes(pagadoHasta)}` : 'Sin pagos'}${suspendido?.desde ? `, suspendido desde ${formatoMes(suspendido.desde)}` : ''}, de ${formatoMes(meses[0]!)} a ${formatoMes(fin)}`
   return (
     <Box role="img" aria-label={descripcion} sx={{ display: 'inline-flex', gap: '2px', verticalAlign: 'middle' }}>
       {meses.map(celda)}
