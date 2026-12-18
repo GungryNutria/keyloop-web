@@ -68,13 +68,13 @@ test.describe('W-3 · Ficha del supervisor (frames 07 y 08)', () => {
   test('bajas cerradas por omisión; al abrir, Reactivar en el sacado y deshabilitado-pero-enfocable con su porqué en repuesto y anulado', async ({ page }) => {
     const api = await entrar(page)
     await abrirFicha(page, api)
-    // UX-W3-1: sin Sacar ni Reintegrar; Cancelar sigue en los activos.
+    // UX-W3-1: sin Sacar ni Reintegrar; Cancelar sigue en los activos, en su menú ⋮ (spec 019, UX-2).
     await expect(page.getByRole('button', { name: /^(Sacar|Reintegrar)/ })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Cancelar el TAG 10000001' })).toBeVisible()
-    // La ficha no crece por omisión: la sección está cerrada y no hay botones Reactivar en la página.
-    const seccion = page.getByRole('button', { name: 'TAGs dados de baja (3)' })
+    await expect(page.getByRole('button', { name: 'Más acciones del TAG 10000001' })).toBeVisible()
+    // La ficha no crece por omisión: "Dados de baja" va plegado en la cabecera de TAGs (spec 019) y no hay botones Reactivar.
+    const seccion = page.getByRole('button', { name: 'Dados de baja (3)' })
     await expect(seccion).toHaveAttribute('aria-expanded', 'false')
-    expect((await page.locator('section[aria-labelledby="sec-tags-baja"]').boundingBox())!.height).toBeLessThanOrEqual(46)
+    await expect(page.locator('#tags-baja-cuerpo')).toBeHidden()
     await expect(page.getByRole('button', { name: /^Reactivar/ })).toHaveCount(0)
     await captura(page, '07-ficha-bajas-cerrada-1366')
 
@@ -107,7 +107,7 @@ test.describe('W-3 · Ficha del supervisor (frames 07 y 08)', () => {
   test('diálogo: avisa del adeudo y de la carga, motivo obligatorio; al reactivar el TAG pasa a "TAGs", sale el aviso y el foco va a Cobrar', async ({ page }) => {
     const api = await entrar(page)
     await abrirFicha(page, api)
-    await page.getByRole('button', { name: 'TAGs dados de baja (3)' }).click()
+    await page.getByRole('button', { name: 'Dados de baja (3)' }).click()
     await page.getByRole('button', { name: 'Reactivar el TAG 00037745' }).click()
     const dialogo = page.getByRole('dialog', { name: 'Reactivar el TAG 00037745' })
     await expect(dialogo).toContainText('Vuelve a quedar activo, con su adeudo: está pagado hasta jun 2026, así que debe desde jul 2026, incluidos los meses que estuvo cancelado.')
@@ -125,7 +125,7 @@ test.describe('W-3 · Ficha del supervisor (frames 07 y 08)', () => {
     expect(api.estadosDeTag).toEqual([{ id: 'b1', cuerpo: { accion: 'reactivar', motivo: 'Regresó a vivir a la privada' } }])
     await expect(page.getByText('Se reactivó el TAG 00037745.')).toBeVisible()
     await expect(page.getByRole('table', { name: 'TAGs del titular' })).toContainText('00037745')
-    await expect(page.getByRole('button', { name: 'TAGs dados de baja (2)' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Dados de baja (2)' })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Cobrar/ })).toBeFocused()
   })
 
@@ -133,7 +133,7 @@ test.describe('W-3 · Ficha del supervisor (frames 07 y 08)', () => {
     const api = await entrar(page)
     api.errorEstadoTag = { status: 409, codigo: 'TITULAR_EN_BAJA', mensaje: 'El titular está dado de baja: no se puede reactivar su TAG.' }
     await abrirFicha(page, api)
-    await page.getByRole('button', { name: 'TAGs dados de baja (3)' }).click()
+    await page.getByRole('button', { name: 'Dados de baja (3)' }).click()
     await page.getByRole('button', { name: 'Reactivar el TAG 00037745' }).click()
     const dialogo = page.getByRole('dialog', { name: 'Reactivar el TAG 00037745' })
     await dialogo.getByRole('textbox', { name: /Motivo/ }).fill('Regresó')
@@ -149,7 +149,8 @@ test.describe('W-3 · Ficha del supervisor (frames 07 y 08)', () => {
   test('el diálogo Cancelar dice que un supervisor puede reactivarlo', async ({ page }) => {
     const api = await entrar(page)
     await abrirFicha(page, api)
-    await page.getByRole('button', { name: 'Cancelar el TAG 10000001' }).click()
+    await page.getByRole('button', { name: 'Más acciones del TAG 10000001' }).click()
+    await page.getByRole('menuitem', { name: 'Cancelar TAG' }).click()
     await expect(page.getByRole('dialog', { name: 'Cancelar el TAG 10000001' })).toContainText('Sale de la carga al panel; su historial se conserva. Un supervisor puede reactivarlo.')
   })
 })
@@ -158,8 +159,8 @@ test.describe('W-3 · Cajero (frame 10)', () => {
   test('sin Cancelar ni Reactivar; las bajas sin columna Acciones', async ({ page }) => {
     const api = await entrar(page, 'caja.norte')
     await abrirFicha(page, api)
-    await expect(page.getByRole('button', { name: /^Cancelar el TAG/ })).toHaveCount(0)
-    await page.getByRole('button', { name: 'TAGs dados de baja (3)' }).click()
+    await expect(page.getByRole('button', { name: /^Más acciones del TAG/ })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Dados de baja (3)' }).click()
     const bajas = page.getByRole('table', { name: 'TAGs dados de baja' })
     await expect(bajas.getByRole('row', { name: /00037745/ })).toContainText('Sacado')
     await expect(bajas.getByRole('columnheader', { name: 'Acciones' })).toHaveCount(0)
@@ -172,7 +173,7 @@ test.describe('W-3 · 360 px (frames 09 y 11)', () => {
   test('tarjetas: Reactivar a lo ancho con 44 px; el deshabilitado con su texto al lado; diálogo a 16 px por lado', async ({ page }) => {
     const api = await entrar(page)
     await abrirFicha(page, api, MOVIL)
-    await page.getByRole('button', { name: 'TAGs dados de baja (3)' }).click()
+    await page.getByRole('button', { name: 'Dados de baja (3)' }).click()
     const tarjetas = page.getByRole('list', { name: 'TAGs dados de baja' }).getByRole('listitem')
     await expect(tarjetas).toHaveCount(3)
     await expect(tarjetas.nth(0)).toContainText('Sacado')

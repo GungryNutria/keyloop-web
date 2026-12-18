@@ -192,6 +192,8 @@ export interface CierreFalso {
   saldoInicial: { centavos: number; origen: 'captura' | 'arrastre'; desdeCierre: string | null; diasSinCerrar: DiaSinCerrarFalso[] }
   efectivoCobradoCentavos: number
   gastosEfectivoCentavos: number
+  /** Spec 019: reembolsos en efectivo del día, del snapshot. */
+  reembolsosEfectivoCentavos?: number
   ticketsEfectivo: number
   gastosRegistrados: number
   gastosCancelados: number
@@ -213,6 +215,23 @@ export interface MovimientoFalso {
   en: string
   hora: string
   efectoCentavos: number
+}
+
+/** Spec 019: una solicitud de suspensión de TAG de la API simulada. */
+export interface SuspensionFalsa {
+  id: string
+  tagId: string
+  tagNumero: string
+  titularId: string
+  titularNombre: string
+  pagadoHasta: string | null
+  motivo: string
+  por: PersonaRef
+  en: string
+  estado: 'pendiente' | 'aprobada' | 'rechazada'
+  resueltaPor: PersonaRef | null
+  motivoRechazo: string | null
+  reembolso: components['schemas']['ReembolsoSolicitudDto'] | null
 }
 
 export class ApiFalsa {
@@ -384,6 +403,17 @@ export class ApiFalsa {
   cierresRecibidos: Record<string, unknown>[] = []
   ajustesRecibidos: { id: string; cuerpo: Record<string, unknown> }[] = []
 
+  /**
+   * Spec 019 (contrato keyloop-api #72 y #73): solicitudes de suspensión de TAG y reembolsos aprobados. El sugerido de cada TAG
+   * sale de `sugeridos` (por id); sin entrada, 0 sin desglose. La regla del adeudo es la de la API (P null, SUSPENDER o P < H − 1).
+   */
+  suspensiones: SuspensionFalsa[] = []
+  sugeridos: Record<string, components['schemas']['SugeridoReembolsoDto']> = {}
+  reembolsos: (components['schemas']['ReembolsoDelDiaDto'] & { dia: string })[] = []
+  /** Cuerpos de POST /tags/:id/solicitar-suspension y de POST /solicitudes/ss-:id/aprobar, en orden. */
+  solicitudesSuspension: { id: string; cuerpo: Record<string, unknown> }[] = []
+  aprobacionesSuspension: { id: string; cuerpo: Record<string, unknown> }[] = []
+
   /** `sin_cobro_desde` de cada TAG convertido (la vista no lo expone; sirve para el adeudo anterior). */
   private sinCobroDesde = new Map<string, string>()
 
@@ -542,6 +572,8 @@ export class ApiFalsa {
       }
       const titulares = this.titularesApi(ruta, url.pathname, metodo)
       if (titulares) return titulares
+      const suspension = this.suspensionApi(ruta, url, metodo)
+      if (suspension) return suspension
       const cierres = this.cierresApi(ruta, url, metodo)
       if (cierres) return cierres
       const gastos = this.gastosApi(ruta, url, metodo)
@@ -929,6 +961,108 @@ export class ApiFalsa {
     return undefined
   }
 
+  // --- Spec 019: suspensión con solicitud y reembolso (keyloop-api #72: solicitudes.service.ts, core/reembolso.ts) ---
+
+  private tagDeFicha(id: string) {
+    for (const f of this.titulares.values()) {
+      const t = (f.tags as Record<string, unknown>[] | undefined)?.find((x) => x.id === id)
+      if (t) return { f, t }
+    }
+    return null
+  }
+
+  private solicitudDeSuspension(x: SuspensionFalsa) {
+    const p = this.persona!
+    const sugerido = x.estado === 'pendiente' ? this.sugeridos[x.tagId] ?? { desde: null, hasta: null, meses: 0, mesesSinTicket: 0, centavos: 0, desglose: [] } : null
+    return {
+      id: x.id, tipo: 'suspension', estado: x.estado, ticketId: null, ticketFolio: null, ticketEstado: null, tagId: x.tagId, tagNumero: x.tagNumero, montoCentavos: null,
+      descuento: null, gasto: null, cierreAjuste: null, reembolso: x.reembolso, motivo: x.motivo, solicitadaPor: x.por, resueltaPor: x.resueltaPor,
+      resueltaEn: x.resueltaPor ? `${this.hoyPrivada}T22:10:00.000Z` : null, motivoRechazo: x.motivoRechazo, creadaEn: x.en, regresos: [],
+      autorizable: p.rol !== 'cajero' && p.id !== x.por.id,
+      suspension: {
+        objetivo: 'tag', tagId: x.tagId, tagNumero: x.tagNumero, unidadId: null, unidadClave: null, titularId: x.titularId, titularNombre: x.titularNombre,
+        pagadoHasta: x.pagadoHasta, periodoEnCurso: this.periodo(), sugerido,
+      },
+    }
+  }
+
+  /** GET /solicitudes: las de suspensión (el cajero solo ve las suyas, como `mias`). */
+  solicitudesDeSuspension(soloPendientes: boolean, mias: boolean) {
+    const p = this.persona!
+    return this.suspensiones
+      .filter((x) => (!soloPendientes || x.estado === 'pendiente') && (!(mias || p.rol === 'cajero') || x.por.id === p.id))
+      .map((x) => this.solicitudDeSuspension(x))
+  }
+
+  private suspensionApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
+    const req = ruta.request()
+    const p = this.persona!
+    const yo = { id: p.id, nombre: p.nombre }
+    const solicitar = /^\/api\/v1\/tags\/([^/]+)\/solicitar-suspension$/.exec(url.pathname)
+    if (solicitar && metodo === 'POST') {
+      const b = (req.postDataJSON() ?? {}) as { motivo?: string }
+      this.solicitudesSuspension.push({ id: solicitar[1]!, cuerpo: b })
+      const hallado = this.tagDeFicha(solicitar[1]!)
+      if (!hallado) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      const { f, t } = hallado
+      if (!b.motivo?.trim()) return this.json(ruta, 422, { codigo: 'MOTIVO_REQUERIDO', mensaje: 'Escribe la justificación.' })
+      if (this.suspensiones.some((x) => x.tagId === t.id && x.estado === 'pendiente')) return this.json(ruta, 409, { codigo: 'SOLICITUD_PENDIENTE', mensaje: 'Ese TAG ya tiene una solicitud de suspensión pendiente.' })
+      const pagado = t.pagadoHasta as string | null
+      if (pagado === null || t.estadoCobranza === 'SUSPENDER' || aIndice(pagado) < aIndice(this.periodo()) - 1) {
+        return this.json(ruta, 422, { codigo: 'TIENE_ADEUDO', mensaje: 'Tiene adeudo vencido: se suspende cuando esté al corriente.' })
+      }
+      const x: SuspensionFalsa = {
+        id: `ss-${this.suspensiones.length + 1}`, tagId: String(t.id), tagNumero: String(t.numero), titularId: f.id, titularNombre: String(f.nombre), pagadoHasta: pagado,
+        motivo: b.motivo.trim(), por: yo, en: `${this.hoyPrivada}T21:40:00.000Z`, estado: 'pendiente', resueltaPor: null, motivoRechazo: null, reembolso: null,
+      }
+      this.suspensiones.push(x)
+      return this.json(ruta, 201, { solicitudId: x.id, sugerido: this.solicitudDeSuspension(x).suspension.sugerido })
+    }
+    const resolver = /^\/api\/v1\/solicitudes\/(ss-[^/]+)\/(aprobar|rechazar)$/.exec(url.pathname)
+    if (resolver && metodo === 'POST') {
+      const x = this.suspensiones.find((s) => s.id === resolver[1] && s.estado === 'pendiente')
+      if (!x) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
+      if (p.rol === 'cajero' || p.id === x.por.id) return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      const b = (req.postDataJSON() ?? {}) as { motivo?: string; reembolso?: { montoCentavos: number; metodo?: 'efectivo' | 'transferencia'; sugeridoCentavos: number } }
+      if (resolver[2] === 'rechazar') {
+        if (!b.motivo?.trim()) return this.json(ruta, 422, { codigo: 'MOTIVO_REQUERIDO', mensaje: 'Escribe el motivo del rechazo.' })
+        Object.assign(x, { estado: 'rechazada', resueltaPor: yo, motivoRechazo: b.motivo.trim() })
+        return this.json(ruta, 200, this.solicitudDeSuspension(x))
+      }
+      this.aprobacionesSuspension.push({ id: x.id, cuerpo: b })
+      const sug = this.sugeridos[x.tagId] ?? null
+      const sugerido = sug?.centavos ?? 0
+      const r = b.reembolso
+      // Como `decidirReembolso` (core/reembolso.ts): sin decisión con sugerido > 0 es 422; el sugerido declarado debe coincidir.
+      if (!r) { if (sugerido > 0) return this.json(ruta, 422, { codigo: 'REEMBOLSO_REQUERIDO', mensaje: 'Decide el reembolso: el monto a devolver, o 0 para aprobar sin reembolso.' }) }
+      else {
+        if (r.sugeridoCentavos !== sugerido) return this.json(ruta, 409, { codigo: 'SUGERIDO_CAMBIO', mensaje: 'El reembolso sugerido cambió mientras revisabas. Revisa el nuevo antes de aprobar.', detalles: { sugeridoCentavos: sugerido } })
+        if (r.montoCentavos > sugerido) return this.json(ruta, 422, { codigo: 'REEMBOLSO_EXCEDE', mensaje: 'El reembolso no puede pasar del sugerido.' })
+        if (r.montoCentavos > 0 && !r.metodo) return this.json(ruta, 422, { codigo: 'METODO_REQUERIDO', mensaje: 'Elige cómo se devuelve: efectivo o transferencia.' })
+        if (r.montoCentavos > 0 && this.cierres.some((c) => c.fecha === this.hoyPrivada)) return this.json(ruta, 409, { codigo: 'DIA_CERRADO', mensaje: 'La caja de este día ya se cerró: no se puede registrar el reembolso.' })
+      }
+      const hallado = this.tagDeFicha(x.tagId)
+      if (hallado) hallado.t.suspendido = { desde: this.periodo(), vigente: true, adeudoPrevio: null }
+      Object.assign(x, { estado: 'aprobada', resueltaPor: yo })
+      if (r && r.montoCentavos > 0 && sug) {
+        const en = `${this.hoyPrivada}T22:10:00.000Z`
+        x.reembolso = { id: `re-${x.id}`, montoCentavos: r.montoCentavos, sugeridoCentavos: sugerido, metodo: r.metodo!, ticketIds: sug.desglose.map((d) => d.ticketId), desde: sug.desde!, hasta: sug.hasta!, meses: sug.meses, en }
+        this.reembolsos.push({
+          id: `re-${x.id}`, dia: this.hoyPrivada, en, hora: '16:10', concepto: `Suspensión del TAG ${x.tagNumero}`, titularNombre: x.titularNombre, autorizoPor: yo,
+          metodo: r.metodo!, montoCentavos: r.montoCentavos, ticketFolios: sug.desglose.map((d) => d.folio).filter((n): n is number => n !== null),
+        })
+      }
+      return this.json(ruta, 200, this.solicitudDeSuspension(x))
+    }
+    return undefined
+  }
+
+  /** Spec 019: reembolsos del día y su suma en efectivo (restan del esperado). */
+  private reembolsosDe(dia: string) {
+    const del = this.reembolsos.filter((r) => r.dia === dia)
+    return { reembolsos: del.map((r) => { const { dia, ...resto } = r; void dia; return resto }), efectivo: del.filter((r) => r.metodo === 'efectivo').reduce((t, r) => t + r.montoCentavos, 0) }
+  }
+
   // --- Spec 011: cierres de caja, con las reglas de keyloop-api@fe4360f (cierres.service.ts y core/cierre.ts) ---
 
   private ordenados() {
@@ -942,7 +1076,7 @@ export class ApiFalsa {
   }
 
   private cifrasDe(c: CierreFalso) {
-    const esperado = c.saldoInicial.centavos + c.efectivoCobradoCentavos - c.gastosEfectivoCentavos
+    const esperado = c.saldoInicial.centavos + c.efectivoCobradoCentavos - c.gastosEfectivoCentavos - (c.reembolsosEfectivoCentavos ?? 0)
     const saldoCalculado = esperado - c.retiroBancoCentavos
     return { esperado, diferencia: c.contadoCentavos - esperado, saldoCalculado, saldoAContinuar: saldoCalculado + c.ajusteSaldoCentavos }
   }
@@ -977,7 +1111,7 @@ export class ApiFalsa {
       const pendiente = this.pendienteDto()
       return {
         ...base, estado: 'cerrado', requiereSaldoInicial: false, saldoInicial: c.saldoInicial, efectivoCobradoCentavos: c.efectivoCobradoCentavos,
-        gastosEfectivoCentavos: c.gastosEfectivoCentavos, esperadoCentavos: k.esperado, ticketsEfectivo: c.ticketsEfectivo, gastosRegistrados: c.gastosRegistrados,
+        gastosEfectivoCentavos: c.gastosEfectivoCentavos, reembolsosEfectivoCentavos: c.reembolsosEfectivoCentavos ?? 0, reembolsos: this.reembolsosDe(dia).reembolsos, esperadoCentavos: k.esperado, ticketsEfectivo: c.ticketsEfectivo, gastosRegistrados: c.gastosRegistrados,
         gastosCancelados: c.gastosCancelados,
         cierre: {
           id: c.id, fecha: c.fecha, contadoCentavos: c.contadoCentavos, diferenciaCentavos: k.diferencia, retiroBancoCentavos: c.retiroBancoCentavos,
@@ -996,7 +1130,8 @@ export class ApiFalsa {
     return {
       ...base, estado: fueraDeOrden ? 'fueraDeOrden' : 'abierto', requiereSaldoInicial: ultimo === null, saldoInicial,
       efectivoCobradoCentavos: cobros.centavos, gastosEfectivoCentavos: g.centavos,
-      esperadoCentavos: saldoInicial ? saldoInicial.centavos + cobros.centavos - g.centavos : null,
+      reembolsosEfectivoCentavos: this.reembolsosDe(dia).efectivo, reembolsos: this.reembolsosDe(dia).reembolsos,
+      esperadoCentavos: saldoInicial ? saldoInicial.centavos + cobros.centavos - g.centavos - this.reembolsosDe(dia).efectivo : null,
       ticketsEfectivo: cobros.tickets, gastosRegistrados: g.registrados, gastosCancelados: g.cancelados, cierre: null, movimientosPosteriores: [],
       efectoPosteriorCentavos: 0, saldoConMovimientosCentavos: null, ajustePendiente: !fueraDeOrden && ultimo ? this.pendienteDto() : null, esUltimoCierre: false,
     }
@@ -1053,7 +1188,8 @@ export class ApiFalsa {
       }
       const cobros = this.cobrosEfectivo[b.fecha] ?? { centavos: 0, tickets: 0 }
       const g = this.gastosDelDia(b.fecha)
-      const esperado = saldoInicial.centavos + cobros.centavos - g.centavos
+      const reembolsosEfectivo = this.reembolsosDe(b.fecha).efectivo
+      const esperado = saldoInicial.centavos + cobros.centavos - g.centavos - reembolsosEfectivo
       if (esperado !== b.esperadoCentavos) {
         return this.json(ruta, 409, { codigo: 'CIFRAS_CAMBIARON', mensaje: 'Entraron movimientos mientras revisabas. Revisa las cifras nuevas antes de cerrar.', detalles: { esperadoCentavos: esperado, declaradoCentavos: b.esperadoCentavos } })
       }
@@ -1061,7 +1197,7 @@ export class ApiFalsa {
       const observaciones = b.observaciones?.trim() || null
       if (b.contadoCentavos !== esperado && !observaciones) return this.json(ruta, 422, { codigo: 'OBSERVACIONES_REQUERIDAS', mensaje: 'Escribe observaciones: el efectivo contado no coincide con el esperado.' })
       this.cierres.push({
-        id: `c-${b.fecha}`, fecha: b.fecha, saldoInicial, efectivoCobradoCentavos: cobros.centavos, gastosEfectivoCentavos: g.centavos, ticketsEfectivo: cobros.tickets,
+        id: `c-${b.fecha}`, fecha: b.fecha, saldoInicial, efectivoCobradoCentavos: cobros.centavos, gastosEfectivoCentavos: g.centavos, reembolsosEfectivoCentavos: reembolsosEfectivo, ticketsEfectivo: cobros.tickets,
         gastosRegistrados: g.registrados, gastosCancelados: g.cancelados, contadoCentavos: b.contadoCentavos, retiroBancoCentavos: b.retiroBancoCentavos,
         ajusteSaldoCentavos: 0, observaciones, cerradoPor: yo, cerradoEn: `${siguiente(b.fecha)}T03:03:00.000Z`, ajuste: null,
       })
@@ -1150,6 +1286,11 @@ export class ApiFalsa {
       const cuerpo = req.postDataJSON() as { accion: string }
       this.estadosDeTag.push({ id: estadoDeTag[1]!, cuerpo })
       if (this.errorEstadoTag) return this.json(ruta, this.errorEstadoTag.status, { codigo: this.errorEstadoTag.codigo, mensaje: this.errorEstadoTag.mensaje })
+      // Spec 019: reanudar quita la suspensión vigente.
+      if (cuerpo.accion === 'reanudar') {
+        const hallado = this.tagDeFicha(estadoDeTag[1]!)
+        if (hallado) hallado.t.suspendido = hallado.t.suspendido ? { ...(hallado.t.suspendido as object), vigente: false } : null
+      }
       // Reactivar (spec 017, S-4): el TAG vuelve a activo con su pagado; la ficha guardada lo refleja al releerla.
       if (cuerpo.accion === 'reactivar') {
         for (const f of this.titulares.values()) {
@@ -1172,7 +1313,11 @@ export class ApiFalsa {
       }))
       // Las de gastos solo existen si el escenario registró gastos: los specs anteriores no las ven.
       const ajustes = this.solicitudesDeCierre(url.searchParams.get('mias') === 'true')
-      return this.json(ruta, 200, { items: [...ajustes, ...gastos, ...items], pendientes: pendientes + ajustes.length + gastos.filter((g) => g.estado === 'pendiente').length })
+      const suspensiones = this.solicitudesDeSuspension(url.searchParams.get('estado') === 'pendiente', url.searchParams.get('mias') === 'true')
+      return this.json(ruta, 200, {
+        items: [...suspensiones, ...ajustes, ...gastos, ...items],
+        pendientes: pendientes + ajustes.length + gastos.filter((g) => g.estado === 'pendiente').length + suspensiones.filter((x) => x.estado === 'pendiente').length,
+      })
     }
     const aprobar = /^\/api\/v1\/solicitudes\/([^/]+)\/aprobar$/.exec(camino)
     if (aprobar && metodo === 'POST') {

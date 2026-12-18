@@ -134,6 +134,7 @@ function armar(vacio: boolean): Reporte {
       totalCentavos: gYtd,
     },
     gastosDelDia: vacio ? { items: [], totalCentavos: 0 } : { items: GASTOS, totalCentavos: gDia },
+    reembolsosDelDia: [],
   }
 }
 
