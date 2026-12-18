@@ -17,6 +17,7 @@ import { formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { imprimirTicket } from '../../lib/impresion'
 import { textoDeRenglon } from '../../lib/renglones'
 import { casaDebe, textoDeTagEnConfirmacion } from '../../lib/casa'
+import { textoDeCobranza } from '../../lib/estadoCobranza'
 import { useBajoMd } from '../../lib/medidas'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
@@ -277,10 +278,11 @@ type CasaDelTicket = NonNullable<TicketCreado['casa']>
 
 // Spec 008 (pantalla 5): en lugar de "Qué pasó con cada TAG", los TAGs que cubre la casa (también los de otro titular, P-9) y los
 // plásticos de este ticket, todos con el pagado de la casa.
-function TagsDeLaCasa({ casa, titularId, creados }: { casa: CasaDelTicket; titularId?: string; creados: TicketCreado['tagsCreados'] }) {
+export function TagsDeLaCasa({ casa, titularId, creados }: { casa: CasaDelTicket; titularId?: string; creados: TicketCreado['tagsCreados'] }) {
   const nuevos = creados.filter((c) => !casa.tagsCubiertos.some((x) => x.numero === c.numero))
   const total = casa.tagsCubiertos.length + nuevos.length
-  const cambio = casa.estadoActual !== casa.estadoNuevo || casa.suspensionActual !== casa.suspensionNueva
+  // Por etiqueta, no por el dato crudo: SUSPENDER/MOROSO → SUSPENDER/SUSPENDIDO es "Moroso" en los dos (spec 017, solo Moroso).
+  const cambio = textoDeCobranza(casa.estadoActual, casa.suspensionActual) !== textoDeCobranza(casa.estadoNuevo, casa.suspensionNueva)
   const vehiculo = (v: CasaDelTicket['tagsCubiertos'][number]['vehiculo']) => v?.descripcion ?? ''
   return (
     <Box component="section" aria-labelledby="tags-de-la-casa" sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 3 }}>

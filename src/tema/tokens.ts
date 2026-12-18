@@ -37,6 +37,7 @@ export interface ParDeEstado {
 export const cobranza = {
   ok: { bg: '#E3F2E8', ink: '#1B5E34' },
   avisar: { bg: '#FFF1CC', ink: '#6B4E00' },
+  // `moroso` = colores de "Por pagar" (el MOROSO del enum, dentro de la gracia); la etiqueta "Moroso" es `suspenderMoroso`.
   moroso: { bg: '#FFE2CC', ink: '#8A3B00' },
   // Spec 017 (P-C): Moroso (SUSPENDER, desde el primer corte sin pagar; decisión del Chief del 2026-12-18) es la única píldora oscura.
   suspenderMoroso: { bg: '#8C1D18', ink: '#FFFFFF' },
