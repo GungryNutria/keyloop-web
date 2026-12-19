@@ -11,6 +11,7 @@ import { exigir } from '../sesion/sesion'
 
 export type Yo = components['schemas']['YoDto']
 export type SesionResidente = components['schemas']['SesionResidenteDto']
+type CuerpoContrasena = components['schemas']['CrearContrasenaDto'] & { aceptaAvisos?: boolean }
 
 export const eventosResidente = new EventTarget()
 export const SESION_VENCIDA = 'residente-sesion-vencida'
@@ -52,6 +53,7 @@ export const claves = {
   tickets: ['residente', 'tickets'] as const,
   vehiculos: ['residente', 'vehiculos'] as const,
   perfil: ['residente', 'perfil'] as const,
+  avisos: ['residente', 'avisos'] as const,
 }
 
 /** Quién entró. `null` = sin sesión (401: nunca entró, salió o venció). */
@@ -81,8 +83,12 @@ export const acceso = {
   codigo: (celular: string, proposito: 'activar' | 'recuperar') => exigir(apiR.POST('/api/v1/residente/acceso/codigo', { body: { celular, proposito } })),
   verificar: (celular: string, proposito: 'activar' | 'recuperar', codigo: string) =>
     exigir(apiR.POST('/api/v1/residente/acceso/verificar', { body: { celular, proposito, codigo } })),
-  crearContrasena: (celular: string, proposito: 'activar' | 'recuperar', verificacion: string, contrasena: string) =>
-    exigir(apiR.POST('/api/v1/residente/acceso/contrasena', { body: { celular, proposito, verificacion, contrasena } })),
+  crearContrasena: (celular: string, proposito: 'activar' | 'recuperar', verificacion: string, contrasena: string, aceptaAvisos = false) => {
+    // Spec 021 (cambio del Chief, 2026-12-19): `aceptaAvisos` solo viaja si el residente marcó la casilla al activar. La API lo agrega
+    // en paralelo y aún no está en `tipos.ts`: se ensancha aquí y se quita al regenerar. Con `forbidNonWhitelisted`, la API va primero.
+    const body: CuerpoContrasena = { celular, proposito, verificacion, contrasena, ...(aceptaAvisos && proposito === 'activar' ? { aceptaAvisos: true } : {}) }
+    return exigir(apiR.POST('/api/v1/residente/acceso/contrasena', { body }))
+  },
   entrar: (celular: string, contrasena: string) => exigir(apiR.POST('/api/v1/residente/sesion', { body: { celular, contrasena } })),
   salir: () => exigir(apiR.DELETE('/api/v1/residente/sesion')),
   elegirTitular: (titularId: string) => exigir(apiR.PUT('/api/v1/residente/sesion/titular', { body: { titularId } })),
@@ -96,6 +102,8 @@ export const consultas = {
   tickets: (pagina: number, tamano: number) => exigir(apiR.GET('/api/v1/residente/tickets', { params: { query: { pagina, tamano } } })),
   vehiculos: () => exigir(apiR.GET('/api/v1/residente/vehiculos')),
   perfil: () => exigir(apiR.GET('/api/v1/residente/perfil')),
+  avisos: () => exigir(apiR.GET('/api/v1/residente/avisos')),
+  cambiarAvisos: (acepta: boolean) => exigir(apiR.PUT('/api/v1/residente/avisos', { body: { acepta } })),
   completar: (tenencia: string) => exigir(apiR.POST('/api/v1/residente/completar', { body: { tenencia } })),
   completarVehiculo: (id: string, body: { placas?: string; marcaModelo?: string }) =>
     exigir(apiR.POST('/api/v1/residente/vehiculos/{id}/completar', { params: { path: { id } }, body })),

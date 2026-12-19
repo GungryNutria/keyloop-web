@@ -41,6 +41,8 @@ import { formatoAdeudo, formatoFechaHora, formatoMes, formatoMoneda } from '../.
 import { useAnchoMinimo, useBajoMd, useBajoSm } from '../../lib/medidas'
 import { colores } from '../../tema/tokens'
 import { useAtajo } from '../shell/Shell'
+import { AvisosDelTitular } from './AvisosDelTitular'
+import { AVISO_CAMBIO_DE_TELEFONO, cambioQuitaAceptacion, llevaAvisos } from './avisosWhatsapp'
 import { CambiarTipo } from './CambiarTipo'
 import { ValorCompletable } from './Completar'
 import type { CampoCompletable } from './campos'
@@ -202,6 +204,8 @@ export function FichaTitular() {
   })
   const datos: Par[] = [
     par('Teléfono', 'celular', f.celular, { marcar: celularMarcado, textoVacio: 'Sin teléfono', completar: celularMarcado }),
+    // Spec 021 (D-4): debajo del Teléfono, porque el consentimiento es de ese número.
+    ...(llevaAvisos(f.tipo) ? [{ etiqueta: 'Avisos por WhatsApp', clave: 'avisos', nodo: <AvisosDelTitular ficha={f} editable={f.estado === 'activo'} zona={config.data.zonaHoraria} />, reserva: false }] : []),
     ...(f.tipo === 'residente' ? [par('Residente', 'tenencia', f.tenencia, { marcar: true })] : []),
     ...(f.tipo === 'proveedor' ? [par('Razón social', 'razonSocial', f.razonSocial, { marcar: true })] : []),
     ...(f.tipo === 'escolar' ? [
@@ -607,6 +611,9 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
           {provisional && <Typography id="editar-celular-aviso" sx={{ mb: 1.5 }}>Este titular no tiene teléfono registrado. Para guardar cualquier cambio, escriba su teléfono.</Typography>}
           <Campo etiqueta={exigeTelefono ? 'Teléfono' : 'Teléfono (opcional)'} id="editar-celular" inputMode="numeric" value={celular} onChange={(e) => setCelular(e.target.value)} error={!!errores.celular} helperText={errores.celular}
             slotProps={provisional ? { htmlInput: { 'aria-describedby': errores.celular ? 'editar-celular-aviso editar-celular-helper-text' : 'editar-celular-aviso' } } : undefined} />
+          {cambioQuitaAceptacion(ficha.avisosWhatsapp.acepta, ficha.celular, celular) && (
+            <Typography role="status" variant="body2" sx={{ mt: 1.5, px: 2, py: 1.5, border: 1, borderColor: 'text.primary', borderRadius: 1 }}>{AVISO_CAMBIO_DE_TELEFONO}</Typography>
+          )}
         </Box>
         <Campo etiqueta="Correo (opcional)" value={correo} onChange={(e) => setCorreo(e.target.value)} error={!!errores.correo} helperText={errores.correo} />
         {mensajeDe(guardar.error) && <Typography role="alert" color="error">{mensajeDe(guardar.error)}</Typography>}

@@ -24,7 +24,7 @@ const tag = (id: string, numero: string, estadoAdmin: string, extra: Record<stri
 const FICHA = {
   id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', celular: '5555550101', telefonoProvisional: false, correo: null, estado: 'activo', motivoBaja: null,
   tenencia: 'propietario', razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null, dependenciaMotivo: null,
-  comentarios: null, nota: null, unidad: { id: 'u101', clave: 'UNO-A-101' }, vehiculos: [], ultimosTickets: [], datosFiscales: [],
+  comentarios: null, nota: null, unidad: { id: 'u101', clave: 'UNO-A-101' }, vehiculos: [], ultimosTickets: [], datosFiscales: [], avisosWhatsapp: { acepta: false, actualizadoEn: null, origen: null },
   tags: [tag('t1', '10000001', 'activo'), tag('b1', '00037745', 'cancelado', { motivoEstado: 'sacado', bajaEn: '2026-12-04T16:00:00.000Z' })],
 }
 

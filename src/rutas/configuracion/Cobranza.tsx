@@ -10,6 +10,7 @@ import { Panel, PanelConfirmar } from '../../componentes/Panel'
 import { useAviso } from '../../componentes/Avisos'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe, useConfiguracion } from './datos'
+import { AvisosWhatsapp } from './AvisosWhatsapp'
 import { ModalidadCobro } from './ModalidadCobro'
 import {
   cambiosDeCobranza, diaValido, diasParaPagarValido, maximoDiasParaPagar, textoAviso, textoDiasParaPagar, textoGracia, textoPeriodo, type ValoresCobranza,
@@ -120,6 +121,13 @@ export function Cobranza() {
         key={config.dataUpdatedAt}
         guardado={{ diaInicioPeriodo: c.diaInicioPeriodo, diasParaPagar: c.diasParaPagar, mesesGracia: c.mesesGracia, diasAviso: c.diasAviso }}
         periodoEnCurso={c.periodoEnCurso}
+      />
+      {/* Spec 021 (D-1): debajo de Cobranza; sus ejemplos usan el periodo y los días para pagar guardados. */}
+      <AvisosWhatsapp
+        key={`avisos-${config.dataUpdatedAt}`}
+        guardado={{ recordatoriosActivos: c.recordatoriosActivos, recordatoriosHora: c.recordatoriosHora, avisoVenceDias: c.avisoVenceDias, avisoPlazoActivo: c.avisoPlazoActivo, avisoPlazoDias: c.avisoPlazoDias }}
+        disponible={c.recordatoriosDisponibles}
+        contexto={{ periodoEnCurso: c.periodoEnCurso, diaInicioPeriodo: c.diaInicioPeriodo, diasParaPagar: c.diasParaPagar, privada: c.nombre }}
       />
     </Box>
   )

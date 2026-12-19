@@ -9,6 +9,8 @@ import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import WarningIcon from '@mui/icons-material/WarningAmber'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Checkbox from '@mui/material/Checkbox'
+import FormControlLabel from '@mui/material/FormControlLabel'
 import IconButton from '@mui/material/IconButton'
 import InputAdornment from '@mui/material/InputAdornment'
 import Typography from '@mui/material/Typography'
@@ -129,6 +131,8 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
   const [paso, setPaso] = useState<Paso>(() =>
     modo === 'recuperar' ? { paso: 'codigo', proposito: 'recuperar', enmascarado: '', reenviarEn: 60, pedidoEn: Date.now(), estado: null } : { paso: 'celular', noRegistrado: false })
   const [contrasena, setContrasena] = useState('')
+  // Spec 021: opt-in explícito al activar; llega desmarcada y no bloquea el botón.
+  const [aceptaAvisos, setAceptaAvisos] = useState(false)
   const [codigo, setCodigo] = useState('')
   const [errorCelular, setErrorCelular] = useState<string | null>(null)
 
@@ -175,7 +179,7 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
     onError: (e) => setPaso((p) => (p.paso === 'codigo' ? { ...p, estado: estadoDelCodigo(e) } : p)),
   })
   const crear = useMutation({
-    mutationFn: (p: { proposito: Proposito; verificacion: string }) => acceso.crearContrasena(celular, p.proposito, p.verificacion, contrasena),
+    mutationFn: (p: { proposito: Proposito; verificacion: string }) => acceso.crearContrasena(celular, p.proposito, p.verificacion, contrasena, aceptaAvisos),
     onSuccess: alEntrar,
   })
 
@@ -330,6 +334,18 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
             </Box>
           ))}
         </Box>
+        {!recuperar && (
+          <FormControlLabel
+            sx={{ m: 0, alignItems: 'flex-start', gap: 1 }}
+            control={<Checkbox checked={aceptaAvisos} onChange={(e) => setAceptaAvisos(e.target.checked)} sx={{ mt: -1 }} slotProps={{ input: { 'aria-describedby': 'ayuda-avisos' } }} />}
+            label={
+              <Box>
+                <Box sx={{ fontWeight: 600 }}>Acepto recibir notificaciones vía WhatsApp</Box>
+                <Box id="ayuda-avisos" sx={{ fontSize: 13, color: 'text.secondary' }}>Te escribimos antes de que venza tu pago. Lo quitas cuando quieras en Perfil.</Box>
+              </Box>
+            }
+          />
+        )}
         <Button type="submit" variant="contained" size="large" fullWidth loading={crear.isPending} disabled={!(reglas.largo && reglas.numero)}>
           {recuperar ? 'Guardar contraseña y entrar' : 'Crear contraseña y entrar'}
         </Button>
