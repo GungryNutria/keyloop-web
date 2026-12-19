@@ -114,7 +114,8 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
       await abrir(page, api, mariaV2(), medida)
       // Datos: celular y tenencia caben en una línea; el correo largo puede envolver y no cuenta.
       const filas = page.getByRole('region', { name: 'Datos' }).locator('dl > div')
-      const altos = [await alto(filas.nth(0)), await alto(filas.nth(1))]
+      // La fila 1 es «Avisos por WhatsApp» (spec 021, D-4: interruptor y una línea de detalle); la tenencia pasó a la 2.
+      const altos = [await alto(filas.nth(0)), await alto(filas.nth(2))]
       expect(altos).toEqual([esperado.datos, esperado.datos])
       const lis = page.getByRole('list', { name: 'Vehículos del titular' }).getByRole('listitem')
       for (let i = 0; i < 3; i++) expect(await alto(lis.nth(i))).toBe(esperado.vehiculos)

@@ -132,3 +132,19 @@ export function cuentaRegresiva(segundos: number): string {
   const s = Math.max(0, Math.ceil(segundos))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
+
+/** "5512345678" → "55 •••• 5678" (spec 021, maqueta 13): el número a donde llegan los avisos, sin mostrarlo completo. */
+export function celularOculto(celular: string): string {
+  return /^\d{10}$/.test(celular) ? `${celular.slice(0, 2)} •••• ${celular.slice(6)}` : celular
+}
+
+/**
+ * La línea de la tarjeta «Avisos» del Perfil (spec 021, D-7). El portal aún no recibe los días de aviso de la privada, así que no
+ * los nombra.
+ */
+export function textoDeAvisos(acepta: boolean, celular: string | null): string {
+  if (!celular) return 'Sin celular registrado. Para recibirlos, acércate a la caja.'
+  return acepta
+    ? `Te escribimos al ${celularOculto(celular)} antes de que venza tu pago.`
+    : 'Hoy no te escribimos. Actívalo para recibir un aviso antes de que venza tu pago.'
+}

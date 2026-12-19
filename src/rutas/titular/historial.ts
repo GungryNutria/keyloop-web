@@ -24,7 +24,8 @@ const NOMBRE_EN_VACIO: Record<Movimiento['tipo'], string> = { titular: 'titular'
 export const etiquetaTipo = (tipo: Movimiento['tipo']) => ETIQUETA_TIPO[tipo]
 
 // `sistema` (spec 017, D-5: la migración fin-sacado) está en el contrato; un autor que la web no conoce se lee neutro, sin romper la fila.
-const AUTOR_SIN_USUARIO: Record<string, string> = { residente: 'App del residente', sistema: 'Sistema' }
+// Spec 021 (D-5): el job de avisos firma como `recordatorios` y se lee «Sistema».
+const AUTOR_SIN_USUARIO: Record<string, string> = { residente: 'App del residente', sistema: 'Sistema', recordatorios: 'Sistema' }
 export const AUTOR_DESCONOCIDO = 'Origen no identificado'
 
 /** Autor de la fila: el nombre del usuario, la app del residente, el sistema o, si el autor es nuevo, un texto neutro. */

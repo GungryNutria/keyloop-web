@@ -205,14 +205,23 @@ test.describe('Sesión y permisos', () => {
     await arrancar(page)
     await entrarComo(page, 'super.norte')
     await expect(riel(page).getByRole('link')).toHaveText([
-      /Caja/, /Cobranza/, /Solicitudes/, /Corte de caja/, /Carga al panel/, /Reportes/,
+      /Caja/, /Solicitudes/, /Corte de caja/, /Carga al panel/, /Reportes/,
     ])
     await expect(riel(page)).toContainText('super.norte · Supervisor')
+  })
+
+  test('Cobranza ya no está en el riel y /cobranza (marcadores viejos) lleva a la caja', async ({ page }) => {
+    await arrancar(page)
+    await entrarComo(page, 'caja.norte')
+    await expect(riel(page).getByRole('link', { name: /^Cobranza/ })).toHaveCount(0)
+    await page.goto('/cobranza')
+    await expect(page).toHaveURL(/\/$/)
+    await expect(page.getByLabel('Buscar', { exact: true })).toBeVisible()
   })
 })
 
 test.describe('Atajos de teclado', () => {
-  test('F4, F8 y Alt T navegan y bloquean la acción del navegador; Ctrl K enfoca la búsqueda', async ({ page }) => {
+  test('F8 y Alt T navegan y bloquean la acción del navegador; Ctrl K enfoca la búsqueda', async ({ page }) => {
     await arrancar(page)
     await entrarComo(page, 'caja.norte')
     await expect(page.getByLabel('Buscar', { exact: true })).toBeFocused()
@@ -224,8 +233,6 @@ test.describe('Atajos de teclado', () => {
         w.__prevenidos[e.code + (e.altKey ? '+Alt' : '') + (e.ctrlKey ? '+Ctrl' : '')] = e.defaultPrevented
       })
     })
-    await page.keyboard.press('F4')
-    await expect(page).toHaveURL(/\/cobranza$/)
     await page.keyboard.press('F8')
     await expect(page).toHaveURL(/\/solicitudes$/)
     await page.keyboard.press('Alt+KeyT')
@@ -234,7 +241,7 @@ test.describe('Atajos de teclado', () => {
     await expect(page).toHaveURL('/')
     await expect(page.getByLabel('Buscar', { exact: true })).toBeFocused()
     const prevenidos = await page.evaluate(() => (window as unknown as { __prevenidos: Record<string, boolean> }).__prevenidos)
-    expect(prevenidos).toMatchObject({ F4: true, F8: true, 'KeyT+Alt': true, 'KeyK+Ctrl': true })
+    expect(prevenidos).toMatchObject({ F8: true, 'KeyT+Alt': true, 'KeyK+Ctrl': true })
   })
 
   test('Los atajos de una letra no actúan mientras se escribe: "/" y "?" quedan en el campo', async ({ page }) => {
