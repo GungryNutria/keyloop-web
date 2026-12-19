@@ -47,6 +47,8 @@ export function fichaDeRosa(): Ficha {
     dependenciaMotivo: null, comentarios: null, nota: null, unidad: { id: 'u102', clave: 'UNO-A-102' },
     vehiculos: [{ id: 'v1', marcaModelo: 'Auto Demo', placas: null, marbete: null }],
     tags: [], ultimosTickets: [], datosFiscales: [],
+    // Spec 021: sin aceptar avisos por WhatsApp.
+    avisosWhatsapp: { acepta: false, actualizadoEn: null, origen: null },
   }
 }
 
@@ -78,6 +80,7 @@ export function fichaDeMaria(): Ficha {
     ],
     ultimosTickets: [{ id: 't0', folio: 100, estado: 'vigente', totalCentavos: 9000, creadoEn: '2026-10-05T16:00:00.000Z' }],
     datosFiscales: [],
+    avisosWhatsapp: { acepta: false, actualizadoEn: null, origen: null },
   }
 }
 
@@ -304,6 +307,14 @@ export class ApiFalsa {
   /** Ticket de la privada (REQ-34): lo que guarda PATCH /configuracion, lo que pide la vista previa y si esta falla. */
   ticketConfig: { textoPublicitario: string | null; telefonoEmergencia: string | null } = { textoPublicitario: '¡¡ ANÚNCIATE AQUÍ (DEMO) !!', telefonoEmergencia: '8710000099' }
   parchesConfig: Record<string, unknown>[] = []
+  /** Spec 021: avisos por WhatsApp de la privada (lo que guarda PATCH /configuracion) y si el servidor tiene WhatsApp. */
+  recordatorios = { recordatoriosActivos: false, recordatoriosHora: 9, avisoVenceDias: 3, avisoPlazoActivo: false, avisoPlazoDias: 2 }
+  recordatoriosDisponibles = true
+  /** Spec 021: cuerpos de PUT /titulares/:id/avisos-whatsapp, con el id; `fallaAvisos` responde ese error en vez de guardar. */
+  avisosCambiados: { id: string; cuerpo: unknown }[] = []
+  fallaAvisos: { estado: number; cuerpo: Record<string, unknown> } | null = null
+  /** Spec 021 (keyloop-api PR #80): lo que responde GET /recordatorios/resumen; `null` = sin corrida hoy. */
+  resumenAvisos: Record<string, unknown> | null = null
   /** Cobranza de la privada (spec 007): lo que guarda PATCH /configuracion y devuelve GET. */
   cobranza: { mesesGracia: number; diasAviso: number; diaInicioPeriodo: number; /** Spec 017 (W-1); por omisión 0, como la API. */ diasParaPagar?: number } = { mesesGracia: 1, diasAviso: 5, diaInicioPeriodo: 1 }
   /**
@@ -604,7 +615,7 @@ export class ApiFalsa {
       categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' },
       logo: { origen: 'ninguno' }, zonaHoraria: 'America/Monterrey', hoy: this.hoyPrivada, periodoEnCurso: periodoDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo),
       diasParaPagar: this.cobranza.diasParaPagar ?? 0, corteDelPeriodo: corteDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo, this.cobranza.diasParaPagar ?? 0),
-      modalidadCobro: this.modalidad,
+      modalidadCobro: this.modalidad, ...this.recordatorios, recordatoriosDisponibles: this.recordatoriosDisponibles,
     }
   }
 
@@ -696,6 +707,24 @@ export class ApiFalsa {
       f.nota = texto || null
       return this.json(ruta, 200, f)
     }
+    if (ruta_ === '/api/v1/recordatorios/resumen' && metodo === 'GET') {
+      // Permiso `recordatorios.ver`: supervisor y administrador.
+      if (this.persona!.rol === 'cajero') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      return this.json(ruta, 200, this.resumenAvisos ?? { fecha: this.hoyPrivada, corrida: null, enviados: 0, fallidos: 0, inciertos: 0, sinCelular: 0, noAceptan: 0, pendientes: [] })
+    }
+    const avisos = /^\/api\/v1\/titulares\/([^/]+)\/avisos-whatsapp$/.exec(ruta_)
+    if (avisos && metodo === 'PUT') {
+      // Como keyloop-api@5ca2e5b (spec 021, AC-13): los 3 roles; 409 TITULAR_EN_BAJA; 422 SIN_CELULAR al aceptar sin celular real.
+      const f = this.titulares.get(avisos[1]!)
+      if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      const b = (req.postDataJSON() ?? {}) as { acepta: boolean }
+      this.avisosCambiados.push({ id: avisos[1]!, cuerpo: b })
+      if (this.fallaAvisos) return this.json(ruta, this.fallaAvisos.estado, this.fallaAvisos.cuerpo)
+      if (f.estado === 'baja') return this.json(ruta, 409, { codigo: 'TITULAR_EN_BAJA', mensaje: 'El titular está dado de baja: no se pueden cambiar sus avisos.' })
+      if (b.acepta && !f.celular) return this.json(ruta, 422, { codigo: 'SIN_CELULAR', mensaje: 'El titular no tiene celular: captúralo antes de activar los avisos por WhatsApp.' })
+      f.avisosWhatsapp = { acepta: b.acepta, actualizadoEn: '2026-12-03T01:21:00.000Z', origen: 'caja' }
+      return this.json(ruta, 200, f)
+    }
     const tipo = /^\/api\/v1\/titulares\/([^/]+)\/tipo$/.exec(ruta_)
     if (tipo && metodo === 'POST') return this.convertirTipo(ruta, tipo[1]!, (req.postDataJSON() ?? {}) as Record<string, unknown>)
     if (ruta_ === '/api/v1/busqueda' && metodo === 'GET') {
@@ -769,6 +798,8 @@ export class ApiFalsa {
       this.editados.push(b)
       const falla = this.errorDeTelefono(b.celular, String(f.tipo))
       if (falla) return this.error400(ruta, 'celular', falla)
+      // Spec 021 (AC-14): la aceptación vale para el celular con que se dio; con otro, ya no cuenta.
+      if ('celular' in b && b.celular !== f.celular) f.avisosWhatsapp = { acepta: false, actualizadoEn: null, origen: null }
       Object.assign(f, b, { telefonoProvisional: false })
       return this.json(ruta, 200, f)
     }
@@ -1259,6 +1290,7 @@ export class ApiFalsa {
       if (campos.length) return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos })
       if (typeof b.telefonoEmergencia === 'string' && b.telefonoEmergencia !== '' && !/^\d{10}$/.test(b.telefonoEmergencia)) return this.error400(ruta, 'telefonoEmergencia', 'telefonoEmergencia debe tener 10 dígitos')
       for (const k of ['mesesGracia', 'diasAviso', 'diaInicioPeriodo', 'diasParaPagar'] as const) if (k in b) this.cobranza[k] = b[k] as number
+      for (const k of Object.keys(this.recordatorios) as (keyof typeof this.recordatorios)[]) if (k in b) Object.assign(this.recordatorios, { [k]: b[k] })
       if ('textoPublicitario' in b) this.ticketConfig.textoPublicitario = (b.textoPublicitario as string) || null
       if ('telefonoEmergencia' in b) this.ticketConfig.telefonoEmergencia = (b.telefonoEmergencia as string) || null
       if (b.modalidadCobro === 'por_tag' || b.modalidadCobro === 'por_unidad') {

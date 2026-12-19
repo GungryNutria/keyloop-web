@@ -18,7 +18,7 @@ const json = (cuerpo: unknown) => new Response(JSON.stringify(cuerpo), { status:
 const FICHA = {
   id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', celular: '5555550101', telefonoProvisional: false, correo: null, estado: 'activo', motivoBaja: null,
   tenencia: 'propietario', razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null, dependenciaMotivo: null,
-  comentarios: null, nota: null, unidad: { id: 'u101', clave: 'UNO-A-101' }, vehiculos: [], tags: [], ultimosTickets: [], datosFiscales: [],
+  comentarios: null, nota: null, unidad: { id: 'u101', clave: 'UNO-A-101' }, vehiculos: [], tags: [], ultimosTickets: [], datosFiscales: [], avisosWhatsapp: { acepta: false, actualizadoEn: null, origen: null },
 }
 const movimiento = (id: number) => ({
   id, en: '2026-12-14T23:43:00.000Z', tipo: 'tags', accion: 'sacar', frase: `Se sacó el TAG 1000000${id}.`, autor: 'usuario',

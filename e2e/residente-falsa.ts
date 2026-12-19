@@ -72,6 +72,8 @@ export class ResidenteFalso {
   enviados = new Map<string, number>()
   /** Cuerpos con campos de más (la API los rechaza con forbidNonWhitelisted). Las pruebas exigen que quede vacío. */
   cuerposDeMas: string[] = []
+  /** Spec 021: si acepta avisos por WhatsApp (GET/PUT /residente/avisos). */
+  aceptaAvisos = true
   /** Lo que pidió cada llamada, para revisar el contrato (credenciales y cuerpos). */
   llamadas: { metodo: string; ruta: string; cuerpo: unknown }[] = []
 
@@ -131,6 +133,8 @@ export class ResidenteFalso {
     if (metodo === 'POST' && ruta === '/acceso/contrasena') {
       if (cuerpo.verificacion !== 'verif-demo') return error(422, 'VERIFICACION_INVALIDA', 'La verificación venció. Pide un código nuevo.')
       this.conContrasena.add(cuerpo.celular!)
+      // Spec 021 (cambio del Chief, 2026-12-19): la casilla al activar guarda el consentimiento con origen portal.
+      if (cuerpo.proposito === 'activar') this.aceptaAvisos = (cuerpo as unknown as { aceptaAvisos?: boolean }).aceptaAvisos === true
       return json(200, this.abrir(cuerpo.celular!))
     }
     if (metodo === 'POST' && ruta === '/sesion') {
@@ -200,6 +204,13 @@ export class ResidenteFalso {
     if (metodo === 'POST' && ruta === '/completar') {
       this.tenencia = cuerpo.tenencia as 'propietario'
       return json(200, perfil())
+    }
+    // Spec 021 (AC-15), como keyloop-api@5ca2e5b: la decisión vale para el celular de hoy.
+    const avisos = (): S['AvisosResidenteDto'] => ({ acepta: this.aceptaAvisos, actualizadoEn: '2026-11-28T18:00:00.000Z', origen: 'portal', celular: this.sesion })
+    if (metodo === 'GET' && ruta === '/avisos') return json(200, avisos())
+    if (metodo === 'PUT' && ruta === '/avisos') {
+      this.aceptaAvisos = (cuerpo as unknown as { acepta: boolean }).acepta
+      return json(200, avisos())
     }
     return error(404, 'NO_ENCONTRADO', `Ruta simulada sin respuesta: ${metodo} ${ruta}`)
   }

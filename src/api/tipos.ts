@@ -484,6 +484,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titulares/{id}/avisos-whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["TitularesController_avisosWhatsapp_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titulares/{id}/baja": {
         parameters: {
             query?: never;
@@ -1124,6 +1140,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/residente/avisos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ResidenteController_avisos_v1"];
+        put: operations["ResidenteController_cambiarAvisos_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/residente/logo": {
         parameters: {
             query?: never;
@@ -1396,6 +1428,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recordatorios/resumen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RecordatoriosController_resumen_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1609,6 +1657,12 @@ export interface components {
             inicializacionCasas?: components["schemas"]["InicializacionCasasDto"];
             periodoEnCurso: string;
             corteDelPeriodo: string;
+            recordatoriosActivos: boolean;
+            recordatoriosHora: number;
+            avisoVenceDias: number;
+            avisoPlazoActivo: boolean;
+            avisoPlazoDias: number;
+            recordatoriosDisponibles: boolean;
         };
         CategoriasCargaDto: {
             organizacion?: {
@@ -1633,6 +1687,11 @@ export interface components {
             metodosPago?: components["schemas"]["MetodosPagoDto"];
             /** @enum {string} */
             modalidadCobro?: "por_tag" | "por_unidad";
+            recordatoriosActivos?: boolean;
+            recordatoriosHora?: number;
+            avisoVenceDias?: number;
+            avisoPlazoActivo?: boolean;
+            avisoPlazoDias?: number;
         };
         ImpactoModalidadDto: {
             casas: number;
@@ -1824,6 +1883,12 @@ export interface components {
             por: components["schemas"]["PersonaRefDto"] | null;
             importacion: components["schemas"]["AltaImportacionDto"] | null;
         };
+        AvisosWhatsappVistaDto: {
+            acepta: boolean;
+            actualizadoEn: string | null;
+            /** @enum {string|null} */
+            origen: "caja" | "portal" | null;
+        };
         TitularFichaDto: {
             id: string;
             /** @enum {string} */
@@ -1851,6 +1916,7 @@ export interface components {
             ultimosTickets: components["schemas"]["TicketResumenDto"][];
             datosFiscales: components["schemas"]["DatosFiscalesVistaDto"][];
             alta: components["schemas"]["AltaTitularDto"];
+            avisosWhatsapp: components["schemas"]["AvisosWhatsappVistaDto"];
             casa?: components["schemas"]["CasaVistaDto"];
         };
         TitularSinTelefonoDto: {
@@ -1910,6 +1976,9 @@ export interface components {
         };
         NotaTitularDto: {
             nota?: string | null;
+        };
+        AvisosWhatsappDto: {
+            acepta: boolean;
         };
         BajaDto: {
             motivo?: string;
@@ -2617,6 +2686,7 @@ export interface components {
             proposito: "activar" | "recuperar";
             verificacion: string;
             contrasena: string;
+            aceptaAvisos?: boolean;
         };
         TitularBreveDto: {
             id: string;
@@ -2728,6 +2798,16 @@ export interface components {
             privada: {
                 nombre: string;
             };
+        };
+        AvisosResidenteDto: {
+            acepta: boolean;
+            actualizadoEn: string | null;
+            /** @enum {string|null} */
+            origen: "caja" | "portal" | null;
+            celular: string | null;
+        };
+        CambiarAvisosResidenteDto: {
+            acepta: boolean;
         };
         CompletarResidenteDto: {
             tenencia?: string;
@@ -3191,6 +3271,33 @@ export interface components {
             desde: string;
             hasta: string;
             filas: components["schemas"]["FilaHistorialProyeccionDto"][];
+        };
+        CorridaRecordatoriosDto: {
+            iniciadaEn: string;
+            terminadaEn: string | null;
+            actualizadaEn: string;
+        };
+        PendienteRecordatorioDto: {
+            titularId: string;
+            nombre: string;
+            celular: string;
+            /** @enum {string} */
+            tipo: "plazo" | "vence";
+            /** @enum {string} */
+            estado: "fallido" | "incierto";
+            error: string | null;
+            intentos: number;
+            seReintenta: boolean;
+        };
+        ResumenRecordatoriosDto: {
+            fecha: string;
+            corrida: components["schemas"]["CorridaRecordatoriosDto"] | null;
+            enviados: number;
+            fallidos: number;
+            inciertos: number;
+            sinCelular: number;
+            noAceptan: number;
+            pendientes: components["schemas"]["PendienteRecordatorioDto"][];
         };
     };
     responses: never;
@@ -4137,6 +4244,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NotaTitularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    TitularesController_avisosWhatsapp_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvisosWhatsappDto"];
             };
         };
         responses: {
@@ -5134,6 +5266,48 @@ export interface operations {
             };
         };
     };
+    ResidenteController_avisos_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvisosResidenteDto"];
+                };
+            };
+        };
+    };
+    ResidenteController_cambiarAvisos_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarAvisosResidenteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvisosResidenteDto"];
+                };
+            };
+        };
+    };
     ResidenteController_logo_v1: {
         parameters: {
             query?: never;
@@ -5524,6 +5698,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    RecordatoriosController_resumen_v1: {
+        parameters: {
+            query?: {
+                fecha?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumenRecordatoriosDto"];
+                };
             };
         };
     };

@@ -22,6 +22,8 @@ describe('fila del historial', () => {
     // Forzado con `as never`: el contrato actual solo declara 'residente' | 'usuario'.
     expect(quienLoHizo(mov({ autor: 'sistema' as never, usuario: null }))).toBe('Sistema')
     expect(quienLoHizo(mov({ autor: 'integracion' as never, usuario: null }))).toBe('Origen no identificado')
+    // Spec 021 (D-5): el job de avisos firma como 'recordatorios' y se lee «Sistema».
+    expect(quienLoHizo(mov({ autor: 'recordatorios' as never, usuario: null }))).toBe('Sistema')
     expect(quienLoHizo(mov({ autor: 'integracion' as never }))).toBe('Origen no identificado')
   })
 

@@ -17,6 +17,7 @@ import { ErrorDeApi } from '../api/errores'
 import { useAviso } from '../componentes/Avisos'
 import { Campo } from '../componentes/Campo'
 import { FaltaDato } from '../componentes/FaltaDato'
+import { AvisosDelResidente } from './AvisosDelResidente'
 import { acceso, claves, consultas, olvidarCelular, sesionCerrada, useYo } from './api'
 import { RUTA_BASE } from './Shell'
 import { Dato, Datos, Encabezado, ErrorDeBloque, Esqueleto, Hueso, Mono, Tarjeta, textoSutil } from './piezas'
@@ -108,7 +109,11 @@ export function Perfil() {
     <>
       <Encabezado titulo="Perfil" />
       <Box sx={{ display: 'grid', gap: { xs: 3, sm: 4 }, gridTemplateColumns: { xs: '1fr', md: 'minmax(0,1.4fr) minmax(0,1fr)' }, alignItems: 'start' }}>
-        {datos}
+        {/* Spec 021 (D-7): «Avisos» va entre Tus datos y Tu cuenta; en md, debajo de Tus datos. */}
+        <Box sx={{ display: 'grid', gap: { xs: 3, sm: 4 }, minWidth: 0 }}>
+          {datos}
+          <AvisosDelResidente />
+        </Box>
         {cuenta}
       </Box>
       {eliminando && <DialogoEliminar onCerrar={() => setEliminando(false)} alEliminar={() => { olvidarCelular(); salir() }} />}
