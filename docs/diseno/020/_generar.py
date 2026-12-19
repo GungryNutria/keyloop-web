@@ -218,7 +218,7 @@ for a, h in ((360, 740), (1366, 768)):
 # numero, vehículo, placas, estado, desde (susp), frase, debe, concepto
 TAGS = [
     ("0002 7781", "Honda Fit", "HFT-005", "MOROSO", None, "No abre la pluma. Paga en la caja para reactivarlo.", "$900.00", "oct, nov y dic 2026"),
-    ("0004 2210", "Chevrolet Aveo", "XYZ-456", "OK", None, "Abre la pluma. Paga dic 2026 antes del 25 dic.", "$300.00", "dic 2026"),
+    ("0004 2210", "Chevrolet Aveo", "XYZ-456", "OK", None, "Abre la pluma. Paga dic 2026 a más tardar el 25 dic.", "$300.00", "dic 2026"),
     ("0005 1290", "Nissan Versa", "ABC-123", "OK", None, "Abre la pluma. Pagado hasta abr 2027.", None, None),
     ("0003 1102", "Mazda 3", "MZD-221", "SUSP", "oct 2026", "No abre la pluma ni genera cobro mientras esté suspendido.", None, None),
     ("0003 7745", "Sin vehículo", "—", None, None, "No abre la pluma. Acércate a la caja.", None, None),
