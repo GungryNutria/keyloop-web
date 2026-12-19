@@ -11,7 +11,6 @@ import { exigir } from '../sesion/sesion'
 
 export type Yo = components['schemas']['YoDto']
 export type SesionResidente = components['schemas']['SesionResidenteDto']
-type CuerpoContrasena = components['schemas']['CrearContrasenaDto'] & { aceptaAvisos?: boolean }
 
 export const eventosResidente = new EventTarget()
 export const SESION_VENCIDA = 'residente-sesion-vencida'
@@ -84,9 +83,9 @@ export const acceso = {
   verificar: (celular: string, proposito: 'activar' | 'recuperar', codigo: string) =>
     exigir(apiR.POST('/api/v1/residente/acceso/verificar', { body: { celular, proposito, codigo } })),
   crearContrasena: (celular: string, proposito: 'activar' | 'recuperar', verificacion: string, contrasena: string, aceptaAvisos = false) => {
-    // Spec 021 (cambio del Chief, 2026-12-19): `aceptaAvisos` solo viaja si el residente marcó la casilla al activar. La API lo agrega
-    // en paralelo y aún no está en `tipos.ts`: se ensancha aquí y se quita al regenerar. Con `forbidNonWhitelisted`, la API va primero.
-    const body: CuerpoContrasena = { celular, proposito, verificacion, contrasena, ...(aceptaAvisos && proposito === 'activar' ? { aceptaAvisos: true } : {}) }
+    // Spec 021 (cambio del Chief, 2026-12-19): `aceptaAvisos` solo viaja si el residente marcó la casilla al activar (la API lo ignora
+    // en recuperar). Con `forbidNonWhitelisted`, la API se despliega primero.
+    const body: components['schemas']['CrearContrasenaDto'] = { celular, proposito, verificacion, contrasena, ...(aceptaAvisos && proposito === 'activar' ? { aceptaAvisos: true } : {}) }
     return exigir(apiR.POST('/api/v1/residente/acceso/contrasena', { body }))
   },
   entrar: (celular: string, contrasena: string) => exigir(apiR.POST('/api/v1/residente/sesion', { body: { celular, contrasena } })),
