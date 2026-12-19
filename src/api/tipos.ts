@@ -948,7 +948,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/residente/acceso/correo": {
+    "/api/v1/residente/acceso/celular": {
         parameters: {
             query?: never;
             header?: never;
@@ -957,7 +957,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["AccesoResidenteController_correo_v1"];
+        post: operations["AccesoResidenteController_celular_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1188,6 +1188,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/residente/adeudo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ResidentePagosController_adeudo_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ResidentePagosController_tickets_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/tickets/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ResidentePagosController_pdf_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/gastos": {
         parameters: {
             query?: never;
@@ -1398,7 +1446,7 @@ export interface components {
             en: string;
             usuarioId: string | null;
             /** @enum {string} */
-            autor: "residente" | "usuario" | "sistema";
+            autor: "residente" | "sistema" | "usuario";
             autorizoId: string | null;
             privadaId: string | null;
             entidad: string;
@@ -1823,7 +1871,7 @@ export interface components {
             accion: string;
             frase: string;
             /** @enum {string} */
-            autor: "residente" | "usuario" | "sistema";
+            autor: "residente" | "sistema" | "usuario";
             usuario: components["schemas"]["PersonaRefDto"] | null;
             autorizo: components["schemas"]["PersonaRefDto"] | null;
             antes: Record<string, never>;
@@ -1908,7 +1956,7 @@ export interface components {
             en: string;
             usuarioId: string | null;
             /** @enum {string} */
-            autor: "residente" | "usuario" | "sistema";
+            autor: "residente" | "sistema" | "usuario";
             accion: string;
             antes: Record<string, never>;
             despues: Record<string, never>;
@@ -2534,28 +2582,28 @@ export interface components {
             estado: string;
             conteos: components["schemas"]["ConteosDto"];
         };
-        CorreoDto: {
-            correo: string;
+        CelularDto: {
+            celular: string;
         };
         SiguientePasoDto: {
             /** @enum {string} */
             siguiente: "contrasena" | "codigo" | "no_registrado";
-            correoEnmascarado?: string;
+            celularEnmascarado?: string;
             reenviarEnSegundos?: number;
             venceEnSegundos?: number;
         };
         SolicitarCodigoDto: {
-            correo: string;
+            celular: string;
             /** @enum {string} */
             proposito: "activar" | "recuperar";
         };
         CodigoEnviadoDto: {
-            correoEnmascarado: string;
+            celularEnmascarado: string;
             reenviarEnSegundos: number;
             venceEnSegundos: number;
         };
         VerificarCodigoDto: {
-            correo: string;
+            celular: string;
             /** @enum {string} */
             proposito: "activar" | "recuperar";
             codigo: string;
@@ -2564,7 +2612,7 @@ export interface components {
             verificacion: string;
         };
         CrearContrasenaDto: {
-            correo: string;
+            celular: string;
             /** @enum {string} */
             proposito: "activar" | "recuperar";
             verificacion: string;
@@ -2580,18 +2628,18 @@ export interface components {
             unidad: string | null;
         };
         SesionResidenteDto: {
-            token: string;
+            token?: string;
             requiereElegirTitular: boolean;
-            correo: string;
+            celular: string;
             titulares: components["schemas"]["TitularBreveDto"][];
             titularActivoId: string | null;
         };
         EntrarResidenteDto: {
-            correo: string;
+            celular: string;
             contrasena: string;
         };
         YoDto: {
-            correo: string;
+            celular: string;
             titulares: components["schemas"]["TitularBreveDto"][];
             titularActivoId: string | null;
         };
@@ -2622,6 +2670,7 @@ export interface components {
             pagadoHasta: string | null;
             venceEl: string | null;
             suspendeEl: string | null;
+            suspendido: components["schemas"]["SuspendidoDto"] | null;
             sinCobro: boolean;
             vehiculo: components["schemas"]["VehiculoDeTagResidenteDto"] | null;
         };
@@ -2651,6 +2700,7 @@ export interface components {
             pagadoHasta: string | null;
             venceEl: string | null;
             suspendeEl: string | null;
+            suspendido: components["schemas"]["SuspendidoDto"] | null;
             sinCobro: boolean;
             vehiculo: components["schemas"]["VehiculoDeTagResidenteDto"] | null;
             unidad: string | null;
@@ -2670,7 +2720,7 @@ export interface components {
         };
         PerfilResidenteDto: {
             nombre: string;
-            correo: string;
+            correo: string | null;
             celular: string | null;
             unidad: string | null;
             /** @enum {string|null} */
@@ -2680,7 +2730,6 @@ export interface components {
             };
         };
         CompletarResidenteDto: {
-            celular?: string;
             tenencia?: string;
         };
         CompletarVehiculoResidenteDto: {
@@ -2689,6 +2738,42 @@ export interface components {
         };
         EliminarCuentaDto: {
             contrasena: string;
+        };
+        ConceptoAdeudoDto: {
+            /** @enum {string} */
+            tipo: "mensual" | "cuota_unidad";
+            tagId: string | null;
+            numero: string | null;
+            unidad: string | null;
+            desdeMes: string;
+            hastaMes: string;
+            meses: number;
+            /** @enum {string} */
+            estadoCobranza: "MOROSO" | "SUSPENDER" | "SIN_PAGO";
+            ultimoDiaPago: string | null;
+            precioUnitarioCentavos: number;
+            importeCentavos: number;
+        };
+        AdeudoResidenteDto: {
+            conceptos: components["schemas"]["ConceptoAdeudoDto"][];
+            subtotalCentavos: number;
+            ivaCentavos: number;
+            totalCentavos: number;
+        };
+        TicketResidenteDto: {
+            id: string;
+            folio: number;
+            /** @enum {string} */
+            estado: "vigente" | "anulado";
+            fecha: string;
+            metodo: string;
+            totalCentavos: number;
+        };
+        PaginaTicketsResidenteDto: {
+            items: components["schemas"]["TicketResidenteDto"][];
+            cantidad: number;
+            pagina: number;
+            tamano: number;
         };
         CrearGastoDto: {
             montoCentavos: number;
@@ -4797,7 +4882,7 @@ export interface operations {
             };
         };
     };
-    AccesoResidenteController_correo_v1: {
+    AccesoResidenteController_celular_v1: {
         parameters: {
             query?: never;
             header?: never;
@@ -4806,7 +4891,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CorreoDto"];
+                "application/json": components["schemas"]["CelularDto"];
             };
         };
         responses: {
@@ -5130,6 +5215,68 @@ export interface operations {
         };
         responses: {
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ResidentePagosController_adeudo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdeudoResidenteDto"];
+                };
+            };
+        };
+    };
+    ResidentePagosController_tickets_v1: {
+        parameters: {
+            query?: {
+                pagina?: number;
+                tamano?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaTicketsResidenteDto"];
+                };
+            };
+        };
+    };
+    ResidentePagosController_pdf_v1: {
+        parameters: {
+            query?: {
+                formato?: "80mm" | "carta";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

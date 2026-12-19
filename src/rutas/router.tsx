@@ -24,6 +24,7 @@ import { Confirmacion } from './titular/Confirmacion'
 import { FichaTitular } from './titular/Ficha'
 import { FichaUnidad } from './titular/Unidad'
 import { Shell } from './shell/Shell'
+import { rutasResidente } from '../residente/rutas'
 
 // Escucha lo que cualquier llamada a la API dispare: la sesión venció (401) o falta elegir privada (409).
 function Raiz() {
@@ -94,6 +95,8 @@ function Pantalla({ id, pantalla }: { id: string; pantalla?: (s: SesionVista) =>
 }
 
 export const router = createBrowserRouter([
+  // Portal del residente (spec 020): rama aparte, con su propia sesión; nunca pasa por la Raiz del panel.
+  rutasResidente,
   {
     element: <Raiz />,
     children: [
