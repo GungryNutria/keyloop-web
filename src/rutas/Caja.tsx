@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Tecla } from '../componentes/Tecla'
 import type { SesionVista } from '../sesion/sesion'
+import { ResumenDeAvisos } from './avisos/ResumenDeAvisos'
 import { AvisoDeCorte } from './carga/AvisoDeCorte'
 import { useShell } from './shell/Shell'
 
@@ -27,6 +28,8 @@ export function Caja({ sesion }: { sesion: SesionVista }) {
       <Button variant="text" onClick={() => navegar('/alta')} sx={{ mt: 2, gap: 2 }}>
         Dar de alta <Tecla>Alt N</Tecla>
       </Button>
+      {/* Spec 021 (D-6): debajo de lo de Caja, para no quitarle el foco a la búsqueda. */}
+      <ResumenDeAvisos sesion={sesion} />
     </>
   )
 }

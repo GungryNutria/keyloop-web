@@ -280,3 +280,61 @@ test.describe('Portal del residente: casilla al activar la cuenta (cambio del Ch
     await expect(page.getByRole('checkbox')).toHaveCount(0)
   })
 })
+
+test.describe('Caja: resumen diario de avisos (D-6, keyloop-api PR #80)', () => {
+  const RESUMEN = {
+    fecha: '2026-12-12',
+    corrida: { iniciadaEn: '2026-12-12T15:00:00.000Z', terminadaEn: null, actualizadaEn: '2026-12-12T16:05:00.000Z' },
+    enviados: 24, fallidos: 2, inciertos: 1, sinCelular: 5, noAceptan: 31,
+    pendientes: [
+      { titularId: 'maria', nombre: 'Jorge Treviño Salas', celular: '••• ••• 4410', tipo: 'vence', estado: 'fallido', error: '400 (meta 131026)', intentos: 3, seReintenta: false },
+      { titularId: 'maria', nombre: 'Lucía Garza Peña', celular: '••• ••• 0937', tipo: 'plazo', estado: 'fallido', error: '400', intentos: 2, seReintenta: true },
+      { titularId: 'maria', nombre: 'Óscar Villarreal Ruiz', celular: '••• ••• 2286', tipo: 'vence', estado: 'incierto', error: 'timeout', intentos: 1, seReintenta: false },
+    ],
+  }
+  const resumen = (page: Page) => page.getByRole('region', { name: 'Avisos por WhatsApp de hoy' })
+  const encendidos = (a: ApiFalsa) => { a.recordatorios.recordatoriosActivos = true; a.resumenAvisos = RESUMEN }
+
+  for (const [nombre, viewport] of [['1366', MEDIDAS.compu], ['768', MEDIDAS.tableta]] as const) {
+    test(`supervisor a ${nombre} px: cifras, pendientes y enlaces`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await entrar(page, 'super.norte', encendidos)
+      await expect(resumen(page)).toContainText('Empezaron a salir a las 9:00 · actualizado 10:05')
+      const cifras = resumen(page).getByRole('list', { name: 'Cifras de hoy' })
+      for (const t of ['24Enviados', '2Fallidos', '1Sin confirmar', '5Sin celular', '31No aceptan avisos']) await expect(cifras).toContainText(t)
+      await expect(resumen(page)).toContainText('El número no tiene WhatsApp.')
+      await expect(resumen(page)).toContainText('2 de 3: se reintenta en la siguiente hora.')
+      await expect(resumen(page)).toContainText('Último día')
+      await expect(resumen(page)).toContainText('No se reintenta, para no mandarlo dos veces.')
+      await expect(resumen(page)).toContainText('•••• 4410')
+      // La búsqueda conserva el foco (FX-27).
+      await expect(page.getByRole('combobox', { name: 'Buscar' })).toBeFocused()
+      await sinScrollHorizontal(page)
+      await sinViolacionesGraves(page)
+      await captura(page, `11-caja-resumen-${nombre}`, true)
+      await resumen(page).getByRole('link', { name: 'Ver en Reportes' }).click()
+      await expect(page).toHaveURL('/reportes/sin-telefono')
+    })
+  }
+
+  test('sin corrida todavía: «Hoy salen a las 9:00.»', async ({ page }) => {
+    await entrar(page, 'admin.demo', (a) => { a.recordatorios.recordatoriosActivos = true })
+    await expect(resumen(page)).toContainText('Hoy salen a las 9:00.')
+    await captura(page, '12-caja-resumen-estados-1366')
+  })
+
+  test('cajero, o avisos apagados: no aparece ni se pide', async ({ page }) => {
+    const pedidos: string[] = []
+    page.on('request', (r) => { if (r.url().includes('/recordatorios/resumen')) pedidos.push(r.url()) })
+    await entrar(page, 'caja.norte', encendidos)
+    await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
+    await expect(resumen(page)).toHaveCount(0)
+    expect(pedidos).toEqual([])
+  })
+
+  test('supervisor con los avisos apagados: no aparece', async ({ page }) => {
+    await entrar(page, 'super.norte', (a) => { a.resumenAvisos = RESUMEN })
+    await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
+    await expect(resumen(page)).toHaveCount(0)
+  })
+})

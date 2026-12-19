@@ -313,6 +313,8 @@ export class ApiFalsa {
   /** Spec 021: cuerpos de PUT /titulares/:id/avisos-whatsapp, con el id; `fallaAvisos` responde ese error en vez de guardar. */
   avisosCambiados: { id: string; cuerpo: unknown }[] = []
   fallaAvisos: { estado: number; cuerpo: Record<string, unknown> } | null = null
+  /** Spec 021 (keyloop-api PR #80): lo que responde GET /recordatorios/resumen; `null` = sin corrida hoy. */
+  resumenAvisos: Record<string, unknown> | null = null
   /** Cobranza de la privada (spec 007): lo que guarda PATCH /configuracion y devuelve GET. */
   cobranza: { mesesGracia: number; diasAviso: number; diaInicioPeriodo: number; /** Spec 017 (W-1); por omisión 0, como la API. */ diasParaPagar?: number } = { mesesGracia: 1, diasAviso: 5, diaInicioPeriodo: 1 }
   /**
@@ -704,6 +706,11 @@ export class ApiFalsa {
       if ([...texto].length > 300) return this.error400(ruta, 'nota', 'La nota admite hasta 300 caracteres.')
       f.nota = texto || null
       return this.json(ruta, 200, f)
+    }
+    if (ruta_ === '/api/v1/recordatorios/resumen' && metodo === 'GET') {
+      // Permiso `recordatorios.ver`: supervisor y administrador.
+      if (this.persona!.rol === 'cajero') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      return this.json(ruta, 200, this.resumenAvisos ?? { fecha: this.hoyPrivada, corrida: null, enviados: 0, fallidos: 0, inciertos: 0, sinCelular: 0, noAceptan: 0, pendientes: [] })
     }
     const avisos = /^\/api\/v1\/titulares\/([^/]+)\/avisos-whatsapp$/.exec(ruta_)
     if (avisos && metodo === 'PUT') {
