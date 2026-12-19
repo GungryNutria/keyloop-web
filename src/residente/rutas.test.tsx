@@ -20,7 +20,7 @@ const yo = (aceptado: boolean): Yo => ({
   celular: '5512345678',
   titulares: [{ id: 't1', nombre: 'Ana López Ruiz', privada: { id: 'p1', nombre: 'Demo Norte' }, unidad: 'CN-031' }],
   titularActivoId: 't1',
-  avisoPrivacidad: { vigente: '2026-12-19', aceptado },
+  avisoPrivacidad: { vigente: '2026-12-20', aceptado },
 })
 
 function abrir(ruta: string, datos: Yo) {

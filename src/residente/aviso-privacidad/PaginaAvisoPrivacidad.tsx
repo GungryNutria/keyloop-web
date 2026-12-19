@@ -12,7 +12,7 @@ import { TextoAviso } from './TextoAviso'
 import { textoVigente } from './texto'
 import { AVISO_VIGENTE, type VersionAviso } from './versiones'
 
-/** «Versión vigente: 2026-12-19 · publicada el 19 dic 2026» y la marca «Borrador» mientras aplique (AC-13). */
+/** «Versión vigente: 2026-12-20 · publicada el 20 dic 2026» y la marca «Borrador» solo si la versión es borrador (AC-13). */
 export function VersionDelAviso({ aviso, prefijo = 'Versión vigente:', publicada = 'publicada el ' }: { aviso: VersionAviso; prefijo?: string; publicada?: string }) {
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2.5, rowGap: 1.5, alignItems: 'center', fontSize: 14, color: 'text.secondary' }}>

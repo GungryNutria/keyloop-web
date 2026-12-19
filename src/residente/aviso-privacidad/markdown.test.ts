@@ -32,11 +32,14 @@ describe('leerMarkdown', () => {
     expect(leerMarkdown('# A\r\n\r\nB\r\n')).toEqual(leerMarkdown('# A\n\nB\n'))
   })
 
-  it('el texto vigente: un h1, los encabezados del art. 15 y la marca de borrador', () => {
+  it('el texto vigente: un h1, las secciones del aviso en h2, sin marca de borrador y con la fecha de actualización llena', () => {
     const bloques = leerMarkdown(textoVigente)
-    expect(bloques[0]).toEqual({ tipo: 'titulo', nivel: 1, hijos: [{ tipo: 'texto', texto: 'Aviso de privacidad integral' }] })
+    expect(bloques[0]).toEqual({ tipo: 'titulo', nivel: 1, hijos: [{ tipo: 'texto', texto: 'AVISO DE PRIVACIDAD INTEGRAL' }] })
     expect(bloques.filter((b) => b.tipo === 'titulo' && b.nivel === 1)).toHaveLength(1)
-    expect(bloques[1]?.tipo).toBe('cita')
+    expect(bloques.filter((b) => b.tipo === 'titulo' && b.nivel === 2)).toHaveLength(11)
+    expect(bloques.some((b) => b.tipo === 'cita')).toBe(false)
+    expect(textoVigente).toContain('Última actualización: 20 de diciembre de 2026')
+    expect(textoVigente).not.toContain('____ de')
   })
 })
 

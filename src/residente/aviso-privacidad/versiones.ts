@@ -16,6 +16,7 @@ export interface VersionAviso {
 
 export const VERSIONES: readonly VersionAviso[] = [
   { version: '2026-12-19', publicadoEl: '2026-12-19', sha256: '0223e965f309704b6189262c7e7ea3817690d1f49016d57be285951c637e8324', borrador: true },
+  { version: '2026-12-20', publicadoEl: '2026-12-20', sha256: '1808d5eb0ab7069a26bb78fb87ea0b2349829d4107d148dafee72a3eee0592c0', borrador: false },
 ]
 
 export const AVISO_VIGENTE: VersionAviso = VERSIONES[VERSIONES.length - 1]!
