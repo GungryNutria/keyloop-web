@@ -9,7 +9,7 @@ const concepto = (c: Partial<ConceptoAdeudo>): ConceptoAdeudo => ({
   tipo: 'mensual', tagId: 't1', numero: '00042210', unidad: null, desdeMes: '2026-12', hastaMes: '2026-12', meses: 1,
   estadoCobranza: 'MOROSO', ultimoDiaPago: '2026-12-25', precioUnitarioCentavos: 30000, importeCentavos: 30000, ...c,
 })
-const tag = { estadoCobranza: 'OK' as const, pagadoHasta: '2027-04', sinCobro: false, suspendido: null }
+const tag = { estadoAdmin: 'activo' as const, estadoCobranza: 'OK' as const, pagadoHasta: '2027-04', sinCobro: false, suspendido: null }
 
 describe('celular', () => {
   it('normaliza a 10 dígitos con separadores y lada 52, +52 o 521', () => {
@@ -69,6 +69,10 @@ describe('frase del TAG por estado', () => {
       .toBe('No abre la pluma ni genera cobro mientras esté suspendido.')
     expect(fraseDelTag({ ...tag, suspendido: { desde: '2027-01', vigente: false, adeudoPrevio: null } })).toBe('Abre la pluma. Pagado hasta abr 2027.')
   })
+  it('pendiente de activar no abre, aunque esté al corriente', () => {
+    expect(fraseDelTag({ ...tag, estadoAdmin: 'pendiente_activar' })).toBe('Aún no abre la pluma. Acércate a la caja.')
+    expect(fraseDelTag({ ...tag, estadoAdmin: 'pendiente_activar', estadoCobranza: 'MOROSO' }, concepto({}))).toBe('Aún no abre la pluma. Acércate a la caja.')
+  })
   it('sin pagos y cubierto por la casa', () => {
     expect(fraseDelTag({ ...tag, estadoCobranza: 'SIN_PAGO', pagadoHasta: null })).toBe('Aún no tiene pagos. Acércate a la caja.')
     expect(fraseDelTag({ ...tag, sinCobro: true })).toBeNull()
@@ -88,6 +92,13 @@ describe('estados de la pantalla del código', () => {
     const ahora = new Date(2026, 11, 18, 18, 0, 0)
     expect(estadoDelCodigo(err(429, 'DEMASIADOS_ENVIOS', 'Pediste muchos códigos.', { reintentarEnSegundos: 2400 }), ahora))
       .toEqual({ tipo: 'limite', mensaje: 'Pediste muchos códigos.', hora: '18:40' })
+  })
+  it('la espera de 60 s entre códigos no es el límite: cuenta regresiva, sin hora', () => {
+    expect(estadoDelCodigo(err(429, 'DEMASIADOS_ENVIOS', 'Espera 42 segundos para pedir otro código.', { reintentarEnSegundos: 42 })))
+      .toEqual({ tipo: 'espera', segundos: 42 })
+    expect(estadoDelCodigo(err(429, 'DEMASIADOS_ENVIOS', 'm', { reintentarEnSegundos: 60 })).tipo).toBe('espera')
+    expect(estadoDelCodigo(err(429, 'DEMASIADOS_ENVIOS', 'm', { reintentarEnSegundos: 61 })).tipo).toBe('limite')
+    expect(estadoDelCodigo(err(429, 'DEMASIADOS_INTENTOS', 'm', { reintentarEnSegundos: 30 })).tipo).toBe('limite')
   })
   it('502 ENVIO_FALLIDO lleva su propio mensaje', () => {
     expect(estadoDelCodigo(err(502, 'ENVIO_FALLIDO', 'No pudimos mandar el código por WhatsApp. Intenta de nuevo en unos minutos.')))

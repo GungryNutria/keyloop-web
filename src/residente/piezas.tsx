@@ -118,3 +118,6 @@ export function Datos({ children }: { children: ReactNode }) {
 }
 
 export const textoSutil = { fontSize: 13, color: 'text.secondary' } as const
+
+/** Texto solo para lector de pantalla (no ocupa espacio ni ensancha la página). */
+export const soloLector = { position: 'absolute', width: '1px', height: '1px', margin: '-1px', padding: 0, border: 0, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const

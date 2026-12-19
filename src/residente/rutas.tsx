@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, type ReactNode } from 'react'
 import { Navigate, Outlet, useNavigate, type RouteObject } from 'react-router-dom'
 import { Cargando } from '../componentes/Estados'
-import { claves, ELEGIR_TITULAR, eventosResidente, haySesionAbierta, SESION_VENCIDA, sesionCerrada, useYo, type Yo } from './api'
+import { claves, ELEGIR_TITULAR, eventosResidente, haySesionAbierta, SESION_VENCIDA, useYo, type Yo } from './api'
 import { ElegirTitular } from './ElegirTitular'
 import { EntrarResidente } from './entrada/Entrar'
 import { DetalleTag } from './inicio/DetalleTag'
@@ -25,10 +25,9 @@ function RaizResidente() {
   const clientes = useQueryClient()
   useEffect(() => {
     const vencida = () => {
-      const habia = sesionCerrada()
       clientes.removeQueries({ queryKey: claves.todo })
       clientes.setQueryData(claves.yo, null)
-      navegar(ENTRAR, { replace: true, state: { vencida: habia } })
+      navegar(ENTRAR, { replace: true, state: { vencida: haySesionAbierta() } })
     }
     const elegir = () => {
       void clientes.invalidateQueries({ queryKey: claves.yo })
@@ -60,9 +59,17 @@ function ConSesion({ requiereTitular, children }: { requiereTitular: boolean; ch
   return children(yo.data)
 }
 
-/** Si había una sesión abierta en este navegador, venció (Entrar baja la marca al montarse). */
+/** Si había una sesión abierta en este navegador (no salió), venció. */
 function SinSesion() {
   return <Navigate to={ENTRAR} replace state={{ vencida: haySesionAbierta() }} />
+}
+
+/** Entrar con una sesión viva lleva a Inicio (o a Elegir): no se muestra el formulario ni se baja la marca de sesión abierta. */
+function Entrada() {
+  const yo = useYo()
+  if (yo.isPending) return <Cargando />
+  if (yo.data) return <Navigate to={yo.data.titularActivoId ? RUTA_BASE : `${RUTA_BASE}/elegir`} replace />
+  return <EntrarResidente />
 }
 
 /** "Cambiar contraseña" del Perfil: el flujo de recuperar con el celular de la sesión. */
@@ -74,7 +81,7 @@ export const rutasResidente: RouteObject = {
   path: RUTA_BASE,
   element: <RaizResidente />,
   children: [
-    { path: 'entrar', element: <EntrarResidente /> },
+    { path: 'entrar', element: <Entrada /> },
     { path: 'recuperar', element: <Recuperar /> },
     { path: 'elegir', element: <ConSesion requiereTitular={false}>{(yo) => <ElegirTitular yo={yo} />}</ConSesion> },
     {

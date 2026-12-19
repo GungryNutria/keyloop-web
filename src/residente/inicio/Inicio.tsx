@@ -3,7 +3,7 @@ import Box from '@mui/material/Box'
 import { useQuery } from '@tanstack/react-query'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { claves, consultas, titularActivo, useYo } from '../api'
-import { Encabezado, ErrorDeBloque, Esqueleto, Hueso, Subtitulo, Tarjeta, Vacio } from '../piezas'
+import { Encabezado, ErrorDeBloque, Esqueleto, Hueso, soloLector, Subtitulo, Tarjeta, Vacio } from '../piezas'
 import { primerNombre } from '../textos'
 import { LoQueDebes, TarjetaCasa, TarjetaTag } from './piezasInicio'
 
@@ -74,7 +74,7 @@ export function Inicio() {
       {casa && <TarjetaCasa concepto={casa} />}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: casa ? 2 : 0 }}>
         <Subtitulo>Tus TAGs</Subtitulo>
-        {inicio.data && <Box component="span" sx={{ fontSize: 14, color: 'text.secondary' }} aria-label={`${tags.length} TAGs`}>{tags.length}</Box>}
+        {inicio.data && <Box component="span" sx={{ fontSize: 14, color: 'text.secondary' }}>{tags.length}<Box component="span" sx={soloLector}> TAGs</Box></Box>}
       </Box>
       {bloqueTags}
     </Box>

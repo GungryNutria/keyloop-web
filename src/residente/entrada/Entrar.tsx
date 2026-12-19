@@ -18,11 +18,12 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { ErrorDeApi } from '../../api/errores'
 import { Campo } from '../../componentes/Campo'
 import { colores, fuentes } from '../../tema/tokens'
-import { acceso, celularRecordado, claves, sesionAbierta, sesionCerrada, type SesionResidente } from '../api'
+import { acceso, celularRecordado, claves, sesionAbierta, type SesionResidente } from '../api'
 import { RUTA_BASE } from '../Shell'
 import { cuentaRegresiva, estadoDelCodigo, formatoCelular, normalizarCelular, reglasDeContrasena, type EstadoDelCodigo } from '../textos'
 import { CampoCodigo } from './CampoCodigo'
 import { MarcoEntrada } from './MarcoEntrada'
+import { soloLector } from '../piezas'
 
 // Entrada del residente (maquetas 01 a 10; Q1 sin captcha, Q4 conserva la contraseña). Celular → contraseña, o → código por WhatsApp
 // (primera vez y "Olvidé mi contraseña") → crear contraseña. El navegador recuerda solo el celular.
@@ -31,7 +32,8 @@ type Proposito = 'activar' | 'recuperar'
 type Paso =
   | { paso: 'celular'; noRegistrado: boolean }
   | { paso: 'contrasena' }
-  | { paso: 'codigo'; proposito: Proposito; enmascarado: string; reenviarEn: number; estado: EstadoDelCodigo | null }
+  /** `pedidoEn` reinicia la cuenta regresiva de "Reenviar" con cada código pedido (o con cada espera que marque la API). */
+  | { paso: 'codigo'; proposito: Proposito; enmascarado: string; reenviarEn: number; pedidoEn: number; estado: EstadoDelCodigo | null }
   | { paso: 'crear'; proposito: Proposito; verificacion: string }
 
 const mensajeDe = (e: unknown) => (e instanceof ErrorDeApi ? e.message : 'Algo salió mal. Reintenta.')
@@ -107,11 +109,10 @@ function CampoContrasena({ valor, onCambio, error, etiqueta = 'Contraseña', aut
   )
 }
 
-/** Segundos que faltan para poder reenviar, contados desde que se pidió el código. */
-function useCuentaRegresiva(desde: number) {
-  const [inicio] = useState(() => Date.now())
-  const [ahora, setAhora] = useState(inicio)
-  const restante = Math.max(0, desde - (ahora - inicio) / 1000)
+/** Segundos que faltan para poder reenviar: `segundos` contados desde `desdeEl` (cuando se pidió el código o marcó la espera). */
+function useCuentaRegresiva(segundos: number, desdeEl: number) {
+  const [ahora, setAhora] = useState(() => Date.now())
+  const restante = Math.max(0, segundos - (ahora - desdeEl) / 1000)
   useEffect(() => {
     if (restante <= 0) return
     const t = setInterval(() => setAhora(Date.now()), 1000)
@@ -126,15 +127,10 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
   const vencida = Boolean((useLocation().state as { vencida?: boolean } | null)?.vencida)
   const [celular, setCelular] = useState(() => celularInicial ?? celularRecordado())
   const [paso, setPaso] = useState<Paso>(() =>
-    modo === 'recuperar' ? { paso: 'codigo', proposito: 'recuperar', enmascarado: '', reenviarEn: 60, estado: null } : { paso: 'celular', noRegistrado: false })
+    modo === 'recuperar' ? { paso: 'codigo', proposito: 'recuperar', enmascarado: '', reenviarEn: 60, pedidoEn: Date.now(), estado: null } : { paso: 'celular', noRegistrado: false })
   const [contrasena, setContrasena] = useState('')
   const [codigo, setCodigo] = useState('')
   const [errorCelular, setErrorCelular] = useState<string | null>(null)
-
-  // En Entrar ya no hay sesión: la marca de "sesión abierta" se baja (el aviso de vencida ya viaja en el estado de la ruta).
-  useEffect(() => {
-    if (modo === 'entrar') sesionCerrada()
-  }, [modo])
 
   const alEntrar = (s: SesionResidente) => {
     sesionAbierta(celular)
@@ -147,7 +143,7 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
     mutationFn: (c: string) => acceso.celular(c),
     onSuccess: (r) => {
       if (r.siguiente === 'contrasena') setPaso({ paso: 'contrasena' })
-      else if (r.siguiente === 'codigo') setPaso({ paso: 'codigo', proposito: 'activar', enmascarado: r.celularEnmascarado ?? '', reenviarEn: r.reenviarEnSegundos ?? 60, estado: null })
+      else if (r.siguiente === 'codigo') setPaso({ paso: 'codigo', proposito: 'activar', enmascarado: r.celularEnmascarado ?? '', reenviarEn: r.reenviarEnSegundos ?? 60, pedidoEn: Date.now(), estado: null })
       else setPaso({ paso: 'celular', noRegistrado: true })
     },
   })
@@ -155,11 +151,18 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
     mutationFn: (proposito: Proposito) => acceso.codigo(celular, proposito).then((r) => ({ r, proposito })),
     onSuccess: ({ r, proposito }) => {
       setCodigo('')
-      setPaso({ paso: 'codigo', proposito, enmascarado: r.celularEnmascarado, reenviarEn: r.reenviarEnSegundos, estado: null })
+      setPaso({ paso: 'codigo', proposito, enmascarado: r.celularEnmascarado, reenviarEn: r.reenviarEnSegundos, pedidoEn: Date.now(), estado: null })
     },
     onError: (e, proposito) => {
       const estado = estadoDelCodigo(e)
-      setPaso((p) => (p.paso === 'codigo' ? { ...p, estado } : { paso: 'codigo', proposito, enmascarado: '', reenviarEn: 0, estado }))
+      if (estado.tipo === 'espera') {
+        // La espera entre códigos: el código anterior sigue sirviendo (salvo que ya estuviera agotado); solo se cuenta el tiempo.
+        setPaso((p) => p.paso === 'codigo'
+          ? { ...p, reenviarEn: estado.segundos, pedidoEn: Date.now(), estado: p.estado?.tipo === 'sinCodigo' ? p.estado : null }
+          : { paso: 'codigo', proposito, enmascarado: '', reenviarEn: estado.segundos, pedidoEn: Date.now(), estado: null })
+        return
+      }
+      setPaso((p) => (p.paso === 'codigo' ? { ...p, estado } : { paso: 'codigo', proposito, enmascarado: '', reenviarEn: 0, pedidoEn: Date.now(), estado }))
     },
   })
   const entrar = useMutation({ mutationFn: () => acceso.entrar(celular, contrasena), onSuccess: alEntrar })
@@ -208,7 +211,7 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
     return (
       <MarcoEntrada>
         {vencida && (
-          <Alerta tipo="info" titulo="Tu sesión venció.">Pasaron 7 días sin entrar. Entra de nuevo.</Alerta>
+          <Alerta tipo="info" titulo="Tu sesión venció.">Por seguridad, la sesión se cierra con el tiempo. Entra de nuevo.</Alerta>
         )}
         <Box component="form" noValidate onSubmit={enviar} sx={{ display: 'grid', gap: 4 }}>
           <Titulo apoyo="Usa el celular que registraste en la caja de tu privada.">Entrar</Titulo>
@@ -323,7 +326,7 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
                 ? <CheckCircleIcon sx={{ fontSize: 18, color: '#1B5E34' }} aria-hidden="true" />
                 : <RadioButtonUncheckedIcon sx={{ fontSize: 18 }} aria-hidden="true" />}
               {t}
-              <Box component="span" sx={visuallyHidden}>{reglas[k] ? '(cumple)' : '(falta)'}</Box>
+              <Box component="span" sx={soloLector}>{reglas[k] ? '(cumple)' : '(falta)'}</Box>
             </Box>
           ))}
         </Box>
@@ -335,7 +338,6 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
   )
 }
 
-const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', margin: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const
 
 function PasoCodigo({ paso, celular, codigo, onCodigo, verificando, pidiendo, onVerificar, onReenviar, onVolver }: {
   paso: Extract<Paso, { paso: 'codigo' }>
@@ -349,7 +351,6 @@ function PasoCodigo({ paso, celular, codigo, onCodigo, verificando, pidiendo, on
   onVolver: () => void
 }) {
   const idError = useId()
-  // La cuenta regresiva vuelve a empezar con cada código nuevo (la `key` cambia con `enmascarado` y `reenviarEn`).
   const { estado } = paso
   const recuperar = paso.proposito === 'recuperar'
   const sinCodigo = estado?.tipo === 'sinCodigo'
@@ -390,10 +391,10 @@ function PasoCodigo({ paso, celular, codigo, onCodigo, verificando, pidiendo, on
       {limite ? (
         <Alerta tipo="info" titulo={limite.mensaje}>{limite.hora ? `Podrás pedir otro a las ${limite.hora}.` : null}</Alerta>
       ) : sinCodigo ? (
-        <Button variant="contained" size="large" fullWidth onClick={onReenviar} loading={pidiendo}>Pedir código nuevo</Button>
+        <Reenviar key={paso.pedidoEn} segundos={paso.reenviarEn} desdeEl={paso.pedidoEn} onReenviar={onReenviar} pidiendo={pidiendo} principal />
       ) : (
         <>
-          <Reenviar key={`${paso.enmascarado}-${paso.reenviarEn}`} segundos={paso.reenviarEn} onReenviar={onReenviar} pidiendo={pidiendo} />
+          <Reenviar key={paso.pedidoEn} segundos={paso.reenviarEn} desdeEl={paso.pedidoEn} onReenviar={onReenviar} pidiendo={pidiendo} />
           <Button type="submit" variant="contained" size="large" fullWidth loading={verificando} disabled={codigo.length < 6}>Continuar</Button>
           {!recuperar && (
             <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
@@ -407,14 +408,16 @@ function PasoCodigo({ paso, celular, codigo, onCodigo, verificando, pidiendo, on
   )
 }
 
-function Reenviar({ segundos, onReenviar, pidiendo }: { segundos: number; onReenviar: () => void; pidiendo: boolean }) {
-  const restante = useCuentaRegresiva(segundos)
+/** "Reenviar código" (o "Pedir código nuevo", el principal cuando el código ya no sirve) con la cuenta regresiva de la espera. */
+function Reenviar({ segundos, desdeEl, onReenviar, pidiendo, principal = false }: { segundos: number; desdeEl: number; onReenviar: () => void; pidiendo: boolean; principal?: boolean }) {
+  const restante = useCuentaRegresiva(segundos, desdeEl)
   const espera = restante > 0
+  const texto = principal ? 'Pedir código nuevo' : 'Reenviar código'
+  const etiqueta = espera ? `${texto} en ${cuentaRegresiva(restante)}` : texto
+  if (principal) return <Button variant="contained" size="large" fullWidth onClick={onReenviar} disabled={espera} loading={pidiendo}>{etiqueta}</Button>
   return (
     <Box>
-      <Button onClick={onReenviar} disabled={espera} loading={pidiendo} sx={{ px: espera ? 4 : 0, minHeight: 44 }}>
-        {espera ? `Reenviar código en ${cuentaRegresiva(restante)}` : 'Reenviar código'}
-      </Button>
+      <Button onClick={onReenviar} disabled={espera} loading={pidiendo} sx={{ px: espera ? 4 : 0, minHeight: 44 }}>{etiqueta}</Button>
     </Box>
   )
 }

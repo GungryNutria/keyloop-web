@@ -68,6 +68,10 @@ export class ResidenteFalso {
   vehiculos = structuredClone(VEHICULOS)
   /** Para probar el error por bloque: el adeudo responde 500 una vez. */
   fallarAdeudo = false
+  /** Cuándo se mandó el último código a cada celular: la API pide 60 s entre uno y otro. */
+  enviados = new Map<string, number>()
+  /** Cuerpos con campos de más (la API los rechaza con forbidNonWhitelisted). Las pruebas exigen que quede vacío. */
+  cuerposDeMas: string[] = []
   /** Lo que pidió cada llamada, para revisar el contrato (credenciales y cuerpos). */
   llamadas: { metodo: string; ruta: string; cuerpo: unknown }[] = []
 
@@ -108,9 +112,14 @@ export class ResidenteFalso {
       if (!/^\d{10}$/.test(c)) return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.', { campos: [{ campo: 'celular', codigo: 'invalido', mensaje: 'Escribe tu celular a 10 dígitos.' }] })
       if (c === CELULARES.ajeno) return json(200, { siguiente: 'no_registrado' })
       if (this.conContrasena.has(c)) return json(200, { siguiente: 'contrasena' })
+      this.enviados.set(c, Date.now())
       return json(200, { siguiente: 'codigo', celularEnmascarado: '••• ••• 2222', reenviarEnSegundos: 60, venceEnSegundos: 600 })
     }
     if (metodo === 'POST' && ruta === '/acceso/codigo') {
+      const antes = this.enviados.get(cuerpo.celular!)
+      const espera = antes === undefined ? 0 : Math.ceil(60 - (Date.now() - antes) / 1000)
+      if (espera > 0) return error(429, 'DEMASIADOS_ENVIOS', `Espera ${espera} segundos para pedir otro código.`, { detalles: { reintentarEnSegundos: espera } })
+      this.enviados.set(cuerpo.celular!, Date.now())
       return json(200, { celularEnmascarado: `••• ••• ${cuerpo.celular!.slice(-4)}`, reenviarEnSegundos: 60, venceEnSegundos: 600 })
     }
     if (metodo === 'POST' && ruta === '/acceso/verificar') {
@@ -131,6 +140,14 @@ export class ResidenteFalso {
     if (metodo === 'DELETE' && ruta === '/sesion') {
       this.sesion = null
       return route.fulfill({ status: 204 })
+    }
+
+    // Solo los campos que acepta cada DTO de la API (el celular nunca se completa: H4).
+    const permitidos = ruta === '/completar' ? ['tenencia'] : /^\/vehiculos\/[^/]+\/completar$/.test(ruta) ? ['marcaModelo', 'placas'] : null
+    const deMas = permitidos ? Object.keys(cuerpo).filter((k) => !permitidos.includes(k)) : []
+    if (deMas.length > 0) {
+      this.cuerposDeMas.push(`${ruta}: ${deMas.join(', ')}`)
+      return error(400, 'VALIDACION', `Campos no permitidos: ${deMas.join(', ')}`)
     }
 
     // Con sesión

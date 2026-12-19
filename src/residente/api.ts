@@ -30,7 +30,10 @@ const avisos: Middleware = {
   },
 }
 
-/** `credentials: 'include'`: la cookie del residente viaja siempre (la API la exige con `Origin`, que el navegador manda). */
+/**
+ * `credentials: 'include'`: la cookie del residente viaja en cada llamada. Con la cookie, la API (OrigenGuard) exige `Origin` solo en las
+ * escrituras (POST, PUT, DELETE), y el navegador lo manda en ellas; las lecturas pasan con la cookie sola.
+ */
 export function crearClienteResidente(baseUrl = '', fetch?: typeof globalThis.fetch) {
   const cliente = createClient<paths>({ baseUrl, credentials: 'include', fetch })
   cliente.use(avisos)
@@ -131,20 +134,21 @@ function escribir(clave: string, valor: string | null): void {
 
 export const celularRecordado = (): string => leer(CLAVE_CELULAR) ?? ''
 
+/**
+ * La marca de sesión abierta solo se baja al salir (o al eliminar la cuenta), nunca por un 401: así varios 401 en paralelo, o una
+ * recarga a media navegación, siguen diciendo "Tu sesión venció" hasta que el residente vuelva a entrar.
+ */
+export const haySesionAbierta = (): boolean => leer(CLAVE_ACTIVA) === '1'
+
 /** Al entrar: recuerda el celular y marca la sesión como abierta. */
 export function sesionAbierta(celular: string): void {
   escribir(CLAVE_CELULAR, celular)
   escribir(CLAVE_ACTIVA, '1')
 }
 
-/** Solo lee (seguro en render): ¿había una sesión abierta en este navegador? */
-export const haySesionAbierta = (): boolean => leer(CLAVE_ACTIVA) === '1'
-
-/** Al salir o al vencer. Devuelve si había una sesión abierta (entonces la pantalla dice "Tu sesión venció"). */
-export function sesionCerrada(): boolean {
-  const habia = leer(CLAVE_ACTIVA) === '1'
+/** Al salir: baja la marca (Entrar ya no dice "Tu sesión venció"). */
+export function sesionCerrada(): void {
   escribir(CLAVE_ACTIVA, null)
-  return habia
 }
 
 /** Eliminar la cuenta también olvida el celular. */

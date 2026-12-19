@@ -77,7 +77,10 @@ for (const m of MEDIDAS) {
       await revisarPantalla(page, `inicio-${m.nombre}`)
 
       // Detalle de TAG
-      await tags.getByRole('link', { name: 'TAG 0002 7781, ver detalle' }).click()
+      // La tarjeta entera es el enlace: su nombre es su contenido, más "ver detalle" para el lector.
+      const primera = tags.getByRole('link', { name: /^0002 7781 Moroso .*No abre la pluma.*, ver detalle$/ })
+      await expect(primera).toBeVisible()
+      await primera.click()
       await expect(page.getByRole('heading', { level: 1, name: '0002 7781' })).toBeVisible()
       await expect(page.getByText('oct, nov y dic 2026 · $300.00 c/u')).toBeVisible()
       await expect(page.getByText('Pagó hasta sep 2026')).toBeVisible()
@@ -129,6 +132,12 @@ for (const m of MEDIDAS) {
       await expect(page.getByText('Tenencia guardada')).toBeVisible()
       await expect(page.getByText('Propietario')).toBeVisible()
 
+      // El navegador solo guarda el celular y la marca de sesión abierta: nada de tokens ni datos.
+      expect(await page.evaluate(() => ({ local: Object.keys(localStorage).sort(), sesion: Object.keys(sessionStorage) })))
+        .toEqual({ local: ['residente.celular', 'residente.sesionAbierta'], sesion: [] })
+      expect(api.cuerposDeMas).toEqual([])
+      expect(api.llamadas.find((l) => l.ruta === '/completar')?.cuerpo).toEqual({ tenencia: 'propietario' })
+
       // Salir: vuelve a Entrar con el celular recordado y sin "Tu sesión venció".
       await page.getByRole('button', { name: 'Salir' }).click()
       await expect(page).toHaveURL(/\/residente\/entrar$/)
@@ -169,6 +178,14 @@ for (const m of MEDIDAS) {
       await expect(page.getByRole('heading', { level: 1, name: 'Recupera tu contraseña' })).toBeVisible()
       await expect(page.getByText('••• ••• 5678')).toBeVisible()
       await revisarPantalla(page)
+
+      // Pedirlo otra vez antes de 60 s: es la espera, no el límite. Cuenta regresiva y el campo sigue activo.
+      await page.getByRole('button', { name: 'Cambiar' }).click()
+      await escribirCelular(page, CELULARES.ana)
+      await page.getByRole('button', { name: 'Olvidé mi contraseña' }).click()
+      await expect(page.getByRole('button', { name: /^Reenviar código en 0:[0-9]{2}$/ })).toBeDisabled()
+      await expect(page.getByLabel('Código de 6 dígitos')).toBeEnabled()
+      await expect(page.getByText(/Podrás pedir otro/)).toHaveCount(0)
       await page.getByLabel('Código de 6 dígitos').fill(CODIGO)
       await expect(page.getByRole('heading', { level: 1, name: 'Nueva contraseña' })).toBeVisible()
       await page.getByLabel('Contraseña', { exact: true }).fill('Otra-clave-7')
@@ -183,10 +200,38 @@ for (const m of MEDIDAS) {
       await expect(page.getByText('Tu celular no está registrado. Pídelo en la caja.')).toBeVisible()
       await revisarPantalla(page)
 
-      // Sesión vencida: había una sesión abierta y la API ya no la reconoce.
+      // Sesión vencida al recargar: había una sesión abierta y la API ya no la reconoce.
       await entrarComoAna(page)
       api.sesion = null
       await page.reload()
+      await expect(page.getByText('Tu sesión venció.')).toBeVisible()
+
+      // Con sesión viva, /residente/entrar lleva a Inicio.
+      await entrarComoAna(page)
+      await page.goto('/residente/entrar')
+      await expect(page.getByRole('heading', { level: 1, name: 'Hola, Ana' })).toBeVisible()
+      // Que Inicio termine de cargar antes de vencer la sesión (si no, el 401 llega por inicio o adeudo, no por tickets).
+      await expect(page.getByRole('list', { name: 'Tus TAGs' })).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Lo que debes' })).toBeVisible()
+
+      // Vence sin recargar: un 401 en una llamada de datos (tickets) lleva a "Tu sesión venció".
+      api.sesion = null
+      await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Tickets' }).click()
+      await expect(page.getByText('Tu sesión venció.')).toBeVisible()
+      await expect(page).toHaveURL(/\/residente\/entrar$/)
+      expect(api.llamadas.filter((l) => l.ruta === '/tickets').length).toBeGreaterThan(0)
+
+      // Vence sin recargar con dos 401 en paralelo (Inicio pide inicio y adeudo): el aviso no se apaga.
+      await entrarComoAna(page)
+      await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Perfil' }).click()
+      await expect(page.getByRole('heading', { level: 1, name: 'Perfil' })).toBeVisible()
+      await expect(page.getByText('Tus datos')).toBeVisible()
+      api.sesion = null
+      await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Inicio' }).click()
+      await expect(page).toHaveURL(/\/residente\/entrar$/)
+      expect(api.llamadas.filter((l) => l.ruta === '/inicio' || l.ruta === '/adeudo').length).toBeGreaterThanOrEqual(2)
+      await expect(page.getByText('Tu sesión venció.')).toBeVisible()
+      await page.waitForTimeout(500) // que lleguen las dos respuestas
       await expect(page.getByText('Tu sesión venció.')).toBeVisible()
       await expect(page.getByLabel('Celular')).toHaveValue(CELULARES.ana)
       await revisarPantalla(page)

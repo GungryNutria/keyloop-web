@@ -15,7 +15,7 @@ import type { components } from '../api/tipos'
 import { formatoFechaHora, formatoMoneda } from '../lib/formato'
 import { useBajoMd, useBajoSm } from '../lib/medidas'
 import { claves, consultas, descargarTicket } from './api'
-import { Encabezado, ErrorDeBloque, Esqueleto, Hueso, Monto, Mono, Tarjeta, Vacio, textoSutil } from './piezas'
+import { Encabezado, ErrorDeBloque, Esqueleto, Hueso, Monto, Mono, soloLector, Tarjeta, Vacio, textoSutil } from './piezas'
 import { textoDeMetodo } from './textos'
 
 // Mis tickets (maqueta 15): los más recientes primero, de 20 en 20. xs: tarjetas con "Ver más". sm y md: tabla con paginación
@@ -39,12 +39,11 @@ function MontoDelTicket({ t }: { t: Ticket }) {
   return (
     <Monto sx={anulado ? { textDecoration: 'line-through', color: 'text.secondary' } : undefined}>
       {formatoMoneda(t.totalCentavos)}
-      {anulado && <Box component="span" sx={visuallyHidden}> (anulado, no suma)</Box>}
+      {anulado && <Box component="span" sx={soloLector}> (anulado, no suma)</Box>}
     </Monto>
   )
 }
 
-const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', margin: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const
 
 function BotonPdf({ t, largo }: { t: Ticket; largo: boolean }) {
   const descarga = useMutation({ mutationFn: () => descargarTicket(t.id, t.folio) })
@@ -142,7 +141,7 @@ function TicketsEnTabla() {
                 <TableCell>Fecha</TableCell>
                 <TableCell>Método</TableCell>
                 <TableCell align="right">Monto</TableCell>
-                <TableCell><Box component="span" sx={visuallyHidden}>PDF</Box></TableCell>
+                <TableCell><Box component="span" sx={soloLector}>PDF</Box></TableCell>
               </TableRow>
             </TableHead>
             <TableBody>

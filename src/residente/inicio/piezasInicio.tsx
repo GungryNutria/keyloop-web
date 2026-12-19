@@ -7,7 +7,7 @@ import { suspendidoVigente } from '../../lib/estadoCobranza'
 import { formatoFechaConDia, formatoMoneda } from '../../lib/formato'
 import { cobranza } from '../../tema/tokens'
 import { RUTA_BASE } from '../Shell'
-import { AvisoCaja, Monto, Mono, Subtitulo, Tarjeta, textoSutil } from '../piezas'
+import { AvisoCaja, Monto, Mono, soloLector, Subtitulo, Tarjeta, textoSutil } from '../piezas'
 import { avisoDePago, fraseDelTag, mesesDelConcepto, numeroDeTag, type ConceptoAdeudo, type TagResidente } from '../textos'
 import type { components } from '../../api/tipos'
 
@@ -106,7 +106,6 @@ export function TarjetaTag({ tag, concepto }: { tag: TagResidente; concepto?: Co
       <Box
         component={Link}
         to={`${RUTA_BASE}/tags/${tag.id}`}
-        aria-label={`TAG ${numeroDeTag(tag.numero)}, ver detalle`}
         sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 24px', columnGap: 2, rowGap: 1.5, alignItems: 'center', p: 3, pl: 4, height: '100%', bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, color: 'text.primary', textDecoration: 'none', '&:hover': { borderColor: 'primary.main' } }}
       >
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
@@ -130,6 +129,7 @@ export function TarjetaTag({ tag, concepto }: { tag: TagResidente; concepto?: Co
             )}
           </Box>
         )}
+        <Box component="span" sx={soloLector}>, ver detalle</Box>
         <ChevronRightIcon aria-hidden="true" sx={{ gridColumn: 2, gridRow: '1 / span 4', color: 'text.secondary' }} />
       </Box>
     </Box>

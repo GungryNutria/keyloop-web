@@ -53,7 +53,9 @@ export function avisoDePago(c: Pick<ConceptoAdeudo, 'desdeMes' | 'hastaMes' | 'u
 }
 
 /** La frase de estatus de un TAG: qué pasa en la pluma y qué hacer. El concepto es lo que debe ese TAG (si debe). */
-export function fraseDelTag(t: Pick<TagResidente, 'estadoCobranza' | 'pagadoHasta' | 'sinCobro' | 'suspendido'>, concepto?: ConceptoAdeudo): string | null {
+export function fraseDelTag(t: Pick<TagResidente, 'estadoAdmin' | 'estadoCobranza' | 'pagadoHasta' | 'sinCobro' | 'suspendido'>, concepto?: ConceptoAdeudo): string | null {
+  // Un TAG que la caja todavía no activa no abre, esté como esté su cobranza.
+  if (t.estadoAdmin === 'pendiente_activar') return 'Aún no abre la pluma. Acércate a la caja.'
   if (t.suspendido?.vigente) return 'No abre la pluma ni genera cobro mientras esté suspendido.'
   if (t.sinCobro) return null
   switch (t.estadoCobranza) {
@@ -89,13 +91,18 @@ export type EstadoDelCodigo =
   | { tipo: 'incorrecto'; mensaje: string }
   /** El código ya no sirve (agotado, vencido o sin código): se pide uno nuevo. */
   | { tipo: 'sinCodigo'; mensaje: string }
-  /** Límite de envíos: "Podrás pedir otro a las 18:40". */
+  /** La espera entre códigos (1 cada 60 s): el código que llegó sigue sirviendo; "Reenviar" cuenta los segundos. */
+  | { tipo: 'espera'; segundos: number }
+  /** Límite de envíos por hora o por día: "Podrás pedir otro a las 18:40". */
   | { tipo: 'limite'; mensaje: string; hora: string | null }
   /** WhatsApp no salió (502 ENVIO_FALLIDO) u otro error: su propio mensaje. */
   | { tipo: 'error'; mensaje: string }
 
 const horaLocal = (fecha: Date) =>
   new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(fecha)
+
+/** Segundos entre un código y el siguiente (límite de la API). */
+export const ESPERA_ENTRE_CODIGOS = 60
 
 export function estadoDelCodigo(error: unknown, ahora: Date = new Date()): EstadoDelCodigo {
   if (!(error instanceof ErrorDeApi)) return { tipo: 'error', mensaje: 'Algo salió mal. Reintenta.' }
@@ -111,6 +118,8 @@ export function estadoDelCodigo(error: unknown, ahora: Date = new Date()): Estad
     case 'DEMASIADOS_ENVIOS':
     case 'DEMASIADOS_INTENTOS': {
       const s = typeof detalles?.reintentarEnSegundos === 'number' ? detalles.reintentarEnSegundos : null
+      // 60 s o menos en un envío es la espera entre códigos, no el límite por hora (la API usa el mismo 429).
+      if (codigo === 'DEMASIADOS_ENVIOS' && s !== null && s <= ESPERA_ENTRE_CODIGOS) return { tipo: 'espera', segundos: s }
       return { tipo: 'limite', mensaje, hora: s === null ? null : horaLocal(new Date(ahora.getTime() + s * 1000)) }
     }
     default:
