@@ -1,0 +1,137 @@
+import ChevronRightIcon from '@mui/icons-material/ChevronRight'
+import Box from '@mui/material/Box'
+import { Link } from 'react-router-dom'
+import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
+import { EstadoAdministrativo, EstadoCobranza } from '../../componentes/Indicadores'
+import { suspendidoVigente } from '../../lib/estadoCobranza'
+import { formatoFechaConDia, formatoMoneda } from '../../lib/formato'
+import { cobranza } from '../../tema/tokens'
+import { RUTA_BASE } from '../Shell'
+import { AvisoCaja, Monto, Mono, soloLector, Subtitulo, Tarjeta, textoSutil } from '../piezas'
+import { avisoDePago, fraseDelTag, mesesDelConcepto, numeroDeTag, type ConceptoAdeudo, type TagResidente } from '../textos'
+import type { components } from '../../api/tipos'
+
+export type Adeudo = components['schemas']['AdeudoResidenteDto']
+
+/** El rojo de "Moroso" y el verde de "Al corriente", los mismos de la píldora. */
+export const ROJO = cobranza.suspenderMoroso.bg
+export const VERDE = cobranza.ok.ink
+
+/** Hoy en la zona de la privada, para "Al vie 18 dic 2026". Solo se muestra; ningún mes de cobranza sale de aquí. */
+function hoyEnMonterrey(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Monterrey', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+}
+
+export function vehiculoDe(t: Pick<TagResidente, 'vehiculo'>): string {
+  const v = t.vehiculo
+  if (!v) return 'Sin vehículo'
+  return [v.marcaModelo, v.placas].filter(Boolean).join(' · ') || 'Vehículo sin datos'
+}
+
+function etiquetaDeConcepto(c: ConceptoAdeudo, tags: TagResidente[]) {
+  if (c.tipo === 'cuota_unidad') return <>Casa {c.unidad} · {formatoMoneda(c.precioUnitarioCentavos)} al mes</>
+  const t = tags.find((x) => x.id === c.tagId)
+  const marca = t?.vehiculo?.marcaModelo
+  return <>TAG <Mono>{numeroDeTag(c.numero ?? '')}</Mono>{marca ? ` · ${marca}` : ''}</>
+}
+
+function resumen(a: Adeudo): string {
+  const tags = a.conceptos.filter((c) => c.tipo === 'mensual').length
+  const casa = a.conceptos.some((c) => c.tipo === 'cuota_unidad')
+  const partes = [tags > 0 ? `${tags} ${tags === 1 ? 'TAG' : 'TAGs'}` : null, casa ? 'cuota de la casa' : null].filter(Boolean)
+  return `Al ${formatoFechaConDia(hoyEnMonterrey())}${partes.length ? ` · ${partes.join(' y ')}` : ''}`
+}
+
+const fila = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', columnGap: 3, rowGap: 0.5, py: 2.5, borderBottom: 1, borderColor: 'hairline' } as const
+
+/** "Lo que debes hoy" (12, 13 y 22): total, "acércate a la caja" y desglose por TAG o por casa. */
+export function LoQueDebes({ adeudo, tags, variante }: { adeudo: Adeudo; tags: TagResidente[]; variante: 'xs' | 'sm' | 'md' }) {
+  const debe = adeudo.totalCentavos > 0
+  const total = (
+    <Box>
+      <Subtitulo>Lo que debes hoy</Subtitulo>
+      <Monto sx={{ display: 'block', fontSize: 32, lineHeight: 1.1, my: 1, color: debe ? 'text.primary' : VERDE }}>{formatoMoneda(adeudo.totalCentavos)}</Monto>
+      <Box sx={textoSutil}>{debe ? resumen(adeudo) : 'Estás al corriente.'}</Box>
+      {debe && <AvisoCaja sx={{ mt: 3 }} />}
+    </Box>
+  )
+  const desglose = debe && (
+    <Box component="ul" aria-label={adeudo.conceptos.some((c) => c.tipo === 'cuota_unidad') ? 'Desglose por casa' : 'Desglose por TAG'} sx={{ listStyle: 'none', m: 0, mt: variante === 'sm' ? 0 : 3, p: 0, borderTop: 1, borderColor: 'hairline' }}>
+      {adeudo.conceptos.map((c) => (
+        <Box component="li" key={`${c.tipo}-${c.tagId ?? c.unidad}`} sx={fila}>
+          <span>{etiquetaDeConcepto(c, tags)}</span>
+          <Box component="span" sx={{ ...textoSutil, gridColumn: 1 }}>{mesesDelConcepto(c)}</Box>
+          <Monto sx={{ gridRow: '1 / span 2', gridColumn: 2, alignSelf: 'center', textAlign: 'right' }}>{formatoMoneda(c.importeCentavos)}</Monto>
+        </Box>
+      ))}
+      {adeudo.ivaCentavos > 0 && (
+        <Box component="li" sx={fila}>
+          <span>IVA</span>
+          <Monto sx={{ gridColumn: 2, textAlign: 'right' }}>{formatoMoneda(adeudo.ivaCentavos)}</Monto>
+        </Box>
+      )}
+      <Box component="li" sx={{ ...fila, borderBottom: 0, borderTop: '2px solid', borderTopColor: 'text.primary', fontWeight: 700 }}>
+        <span>Total</span>
+        <Monto sx={{ gridColumn: 2, textAlign: 'right' }}>{formatoMoneda(adeudo.totalCentavos)}</Monto>
+      </Box>
+    </Box>
+  )
+  return (
+    <Tarjeta etiqueta="Lo que debes" sx={{ borderLeft: `4px solid ${debe ? ROJO : VERDE}`, ...(variante === 'md' ? { position: 'sticky', top: 16 } : {}) }}>
+      <Box sx={{ p: 4, ...(variante === 'sm' && debe ? { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 6, alignItems: 'start' } : {}) }}>
+        {total}
+        {desglose}
+      </Box>
+    </Tarjeta>
+  )
+}
+
+/** Estatus de la casa en una privada que cobra por casa (13). Solo sale si la casa debe. */
+export function TarjetaCasa({ concepto }: { concepto: ConceptoAdeudo }) {
+  const texto = concepto.estadoCobranza === 'SUSPENDER'
+    ? 'Tus TAGs no abren la pluma hasta que pagues la cuota de la casa.'
+    : concepto.estadoCobranza === 'MOROSO' ? `${avisoDePago(concepto) ?? 'Paga en la caja'}.` : 'Aún no tiene pagos. Acércate a la caja.'
+  return (
+    <Tarjeta titulo={`Tu casa ${concepto.unidad ?? ''}`} accion={<EstadoCobranza estado={concepto.estadoCobranza} />}>
+      <Box sx={{ px: 4, py: 3 }}>{texto}</Box>
+    </Tarjeta>
+  )
+}
+
+/** Tarjeta de un TAG (12): número, estatus, vehículo, qué pasa en la pluma y lo que debe. Toda la tarjeta lleva al detalle. */
+export function TarjetaTag({ tag, concepto }: { tag: TagResidente; concepto?: ConceptoAdeudo }) {
+  const frase = fraseDelTag(tag, concepto)
+  return (
+    <Box component="li" sx={{ listStyle: 'none', minWidth: 0 }}>
+      <Box
+        component={Link}
+        to={`${RUTA_BASE}/tags/${tag.id}`}
+        sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 24px', columnGap: 2, rowGap: 1.5, alignItems: 'center', p: 3, pl: 4, height: '100%', bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, color: 'text.primary', textDecoration: 'none', '&:hover': { borderColor: 'primary.main' } }}
+      >
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+          <Mono><Box component="span" sx={{ fontSize: 18, fontWeight: 700, letterSpacing: '.02em' }}>{numeroDeTag(tag.numero)}</Box></Mono>
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            {tag.sinCobro && !tag.suspendido?.vigente ? <CubiertoPorCasa /> : <EstadoCobranza estado={tag.estadoCobranza} suspendido={suspendidoVigente(tag.suspendido)} />}
+            <EstadoAdministrativo estado={tag.estadoAdmin} />
+          </Box>
+        </Box>
+        <Box sx={{ fontSize: 14, color: 'text.secondary', gridColumn: 1 }}>{vehiculoDe(tag)}</Box>
+        {frase && <Box sx={{ fontSize: 14, gridColumn: 1 }}>{frase}</Box>}
+        {!tag.sinCobro && (
+          <Box sx={{ gridColumn: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+            {concepto ? (
+              <>
+                <Monto sx={{ fontSize: 15, color: ROJO }}>Debes {formatoMoneda(concepto.importeCentavos)}</Monto>
+                <Box component="span" sx={textoSutil}>{mesesDelConcepto(concepto)}</Box>
+              </>
+            ) : (
+              <Box component="span" sx={textoSutil}>No debes nada</Box>
+            )}
+          </Box>
+        )}
+        <Box component="span" sx={soloLector}>, ver detalle</Box>
+        <ChevronRightIcon aria-hidden="true" sx={{ gridColumn: 2, gridRow: '1 / span 4', color: 'text.secondary' }} />
+      </Box>
+    </Box>
+  )
+}
