@@ -4,6 +4,7 @@ import { comoErrorDeApi, ErrorDeApi, errorDeRed, esErrorApi } from '../api/error
 import type { components, paths } from '../api/tipos'
 import { descargarArchivo } from '../lib/descarga'
 import { exigir } from '../sesion/sesion'
+import { AVISO_VIGENTE } from './aviso-privacidad/versiones'
 
 // Cliente del portal del residente (spec 020). Va aparte del cliente del panel: su sesión es la cookie HttpOnly
 // `__Host-keyloop-residente` (la pone la API; el token nunca llega al JavaScript) y sus avisos de sesión tienen sus propios
@@ -15,6 +16,11 @@ export type SesionResidente = components['schemas']['SesionResidenteDto']
 export const eventosResidente = new EventTarget()
 export const SESION_VENCIDA = 'residente-sesion-vencida'
 export const ELEGIR_TITULAR = 'residente-elegir-titular'
+/** Spec 023 (R-4): la cuenta no ha aceptado la versión vigente del aviso de privacidad (409 `ACEPTAR_AVISO`). */
+export const ACEPTAR_AVISO = 'residente-aceptar-aviso'
+
+/** 409 de las compuertas de la API (`ResidenteGuard`) → evento que atiende `RaizResidente`. */
+const COMPUERTAS: Record<string, string> = { ELEGIR_TITULAR, ACEPTAR_AVISO }
 
 /** Las de entrada responden 401 por contraseña incorrecta; `/yo` lo atiende el guardián de rutas. Ninguna es "sesión vencida". */
 const SIN_AVISO_401 = /\/residente\/(acceso\/|sesion$|yo$|cuenta\/eliminar$)/
@@ -25,7 +31,8 @@ const avisos: Middleware = {
       eventosResidente.dispatchEvent(new Event(SESION_VENCIDA))
     } else if (response.status === 409) {
       const cuerpo: unknown = await response.clone().json().catch(() => null)
-      if (esErrorApi(cuerpo) && cuerpo.codigo === 'ELEGIR_TITULAR') eventosResidente.dispatchEvent(new Event(ELEGIR_TITULAR))
+      const evento = esErrorApi(cuerpo) ? COMPUERTAS[cuerpo.codigo] : undefined
+      if (evento) eventosResidente.dispatchEvent(new Event(evento))
     }
   },
 }
@@ -85,12 +92,20 @@ export const acceso = {
   crearContrasena: (celular: string, proposito: 'activar' | 'recuperar', verificacion: string, contrasena: string, aceptaAvisos = false) => {
     // Spec 021 (cambio del Chief, 2026-12-19): `aceptaAvisos` solo viaja si el residente marcó la casilla al activar (la API lo ignora
     // en recuperar). Con `forbidNonWhitelisted`, la API se despliega primero.
-    const body: components['schemas']['CrearContrasenaDto'] = { celular, proposito, verificacion, contrasena, ...(aceptaAvisos && proposito === 'activar' ? { aceptaAvisos: true } : {}) }
+    // Spec 023 (R-2): al activar, la versión del aviso que se mostró; la pantalla no deja crear la cuenta sin marcar su casilla.
+    const activar = proposito === 'activar'
+    const body: components['schemas']['CrearContrasenaDto'] = {
+      celular, proposito, verificacion, contrasena,
+      ...(aceptaAvisos && activar ? { aceptaAvisos: true } : {}),
+      ...(activar ? { avisoPrivacidad: { version: AVISO_VIGENTE.version, sha256: AVISO_VIGENTE.sha256 } } : {}),
+    }
     return exigir(apiR.POST('/api/v1/residente/acceso/contrasena', { body }))
   },
   entrar: (celular: string, contrasena: string) => exigir(apiR.POST('/api/v1/residente/sesion', { body: { celular, contrasena } })),
   salir: () => exigir(apiR.DELETE('/api/v1/residente/sesion')),
   elegirTitular: (titularId: string) => exigir(apiR.PUT('/api/v1/residente/sesion/titular', { body: { titularId } })),
+  /** Spec 023 (R-4): acepta la versión vigente del aviso; responde el `yo` con `avisoPrivacidad.aceptado = true`. */
+  aceptarAviso: (aviso: components['schemas']['AvisoPrivacidadDto']) => exigir(apiR.POST('/api/v1/residente/aviso-privacidad', { body: aviso })),
   eliminarCuenta: (contrasena: string) => exigir(apiR.POST('/api/v1/residente/cuenta/eliminar', { body: { contrasena } })),
 }
 

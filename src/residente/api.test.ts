@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { crearClienteResidente, descargarTicket, ELEGIR_TITULAR, eventosResidente, SESION_VENCIDA } from './api'
+import { ACEPTAR_AVISO, crearClienteResidente, descargarTicket, ELEGIR_TITULAR, eventosResidente, SESION_VENCIDA } from './api'
+import { AVISO_VIGENTE } from './aviso-privacidad/versiones'
 
 function respuesta(estado: number, cuerpo?: unknown) {
   return () =>
@@ -18,13 +19,16 @@ async function eventosDe(llamada: () => Promise<unknown>) {
   const vistos: string[] = []
   const a = () => vistos.push(SESION_VENCIDA)
   const b = () => vistos.push(ELEGIR_TITULAR)
+  const c = () => vistos.push(ACEPTAR_AVISO)
   eventosResidente.addEventListener(SESION_VENCIDA, a)
   eventosResidente.addEventListener(ELEGIR_TITULAR, b)
+  eventosResidente.addEventListener(ACEPTAR_AVISO, c)
   try {
     await llamada().catch(() => undefined)
   } finally {
     eventosResidente.removeEventListener(SESION_VENCIDA, a)
     eventosResidente.removeEventListener(ELEGIR_TITULAR, b)
+    eventosResidente.removeEventListener(ACEPTAR_AVISO, c)
   }
   return vistos
 }
@@ -69,6 +73,11 @@ describe('cliente del residente: eventos de sesión', () => {
     expect(await eventosDe(() => cliente(respuesta(409, { codigo: 'CUENTA_YA_EXISTE', mensaje: 'x' })).GET('/api/v1/residente/inicio'))).toEqual([])
   })
 
+  it('409 ACEPTAR_AVISO (spec 023) pide aceptar el aviso; AVISO_DESACTUALIZADO lo atiende la pantalla, no la compuerta', async () => {
+    expect(await eventosDe(() => cliente(respuesta(409, { codigo: 'ACEPTAR_AVISO', mensaje: 'x' })).GET('/api/v1/residente/adeudo'))).toEqual([ACEPTAR_AVISO])
+    expect(await eventosDe(() => cliente(respuesta(409, { codigo: 'AVISO_DESACTUALIZADO', mensaje: 'x' })).POST('/api/v1/residente/aviso-privacidad', { body: { version: 'x', sha256: 'y' } }))).toEqual([])
+  })
+
   it('manda la cookie siempre (credentials: include)', async () => {
     let credenciales: RequestCredentials | undefined
     const c = crearClienteResidente('http://api.prueba', (r: RequestInfo | URL) => {
@@ -99,12 +108,18 @@ describe('crear contraseña: aceptaAvisos (spec 021, W3)', () => {
     return pedidos[0]
   }
 
-  it('al recuperar nunca manda aceptaAvisos, aunque llegue en true', async () => {
+  const aviso = { version: AVISO_VIGENTE.version, sha256: AVISO_VIGENTE.sha256 }
+
+  it('al recuperar nunca manda aceptaAvisos ni avisoPrivacidad, aunque llegue en true', async () => {
     expect(await cuerpoDe('recuperar', true)).toEqual({ celular: '5512345678', proposito: 'recuperar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9' })
   })
 
   it('al activar con la casilla marcada lo manda en true; desmarcada no lo manda', async () => {
-    expect(await cuerpoDe('activar', true)).toEqual({ celular: '5512345678', proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', aceptaAvisos: true })
+    expect(await cuerpoDe('activar', true)).toEqual({ celular: '5512345678', proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', aceptaAvisos: true, avisoPrivacidad: aviso })
     expect(await cuerpoDe('activar', false)).not.toHaveProperty('aceptaAvisos')
+  })
+
+  it('al activar manda la versión y el sha256 vigentes del manifiesto (spec 023, AC-15)', async () => {
+    expect(await cuerpoDe('activar', false)).toEqual({ celular: '5512345678', proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', avisoPrivacidad: aviso })
   })
 })

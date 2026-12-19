@@ -5,7 +5,7 @@ import { celularDelPendiente, estadoDelResumen, quePaso, textoAviso, textoReinte
 
 const ZONA = 'America/Monterrey'
 const vacio: Resumen = { fecha: '2026-12-12', corrida: null, enviados: 0, fallidos: 0, inciertos: 0, sinCelular: 0, noAceptan: 0, pendientes: [] }
-const pendiente = (c: Partial<Pendiente> = {}): Pendiente => ({ titularId: 't1', nombre: 'Jorge Treviño Salas', celular: '••• ••• 4410', tipo: 'vence', estado: 'fallido', error: '400 (meta 131026)', intentos: 3, seReintenta: false, ...c })
+const pendiente = (c: Partial<Pendiente> = {}): Pendiente => ({ titularId: 't1', nombre: 'Jorge Treviño Salas', celular: '••• ••• 4410', tipo: 'vence', estado: 'fallido', error: '400 (meta 131026)', intentos: 3, seReintenta: false, casa: null, ...c })
 
 describe('resumen diario de avisos (spec 021, D-6)', () => {
   it('solo supervisor y administrador, con los avisos encendidos y WhatsApp en el servidor', () => {

@@ -3,17 +3,28 @@ import HomeIcon from '@mui/icons-material/Home'
 import PersonIcon from '@mui/icons-material/Person'
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong'
 import Box from '@mui/material/Box'
+import type { ReactNode } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { AvisosProvider } from '../componentes/Avisos'
 import { Logo } from '../componentes/Logo'
 import { useBajoSm } from '../lib/medidas'
 import { colores } from '../tema/tokens'
 import { titularActivo, type Yo } from './api'
+import { PieResidente } from './aviso-privacidad/PieResidente'
 
 // ShellResidente (spec de diseño 020, Breakpoints). xs: barra con logo y privada, y los 4 destinos abajo (64 px).
 // sm y md: los 4 destinos en la barra superior; md añade el nombre del titular. Contenido hasta 1200 px en md.
 
 export const RUTA_BASE = '/residente'
+/** Spec 023: la página pública del aviso y la re-aceptación (con sesión). */
+export const RUTA_AVISO = `${RUTA_BASE}/aviso-privacidad`
+export const RUTA_ACEPTAR_AVISO = `${RUTA_AVISO}/aceptar`
+
+/** A dónde va una sesión: primero el aviso (spec 023, mismo orden que la API), después elegir titular y, si no, Inicio. */
+export function destinoDe(yo: Pick<Yo, 'titularActivoId' | 'avisoPrivacidad'>): string {
+  if (!yo.avisoPrivacidad.aceptado) return RUTA_ACEPTAR_AVISO
+  return yo.titularActivoId ? RUTA_BASE : `${RUTA_BASE}/elegir`
+}
 
 const DESTINOS = [
   { texto: 'Inicio', ruta: RUTA_BASE, Icono: HomeIcon, activo: (p: string) => p === RUTA_BASE || p.startsWith(`${RUTA_BASE}/tags/`) },
@@ -26,8 +37,11 @@ const esActivo = (d: (typeof DESTINOS)[number], pathname: string) => ('activo' i
 
 const textoBarra = { fontSize: 14, color: colores.railTextMuted, lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } as const
 
-/** Barra del riel con el logo de InnovAccess en su placa blanca. Sin `yo` (elegir titular) no hay navegación. */
-export function BarraResidente({ yo, navegacion }: { yo: Yo | null; navegacion: boolean }) {
+/**
+ * Barra del riel con el logo de InnovAccess en su placa blanca. Sin `yo` (elegir titular) no hay navegación. `accion` va a la derecha
+ * (spec 023: «Entrar al portal» en la página pública del aviso).
+ */
+export function BarraResidente({ yo, navegacion, accion }: { yo: Yo | null; navegacion: boolean; accion?: ReactNode }) {
   const bajoSm = useBajoSm()
   const { pathname } = useLocation()
   const t = yo ? titularActivo(yo) : null
@@ -77,6 +91,7 @@ export function BarraResidente({ yo, navegacion }: { yo: Yo | null; navegacion: 
           )}
         </>
       )}
+      {accion && <Box sx={{ ml: 'auto' }}>{accion}</Box>}
     </Box>
   )
 }
@@ -120,6 +135,7 @@ export function ShellResidente({ yo }: { yo: Yo }) {
         <Box component="main" sx={{ flex: 1, width: '100%', maxWidth: { md: 1200 }, mx: 'auto', p: { xs: 4, sm: 6 }, display: 'grid', gap: { xs: 3, sm: 4 }, alignContent: 'start' }}>
           <Outlet />
         </Box>
+        <PieResidente />
         {bajoSm && <NavInferior />}
       </Box>
     </AvisosProvider>
