@@ -59,6 +59,7 @@ describe('leerEnLinea', () => {
     expect(leerEnLinea('[a](javascript:alert(1))')).toEqual([{ tipo: 'texto', texto: 'a' }, { tipo: 'texto', texto: ')' }])
     expect(leerEnLinea('[b](data:text/html,x)')).toEqual([{ tipo: 'texto', texto: 'b' }])
     expect(leerEnLinea('[c](//otro.ejemplo)')).toEqual([{ tipo: 'texto', texto: 'c' }])
+    expect(leerEnLinea('[d](/\\otro.ejemplo)')).toEqual([{ tipo: 'texto', texto: 'd' }])
   })
 
   it('el HTML es texto: no se interpreta', () => {

@@ -23,7 +23,8 @@ async function sinScrollHorizontal(page: Page) {
 
 async function captura(page: Page, nombre: string, completa = false) {
   const carpeta = process.env.CAPTURAS_023
-  if (carpeta) await page.screenshot({ path: `${carpeta}/${nombre}.png`, fullPage: completa })
+  // `animations: 'disabled'` termina las transiciones de MUI: sin eso, un botón recién habilitado sale gris en la captura.
+  if (carpeta) await page.screenshot({ path: `${carpeta}/${nombre}.png`, fullPage: completa, animations: 'disabled' })
 }
 
 async function hastaCrearContrasena(page: Page) {

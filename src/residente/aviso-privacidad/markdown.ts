@@ -59,8 +59,9 @@ export function leerMarkdown(texto: string): Bloque[] {
 }
 
 const EN_LINEA = /\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g
-// Solo ligas web, de correo o del mismo sitio: un `javascript:` (o cualquier otro esquema) queda como texto.
-const HREF_PERMITIDO = /^(https?:\/\/|mailto:|\/(?!\/))/i
+// Solo ligas web, de correo o del mismo sitio: un `javascript:` (o cualquier otro esquema) queda como texto, y `//host` o `/\host`
+// también (el navegador los lee como otro sitio).
+const HREF_PERMITIDO = /^(https?:\/\/|mailto:|\/(?![/\\]))/i
 
 export function leerEnLinea(texto: string): EnLinea[] {
   const salida: EnLinea[] = []
