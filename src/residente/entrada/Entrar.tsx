@@ -1,12 +1,10 @@
 import ChatIcon from '@mui/icons-material/Chat'
 import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined'
 import ErrorIcon from '@mui/icons-material/Error'
-import InfoIcon from '@mui/icons-material/InfoOutlined'
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 import StorefrontIcon from '@mui/icons-material/Storefront'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
-import WarningIcon from '@mui/icons-material/WarningAmber'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
@@ -21,11 +19,13 @@ import { ErrorDeApi } from '../../api/errores'
 import { Campo } from '../../componentes/Campo'
 import { colores, fuentes } from '../../tema/tokens'
 import { acceso, celularRecordado, claves, sesionAbierta, type SesionResidente } from '../api'
-import { RUTA_BASE } from '../Shell'
+import { destinoDe } from '../Shell'
+import { AvisoDesactualizado, esAvisoDesactualizado } from '../aviso-privacidad/AvisoDesactualizado'
+import { EnlaceAvisoPrivacidad } from '../aviso-privacidad/EnlaceAvisoPrivacidad'
 import { cuentaRegresiva, estadoDelCodigo, formatoCelular, normalizarCelular, reglasDeContrasena, type EstadoDelCodigo } from '../textos'
 import { CampoCodigo } from './CampoCodigo'
 import { MarcoEntrada } from './MarcoEntrada'
-import { soloLector } from '../piezas'
+import { Alerta, soloLector } from '../piezas'
 
 // Entrada del residente (maquetas 01 a 10; Q1 sin captcha, Q4 conserva la contraseña). Celular → contraseña, o → código por WhatsApp
 // (primera vez y "Olvidé mi contraseña") → crear contraseña. El navegador recuerda solo el celular.
@@ -40,20 +40,6 @@ type Paso =
 
 const mensajeDe = (e: unknown) => (e instanceof ErrorDeApi ? e.message : 'Algo salió mal. Reintenta.')
 const errorDeCampo = (e: unknown, campo: string) => (e instanceof ErrorDeApi ? e.error.campos?.find((c) => c.campo === campo)?.mensaje : undefined)
-
-function Alerta({ tipo, titulo, children }: { tipo: 'error' | 'info'; titulo: string; children?: ReactNode }) {
-  const color = tipo === 'error' ? colores.error : colores.primary
-  const Icono = tipo === 'error' ? WarningIcon : InfoIcon
-  return (
-    <Box role={tipo === 'error' ? 'alert' : 'status'} sx={{ display: 'flex', gap: 2.5, alignItems: 'flex-start', border: `1px solid ${color}`, borderLeft: `4px solid ${color}`, bgcolor: 'background.paper', borderRadius: 1.5, p: 3 }}>
-      <Icono aria-hidden="true" sx={{ fontSize: 20, color, mt: '1px' }} />
-      <Box>
-        <Box component="strong" sx={{ display: 'block' }}>{titulo}</Box>
-        {children}
-      </Box>
-    </Box>
-  )
-}
 
 function ErrorEnLinea({ id, children }: { id?: string; children: ReactNode }) {
   return (
@@ -133,14 +119,16 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
   const [contrasena, setContrasena] = useState('')
   // Spec 021: opt-in explícito al activar; llega desmarcada y no bloquea el botón.
   const [aceptaAvisos, setAceptaAvisos] = useState(false)
+  // Spec 023 (R-2): aceptación expresa del aviso de privacidad al activar; sin ella no se crea la cuenta.
+  const [aceptaAviso, setAceptaAviso] = useState(false)
   const [codigo, setCodigo] = useState('')
   const [errorCelular, setErrorCelular] = useState<string | null>(null)
 
   const alEntrar = (s: SesionResidente) => {
     sesionAbierta(celular)
     clientes.removeQueries({ queryKey: claves.todo })
-    clientes.setQueryData(claves.yo, { celular: s.celular, titulares: s.titulares, titularActivoId: s.titularActivoId })
-    navegar(s.requiereElegirTitular ? `${RUTA_BASE}/elegir` : RUTA_BASE, { replace: true })
+    clientes.setQueryData(claves.yo, { celular: s.celular, titulares: s.titulares, titularActivoId: s.titularActivoId, avisoPrivacidad: s.avisoPrivacidad })
+    navegar(destinoDe(s), { replace: true })
   }
 
   const consultar = useMutation({
@@ -307,7 +295,9 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
 
   const reglas = reglasDeContrasena(contrasena)
   const recuperar = paso.proposito === 'recuperar'
-  const errCrear = crear.isError ? errorDeCampo(crear.error, 'contrasena') ?? mensajeDe(crear.error) : undefined
+  const desactualizado = esAvisoDesactualizado(crear.error)
+  const listo = reglas.largo && reglas.numero && (recuperar || aceptaAviso)
+  const errCrear = crear.isError && !desactualizado ? errorDeCampo(crear.error, 'contrasena') ?? mensajeDe(crear.error) : undefined
   return (
     <MarcoEntrada>
       <Box
@@ -315,7 +305,7 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
         noValidate
         onSubmit={(e: FormEvent) => {
           e.preventDefault()
-          if (reglas.largo && reglas.numero) crear.mutate(paso)
+          if (listo && !desactualizado) crear.mutate(paso)
         }}
         sx={{ display: 'grid', gap: 4 }}
       >
@@ -335,20 +325,40 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
           ))}
         </Box>
         {!recuperar && (
-          <FormControlLabel
-            sx={{ m: 0, alignItems: 'flex-start', gap: 1 }}
-            control={<Checkbox checked={aceptaAvisos} onChange={(e) => setAceptaAvisos(e.target.checked)} sx={{ mt: -1 }} slotProps={{ input: { 'aria-describedby': 'ayuda-avisos' } }} />}
-            label={
-              <Box>
-                <Box sx={{ fontWeight: 600 }}>Acepto recibir notificaciones vía WhatsApp</Box>
-                <Box id="ayuda-avisos" sx={{ fontSize: 13, color: 'text.secondary' }}>Te escribimos antes de que venza tu pago. Lo quitas cuando quieras en Perfil.</Box>
-              </Box>
-            }
-          />
+          // Spec 023 (maqueta 01): la casilla obligatoria primero, separada de la contraseña por una línea; la de WhatsApp (021) debajo.
+          <Box sx={{ display: 'grid', gap: 3, borderTop: 1, borderColor: 'hairline', pt: 4 }}>
+            <FormControlLabel
+              sx={{ m: 0, alignItems: 'flex-start', gap: 1 }}
+              control={<Checkbox checked={aceptaAviso} onChange={(e) => setAceptaAviso(e.target.checked)} sx={{ mt: -1 }} slotProps={{ input: { 'aria-describedby': 'ayuda-aviso' } }} />}
+              label={
+                <Box>
+                  <Box sx={{ fontWeight: 600 }}>He leído y acepto el <EnlaceAvisoPrivacidad /></Box>
+                  {/* Aviso simplificado (Q6): responsable, finalidad principal y la liga al integral (en la etiqueta). */}
+                  <Box id="ayuda-aviso" sx={{ fontSize: 13, color: 'text.secondary', borderLeft: 3, borderColor: 'hairline', pl: 2.5, py: 0.5, mt: 1.5 }}>
+                    InnovAccess usa tu nombre, celular y pagos para darte acceso al portal y mostrarte lo que debes. El aviso completo explica tus derechos y cómo ejercerlos.
+                  </Box>
+                </Box>
+              }
+            />
+            <FormControlLabel
+              sx={{ m: 0, alignItems: 'flex-start', gap: 1 }}
+              control={<Checkbox checked={aceptaAvisos} onChange={(e) => setAceptaAvisos(e.target.checked)} sx={{ mt: -1 }} slotProps={{ input: { 'aria-describedby': 'ayuda-avisos' } }} />}
+              label={
+                <Box>
+                  <Box sx={{ fontWeight: 600 }}>Acepto recibir notificaciones vía WhatsApp</Box>
+                  <Box id="ayuda-avisos" sx={{ fontSize: 13, color: 'text.secondary' }}>Te escribimos antes de que venza tu pago. Lo quitas cuando quieras en Perfil.</Box>
+                </Box>
+              }
+            />
+          </Box>
         )}
-        <Button type="submit" variant="contained" size="large" fullWidth loading={crear.isPending} disabled={!(reglas.largo && reglas.numero)}>
-          {recuperar ? 'Guardar contraseña y entrar' : 'Crear contraseña y entrar'}
-        </Button>
+        {desactualizado ? (
+          <AvisoDesactualizado />
+        ) : (
+          <Button type="submit" variant="contained" size="large" fullWidth loading={crear.isPending} disabled={!listo}>
+            {recuperar ? 'Guardar contraseña y entrar' : 'Crear contraseña y entrar'}
+          </Button>
+        )}
       </Box>
     </MarcoEntrada>
   )

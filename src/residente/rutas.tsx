@@ -3,14 +3,16 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, type ReactNode } from 'react'
 import { Navigate, Outlet, useNavigate, type RouteObject } from 'react-router-dom'
 import { Cargando } from '../componentes/Estados'
-import { claves, ELEGIR_TITULAR, eventosResidente, haySesionAbierta, SESION_VENCIDA, useYo, type Yo } from './api'
+import { ACEPTAR_AVISO, claves, ELEGIR_TITULAR, eventosResidente, haySesionAbierta, SESION_VENCIDA, useYo, type Yo } from './api'
+import { AceptarAviso } from './aviso-privacidad/AceptarAviso'
+import { PaginaAvisoPrivacidad } from './aviso-privacidad/PaginaAvisoPrivacidad'
 import { ElegirTitular } from './ElegirTitular'
 import { EntrarResidente } from './entrada/Entrar'
 import { DetalleTag } from './inicio/DetalleTag'
 import { Inicio } from './inicio/Inicio'
 import { Perfil, Tenencia } from './Perfil'
 import { ErrorDeBloque } from './piezas'
-import { RUTA_BASE, ShellResidente } from './Shell'
+import { destinoDe, RUTA_ACEPTAR_AVISO, RUTA_BASE, ShellResidente } from './Shell'
 import { Tickets } from './Tickets'
 import { Vehiculos } from './Vehiculos'
 
@@ -19,7 +21,10 @@ import { Vehiculos } from './Vehiculos'
 
 const ENTRAR = `${RUTA_BASE}/entrar`
 
-/** Escucha los avisos de sesión del cliente del residente: vencida (401) → "Tu sesión venció"; falta titular (409) → elegir. */
+/**
+ * Escucha los avisos de sesión del cliente del residente: vencida (401) → "Tu sesión venció"; falta titular (409) → elegir; falta
+ * aceptar el aviso de privacidad (409, spec 023) → re-aceptación.
+ */
 function RaizResidente() {
   const navegar = useNavigate()
   const clientes = useQueryClient()
@@ -33,18 +38,29 @@ function RaizResidente() {
       void clientes.invalidateQueries({ queryKey: claves.yo })
       navegar(`${RUTA_BASE}/elegir`, { replace: true })
     }
+    const aceptarAviso = () => {
+      // El `yo` en memoria todavía dice aceptado: se baja ya, para que la re-aceptación no rebote antes de releerlo.
+      clientes.setQueryData<Yo | null>(claves.yo, (yo) => (yo ? { ...yo, avisoPrivacidad: { ...yo.avisoPrivacidad, aceptado: false } } : yo))
+      void clientes.invalidateQueries({ queryKey: claves.yo })
+      navegar(RUTA_ACEPTAR_AVISO, { replace: true })
+    }
     eventosResidente.addEventListener(SESION_VENCIDA, vencida)
     eventosResidente.addEventListener(ELEGIR_TITULAR, elegir)
+    eventosResidente.addEventListener(ACEPTAR_AVISO, aceptarAviso)
     return () => {
       eventosResidente.removeEventListener(SESION_VENCIDA, vencida)
       eventosResidente.removeEventListener(ELEGIR_TITULAR, elegir)
+      eventosResidente.removeEventListener(ACEPTAR_AVISO, aceptarAviso)
     }
   }, [clientes, navegar])
   return <Outlet />
 }
 
-/** Sin sesión va a Entrar (con "Tu sesión venció" si había una abierta); sin titular elegido, a Elegir. */
-function ConSesion({ requiereTitular, children }: { requiereTitular: boolean; children: (yo: Yo) => ReactNode }) {
+/**
+ * Sin sesión va a Entrar (con "Tu sesión venció" si había una abierta); sin el aviso de privacidad vigente aceptado, a aceptarlo (spec
+ * 023, antes que el titular, como la API); sin titular elegido, a Elegir.
+ */
+function ConSesion({ requiereTitular, requiereAviso = true, children }: { requiereTitular: boolean; requiereAviso?: boolean; children: (yo: Yo) => ReactNode }) {
   const yo = useYo()
   if (yo.isPending) return <Cargando />
   if (yo.isError) {
@@ -55,6 +71,7 @@ function ConSesion({ requiereTitular, children }: { requiereTitular: boolean; ch
     )
   }
   if (!yo.data) return <SinSesion />
+  if (requiereAviso && !yo.data.avisoPrivacidad.aceptado) return <Navigate to={RUTA_ACEPTAR_AVISO} replace />
   if (requiereTitular && !yo.data.titularActivoId) return <Navigate to={`${RUTA_BASE}/elegir`} replace />
   return children(yo.data)
 }
@@ -68,7 +85,7 @@ function SinSesion() {
 function Entrada() {
   const yo = useYo()
   if (yo.isPending) return <Cargando />
-  if (yo.data) return <Navigate to={yo.data.titularActivoId ? RUTA_BASE : `${RUTA_BASE}/elegir`} replace />
+  if (yo.data) return <Navigate to={destinoDe(yo.data)} replace />
   return <EntrarResidente />
 }
 
@@ -82,6 +99,9 @@ export const rutasResidente: RouteObject = {
   element: <RaizResidente />,
   children: [
     { path: 'entrar', element: <Entrada /> },
+    // Spec 023: el aviso es público (sin sesión ni llamadas a la API); su re-aceptación no exige el aviso ni el titular.
+    { path: 'aviso-privacidad', element: <PaginaAvisoPrivacidad /> },
+    { path: 'aviso-privacidad/aceptar', element: <ConSesion requiereTitular={false} requiereAviso={false}>{(yo) => <AceptarAviso yo={yo} />}</ConSesion> },
     { path: 'recuperar', element: <Recuperar /> },
     { path: 'elegir', element: <ConSesion requiereTitular={false}>{(yo) => <ElegirTitular yo={yo} />}</ConSesion> },
     {

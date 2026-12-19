@@ -33,7 +33,7 @@ export function usePerfil() {
 }
 
 /** Cierra la sesión del residente y borra solo sus datos en memoria (las consultas del panel no se tocan). */
-function useSalir() {
+export function useSalir() {
   const clientes = useQueryClient()
   const navegar = useNavigate()
   return () => {
@@ -121,7 +121,7 @@ export function Perfil() {
   )
 }
 
-function DialogoEliminar({ onCerrar, alEliminar }: { onCerrar: () => void; alEliminar: () => void }) {
+export function DialogoEliminar({ onCerrar, alEliminar }: { onCerrar: () => void; alEliminar: () => void }) {
   const id = useId()
   const [contrasena, setContrasena] = useState('')
   const eliminar = useMutation({ mutationFn: () => acceso.eliminarCuenta(contrasena), onSuccess: alEliminar })

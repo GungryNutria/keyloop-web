@@ -1060,6 +1060,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/residente/aviso-privacidad": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccesoResidenteController_aceptarAviso_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/residente/sesion/titular": {
         parameters: {
             query?: never;
@@ -2680,6 +2696,10 @@ export interface components {
         VerificacionDto: {
             verificacion: string;
         };
+        AvisoPrivacidadDto: {
+            version: string;
+            sha256: string;
+        };
         CrearContrasenaDto: {
             celular: string;
             /** @enum {string} */
@@ -2687,6 +2707,7 @@ export interface components {
             verificacion: string;
             contrasena: string;
             aceptaAvisos?: boolean;
+            avisoPrivacidad?: components["schemas"]["AvisoPrivacidadDto"];
         };
         TitularBreveDto: {
             id: string;
@@ -2697,12 +2718,17 @@ export interface components {
             };
             unidad: string | null;
         };
+        EstadoAvisoPrivacidadDto: {
+            vigente: string;
+            aceptado: boolean;
+        };
         SesionResidenteDto: {
             token?: string;
             requiereElegirTitular: boolean;
             celular: string;
             titulares: components["schemas"]["TitularBreveDto"][];
             titularActivoId: string | null;
+            avisoPrivacidad: components["schemas"]["EstadoAvisoPrivacidadDto"];
         };
         EntrarResidenteDto: {
             celular: string;
@@ -2712,6 +2738,7 @@ export interface components {
             celular: string;
             titulares: components["schemas"]["TitularBreveDto"][];
             titularActivoId: string | null;
+            avisoPrivacidad: components["schemas"]["EstadoAvisoPrivacidadDto"];
         };
         ElegirTitularDto: {
             /** Format: uuid */
@@ -3283,6 +3310,7 @@ export interface components {
             celular: string;
             /** @enum {string} */
             tipo: "plazo" | "vence";
+            casa: string | null;
             /** @enum {string} */
             estado: "fallido" | "incierto";
             error: string | null;
@@ -5154,6 +5182,29 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YoDto"];
+                };
+            };
+        };
+    };
+    AccesoResidenteController_aceptarAviso_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvisoPrivacidadDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
