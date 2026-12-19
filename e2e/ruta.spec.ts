@@ -29,7 +29,6 @@ const PANTALLAS: [string, string, string, string][] = [
   ['caja.norte', '/unidad/u101', 'UNO-A-101', 'Caja / UNO-A-101'],
   ['caja.norte', '/titular/maria/cobrar', 'Cobro', 'Caja / María Ejemplo / Cobro'],
   ['caja.norte', '/alta', 'Alta de titular', 'Caja / Alta de titular'],
-  ['caja.norte', '/cobranza', 'Cobranza', 'Cobranza'],
   ['caja.norte', '/solicitudes', 'Solicitudes', 'Solicitudes'],
   ['caja.norte', '/corte', 'Gastos del día', 'Corte de caja'],
   ['super.norte', '/carga', 'Carga al panel', 'Carga al panel'],
@@ -153,8 +152,8 @@ test.describe('Riel: Caja sigue activa dentro de la ficha, la unidad, el cobro y
   }
   test('otra sección sí desactiva Caja', async ({ page }) => {
     await entrarComo(page, 'caja.norte')
-    await page.goto('/cobranza')
-    await expect(riel(page).getByRole('link', { name: /^Cobranza/ })).toHaveAttribute('aria-current', 'page')
+    await page.goto('/solicitudes')
+    await expect(riel(page).getByRole('link', { name: /^Solicitudes/ })).toHaveAttribute('aria-current', 'page')
     await expect(riel(page).getByRole('link', { name: /^Caja/ })).not.toHaveAttribute('aria-current', /.*/)
   })
 })
@@ -197,8 +196,8 @@ test.describe('Móvil (390 x 844): la ruta es un enlace «‹ pantalla anterior�
   }
   test('una sección de primer nivel no tiene pantalla anterior', async ({ page }) => {
     await entrarComo(page, 'caja.norte')
-    await page.goto('/cobranza')
-    await expect(titulo(page)).toHaveText('Cobranza')
+    await page.goto('/solicitudes')
+    await expect(titulo(page)).toHaveText('Solicitudes')
     await expect(ruta(page)).toHaveCount(0)
   })
 })
