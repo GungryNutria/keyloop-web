@@ -46,7 +46,7 @@ describe('tarjeta Avisos por WhatsApp (spec 021, D-2)', () => {
   it('maqueta 01: ejemplo sin segundo aviso', () => {
     const e = ejemploDeAvisos(GUARDADO, CONTEXTO)
     expect(`${e.antesPrimero} ${e.primero}${e.despuesPrimero}`).toBe(
-      'Ejemplo con dic 2026, que vence el mar 15 dic: el primer aviso sale el sáb 12 dic a las 9:00, 3 días antes, a quien tenga un TAG o la casa por vencer.',
+      'Ejemplo con dic 2026, que vence el mar 15 dic: el primer aviso sale el sáb 12 dic a las 9:00, 3 días antes, a quien tenga un TAG o la casa que vence ese periodo.',
     )
     expect(e.antesSegundo).toBe('Con 9 días para pagar, su último día es el jue 24 dic. Sin segundo aviso: después del primero ya no se le escribe.')
     expect(e.segundo).toBeNull()

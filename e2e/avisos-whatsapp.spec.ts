@@ -48,7 +48,7 @@ test.describe('Configuración › Cobranza: tarjeta Avisos por WhatsApp (D-2, D-
     await page.goto('/configuracion/cobranza')
     await expect(tarjeta(page)).toBeVisible()
     await expect(tarjeta(page).getByRole('switch', { name: 'Enviar avisos' })).toBeChecked()
-    await expect(tarjeta(page)).toContainText('Ejemplo con dic 2026, que vence el mar 15 dic: el primer aviso sale el sáb 12 dic a las 9:00, 3 días antes, a quien tenga un TAG o la casa por vencer.')
+    await expect(tarjeta(page)).toContainText('Ejemplo con dic 2026, que vence el mar 15 dic: el primer aviso sale el sáb 12 dic a las 9:00, 3 días antes, a quien tenga un TAG o la casa que vence ese periodo.')
     await expect(tarjeta(page)).toContainText('Con 9 días para pagar, su último día es el jue 24 dic. Sin segundo aviso: después del primero ya no se le escribe.')
     // Sin cambios no hay «Revisar cambio» en la tarjeta (el de Cobranza sigue siendo el único de la pantalla).
     await expect(tarjeta(page).getByRole('button', { name: 'Revisar cambio' })).toHaveCount(0)
@@ -287,9 +287,9 @@ test.describe('Caja: resumen diario de avisos (D-6, keyloop-api PR #80)', () => 
     corrida: { iniciadaEn: '2026-12-12T15:00:00.000Z', terminadaEn: null, actualizadaEn: '2026-12-12T16:05:00.000Z' },
     enviados: 24, fallidos: 2, inciertos: 1, sinCelular: 5, noAceptan: 31,
     pendientes: [
-      { titularId: 'maria', nombre: 'Jorge Treviño Salas', celular: '••• ••• 4410', tipo: 'vence', estado: 'fallido', error: '400 (meta 131026)', intentos: 3, seReintenta: false },
-      { titularId: 'maria', nombre: 'Lucía Garza Peña', celular: '••• ••• 0937', tipo: 'plazo', estado: 'fallido', error: '400', intentos: 2, seReintenta: true },
-      { titularId: 'maria', nombre: 'Óscar Villarreal Ruiz', celular: '••• ••• 2286', tipo: 'vence', estado: 'incierto', error: 'timeout', intentos: 1, seReintenta: false },
+      { titularId: 'jorge', nombre: 'Jorge Treviño Salas', celular: '••• ••• 4410', tipo: 'vence', estado: 'fallido', error: '400 (meta 131026)', intentos: 3, seReintenta: false },
+      { titularId: 'lucia', nombre: 'Lucía Garza Peña', celular: '••• ••• 0937', tipo: 'plazo', estado: 'fallido', error: '400', intentos: 2, seReintenta: true },
+      { titularId: 'oscar', nombre: 'Óscar Villarreal Ruiz', celular: '••• ••• 2286', tipo: 'vence', estado: 'incierto', error: 'timeout', intentos: 1, seReintenta: false },
     ],
   }
   const resumen = (page: Page) => page.getByRole('region', { name: 'Avisos por WhatsApp de hoy' })
@@ -298,6 +298,8 @@ test.describe('Caja: resumen diario de avisos (D-6, keyloop-api PR #80)', () => 
   for (const [nombre, viewport] of [['1366', MEDIDAS.compu], ['768', MEDIDAS.tableta]] as const) {
     test(`supervisor a ${nombre} px: cifras, pendientes y enlaces`, async ({ page }) => {
       await page.setViewportSize(viewport)
+      const avisosDeReact: string[] = []
+      page.on('console', (m) => { if (m.text().includes('same key')) avisosDeReact.push(m.text()) })
       await entrar(page, 'super.norte', encendidos)
       await expect(resumen(page)).toContainText('Empezaron a salir a las 9:00 · actualizado 10:05')
       const cifras = resumen(page).getByRole('list', { name: 'Cifras de hoy' })
@@ -312,6 +314,7 @@ test.describe('Caja: resumen diario de avisos (D-6, keyloop-api PR #80)', () => 
       await sinScrollHorizontal(page)
       await sinViolacionesGraves(page)
       await captura(page, `11-caja-resumen-${nombre}`, true)
+      expect(avisosDeReact).toEqual([])
       await resumen(page).getByRole('link', { name: 'Ver en Reportes' }).click()
       await expect(page).toHaveURL('/reportes/sin-telefono')
     })
@@ -323,18 +326,27 @@ test.describe('Caja: resumen diario de avisos (D-6, keyloop-api PR #80)', () => 
     await captura(page, '12-caja-resumen-estados-1366')
   })
 
-  test('cajero, o avisos apagados: no aparece ni se pide', async ({ page }) => {
+  // Pide el resumen solo después de leer la configuración: se espera a esa respuesta para que «no se pidió» no dependa del tiempo.
+  async function sinResumen(page: Page, usuario: string, preparar: (a: ApiFalsa) => void) {
     const pedidos: string[] = []
     page.on('request', (r) => { if (r.url().includes('/recordatorios/resumen')) pedidos.push(r.url()) })
-    await entrar(page, 'caja.norte', encendidos)
+    const config = page.waitForResponse((r) => r.url().endsWith('/api/v1/configuracion') && r.request().method() === 'GET')
+    await entrar(page, usuario, preparar)
+    await config
     await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
     await expect(resumen(page)).toHaveCount(0)
     expect(pedidos).toEqual([])
+  }
+
+  test('cajero con los avisos ENCENDIDOS y WhatsApp listo: no lo ve ni lo pide (recordatorios.ver)', async ({ page }) => {
+    await sinResumen(page, 'caja.norte', encendidos)
   })
 
-  test('supervisor con los avisos apagados: no aparece', async ({ page }) => {
-    await entrar(page, 'super.norte', (a) => { a.resumenAvisos = RESUMEN })
-    await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
-    await expect(resumen(page)).toHaveCount(0)
+  test('supervisor con los avisos apagados: no lo ve ni lo pide', async ({ page }) => {
+    await sinResumen(page, 'super.norte', (a) => { a.resumenAvisos = RESUMEN })
+  })
+
+  test('administrador sin WhatsApp en el servidor: no lo ve ni lo pide', async ({ page }) => {
+    await sinResumen(page, 'admin.demo', (a) => { encendidos(a); a.recordatoriosDisponibles = false })
   })
 })

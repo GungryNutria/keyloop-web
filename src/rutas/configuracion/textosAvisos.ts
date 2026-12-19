@@ -77,7 +77,7 @@ export interface Ejemplo {
   antesPrimero: string
   /** "sáb 12 dic a las 9:00" (en negritas) */
   primero: string
-  /** ", 3 días antes, a quien tenga un TAG o la casa por vencer." */
+  /** ", 3 días antes, a quien tenga un TAG o la casa que vence ese periodo." */
   despuesPrimero: string
   /** "Con 9 días para pagar, su último día es el jue 24 dic." más lo del segundo aviso. */
   antesSegundo: string
@@ -93,7 +93,7 @@ export function ejemploDeAvisos(v: ValoresAvisos, c: { periodoEnCurso: string; d
   const base = {
     antesPrimero: `Ejemplo con ${formatoMes(c.periodoEnCurso)}, que vence el ${fechaDelEjemplo(vence)}: el primer aviso sale el`,
     primero: `${fechaDelEjemplo(dia(c.periodoEnCurso, c.diaInicioPeriodo, -v.avisoVenceDias))} a las ${hora}`,
-    despuesPrimero: `, ${plural(v.avisoVenceDias, 'día', 'días')} antes, a quien tenga un TAG o la casa por vencer.`,
+    despuesPrimero: `, ${plural(v.avisoVenceDias, 'día', 'días')} antes, a quien tenga un TAG o la casa que vence ese periodo.`,
   }
   const conDias = `Con ${plural(c.diasParaPagar, 'día', 'días')} para pagar, su último día es el ${fechaDelEjemplo(ultimo)}.`
   if (!v.avisoPlazoActivo || c.diasParaPagar < 1) {

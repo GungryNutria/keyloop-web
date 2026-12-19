@@ -1,5 +1,6 @@
 import type { components } from '../../api/tipos'
 import { formatoFechaHora } from '../../lib/formato'
+import { limpiarCelular } from '../../lib/validar'
 
 // Spec 021 (T-5, D-4 de docs/diseno/021/spec/021-recordatorios.md): la fila «Avisos por WhatsApp» de la ficha. Lógica pura, sin React.
 
@@ -32,7 +33,7 @@ export function detalleDeAvisos(f: Ficha, zona: string): string {
 
 /** D-4: al editar, si cambia el teléfono de alguien que aceptaba, se le avisa al cajero antes de guardar. */
 export function cambioQuitaAceptacion(acepta: boolean, celularGuardado: string | null, celularEscrito: string): boolean {
-  return acepta && !!celularGuardado && celularEscrito.replace(/\s/g, '') !== celularGuardado
+  return acepta && !!celularGuardado && limpiarCelular(celularEscrito) !== celularGuardado
 }
 
 export const AVISO_CAMBIO_DE_TELEFONO = 'Al cambiar el teléfono se quita su aceptación de avisos por WhatsApp. Después de guardar, pregúntale otra vez.'

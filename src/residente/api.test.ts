@@ -79,3 +79,32 @@ describe('cliente del residente: eventos de sesión', () => {
     expect(credenciales).toBe('include')
   })
 })
+
+describe('crear contraseña: aceptaAvisos (spec 021, W3)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules() })
+
+  // `apiR` toma `fetch` al cargar el módulo: se sustituye antes de importarlo de nuevo.
+  async function cuerpoDe(proposito: 'activar' | 'recuperar', aceptaAvisos: boolean) {
+    const pedidos: unknown[] = []
+    vi.stubGlobal('fetch', async (r: Request) => {
+      pedidos.push(await r.clone().json())
+      return new Response(JSON.stringify({ celular: '5512345678', titulares: [], titularActivoId: null, requiereElegirTitular: false }), { status: 200, headers: { 'content-type': 'application/json' } })
+    })
+    // La app usa rutas relativas (mismo origen); en Node, `Request` las exige absolutas.
+    const Base = globalThis.Request
+    vi.stubGlobal('Request', class extends Base { constructor(url: string, init?: RequestInit) { super(new URL(url, 'http://localhost'), init) } })
+    vi.resetModules()
+    const { acceso } = await import('./api')
+    await acceso.crearContrasena('5512345678', proposito, 'verif-demo', 'Nueva-clave-9', aceptaAvisos)
+    return pedidos[0]
+  }
+
+  it('al recuperar nunca manda aceptaAvisos, aunque llegue en true', async () => {
+    expect(await cuerpoDe('recuperar', true)).toEqual({ celular: '5512345678', proposito: 'recuperar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9' })
+  })
+
+  it('al activar con la casilla marcada lo manda en true; desmarcada no lo manda', async () => {
+    expect(await cuerpoDe('activar', true)).toEqual({ celular: '5512345678', proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', aceptaAvisos: true })
+    expect(await cuerpoDe('activar', false)).not.toHaveProperty('aceptaAvisos')
+  })
+})
