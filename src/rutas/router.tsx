@@ -120,7 +120,6 @@ export const router = createBrowserRouter([
           { path: 'titular/:id/cobrar', element: <Cobro /> },
           { path: 'ticket/:id', element: <Confirmacion /> },
           { path: 'unidad/:id', element: <FichaUnidad /> },
-          { path: 'cobranza', element: <Pantalla id="cobranza" /> },
           { path: 'solicitudes', element: <Pantalla id="solicitudes" pantalla={(s) => <Solicitudes sesion={s} />} /> },
           { path: 'corte', element: <Pantalla id="corte" pantalla={(s) => <Corte sesion={s} />} /> },
           { path: 'corte/reporte', element: <Pantalla id="corte" pantalla={(s) => <ReporteCierre sesion={s} />} /> },

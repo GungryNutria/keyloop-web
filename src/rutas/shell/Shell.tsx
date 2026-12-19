@@ -36,7 +36,6 @@ export function useAtajo(id: string, accion: () => void) {
 // Navegación entre pantallas por atajo; los de una pantalla concreta (cobrar, alta, en espera) los
 // registra esa pantalla cuando exista (T-24 en adelante).
 const RUTA_DE_ATAJO: Record<string, string> = {
-  cobranza: '/cobranza',
   solicitudes: '/solicitudes',
   corte: '/corte',
 }

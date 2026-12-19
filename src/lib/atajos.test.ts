@@ -27,7 +27,7 @@ describe('atajos de teclado (mapa de T-19)', () => {
 
   it('las F-teclas y Alt + letra valen incluso dentro de un campo', () => {
     const campo = document.createElement('input')
-    expect(atajoDe(tecla({ code: 'F4', key: 'F4' }, campo))).toBe('cobranza')
+    expect(atajoDe(tecla({ code: 'F4', key: 'F4' }, campo))).toBeNull() // F4 era Cobranza; la sección se quitó
     expect(atajoDe(tecla({ code: 'F8', key: 'F8' }, campo))).toBe('solicitudes')
     expect(atajoDe(tecla({ code: 'KeyT', key: 't', altKey: true }, campo))).toBe('corte')
     expect(atajoDe(tecla({ code: 'KeyP', key: 'p', altKey: true }, campo))).toBe('privada')
