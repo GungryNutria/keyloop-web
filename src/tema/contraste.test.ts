@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { administrativo, cobranza, colores } from './tokens'
+import { administrativo, cobranza, colores, pagoEnLinea } from './tokens'
 
 // UX-T1 / RNF-6 / AC-UX-20: todos los pares de la paleta, medidos con la fórmula de luminancia relativa de WCAG 2.2.
 // 7:1 en texto de trabajo (lo que el cajero lee con prisa), 4.5:1 en el resto del texto, 3:1 en bordes y foco.
@@ -49,6 +49,7 @@ const texto: Par[] = [
   ['brand-bright sobre surface (logo)', c.brandBright, c.surface],
   ...Object.entries(cobranza).map(([k, v]): Par => [`cobranza ${k}`, v.ink, v.bg]),
   ...Object.entries(administrativo).map(([k, v]): Par => [`administrativo ${k}`, v.ink, v.bg]),
+  ...Object.entries(pagoEnLinea).map(([k, v]): Par => [`pago en línea ${k}`, v.ink, v.bg]),
 ]
 
 const bordes: Par[] = [

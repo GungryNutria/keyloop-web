@@ -1,14 +1,19 @@
 import Box from '@mui/material/Box'
 import { Fragment, useId } from 'react'
+import { MarcaEnLinea } from '../../../componentes/MarcaEnLinea'
 import { Panel } from '../../../componentes/Panel'
 import { formatoMoneda } from '../../../lib/formato'
 import { Desplazable, NUM, Nota, TABLA, TOTAL } from './piezas'
-import { METODO_REEMBOLSO } from '../../../lib/suspension'
 import { etiquetasDePeriodo, METODO, montoNegativo, notaDeResultados, type Periodo, type Reporte } from './textos'
 
 const PERIODOS: readonly Periodo[] = ['dia', 'mtd', 'ytd']
 // Neto cierra cada grupo con una línea a su derecha (separa DÍA | MTD | YTD).
 const SEPARADOR = { borderRight: 1, borderRightColor: 'hairline' } as const
+/**
+ * El desglose de «− Reembolsos» bajo el neto: el método puede partirse en su propia línea («Transferencia» / «−$900.00») para que la
+ * celda no ensanche su columna; a 1366 la tabla cabe entera, sin desplazarse (seguimiento de la T-0 019).
+ */
+const DESGLOSE = { display: 'block', fontSize: 11, color: 'text.secondary', whiteSpace: 'normal' } as const
 
 /**
  * B1 · Resultados (UX-D9, D-10): una sola rejilla que junta al pintar las 3 `TablaConTotales` de la API. Cada periodo lleva su
@@ -18,13 +23,14 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
   const idTitulo = useId()
   const etiquetas = etiquetasDePeriodo(reporte.fecha)
   const fila = (p: Periodo, m: Reporte['metodos'][number]) => reporte.resultados[p].filas.find((f) => f.etiqueta === m)
-  // Spec 019 (frame 25): la API manda la fila en los 3 periodos solo si hubo reembolsos en el año; sin ella la tabla queda igual.
+  // Spec 019 (frame 25): la API manda la fila en los 3 periodos solo si hubo reembolsos en el año; sin ella la tabla queda igual. T-0 019
+  // (frame 08): «En línea» (devoluciones a la tarjeta) va con efectivo y transferencia, en los mismos 3 periodos.
   const conReembolsos = PERIODOS.some((p) => !!reporte.resultados[p].reembolsos)
 
   return (
     <Panel titulo="Resultados: ingresos, gastos y neto" idTitulo={idTitulo}>
       <Desplazable nombre="Resultados">
-        <Box component="table" aria-labelledby={idTitulo} sx={{ ...TABLA, minWidth: 900 }}>
+        <Box component="table" aria-labelledby={idTitulo} sx={{ ...TABLA, minWidth: 900, '& th, & td': { ...TABLA['& th, & td'], px: 1 } }}>
           <colgroup><col /></colgroup>
           {PERIODOS.map((p) => <colgroup key={p} span={3} />)}
           <thead>
@@ -49,8 +55,9 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
           </thead>
           <tbody>
             {reporte.metodos.map((m) => (
-              <tr key={m}>
-                <th scope="row">{METODO[m]}</th>
+              // Spec 020 F2 (frame 11): «En línea» con su marca y fondo tenue, para no confundirlo con «Tarjeta» de la caja.
+              <Box component="tr" key={m} sx={m === 'en_linea' ? { bgcolor: 'rgba(56,88,144,.06)' } : undefined}>
+                <th scope="row">{m === 'en_linea' ? <MarcaEnLinea /> : METODO[m]}</th>
                 {PERIODOS.map((p, i) => {
                   const f = fila(p, m)
                   const [ingresos = 0, gastos = 0] = f?.valores ?? []
@@ -62,7 +69,7 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
                     </Fragment>
                   )
                 })}
-              </tr>
+              </Box>
             ))}
             {conReembolsos && (
               <tr>
@@ -76,7 +83,7 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
                       <Box component="td" sx={{ ...NUM, ...(i < 2 ? SEPARADOR : {}) }}>
                         {montoNegativo(r?.totalCentavos ?? 0)}
                         {r?.porMetodo.map((x) => (
-                          <Box key={x.metodo} component="span" sx={{ display: 'block', fontSize: 11, color: 'text.secondary' }}>{METODO_REEMBOLSO[x.metodo]} {montoNegativo(x.centavos)}</Box>
+                          <Box key={x.metodo} component="span" sx={DESGLOSE}>{METODO[x.metodo]} <Box component="span" sx={{ whiteSpace: 'nowrap' }}>{montoNegativo(x.centavos)}</Box></Box>
                         ))}
                       </Box>
                     </Fragment>
@@ -100,7 +107,7 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
           </tbody>
         </Box>
       </Desplazable>
-      <Nota>{notaDeResultados(conReembolsos)}</Nota>
+      <Nota>{notaDeResultados(conReembolsos, reporte.metodos.includes('en_linea'), PERIODOS.some((p) => reporte.resultados[p].reembolsos?.porMetodo.some((x) => x.metodo === 'en_linea')))}</Nota>
     </Panel>
   )
 }

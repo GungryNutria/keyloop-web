@@ -10,6 +10,9 @@ import { ElegirTitular } from './ElegirTitular'
 import { EntrarResidente } from './entrada/Entrar'
 import { DetalleTag } from './inicio/DetalleTag'
 import { Inicio } from './inicio/Inicio'
+import { PaginaReembolsos, PaginaTerminos } from './pagos/legal/PaginaLegal'
+import { Pagar } from './pagos/Pagar'
+import { RegresoDelPago } from './pagos/Regreso'
 import { Perfil, Tenencia } from './Perfil'
 import { ErrorDeBloque } from './piezas'
 import { destinoDe, RUTA_ACEPTAR_AVISO, RUTA_BASE, ShellResidente } from './Shell'
@@ -101,6 +104,9 @@ export const rutasResidente: RouteObject = {
     { path: 'entrar', element: <Entrada /> },
     // Spec 023: el aviso es público (sin sesión ni llamadas a la API); su re-aceptación no exige el aviso ni el titular.
     { path: 'aviso-privacidad', element: <PaginaAvisoPrivacidad /> },
+    // Spec 020 F2: los T&C y la política de reembolsos del pago en línea, públicos como el aviso (textos de ejemplo, «Borrador»).
+    { path: 'terminos', element: <PaginaTerminos /> },
+    { path: 'reembolsos', element: <PaginaReembolsos /> },
     { path: 'aviso-privacidad/aceptar', element: <ConSesion requiereTitular={false} requiereAviso={false}>{(yo) => <AceptarAviso yo={yo} />}</ConSesion> },
     { path: 'recuperar', element: <Recuperar /> },
     { path: 'elegir', element: <ConSesion requiereTitular={false}>{(yo) => <ElegirTitular yo={yo} />}</ConSesion> },
@@ -113,6 +119,9 @@ export const rutasResidente: RouteObject = {
         { path: 'vehiculos', element: <Vehiculos /> },
         { path: 'perfil', element: <Perfil /> },
         { path: 'perfil/tenencia', element: <Tenencia /> },
+        // Spec 020 F2: Pagar y el regreso de Openpay (`redirect_url`). Una sesión vencida al volver pasa por Entrar y no regresa aquí.
+        { path: 'pagar', element: <Pagar /> },
+        { path: 'pagos/:id', element: <RegresoDelPago /> },
         { path: '*', element: <Navigate to={RUTA_BASE} replace /> },
       ],
     },

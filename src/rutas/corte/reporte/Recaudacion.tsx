@@ -13,6 +13,9 @@ export function Recaudacion({ reporte }: { reporte: Reporte }) {
   const idTitulo = useId()
   const { dias, total } = reporte.recaudacionDiaria
   const hoy = Number(reporte.fecha.slice(8, 10))
+  // Spec 020 F2: la columna «En línea» solo si la API manda el método (hubo pagos en línea en el año, AC-20).
+  const enLinea = reporte.metodos.includes('en_linea')
+  const columnas = ['Efectivo', 'Tarjeta', 'Transferencia', ...(enLinea ? ['En línea'] : []), 'Total del día', '% del mes']
   return (
     <Panel titulo={`Recaudación diaria MTD · ${formatoMes(reporte.fecha)}`} idTitulo={idTitulo}>
       <Desplazable nombre="Recaudación diaria">
@@ -20,7 +23,7 @@ export function Recaudacion({ reporte }: { reporte: Reporte }) {
           <thead>
             <tr>
               <Box component="th" scope="col" sx={DIA}>DÍA</Box>
-              {['Efectivo', 'Tarjeta', 'Transferencia', 'Total del día', '% del mes'].map((k) => <Box component="th" key={k} scope="col" sx={{ textAlign: 'right' }}>{k}</Box>)}
+              {columnas.map((k) => <Box component="th" key={k} scope="col" sx={{ textAlign: 'right' }}>{k}</Box>)}
             </tr>
           </thead>
           <tbody>
@@ -32,6 +35,7 @@ export function Recaudacion({ reporte }: { reporte: Reporte }) {
                   <Box component="td" sx={NUM}>{formatoMoneda(d.efectivoCentavos)}</Box>
                   <Box component="td" sx={NUM}>{formatoMoneda(d.tarjetaCentavos)}</Box>
                   <Box component="td" sx={NUM}>{formatoMoneda(d.transferenciaCentavos)}</Box>
+                  {enLinea && <Box component="td" sx={NUM}>{formatoMoneda(d.enLineaCentavos)}</Box>}
                   <Box component="td" sx={NUM}>{formatoMoneda(d.totalCentavos)}</Box>
                   <Box component="td" sx={NUM}>{formatoPorcentaje(d.porcentajeDecimas)}</Box>
                 </Box>
@@ -42,6 +46,7 @@ export function Recaudacion({ reporte }: { reporte: Reporte }) {
               <Box component="td" sx={NUM}>{formatoMoneda(total.efectivoCentavos)}</Box>
               <Box component="td" sx={NUM}>{formatoMoneda(total.tarjetaCentavos)}</Box>
               <Box component="td" sx={NUM}>{formatoMoneda(total.transferenciaCentavos)}</Box>
+              {enLinea && <Box component="td" sx={NUM}>{formatoMoneda(total.enLineaCentavos)}</Box>}
               <Box component="td" sx={NUM}>{formatoMoneda(total.totalCentavos)}</Box>
               <Box component="td" sx={NUM}>{formatoPorcentaje(total.totalCentavos === 0 ? null : 1000)}</Box>
             </Box>

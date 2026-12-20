@@ -64,7 +64,7 @@ export function origenDelSaldo(d: CierreDia, cerrado = false): string | null {
 export const textoDeDiaSinCerrar = (x: { fecha: string; efectivoCentavos: number; gastosCentavos: number }) =>
   `${formatoFechaConDia(x.fecha)} sin cerrar: efectivo ${formatoMoneda(x.efectivoCentavos)} − gastos ${formatoMoneda(x.gastosCentavos)}`
 
-const METODO = { efectivo: 'efectivo', tarjeta: 'tarjeta', transferencia: 'transferencia' } as const
+const METODO = { efectivo: 'efectivo', tarjeta: 'tarjeta', transferencia: 'transferencia', en_linea: 'en línea' } as const
 
 /** D-12: la fila de un movimiento posterior al cierre. */
 export function textoDeMovimiento(m: Movimiento): string {
@@ -75,6 +75,15 @@ export function textoDeMovimiento(m: Movimiento): string {
     case 'gasto_cancelado': return `Gasto ${m.folio ?? ''} cancelado · ${m.hora}`
   }
 }
+
+/**
+ * Spec 020 F2 (frame 11): si todo lo que pasó después del cierre fueron tickets en línea (cobrados o anulados: la anulación se devuelve a
+ * la tarjeta), el efectivo no cambió y no hay ajuste que pedir. Con cualquier otro movimiento, la frase de siempre (D-12).
+ */
+export const soloPagosEnLinea = (movimientos: readonly Pick<Movimiento, 'metodo'>[]): boolean =>
+  movimientos.length > 0 && movimientos.every((m) => m.metodo === 'en_linea')
+
+export const NOTA_SOLO_EN_LINEA = 'El cierre no cambia. Un pago en línea no toca el efectivo, así que no hace falta ajustar el saldo.'
 
 export type CampoCierre = 'saldoInicial' | 'contado' | 'retiro' | 'observaciones'
 export type ErroresCierre = Partial<Record<CampoCierre, string>>

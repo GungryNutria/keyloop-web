@@ -123,3 +123,23 @@ describe('crear contraseña: aceptaAvisos (spec 021, W3)', () => {
     expect(await cuerpoDe('activar', false)).toEqual({ celular: '5512345678', proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', avisoPrivacidad: aviso })
   })
 })
+
+describe('Pagar: el POST /residente/pagos (spec 020 F2, T-2b; mutante M1 del tester)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules() })
+
+  it('manda solo la versión vigente de los términos del manifiesto y la Idempotency-Key del intento', async () => {
+    const pedidos: { cuerpo: unknown; llave: string | null; metodo: string; ruta: string }[] = []
+    vi.stubGlobal('fetch', async (r: Request) => {
+      pedidos.push({ cuerpo: await r.clone().json(), llave: r.headers.get('Idempotency-Key'), metodo: r.method, ruta: new URL(r.url).pathname })
+      return new Response(JSON.stringify({ id: 'p1' }), { status: 201, headers: { 'content-type': 'application/json' } })
+    })
+    const Base = globalThis.Request
+    vi.stubGlobal('Request', class extends Base { constructor(url: string, init?: RequestInit) { super(new URL(url, 'http://localhost'), init) } })
+    vi.resetModules()
+    const { pagos } = await import('./api')
+    const { TERMINOS_VIGENTES } = await import('./pagos/legal/terminos')
+    await pagos.crear('llave-demo-1')
+    expect(pedidos).toEqual([{ metodo: 'POST', ruta: '/api/v1/residente/pagos', llave: 'llave-demo-1', cuerpo: { terminos: { version: TERMINOS_VIGENTES.version } } }])
+    expect(TERMINOS_VIGENTES.version).toBe('2026-12-19')
+  })
+})

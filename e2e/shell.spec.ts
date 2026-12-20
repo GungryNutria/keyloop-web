@@ -205,7 +205,8 @@ test.describe('Sesión y permisos', () => {
     await arrancar(page)
     await entrarComo(page, 'super.norte')
     await expect(riel(page).getByRole('link')).toHaveText([
-      /Caja/, /Solicitudes/, /Corte de caja/, /Carga al panel/, /Reportes/,
+      // Spec 020 F2 (T-7): «Pagos en línea» entre «Corte de caja» y «Carga al panel» (`pago.ver`: supervisor y administrador).
+      /Caja/, /Solicitudes/, /Corte de caja/, /Pagos en línea/, /Carga al panel/, /Reportes/,
     ])
     await expect(riel(page)).toContainText('super.norte · Supervisor')
   })

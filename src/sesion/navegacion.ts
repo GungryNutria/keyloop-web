@@ -12,12 +12,16 @@ export interface SeccionDelRiel {
 }
 
 const CSA: readonly Rol[] = ['cajero', 'supervisor', 'administrador']
+/** Spec 020 F2 (T-7): quién tiene `pago.ver` en la matriz de keyloop-api (supervisor y administrador; el cajero no). */
+export const ROLES_PAGO_VER: readonly Rol[] = ['supervisor', 'administrador']
 
 // Secciones del riel y quién las ve (matriz de la spec 001: "solo aparece lo que el rol puede usar").
 export const SECCIONES: readonly SeccionDelRiel[] = [
   { id: 'caja', etiqueta: 'Caja', ruta: '/', atajo: 'buscar', roles: CSA },
   { id: 'solicitudes', etiqueta: 'Solicitudes', ruta: '/solicitudes', atajo: 'solicitudes', roles: CSA },
   { id: 'corte', etiqueta: 'Corte de caja', ruta: '/corte', atajo: 'corte', roles: CSA },
+  // Spec 020 F2 (frame 12): entrada propia entre «Corte de caja» y «Carga al panel», con el número de alertas abiertas.
+  { id: 'pagos-en-linea', etiqueta: 'Pagos en línea', ruta: '/pagos-en-linea', roles: ROLES_PAGO_VER },
   { id: 'carga', etiqueta: 'Carga al panel', ruta: '/carga', roles: ['supervisor', 'administrador'], soloEscritorioBajo: 600 },
   { id: 'reportes', etiqueta: 'Reportes', ruta: '/reportes', roles: CSA },
   { id: 'configuracion', etiqueta: 'Configuración', ruta: '/configuracion', roles: ['administrador'], soloEscritorioBajo: 600 },

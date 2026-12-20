@@ -19,10 +19,13 @@ import { textoDeRenglon } from '../../lib/renglones'
 import { casaDebe, textoDeTagEnConfirmacion } from '../../lib/casa'
 import { textoDeCobranza } from '../../lib/estadoCobranza'
 import { useBajoMd } from '../../lib/medidas'
+import { cobradoEnLinea, etiquetaDeMetodo } from '../../lib/metodoPago'
+import { MarcaEnLinea } from '../../componentes/MarcaEnLinea'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { claveSolicitudes, textoDeRegreso, useSolicitudes } from '../solicitudes/datos'
 import { useAtajo } from '../shell/Shell'
+import { AutorEnLinea, AvisoAnulacionEnLinea } from './CobroEnLinea'
 import { useTicket, type TicketCreado } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
@@ -80,6 +83,8 @@ export function Confirmacion() {
   // Spec 006 (mockups 09 y 10): el cobro con descuento libre dejó una solicitud de revisión; se avisa al llegar de cobrar.
   const avisoDescuento = nuevo && !!state?.solicitudDescuentoId && t.descuentoCentavos > 0
   const describe = avisoDescuento ? { 'aria-describedby': 'aviso-descuento' } : {}
+  // Spec 020 F2 (frame 10): el ticket lo cobró la pasarela, sin cajero.
+  const enLinea = cobradoEnLinea(t)
 
   return (
     <>
@@ -116,7 +121,7 @@ export function Confirmacion() {
               <Typography variant="body2">El cobro quedó completo con el descuento de {formatoMoneda(t.descuentoCentavos)}. Aprobarla o rechazarla no cambia este ticket.</Typography>
             </Box>
           )}
-          <Typography sx={{ my: 2 }}>{titular.nombre}</Typography>
+          <Typography sx={{ my: 2, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>{titular.nombre}{enLinea && <MarcaEnLinea />}</Typography>
           {(t.casa ? creados.filter((c) => c.origen !== 'nuevo') : creados).length > 0 && (
             <Box component="section" aria-label="Qué pasó con cada TAG" sx={{ borderTop: 1, borderBottom: 1, borderColor: 'hairline', py: 2, my: 2, display: 'grid', gap: 1.5 }}>
               <Typography variant="subtitle2" component="h2">Qué pasó con cada TAG</Typography>
@@ -183,7 +188,8 @@ export function Confirmacion() {
             <Typography>Total</Typography>
             <Typography variant="cifra" component="span">{formatoMoneda(t.totalCentavos)}</Typography>
           </Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{t.metodo} · sin factura</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{etiquetaDeMetodo(t.metodo)} · sin factura</Typography>
+          {enLinea && <AutorEnLinea fecha={t.fecha} />}
           {/* Spec 008 (frame 18): después del total, cómo quedan los TAGs con la casa. */}
           {t.casa && <TagsDeLaCasa casa={t.casa} titularId={titular.id} creados={creados.filter((c) => c.origen === 'nuevo')} />}
         </Box>
@@ -210,6 +216,7 @@ export function Confirmacion() {
         {t.estado === 'vigente' && !pendiente && !anulando && (
           <Button variant="outlined" onClick={() => setAnulando(true)}>Solicitar anulación</Button>
         )}
+        {enLinea && t.estado === 'vigente' && <AvisoAnulacionEnLinea totalCentavos={t.totalCentavos} />}
         {anulando && (
           <Box component="section" aria-label={`Solicitar anulación del ticket ${t.folio}`} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, boxShadow: 8 }}>
             <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 1 }}>Solicitar anulación del ticket {t.folio}</Typography>

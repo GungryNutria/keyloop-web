@@ -75,7 +75,7 @@ export function fraseDelTag(t: Pick<TagResidente, 'estadoAdmin' | 'estadoCobranz
 /** "0002 7781": el número del TAG en grupos de 4, como en la tarjeta física. */
 export const numeroDeTag = (n: string): string => (/^\d{8}$/.test(n) ? `${n.slice(0, 4)} ${n.slice(4)}` : n)
 
-const METODOS: Record<string, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }
+const METODOS: Record<string, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', en_linea: 'En línea' }
 export const textoDeMetodo = (m: string): string => METODOS[m] ?? m
 
 /** "Ana López Ruiz" → "Ana". */

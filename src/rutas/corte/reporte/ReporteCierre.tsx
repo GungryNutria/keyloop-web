@@ -144,7 +144,7 @@ export function ReporteCierre({ sesion }: { sesion: SesionVista }) {
           <Recaudacion reporte={reporte} />
           <GastosYtd reporte={reporte} />
           <GastosDelDia gastos={reporte.gastosDelDia} />
-          <ReembolsosDelDia reembolsos={reporte.reembolsosDelDia ?? []} />
+          <ReembolsosDelDia reembolsos={reporte.reembolsosDelDia ?? []} rol={sesion.usuario.rol} />
         </Box>
       )}
     </>

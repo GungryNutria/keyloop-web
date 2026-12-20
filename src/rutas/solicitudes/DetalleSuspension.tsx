@@ -1,15 +1,26 @@
 import CheckIcon from '@mui/icons-material/Check'
+import WarningIcon from '@mui/icons-material/Warning'
 import Box from '@mui/material/Box'
 import Chip from '@mui/material/Chip'
 import FormControlLabel from '@mui/material/FormControlLabel'
+import Link from '@mui/material/Link'
 import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import Typography from '@mui/material/Typography'
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Link as EnlaceRuta } from 'react-router-dom'
+import { Campo } from '../../componentes/Campo'
 import { CampoMonto } from '../../componentes/CampoMonto'
+import { MarcaEnLinea } from '../../componentes/MarcaEnLinea'
 import { formatoFecha, formatoMes, formatoMoneda } from '../../lib/formato'
 import { useBajoSm } from '../../lib/medidas'
-import { METODO_REEMBOLSO, rangoSinConteo, type MetodoReembolso } from '../../lib/suspension'
+import { etiquetaDeMetodo } from '../../lib/metodoPago'
+import {
+  ayudaDeMetodo, cobrosRetenidos, decisionInicial, METODO_REEMBOLSO, metodoPorOmision, MOTIVO_RETENIDO, rangoSinConteo, resumenDeReembolso, tituloDeRetenido, ultimoMesEnLinea,
+  type DecisionReembolso, type ErroresDeReembolso, type MetodoReembolso, type SugeridoPartido,
+} from '../../lib/suspension'
+import { cobranza } from '../../tema/tokens'
+import { RUTA_PAGOS_EN_LINEA } from '../pagos/textos'
 import { useFicha } from '../titular/datos'
 import { hace, type Solicitud } from './datos'
 
@@ -27,19 +38,17 @@ export function tituloDeSuspension(s: Solicitud, conSugerido: boolean): string {
   return sugerido.centavos > 0 ? `${base} · sugerido ${formatoMoneda(sugerido.centavos)}` : `${base} · sin reembolso sugerido`
 }
 
-export interface DecisionReembolso { reembolsar: boolean; monto: number | null; metodo: MetodoReembolso }
-
 /**
- * La decisión de quien aprueba (UX-6): por omisión Reembolsar con el sugerido si es mayor que 0; si no, Sin reembolso. Si el sugerido
- * cambia (409 `SUGERIDO_CAMBIO` y la bandeja se relee), vuelve a arrancar con el nuevo.
+ * La decisión de quien aprueba (UX-6, T-0 019): por omisión Reembolsar con cada parte en su tope y el método según cómo se pagó en la
+ * caja; sin sugerido, Sin reembolso. Si el sugerido cambia (409 `SUGERIDO_CAMBIO` o 422 y la bandeja se relee), vuelve a arrancar.
  */
-export function useDecisionReembolso(sugerido: number) {
-  const inicial = (): DecisionReembolso => ({ reembolsar: sugerido > 0, monto: sugerido > 0 ? sugerido : null, metodo: 'efectivo' })
-  const [d, setD] = useState(inicial)
-  const [visto, setVisto] = useState(sugerido)
-  if (visto !== sugerido) {
-    setVisto(sugerido)
-    setD(inicial())
+export function useDecisionReembolso(sugerido: SugeridoPartido | null | undefined) {
+  const clave = sugerido ? `${sugerido.centavos}|${sugerido.cajaCentavos}|${sugerido.enLineaCentavos}` : ''
+  const [d, setD] = useState(() => decisionInicial(sugerido))
+  const [visto, setVisto] = useState(clave)
+  if (visto !== clave) {
+    setVisto(clave)
+    setD(decisionInicial(sugerido))
   }
   return [d, setD] as const
 }
@@ -51,6 +60,21 @@ function Encabezado({ x }: { x: Suspension }) {
   const vehiculo = tag?.vehiculo ? [tag.vehiculo.descripcion, tag.vehiculo.placas].filter(Boolean).join(' ') : null
   const partes = [x.titularNombre, x.unidadClave ?? ficha.data?.unidad?.clave, vehiculo].filter(Boolean)
   return partes.length > 0 ? <Typography sx={{ mb: 2 }}>{partes.join(' · ')}</Typography> : null
+}
+
+const RETENIDO_FUERA = <Box component="span" sx={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'error.main', mt: 0.5 }}>Retenido: se resuelve fuera</Box>
+
+/** «Pagó»: el método de la caja como texto, o la marca «En línea» (T-0 019). */
+const Pago = ({ metodo }: { metodo: string }) => (metodo === 'en_linea' ? <MarcaEnLinea /> : <>{etiquetaDeMetodo(metodo)}</>)
+
+/** Las cifras bajo el desglose: En caja, A la tarjeta (Openpay) con lo retenido, y Sugerido. */
+function subtotales(s: SugeridoPartido): [string, number, boolean][] {
+  const retenido = cobrosRetenidos(s.desglose).reduce((t, r) => t + r.centavos, 0)
+  return [
+    ['En caja', s.cajaCentavos, false],
+    [`A la tarjeta (Openpay)${retenido > 0 ? ` · ${formatoMoneda(retenido)} retenido` : ''}`, s.enLineaCentavos, false],
+    ['Sugerido', s.centavos, true],
+  ]
 }
 
 function Desglose({ x }: { x: Suspension }) {
@@ -70,12 +94,19 @@ function Desglose({ x }: { x: Suspension }) {
                 <span>Ticket {d.folio ?? '—'} · {formatoFecha(d.en.slice(0, 10))}</span>
                 <Box component="span" sx={MONO}>{formatoMoneda(d.subtotalCentavos)}</Box>
               </Box>
-              <Typography variant="body2" color="text.secondary">{rangoSinConteo(d.desde, d.hasta)} ({d.meses}) × {formatoMoneda(d.porMesCentavos)}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mt: 0.5 }}>
+                <Pago metodo={d.metodo} /> · {rangoSinConteo(d.desde, d.hasta)} ({d.meses}) × {formatoMoneda(d.porMesCentavos)}
+              </Typography>
+              {d.retenido && RETENIDO_FUERA}
             </Box>
           ))}
         </ListaDeTarjetasSimple>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', borderTop: 2, borderColor: 'text.primary', pt: 1, fontWeight: 700 }}>
-          <span>Sugerido</span><Box component="span" sx={MONO}>{formatoMoneda(s.centavos)}</Box>
+        <Box sx={{ borderTop: 2, borderColor: 'text.primary', pt: 0.5 }}>
+          {subtotales(s).map(([t, v, total]) => (
+            <Box key={t} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 0.5, ...(total ? { fontWeight: 700, borderTop: 1, borderColor: 'hairline', pt: 1 } : {}) }}>
+              <span>{t}</span><Box component="span" sx={{ ...MONO, whiteSpace: 'nowrap', flex: 'none' }}>{formatoMoneda(v)}</Box>
+            </Box>
+          ))}
         </Box>
       </>
     )
@@ -83,22 +114,28 @@ function Desglose({ x }: { x: Suspension }) {
   return (
     <Box component="table" aria-label="Desglose por ticket" sx={{ width: 1, borderCollapse: 'collapse', fontSize: 14, '& th, & td': { py: 1, px: 1, borderBottom: 1, borderColor: 'hairline', textAlign: 'left' }, '& .num': { ...MONO, textAlign: 'right' } }}>
       <thead>
-        <tr><th scope="col">Ticket</th><th scope="col">Fecha</th><th scope="col">Meses no usados</th><th scope="col" className="num">Por mes</th><th scope="col" className="num">Subtotal</th></tr>
+        <tr><th scope="col">Ticket</th><th scope="col">Fecha</th><th scope="col">Pagó</th><th scope="col">Meses no usados</th><th scope="col" className="num">Por mes</th><th scope="col" className="num">Subtotal</th></tr>
       </thead>
       <tbody>
         {s.desglose.map((d) => (
           <tr key={`${d.ticketId}-${d.desde}`}>
             <Box component="td" sx={MONO}>{d.folio ?? '—'}</Box>
-            <td>{formatoFecha(d.en.slice(0, 10))}</td>
+            <Box component="td" sx={{ whiteSpace: 'nowrap' }}>{formatoFecha(d.en.slice(0, 10))}</Box>
+            <td><Pago metodo={d.metodo} />{d.retenido && RETENIDO_FUERA}</td>
             <td>{rangoSinConteo(d.desde, d.hasta)} ({d.meses})</td>
             <td className="num">{formatoMoneda(d.porMesCentavos)}</td>
             <td className="num">{formatoMoneda(d.subtotalCentavos)}</td>
           </tr>
         ))}
-        <Box component="tr" sx={{ fontWeight: 700, '&& > th, && > td': { borderTop: 2, borderTopColor: 'text.primary' } }}>
-          <th scope="row" colSpan={4}>Sugerido</th>
-          <td className="num">{formatoMoneda(s.centavos)}</td>
-        </Box>
+        {subtotales(s).map(([t, v, total], i) => (
+          <Box component="tr" key={t} sx={{
+            color: total ? 'text.primary' : 'text.secondary', ...(total ? { fontWeight: 700 } : {}),
+            ...(i === 0 ? { '&& > th, && > td': { borderTop: 2, borderTopColor: 'text.primary', borderBottom: 0 } } : i === 1 ? { '&& > th, && > td': { borderBottom: 1 } } : {}),
+          }}>
+            <Box component="th" scope="row" colSpan={5} sx={{ fontWeight: total ? 700 : 400 }}>{t}</Box>
+            <td className="num">{formatoMoneda(v)}</td>
+          </Box>
+        ))}
       </tbody>
     </Box>
   )
@@ -130,7 +167,7 @@ export function DatosDeSuspension({ s }: { s: Solicitud }) {
       </Box>
       <Typography sx={{ fontWeight: 700, mb: 1 }}>Desglose por ticket</Typography>
       <Desglose x={x} />
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Lo pagado por mes sale del renglón del ticket: neto de descuento, con IVA, redondeado hacia abajo.</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Lo pagado en la caja (efectivo, tarjeta o transferencia) se devuelve desde la caja; lo pagado en línea vuelve a la tarjeta por Openpay, nunca en efectivo.</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ my: 2 }}>
         {x.objetivo === 'tag'
           ? `Al aprobar: el TAG se suspende hoy (desde ${formatoMes(x.periodoEnCurso)}) y sale de la siguiente carga. Al rechazar: no cambia nada.`
@@ -143,8 +180,11 @@ export function DatosDeSuspension({ s }: { s: Solicitud }) {
 const OPCION = { border: 1, borderColor: 'hairline', borderRadius: 1.5, px: 2, py: 1.5 } as const
 const ELEGIDA = { border: 2, borderColor: 'primary.main', px: 'calc(16px - 1px)', py: 'calc(12px - 1px)' } as const
 
-/** "Método": chips de selección única Efectivo / Transferencia (`role="radio"`), navegables con flechas. */
-function Metodo({ valor, onCambio }: { valor: MetodoReembolso; onCambio: (m: MetodoReembolso) => void }) {
+/**
+ * "Método": chips de selección única Efectivo / Transferencia (`role="radio"`), navegables con flechas. Sin método por omisión (mezcla
+ * de efectivo con otra forma), ninguno va marcado y el primero recibe el foco.
+ */
+function Metodo({ valor, porOmision, error, onCambio }: { valor: MetodoReembolso | null; porOmision: MetodoReembolso | null; error: string | null; onCambio: (m: MetodoReembolso) => void }) {
   const metodos: MetodoReembolso[] = ['efectivo', 'transferencia']
   const mover = (e: KeyboardEvent) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
@@ -156,33 +196,80 @@ function Metodo({ valor, onCambio }: { valor: MetodoReembolso; onCambio: (m: Met
   return (
     <Box>
       <Typography id="metodo-reembolso" variant="subtitle2" sx={{ mb: 1 }}>Método</Typography>
-      <Box role="radiogroup" aria-labelledby="metodo-reembolso" onKeyDown={mover} sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-        {metodos.map((m) => {
+      <Box role="radiogroup" aria-labelledby="metodo-reembolso" aria-describedby="metodo-ayuda" aria-invalid={!!error || undefined} onKeyDown={mover} sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+        {metodos.map((m, i) => {
           const elegido = m === valor
           return (
-            <Chip key={m} id={`metodo-${m}`} role="radio" aria-checked={elegido} tabIndex={elegido ? 0 : -1} label={METODO_REEMBOLSO[m]} clickable
+            <Chip key={m} id={`metodo-${m}`} role="radio" aria-checked={elegido} tabIndex={elegido || (valor === null && i === 0) ? 0 : -1} label={METODO_REEMBOLSO[m]} clickable
               color={elegido ? 'primary' : 'default'} variant={elegido ? 'filled' : 'outlined'} icon={elegido ? <CheckIcon aria-hidden="true" sx={{ fontSize: 16 }} /> : undefined}
-              onClick={() => onCambio(m)} sx={{ height: { xs: 44, md: 32 }, fontSize: 14, fontWeight: 600, px: 0.5 }} />
+              onClick={() => onCambio(m)} sx={{ height: { xs: 44, md: 32 }, fontSize: 14, fontWeight: 600, px: 0.5, ...(error && !elegido ? { borderColor: 'error.main' } : {}) }} />
           )
         })}
       </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 1, fontSize: 13 }}>
-        {valor === 'efectivo' ? 'El efectivo sale hoy de la caja: aparece en el corte como «Reembolsos en efectivo».' : 'No sale de la caja; se registra como reembolso por transferencia.'}
+      <Typography id="metodo-ayuda" role={error ? 'alert' : undefined} variant="body2" color={error ? 'error' : 'text.secondary'} sx={{ mt: 1, fontSize: 13 }}>
+        {error ?? ayudaDeMetodo(valor, porOmision)}
       </Typography>
     </Box>
   )
 }
 
+/** Encabezado de cada parte: «En caja · lo que se pagó en la caja». */
+function Parte({ titulo, sub, separada = false, children }: { titulo: string; sub: string; separada?: boolean; children: ReactNode }) {
+  return (
+    <Box component="fieldset" sx={{ border: 0, m: 0, p: 0, minWidth: 0, display: 'grid', gap: 1.5, ...(separada ? { borderTop: '1px solid', borderTopColor: 'hairline', pt: 2 } : {}) }}>
+      <Box component="legend" sx={{ p: 0, width: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2, mb: 1.5 }}>
+        <Typography component="span" sx={{ fontWeight: 700 }}>{titulo}</Typography>
+        <Typography component="span" variant="body2" color="text.secondary" sx={{ fontSize: 13, textAlign: 'right' }}>{sub}</Typography>
+      </Box>
+      {children}
+    </Box>
+  )
+}
+
+// El campo es angosto (frame 01), pero su ayuda usa todo el ancho.
+const CAMPO_ANGOSTO = { '& .MuiInputBase-root': { maxWidth: { sm: 220 } } } as const
+const NADA = <Typography variant="body2" color="text.secondary">Nada que devolver aquí.</Typography>
+const AYUDA = { fontSize: 13 } as const
+
+/** Corrección 2: el aviso de un cobro en línea retenido, con el motivo exacto; se resuelve fuera, nunca en efectivo. */
+function AvisoDeRetenido({ r }: { r: ReturnType<typeof cobrosRetenidos>[number] }) {
+  return (
+    <Box role="note" id={`retenido-${r.ticketId}`} sx={{ bgcolor: cobranza.avisar.bg, borderLeft: 4, borderColor: cobranza.avisar.ink, borderRadius: 1, px: 2, py: 1.5, fontSize: 14 }}>
+      <Typography sx={{ fontWeight: 700, fontSize: 14, color: cobranza.avisar.ink, display: 'flex', gap: 0.75, alignItems: 'center' }}>
+        <WarningIcon sx={{ fontSize: 18 }} aria-hidden="true" />{tituloDeRetenido(r)}
+      </Typography>
+      <Typography sx={{ fontSize: 14 }}>
+        {MOTIVO_RETENIDO[r.motivo]}, así que el sistema no lo devuelve. <b>Se resuelve fuera del sistema</b>: revísalo en{' '}
+        <Link component={EnlaceRuta} to={RUTA_PAGOS_EN_LINEA}>Pagos en línea</Link>. No lo devuelvas en efectivo.
+      </Typography>
+    </Box>
+  )
+}
+
+/** El resumen gris: qué sale de la caja y qué vuelve a la tarjeta. */
+function Resumen({ trozos }: { trozos: ReturnType<typeof resumenDeReembolso> }) {
+  if (!trozos) return null
+  return (
+    <Typography role="status" sx={{ bgcolor: 'background.default', borderRadius: 1, px: 1.5, py: 1, fontSize: 14, mt: 1.5 }}>
+      {trozos.map((t, i) => <Fragment key={i}>{typeof t === 'string' ? t : <b>{t.fuerte}</b>}</Fragment>)}
+    </Typography>
+  )
+}
+
 /**
- * "Al aprobar" (UX-6): Reembolsar (monto editable a la baja, hasta el sugerido, y método) o Sin reembolso. Con sugerido 0, Reembolsar
- * va deshabilitada y con su porqué. `errorMonto` lo pinta al intentar aprobar.
+ * "Al aprobar" (UX-6, T-0 019): Reembolsar con dos partes, cada una con su monto editable a la baja hasta su tope (la de caja con su
+ * método) o Sin reembolso (las dos en 0). Con sugerido 0, Reembolsar va deshabilitada y con su porqué. `errores` se pintan al aprobar.
  */
-export function AlAprobar({ s, d, onCambio, errorMonto }: { s: Solicitud; d: DecisionReembolso; onCambio: (d: DecisionReembolso) => void; errorMonto: string | null }) {
+export function AlAprobar({ s, d, onCambio, errores }: { s: Solicitud; d: DecisionReembolso; onCambio: (d: DecisionReembolso) => void; errores: ErroresDeReembolso }) {
   const sug = s.suspension?.sugerido
   const sugerido = sug?.centavos ?? 0
   const sinReembolso = sugerido === 0
+  const retenidos = sug ? cobrosRetenidos(sug.desglose) : []
   const porQue = !sug || sug.meses === 0 ? 'No tiene meses pagados por adelantado.'
-    : 'No hay ticket del que salga el reembolso: los meses vienen de la importación. Si corresponde devolver algo, se arregla fuera del sistema.'
+    : retenidos.length > 0 && sug.desglose.every((x) => x.metodo === 'en_linea')
+      ? 'Lo pagado en línea está retenido y se resuelve fuera del sistema; no se devuelve en efectivo.'
+      : 'No hay ticket del que salga el reembolso: los meses vienen de la importación. Si corresponde devolver algo, se arregla fuera del sistema.'
+  const ultimo = sug ? ultimoMesEnLinea(sug.desglose) : null
   return (
     <Box sx={{ mb: 3 }}>
       <Typography id="al-aprobar" sx={{ fontWeight: 700, mb: 1 }}>Al aprobar</Typography>
@@ -192,13 +279,40 @@ export function AlAprobar({ s, d, onCambio, errorMonto }: { s: Solicitud; d: Dec
           <FormControlLabel value="reembolsar" control={<Radio slotProps={{ input: sinReembolso ? { 'aria-disabled': true, 'aria-describedby': 'reembolsar-porque' } : {} }} />} label="Reembolsar"
             sx={{ m: 0, ...(sinReembolso ? { cursor: 'not-allowed', '& *': { cursor: 'not-allowed' } } : {}) }} />
           {sinReembolso && <Typography id="reembolsar-porque" variant="body2" color="text.secondary" sx={{ pl: 4.5, fontSize: 13 }}>{porQue}</Typography>}
-          {d.reembolsar && !sinReembolso && (
+          {d.reembolsar && !sinReembolso && sug && (
             <Box sx={{ pl: { xs: 0, sm: 4.5 }, display: 'grid', gap: 2, mt: 1 }}>
-              <Box sx={{ maxWidth: { sm: 220 } }}>
-                <CampoMonto key={sugerido} id="monto-reembolso" etiqueta={`Monto (hasta ${formatoMoneda(sugerido)})`} valor={d.monto} onCambio={(monto) => onCambio({ ...d, monto })}
-                  error={!!errorMonto} helperText={errorMonto ?? 'Puedes bajarlo; no subirlo.'} />
-              </Box>
-              <Metodo valor={d.metodo} onCambio={(metodo) => onCambio({ ...d, metodo })} />
+              <Parte titulo="En caja" sub="lo que se pagó en la caja">
+                {sug.cajaCentavos > 0 ? (
+                  <>
+                    <Box sx={CAMPO_ANGOSTO}>
+                      <CampoMonto key={sug.cajaCentavos} id="monto-caja" etiqueta={`Monto en caja (hasta ${formatoMoneda(sug.cajaCentavos)})`} valor={d.caja} onCambio={(caja) => onCambio({ ...d, caja })}
+                        error={!!errores.caja} helperText={errores.caja ?? 'Puedes bajarlo hasta $0.00; no subirlo.'} />
+                    </Box>
+                    {(d.caja ?? 0) > 0 && <Metodo valor={d.metodo} porOmision={metodoPorOmision(sug.desglose)} error={errores.metodo} onCambio={(metodo) => onCambio({ ...d, metodo })} />}
+                  </>
+                ) : NADA}
+              </Parte>
+              <Parte titulo="A la tarjeta (Openpay)" sub="lo que se pagó en línea" separada>
+                {sug.enLineaCentavos > 0 ? (
+                  <>
+                    <Box sx={CAMPO_ANGOSTO}>
+                      <CampoMonto key={sug.enLineaCentavos} id="monto-en-linea" etiqueta={`Monto a la tarjeta (hasta ${formatoMoneda(sug.enLineaCentavos)})`} valor={d.enLinea} onCambio={(enLinea) => onCambio({ ...d, enLinea })}
+                        error={!!errores.enLinea} helperText={errores.enLinea ?? `Puedes bajarlo hasta $0.00; no subirlo.${ultimo ? ` Si lo bajas, se devuelve empezando por el último mes (${formatoMes(ultimo)}) hacia atrás.` : ''}`} />
+                    </Box>
+                    <Typography variant="body2" color="text.secondary" sx={AYUDA}>
+                      Openpay lo devuelve a la <b>misma tarjeta con la que se pagó</b> cada cobro; no se pide ningún dato de la tarjeta. No sale de la caja ni entra al corte: se sigue en Pagos en línea y en el reporte de cierre.
+                    </Typography>
+                  </>
+                ) : retenidos.length > 0 ? (
+                  <Box sx={CAMPO_ANGOSTO}>
+                    {/* N3 (frame 02): deshabilitado pero enfocable (`aria-disabled` + solo lectura), para que el aviso de abajo se lea con el foco. */}
+                    <Campo id="monto-en-linea" etiqueta="Monto a la tarjeta" value={formatoMoneda(0)}
+                      slotProps={{ htmlInput: { readOnly: true, 'aria-disabled': true, 'aria-describedby': retenidos.map((r) => `retenido-${r.ticketId}`).join(' '), style: { textAlign: 'right', fontFamily: "'Atkinson Hyperlegible Mono', monospace" } } }}
+                      sx={{ '& .MuiInputBase-root': { bgcolor: 'action.hover', color: 'text.secondary' }, '& .MuiOutlinedInput-notchedOutline': { borderStyle: 'dashed' } }} />
+                  </Box>
+                ) : NADA}
+                {retenidos.map((r) => <AvisoDeRetenido key={r.ticketId} r={r} />)}
+              </Parte>
             </Box>
           )}
         </Box>
@@ -207,6 +321,7 @@ export function AlAprobar({ s, d, onCambio, errorMonto }: { s: Solicitud; d: Dec
           {!d.reembolsar && <Typography variant="body2" color="text.secondary" sx={{ pl: 4.5, fontSize: 13 }}>Se suspende y no se devuelve nada.</Typography>}
         </Box>
       </RadioGroup>
+      {!sinReembolso && <Resumen trozos={resumenDeReembolso(d, sug)} />}
     </Box>
   )
 }

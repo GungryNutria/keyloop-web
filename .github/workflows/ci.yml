@@ -20,6 +20,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 2: el merge del PR y su primer padre (la base), para el check de avisos publicados.
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -52,6 +55,67 @@ jobs:
           # Spec 017 (W-2): siempre activa; no depende de una variable del repo.
           VERIFICAR_ESTADOS: 'true'
         run: node scripts/verificar-textos-dist.mjs dist
+      # Spec 023: la vigente del manifiesto debe ser la de keyloop-api en la misma rama base (develop o main); si divergen, 409
+      # para todos al aceptar el aviso. El repo de la API es público: raw URL sin secretos. Regla del release en AGENTS.md.
+      - name: Aviso de privacidad igual al de keyloop-api
+        env:
+          RAMA_API: ${{ github.base_ref || github.ref_name }}
+        run: |
+          # Autoprueba con fixtures sintéticos (no dependen de en qué versión esté la API).
+          vigente=$(grep -oE "version: '[^']+'" src/residente/aviso-privacidad/versiones.ts | tail -1 | cut -d"'" -f2)
+          g64=$(printf 'g%.0s' $(seq 64))
+          fixture() { printf "export const AVISO_PRIVACIDAD_VIGENTE: AvisoPrivacidad = {\n  version: '%s',\n  sha256: '%s',\n  borrador: false,\n};\n" "$1" "$2" > "$RUNNER_TEMP/$3"; }
+          fixture "$vigente" "$g64" aviso-otro-hash.ts
+          fixture 2000-01-01 "$(printf '0%.0s' $(seq 64))" aviso-web-adelante.ts
+          fixture 9999-12-31 "$(printf '0%.0s' $(seq 64))" aviso-api-adelante.ts
+          debe_fallar() { if RAMA_API="$1" node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/$2" > /dev/null 2>&1; then echo "El script debia fallar: $2 (RAMA_API=$1)"; exit 1; fi; }
+          debe_fallar develop aviso-otro-hash.ts
+          debe_fallar develop aviso-web-adelante.ts
+          debe_fallar main aviso-api-adelante.ts
+          RAMA_API=develop node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/aviso-api-adelante.ts" > /dev/null \
+            || { echo 'El script debia pasar con warning: API adelante en develop'; exit 1; }
+          # El check real, contra la rama de keyloop-api del mismo nombre que la base.
+          curl -sSfL --retry 3 --connect-timeout 10 --max-time 30 -o "$RUNNER_TEMP/aviso-api.ts" \
+            "https://raw.githubusercontent.com/GungryNutria/keyloop-api/${RAMA_API}/src/core/aviso-privacidad.ts"
+          node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/aviso-api.ts"
+      # Spec 020 F2 (T-2b): lo mismo para los términos y la política de reembolsos del pago en línea (el sha256 de terminos.md ‖
+      # reembolsos.md). Sin tolerancia al 404: keyloop-api ya publica `src/core/terminos-pago.ts` en develop (review de #80, R3).
+      - name: Términos del pago en línea iguales a los de keyloop-api
+        env:
+          RAMA_API: ${{ github.base_ref || github.ref_name }}
+        run: |
+          vigente=$(grep -oE "version: '[^']+'" src/residente/pagos/legal/terminos.ts | head -1 | cut -d"'" -f2)
+          g64=$(printf 'g%.0s' $(seq 64))
+          fixture() { printf "export const TERMINOS_PAGO_VIGENTES: TerminosPago = {\n  version: '%s',\n  sha256: '%s',\n  borrador: true,\n};\n" "$1" "$2" > "$RUNNER_TEMP/$3"; }
+          fixture "$vigente" "$g64" terminos-otro-hash.ts
+          fixture 2000-01-01 "$(printf '0%.0s' $(seq 64))" terminos-web-adelante.ts
+          fixture 9999-12-31 "$(printf '0%.0s' $(seq 64))" terminos-api-adelante.ts
+          debe_fallar() { if RAMA_API="$1" node scripts/verificar-terminos-api.mjs "$RUNNER_TEMP/$2" > /dev/null 2>&1; then echo "El script debia fallar: $2 (RAMA_API=$1)"; exit 1; fi; }
+          debe_fallar develop terminos-otro-hash.ts
+          debe_fallar develop terminos-web-adelante.ts
+          debe_fallar main terminos-api-adelante.ts
+          RAMA_API=develop node scripts/verificar-terminos-api.mjs "$RUNNER_TEMP/terminos-api-adelante.ts" > /dev/null \
+            || { echo 'El script debia pasar con warning: API adelante en develop'; exit 1; }
+          # Un archivo de la API sin la constante también falla (el script no encuentra versión ni sha256).
+          printf "export const OTRA = 1;\n" > "$RUNNER_TEMP/terminos-sin-constante.ts"
+          debe_fallar develop terminos-sin-constante.ts
+          # El check real, contra la rama de keyloop-api del mismo nombre que la base; un 404 falla (curl -f).
+          curl -sSfL --retry 3 --connect-timeout 10 --max-time 30 -o "$RUNNER_TEMP/terminos-api.ts" \
+            "https://raw.githubusercontent.com/GungryNutria/keyloop-api/${RAMA_API}/src/core/terminos-pago.ts"
+          node scripts/verificar-terminos-api.mjs "$RUNNER_TEMP/terminos-api.ts"
+      # Spec 023 (AC-17): un aviso publicado es inmutable. Falla si el PR modifica, borra o renombra un versiones/*.md que ya
+      # existe en la rama base. La checkout de pull_request es el merge con la base: HEAD^1 es la base y el diff es solo lo del PR.
+      - name: Avisos publicados sin cambios
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          cambiados=$(git diff --no-renames --name-only --diff-filter=DMT HEAD^1 HEAD -- 'src/residente/aviso-privacidad/versiones/*.md')
+          if [ -n "$cambiados" ]; then
+            echo "::error::Un aviso de privacidad publicado no se edita ni se borra (spec 023). Crea una versión nueva. Cambiados respecto a ${BASE}:"
+            echo "$cambiados"; exit 1
+          fi
+          echo "Ningún versiones/*.md de ${BASE} cambió."
 
   gitleaks:
     name: Gitleaks

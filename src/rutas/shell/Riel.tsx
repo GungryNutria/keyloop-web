@@ -7,7 +7,8 @@ import { useBajoSm } from '../../lib/medidas'
 import { atajoPorId } from '../../lib/atajos'
 import { seccionesDe } from '../../sesion/navegacion'
 import { ROL_ETIQUETA, type SesionVista } from '../../sesion/sesion'
-import { alturas, colores } from '../../tema/tokens'
+import { alturas, colores, pagoEnLinea } from '../../tema/tokens'
+import { useAlertasAbiertas } from '../pagos/datos'
 import { useContadorBandeja } from '../solicitudes/datos'
 import { SelectorPrivada } from './SelectorPrivada'
 import { useLogoEstado } from './useLogo'
@@ -44,6 +45,7 @@ const foco = { '&:focus-visible': { outline: `2px solid ${colores.railText}`, ou
 export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerrarSelector, onSalir, onCambiarContrasena, cajon, onElegir }: PropsContenido) {
   const { usuario } = sesion
   const pendientes = useContadorBandeja(sesion)
+  const alertas = useAlertasAbiertas(sesion)
   const movil = useBajoSm()
   const { pathname } = useLocation()
   const privada = sesion.privadaActiva
@@ -92,6 +94,8 @@ export function ContenidoRiel({ sesion, selectorAbierto, onAbrirSelector, onCerr
                   {s.etiqueta}
                   {soloEscritorio && <Typography component="span" sx={{ display: 'block', fontSize: 13, color: colores.railTextMuted }}>Solo escritorio</Typography>}
                   {s.id === 'solicitudes' && pendientes > 0 && (<Box component="span" sx={{ position: 'relative', ml: 2, px: 1.5, borderRadius: 3, bgcolor: colores.railText, color: colores.rail, fontSize: 13, fontWeight: 700 }}>{pendientes}<Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}> por autorizar</Box></Box>)}
+                  {/* Spec 020 F2 (frame 12): las alertas abiertas del pago en línea, en rojo. */}
+                  {s.id === 'pagos-en-linea' && alertas > 0 && (<Box component="span" sx={{ position: 'relative', ml: 2, px: 1.5, borderRadius: 3, bgcolor: pagoEnLinea.alertaRiel.bg, color: pagoEnLinea.alertaRiel.ink, fontSize: 13, fontWeight: 700 }}>{alertas}<Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}> {alertas === 1 ? 'alerta abierta' : 'alertas abiertas'}</Box></Box>)}
                 </span>
                 {tecla && <Typography component="span" sx={{ fontSize: 13, color: colores.railTextMuted }}>{tecla}</Typography>}
               </Box>

@@ -19,6 +19,11 @@ export const RUTA_BASE = '/residente'
 /** Spec 023: la página pública del aviso y la re-aceptación (con sesión). */
 export const RUTA_AVISO = `${RUTA_BASE}/aviso-privacidad`
 export const RUTA_ACEPTAR_AVISO = `${RUTA_AVISO}/aceptar`
+/** Spec 020 F2: los T&C y la política de reembolsos del pago en línea (públicas, como el aviso), Pagar y el regreso de Openpay. */
+export const RUTA_TERMINOS = `${RUTA_BASE}/terminos`
+export const RUTA_REEMBOLSOS = `${RUTA_BASE}/reembolsos`
+export const RUTA_PAGAR = `${RUTA_BASE}/pagar`
+export const rutaDelPago = (id: string) => `${RUTA_BASE}/pagos/${id}`
 
 /** A dónde va una sesión: primero el aviso (spec 023, mismo orden que la API), después elegir titular y, si no, Inicio. */
 export function destinoDe(yo: Pick<Yo, 'titularActivoId' | 'avisoPrivacidad'>): string {
@@ -27,7 +32,7 @@ export function destinoDe(yo: Pick<Yo, 'titularActivoId' | 'avisoPrivacidad'>): 
 }
 
 const DESTINOS = [
-  { texto: 'Inicio', ruta: RUTA_BASE, Icono: HomeIcon, activo: (p: string) => p === RUTA_BASE || p.startsWith(`${RUTA_BASE}/tags/`) },
+  { texto: 'Inicio', ruta: RUTA_BASE, Icono: HomeIcon, activo: (p: string) => p === RUTA_BASE || p.startsWith(`${RUTA_BASE}/tags/`) || p === RUTA_PAGAR || p.startsWith(`${RUTA_BASE}/pagos/`) },
   { texto: 'Tickets', ruta: `${RUTA_BASE}/tickets`, Icono: ReceiptLongIcon },
   { texto: 'Vehículos', ruta: `${RUTA_BASE}/vehiculos`, Icono: DirectionsCarIcon },
   { texto: 'Perfil', ruta: `${RUTA_BASE}/perfil`, Icono: PersonIcon },

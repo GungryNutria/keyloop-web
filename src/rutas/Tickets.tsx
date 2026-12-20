@@ -13,14 +13,20 @@ import { Link as EnlaceRuta } from 'react-router-dom'
 import { api } from '../api/cliente'
 import { Campo } from '../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../componentes/Estados'
+import { MarcaEnLinea } from '../componentes/MarcaEnLinea'
 import { Panel } from '../componentes/Panel'
 import { Ruta } from '../componentes/Ruta'
 import { ListaDeTarjetas, TarjetaDeLista } from '../componentes/Tarjetas'
 import { useBajoSm } from '../lib/medidas'
 import { formatoFechaHora, formatoMoneda } from '../lib/formato'
+import { cobradoEnLinea, etiquetaDeMetodo } from '../lib/metodoPago'
 import { exigir, type SesionVista } from '../sesion/sesion'
 
 const ESTADO: Record<string, string> = { vigente: 'Vigente', anulado: 'Anulado', en_espera: 'En espera', descartado: 'Descartado' }
+
+type Fila = { metodo: string; cajeroNombre: string }
+// Spec 020 F2 (frame 09): quién cobró; un ticket en línea no tiene cajero y lleva la marca «En línea».
+const cobro = (t: Fila) => (cobradoEnLinea(t) ? <MarcaEnLinea /> : t.cajeroNombre)
 
 // Captura B10 (FX-28). Solo el administrador ve "Todas las privadas"; el resto, solo la activa.
 export function Tickets({ sesion }: { sesion: SesionVista }) {
@@ -104,7 +110,8 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
                     ...(todas ? ([['Privada', t.privada.nombre]] as [string, string][]) : []),
                     ['Fecha', formatoFechaHora(t.fecha)],
                     ['Titular', t.titular],
-                    ['Método', t.metodo],
+                    ['Cobró', cobro(t)],
+                    ['Método', etiquetaDeMetodo(t.metodo)],
                     ['Total', formatoMoneda(t.totalCentavos), true],
                     ['Estado', ESTADO[t.estado] ?? t.estado],
                   ]}
@@ -123,6 +130,7 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
                       <TableCell>Folio</TableCell>
                       <TableCell>Fecha</TableCell>
                       <TableCell>Titular</TableCell>
+                      <TableCell>Cobró</TableCell>
                       <TableCell>Método</TableCell>
                       <TableCell align="right">Total</TableCell>
                       <TableCell>Estado</TableCell>
@@ -135,7 +143,8 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
                         <TableCell sx={{ fontFamily: "'Atkinson Hyperlegible Mono', monospace" }}>{t.folio ?? 'En espera'}</TableCell>
                         <TableCell>{formatoFechaHora(t.fecha)}</TableCell>
                         <TableCell>{t.titular}</TableCell>
-                        <TableCell>{t.metodo}</TableCell>
+                        <TableCell>{cobro(t)}</TableCell>
+                        <TableCell>{etiquetaDeMetodo(t.metodo)}</TableCell>
                         <TableCell align="right" sx={{ fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' }}>{formatoMoneda(t.totalCentavos)}</TableCell>
                         <TableCell>{ESTADO[t.estado] ?? t.estado}</TableCell>
                       </TableRow>

@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography'
 import { useId, useState, type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import { formatoFechaHora, formatoMoneda, formatoMonedaConSigno } from '../../lib/formato'
-import { diferenciaDe, origenDelSaldo, textoDeMovimiento, type CierreDia } from './cierre'
+import { diferenciaDe, NOTA_SOLO_EN_LINEA, origenDelSaldo, soloPagosEnLinea, textoDeMovimiento, type CierreDia } from './cierre'
 import { DialogoAjuste } from './DialogoAjuste'
 import { AjustePendiente, Cuadra, MONO } from './Etiquetas'
 
@@ -50,11 +50,13 @@ function Movimientos({ d, admin }: { d: CierreDia; admin: boolean }) {
         <Typography sx={{ fontWeight: 700 }}>Efecto en la caja</Typography>
         <Typography sx={{ ...MONO, fontWeight: 700, whiteSpace: 'nowrap' }}>{formatoMonedaConSigno(d.efectoPosteriorCentavos)}</Typography>
       </Box>
+      {soloPagosEnLinea(d.movimientosPosteriores) ? <Typography variant="body2" sx={{ mt: 1.5 }}>{NOTA_SOLO_EN_LINEA}</Typography> : (
       <Typography variant="body2" sx={{ mt: 1.5 }}>
         {/* Saldo calculado + efecto (no el saldo a continuar actual): un ajuste anterior no se suma dos veces. */}
         El cierre no cambia. Con estos movimientos, el saldo a continuar sería <Box component="b" sx={MONO}>{formatoMoneda(d.saldoConMovimientosCentavos ?? 0)}</Box>;{' '}
         {admin ? 'si así es, ajusta el saldo.' : 'si así es, pide un ajuste de saldo.'}
       </Typography>
+      )}
     </Box>
   )
 }
