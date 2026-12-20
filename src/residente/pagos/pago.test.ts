@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import {
   debePedirAPagar, ofertaSegunPrivada, renovarLlaveTras,
-  CONSULTA_CADA_MS, CONSULTA_HASTA_MS, desenlace, errorDelPagar, esUrlDeOpenpay, gruposAPagar, mesesDelPago, motivoDeDevolucion, ofertaDeInicio, resumenAPagar,
+  CONSULTA_CADA_MS, CONSULTA_HASTA_MS, desenlace, errorDelPagar, esDevolucionPorAnulacion, esUrlDeOpenpay, gruposAPagar, mesesDelPago, motivoDeDevolucion, ofertaDeInicio, resumenAPagar,
   resumenDelPago, siguienteConsulta, siguienteTrasCrear, type ConceptoPago, type EstadoPago, type RenglonAPagar,
 } from './pago'
 
@@ -224,5 +224,13 @@ describe('renovarLlaveTras (R2: una Idempotency-Key por intención)', () => {
     expect(renovarLlaveTras(error(500, 'ERROR'))).toBe(false)
     expect(renovarLlaveTras(new Error('x'))).toBe(false)
     expect(renovarLlaveTras(new ErrorDeApi(204, { codigo: 'RARO', mensaje: 'x' }))).toBe(false) // un ErrorDeApi sin 4xx no es definitivo
+  })
+})
+
+describe('devolución por anulación del ticket (spec 020 F2, T-7, Q4)', () => {
+  it('solo TICKET_ANULADO usa la frase propia; no es un «ya no aplicaba»', () => {
+    expect(esDevolucionPorAnulacion('TICKET_ANULADO')).toBe(true)
+    for (const m of ['MES_YA_PAGADO', 'REEMBOLSADO_FUERA', 'MONTO_DISTINTO', null]) expect(esDevolucionPorAnulacion(m), String(m)).toBe(false)
+    expect(motivoDeDevolucion('TICKET_ANULADO', [])).toBeNull()
   })
 })

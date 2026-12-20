@@ -210,10 +210,12 @@ export interface CierreFalso {
 }
 
 /** D-12: un movimiento posterior al cierre, como `MovimientoPosteriorDto`. */
+export type PagoFalso = components['schemas']['PagoPanelDto']
+
 export interface MovimientoFalso {
   tipo: 'ticket_anulado' | 'ticket_cobrado' | 'gasto_cancelado'
   folio: number
-  metodo: 'efectivo' | 'tarjeta' | 'transferencia' | null
+  metodo: 'efectivo' | 'tarjeta' | 'transferencia' | 'en_linea' | null
   montoCentavos: number
   en: string
   hora: string
@@ -406,6 +408,20 @@ export class ApiFalsa {
    * efectivo cobrado (tickets vigentes) por día local; los gastos salen de `gastos`. `movimientos` son los posteriores al cierre de
    * cada fecha. `ajustePendiente` es la solicitud `cierre_ajuste` abierta (siempre del último cierre).
    */
+  /**
+   * Spec 020 F2 (T-7, contrato keyloop-api #95): la lista «Pagos en línea». `pagosEnLinea` son los pagos de la privada activa con sus
+   * alertas; `consultasPagos`, la query de cada `GET /pagos-en-linea`; `resolverPago`, la respuesta forzada de resolver (404/409).
+   * `ticketEnLinea`: `GET /tickets` agrega el folio 102 cobrado en línea (sin cajero) y `GET /tickets/tl` es su detalle.
+   */
+  pagosEnLinea: PagoFalso[] = []
+  barridoPagos: { ultimaCorridaEn: string | null; atrasado: boolean; umbralMin: number } = { ultimaCorridaEn: '2026-12-18T15:00:00.000Z', atrasado: false, umbralMin: 45 }
+  pagarDisponible = true
+  pagosActivo = true
+  consultasPagos: Record<string, string>[] = []
+  resoluciones: { id: string; motivo: string }[] = []
+  activaciones: { activo: boolean; motivo?: string }[] = []
+  resolverPago: { estado: number; codigo: string; mensaje: string } | null = null
+  ticketEnLinea = false
   cierres: CierreFalso[] = []
   cobrosEfectivo: Record<string, { centavos: number; tickets: number }> = {}
   movimientos: Record<string, MovimientoFalso[]> = {}
@@ -597,6 +613,8 @@ export class ApiFalsa {
       if (proyeccion) return proyeccion
       const caja = this.cajaApi(ruta, url, metodo)
       if (caja) return caja
+      const pagos = this.pagosApi(ruta, url, metodo, req.postDataJSON.bind(req))
+      if (pagos) return pagos
       if (url.pathname === '/api/v1/importaciones' && metodo === 'POST' && this.importacion) return this.json(ruta, 200, this.importacion)
       const confirmada = /^\/api\/v1\/importaciones\/([^/]+)\/confirmar$/.exec(url.pathname)
       if (confirmada && metodo === 'POST' && this.importacion) {
@@ -1266,6 +1284,49 @@ export class ApiFalsa {
   }
 
   /** Caja: configuración, propuesta y vista previa del cobro, tickets, solicitudes y unidad (lo que usa el responsivo). */
+  /** Spec 020 F2 (T-7): `GET /pagos-en-linea` (`pago.ver`), resolver una alerta (motivo de 3 a 500) y el interruptor (solo admin). */
+  private pagosApi(ruta: Route, url: URL, metodo: string, cuerpo: () => unknown): Promise<void> | undefined {
+    if (!url.pathname.startsWith('/api/v1/pagos-en-linea')) return undefined
+    const sinPermiso = () => this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+    if (this.persona!.rol === 'cajero') return sinPermiso()
+    const abierta = (p: PagoFalso) => p.alertas.some((a) => a.resolucion === null)
+    if (url.pathname === '/api/v1/pagos-en-linea' && metodo === 'GET') {
+      const q = Object.fromEntries(url.searchParams)
+      this.consultasPagos.push(q)
+      let items = this.pagosEnLinea
+      if (q.conAlerta === 'true') items = items.filter(abierta)
+      if (q.estado) items = items.filter((p) => p.estado === q.estado)
+      const tamano = Number(q.tamano ?? 50)
+      const pagina = Number(q.pagina ?? 1)
+      const activa = PRIVADAS[this.activa ?? 'norte']
+      return this.json(ruta, 200, {
+        barrido: this.barridoPagos, pagarDisponible: this.pagarDisponible, privadas: [{ privadaId: activa.id, nombre: activa.nombre, activo: this.pagosActivo }],
+        alertasAbiertas: this.pagosEnLinea.flatMap((p) => p.alertas).filter((a) => a.resolucion === null).length,
+        items: items.slice((pagina - 1) * tamano, pagina * tamano), total: items.length, pagina, tamano,
+      })
+    }
+    const resolver = /^\/api\/v1\/pagos-en-linea\/alertas\/([^/]+)\/resolver$/.exec(url.pathname)
+    if (resolver && metodo === 'POST') {
+      const motivo = String((cuerpo() as { motivo?: string }).motivo ?? '').trim()
+      if (motivo.length < 3) return this.error400(ruta, 'motivo', 'Escribe qué se hizo (al menos 3 caracteres).')
+      if (this.resolverPago) return this.json(ruta, this.resolverPago.estado, { codigo: this.resolverPago.codigo, mensaje: this.resolverPago.mensaje })
+      const alerta = this.pagosEnLinea.flatMap((p) => p.alertas).find((a) => a.id === resolver[1])
+      if (!alerta) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró la alerta.' })
+      if (alerta.resolucion) return this.json(ruta, 409, { codigo: 'ALERTA_RESUELTA', mensaje: 'La alerta ya se resolvió.' })
+      this.resoluciones.push({ id: alerta.id, motivo })
+      alerta.resolucion = { en: '2026-12-18T17:00:00.000Z', usuarioId: this.persona!.id, usuarioNombre: this.persona!.nombre, motivo }
+      return this.json(ruta, 200, alerta)
+    }
+    if (url.pathname === '/api/v1/pagos-en-linea/activacion' && metodo === 'PUT') {
+      if (this.persona!.rol !== 'administrador') return sinPermiso()
+      const b = cuerpo() as { activo: boolean; motivo?: string }
+      this.activaciones.push(b)
+      this.pagosActivo = b.activo
+      return this.json(ruta, 200, { privadaId: PRIVADAS[this.activa ?? 'norte'].id, activo: b.activo, pagarDisponible: this.pagarDisponible })
+    }
+    return undefined
+  }
+
   private cajaApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
     const req = ruta.request()
     const camino = url.pathname
@@ -1360,8 +1421,12 @@ export class ApiFalsa {
       return this.json(ruta, 200, {})
     }
     if (camino === '/api/v1/tickets' && metodo === 'GET') {
-      const fila = (id: string, folio: number, total: number) => ({ id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z', titular: 'María Ejemplo', cajeroId: 'u1', cajeroNombre: 'caja.norte', metodo: 'efectivo', totalCentavos: total, privada: PRIVADAS.norte })
-      return this.json(ruta, 200, { items: [fila('t0', 100, 9000), fila('t1', 101, 18000)], cantidad: 2, pagina: 1, tamano: 50, totalCentavos: 27000, totalesPorPrivada: null })
+      const fila = (id: string, folio: number, total: number) => ({ id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z', titular: 'María Ejemplo', cajeroId: 'u1', cajeroNombre: 'caja.norte', autor: 'usuario', metodo: 'efectivo', totalCentavos: total, privada: PRIVADAS.norte })
+      // Spec 020 F2: un ticket cobrado en línea no tiene cajero (la API manda `cajeroNombre` = «En línea» y `autor` = «sistema»).
+      const enLinea = { ...fila('tl', 102, 120000), fecha: '2026-11-29T00:42:00.000Z', cajeroId: null, cajeroNombre: 'En línea', autor: 'sistema', metodo: 'en_linea' }
+      const tarjeta = { ...fila('tt', 103, 30000), metodo: 'tarjeta' }
+      const items = this.ticketEnLinea ? [enLinea, tarjeta, fila('t0', 100, 9000), fila('t1', 101, 18000)] : [fila('t0', 100, 9000), fila('t1', 101, 18000)]
+      return this.json(ruta, 200, { items, cantidad: items.length, pagina: 1, tamano: 50, totalCentavos: items.reduce((t, x) => t + x.totalCentavos, 0), totalesPorPrivada: null })
     }
     if (camino === '/api/v1/tickets' && metodo === 'POST') {
       if (this.redCaida) return ruta.abort('failed')
@@ -1397,6 +1462,7 @@ export class ApiFalsa {
     if (ticket && metodo === 'GET') {
       if (ticket[2]) return ruta.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' })
       const detalle = this.detalleDeTicket(ticket[1]!, ticket[1] === 't0' ? 100 : 101)
+      if (ticket[1] === 'tl') return this.json(ruta, 200, { ...detalle, folio: 102, fecha: '2026-11-29T00:42:00.000Z', cajero: null, autor: 'sistema', metodo: 'en_linea' })
       if (ticket[1] === 't0' && this.t0Anulado) {
         return this.json(ruta, 200, { ...detalle, estado: 'anulado', anuladoEn: '2026-11-28T17:00:00.000Z', anuladoMotivo: 'Cobro duplicado', anuladoPor: { id: 'u1', nombre: 'caja.norte' }, anuladoAutorizoPor: { id: 'u3', nombre: 'super.norte' } })
       }
@@ -1545,7 +1611,7 @@ export class ApiFalsa {
     const { casa, ...vista } = this.vistaPrevia(cuerpo)
     return {
       ...vista, ...(casa && cuerpo.cuotaCasa ? { casa } : {}), id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z',
-      titular: { id: 'maria', nombre: 'María Ejemplo' }, cajero: { id: 'u1', nombre: 'caja.norte' }, metodo: 'efectivo', referencia: null, observaciones: null, anuladoEn: null, anuladoMotivo: null,
+      titular: { id: 'maria', nombre: 'María Ejemplo' }, cajero: { id: 'u1', nombre: 'caja.norte' }, autor: 'usuario', metodo: 'efectivo', referencia: null, observaciones: null, anuladoEn: null, anuladoMotivo: null,
     }
   }
 }

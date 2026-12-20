@@ -13,6 +13,7 @@ import { Configuracion } from './configuracion/Configuracion'
 import { Carga } from './carga/Carga'
 import { Corte } from './corte/Corte'
 import { ReporteCierre } from './corte/reporte/ReporteCierre'
+import { PagosEnLinea } from './pagos/PagosEnLinea'
 import { Seccion } from './Seccion'
 import { Solicitudes } from './solicitudes/Solicitudes'
 import { Proyeccion } from './reportes/Proyeccion'
@@ -123,6 +124,7 @@ export const router = createBrowserRouter([
           { path: 'solicitudes', element: <Pantalla id="solicitudes" pantalla={(s) => <Solicitudes sesion={s} />} /> },
           { path: 'corte', element: <Pantalla id="corte" pantalla={(s) => <Corte sesion={s} />} /> },
           { path: 'corte/reporte', element: <Pantalla id="corte" pantalla={(s) => <ReporteCierre sesion={s} />} /> },
+          { path: 'pagos-en-linea', element: <Pantalla id="pagos-en-linea" pantalla={(s) => <PagosEnLinea sesion={s} />} /> },
           { path: 'carga', element: <Pantalla id="carga" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La carga al panel"><Carga sesion={s} /></SoloEscritorio>} /> },
           { path: 'reportes', element: <Pantalla id="reportes" pantalla={(s) => <Tickets sesion={s} />} /> },
           { path: 'reportes/sin-telefono', element: <Pantalla id="reportes" pantalla={(s) => <SinTelefono sesion={s} />} /> },

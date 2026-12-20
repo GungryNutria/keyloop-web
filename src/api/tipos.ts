@@ -1524,6 +1524,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pagos-en-linea": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PagosPanelController_listar_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pagos-en-linea/alertas/{id}/resolver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PagosPanelController_resolver_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pagos-en-linea/activacion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PagosPanelController_activar_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3458,6 +3506,88 @@ export interface components {
             ivaCentavos: number;
             totalCentavos: number;
             pagoEnCurso: components["schemas"]["PagoEnCursoDto"] | null;
+        };
+        EstadoBarridoDto: {
+            ultimaCorridaEn: string | null;
+            atrasado: boolean;
+            umbralMin: number;
+        };
+        PrivadaPagosEnLineaDto: {
+            privadaId: string;
+            nombre: string;
+            activo: boolean;
+        };
+        TicketPagoPanelDto: {
+            /** @enum {string} */
+            estado: "vigente" | "anulado";
+            id: string;
+            folio: number;
+        };
+        ReembolsoPagoPanelDto: {
+            intentos: number;
+            error: string | null;
+            reembolsadoEn: string | null;
+        };
+        ResolucionAlertaDto: {
+            en: string;
+            usuarioId: string;
+            usuarioNombre: string;
+            motivo: string;
+        };
+        AlertaPagoDto: {
+            /** @enum {string} */
+            tipo: "MONTO_DISTINTO" | "CARGO_DISTINTO" | "REEMBOLSO_FALLIDO" | "REEMBOLSADO_FUERA" | "CONTRACARGO" | "SIN_CONCILIAR" | "ATORADO" | "TICKET_ANULADO";
+            detalle: {
+                [key: string]: unknown;
+            };
+            id: string;
+            pagoId: string;
+            privadaId: string;
+            variante: string | null;
+            creadaEn: string;
+            resolucion: components["schemas"]["ResolucionAlertaDto"] | null;
+        };
+        PagoPanelDto: {
+            /** @enum {string} */
+            estado: "creando" | "pendiente" | "expirado" | "aplicado" | "por_reembolsar" | "reembolsado" | "rechazado";
+            id: string;
+            privadaId: string;
+            privadaNombre: string;
+            titularId: string;
+            titularNombre: string;
+            unidadClave: string | null;
+            estadoDesde: string;
+            totalCentavos: number;
+            periodo: string;
+            cargoId: string | null;
+            motivo: string | null;
+            ticket: components["schemas"]["TicketPagoPanelDto"] | null;
+            reembolso: components["schemas"]["ReembolsoPagoPanelDto"];
+            creadoEn: string;
+            actualizadoEn: string;
+            alertas: components["schemas"]["AlertaPagoDto"][];
+        };
+        ListaPagosEnLineaDto: {
+            barrido: components["schemas"]["EstadoBarridoDto"];
+            pagarDisponible: boolean;
+            privadas: components["schemas"]["PrivadaPagosEnLineaDto"][];
+            alertasAbiertas: number;
+            items: components["schemas"]["PagoPanelDto"][];
+            total: number;
+            pagina: number;
+            tamano: number;
+        };
+        ResolverAlertaDto: {
+            motivo: string;
+        };
+        ActivacionPagosEnLineaDto: {
+            activo: boolean;
+            motivo?: string;
+        };
+        ActivacionPagosEnLineaRespuestaDto: {
+            privadaId: string;
+            activo: boolean;
+            pagarDisponible: boolean;
         };
     };
     responses: never;
@@ -5990,6 +6120,81 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    PagosPanelController_listar_v1: {
+        parameters: {
+            query?: {
+                estado?: "creando" | "pendiente" | "expirado" | "aplicado" | "por_reembolsar" | "reembolsado" | "rechazado";
+                privadaId?: string;
+                desde?: string;
+                hasta?: string;
+                conAlerta?: boolean;
+                pagina?: number;
+                tamano?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaPagosEnLineaDto"];
+                };
+            };
+        };
+    };
+    PagosPanelController_resolver_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolverAlertaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertaPagoDto"];
+                };
+            };
+        };
+    };
+    PagosPanelController_activar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivacionPagosEnLineaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivacionPagosEnLineaRespuestaDto"];
+                };
             };
         };
     };

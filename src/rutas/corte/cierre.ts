@@ -76,6 +76,15 @@ export function textoDeMovimiento(m: Movimiento): string {
   }
 }
 
+/**
+ * Spec 020 F2 (frame 11): si todo lo que pasó después del cierre fueron tickets en línea (cobrados o anulados: la anulación se devuelve a
+ * la tarjeta), el efectivo no cambió y no hay ajuste que pedir. Con cualquier otro movimiento, la frase de siempre (D-12).
+ */
+export const soloPagosEnLinea = (movimientos: readonly Pick<Movimiento, 'metodo'>[]): boolean =>
+  movimientos.length > 0 && movimientos.every((m) => m.metodo === 'en_linea')
+
+export const NOTA_SOLO_EN_LINEA = 'El cierre no cambia. Un pago en línea no toca el efectivo, así que no hace falta ajustar el saldo.'
+
 export type CampoCierre = 'saldoInicial' | 'contado' | 'retiro' | 'observaciones'
 export type ErroresCierre = Partial<Record<CampoCierre, string>>
 

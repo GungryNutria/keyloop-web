@@ -53,6 +53,19 @@ export const administrativo = {
   cancelado: { bg: '#2B3432', ink: '#FFFFFF' },
 } as const satisfies Record<string, ParDeEstado>
 
+/**
+ * Spec 020 F2 (diseño 020-f2, `f2.css`): estados del pago en línea en el panel. Reusan los pares de cobranza; «En proceso» es el único
+ * nuevo (azul tenue con tinta del riel). `alertaRiel`: el número de alertas abiertas en el riel.
+ */
+export const pagoEnLinea = {
+  enProceso: { bg: '#E3E8F3', ink: '#203860' },
+  aplicado: cobranza.ok,
+  reembolsoPendiente: cobranza.avisar,
+  reembolsado: cobranza.suspendido,
+  noCompletado: cobranza.sinPago,
+  alertaRiel: { bg: '#FFD8D4', ink: '#8C1D18' },
+} as const satisfies Record<string, ParDeEstado>
+
 export const fuentes = {
   ui: "'Atkinson Hyperlegible Next', system-ui, sans-serif",
   mono: "'Atkinson Hyperlegible Mono', ui-monospace, monospace",
