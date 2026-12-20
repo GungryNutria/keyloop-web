@@ -1,12 +1,14 @@
 // Paridad del aviso de privacidad entre repos (spec 023): la versión y el sha256 de `AVISO_PRIVACIDAD_VIGENTE` de keyloop-api
 // (`src/core/aviso-privacidad.ts`) deben ser los de la vigente del manifiesto web (`versiones.ts`). Si divergen, todo residente
 // recibe 409 AVISO_DESACTUALIZADO al aceptar.
-// Uso: node scripts/verificar-aviso-api.mjs <aviso-privacidad.ts de la API> [versiones.ts de la web]
+// Uso: [RAMA_API=<rama>] node scripts/verificar-aviso-api.mjs <aviso-privacidad.ts de la API> [versiones.ts de la web]
+//   RAMA_API: rama de keyloop-api de la que salió el archivo (en CI, la base del PR o la rama del push).
 //
 // Regla del release coordinado ("la api primero"):
 //   - API = vigente web, mismo hash ............ pasa.
 //   - API = vigente web, otro hash ............. falla (se editó un texto publicado o se copió mal el hash).
-//   - API más nueva que la vigente web .......... pasa con aviso: release en curso, la web todavía no agrega esa versión.
+//   - API más nueva que la vigente web .......... con RAMA_API=main falla (producción: todos reciben 409 al aceptar); en otra
+//                                                 rama pasa con warning (release en curso, la web todavía no agrega esa versión).
 //   - API más vieja que la vigente web .......... falla: la web publicaría un aviso que la API rechaza; mergea antes la API.
 import { readFileSync } from 'node:fs'
 
@@ -52,8 +54,10 @@ if (orden === 0) {
   }
   console.log(`Aviso de privacidad: keyloop-api y la web publican la ${api.version} con el mismo sha256.`)
 } else if (orden > 0) {
-  console.log(`::warning::Aviso de privacidad: release coordinado en curso. keyloop-api ya publica la ${api.version} y la web todavía la ` +
-    `${vigente.version}: agrega versiones/${api.version}.md y su línea en versiones.ts antes de desplegar la web (mientras tanto, 409 al aceptar).`)
+  const detalle = `keyloop-api ya publica la ${api.version} y la web todavía la ${vigente.version}: agrega versiones/${api.version}.md ` +
+    'y su línea en versiones.ts'
+  if (process.env.RAMA_API === 'main') fallar(`${detalle}. En main es producción: el residente recibe 409 al aceptar hasta que la web la publique.`)
+  console.log(`::warning::Aviso de privacidad: release coordinado en curso. ${detalle} antes de desplegar la web (mientras tanto, 409 al aceptar).`)
 } else {
   fallar(`la web publica la ${vigente.version} pero keyloop-api sigue en la ${api.version}. La api va primero: mergea antes el cambio de ` +
     '`AVISO_PRIVACIDAD_VIGENTE` en keyloop-api (misma rama base) y vuelve a correr este check.')

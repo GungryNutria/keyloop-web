@@ -20,6 +20,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 2: el merge del PR y su primer padre (la base), para el check de avisos publicados.
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -58,22 +61,31 @@ jobs:
         env:
           RAMA_API: ${{ github.base_ref || github.ref_name }}
         run: |
-          curl -sSfL --retry 3 -o "$RUNNER_TEMP/aviso-api.ts" \
+          # Autoprueba con fixtures sintéticos (no dependen de en qué versión esté la API).
+          vigente=$(grep -oE "version: '[^']+'" src/residente/aviso-privacidad/versiones.ts | tail -1 | cut -d"'" -f2)
+          g64=$(printf 'g%.0s' $(seq 64))
+          fixture() { printf "export const AVISO_PRIVACIDAD_VIGENTE: AvisoPrivacidad = {\n  version: '%s',\n  sha256: '%s',\n  borrador: false,\n};\n" "$1" "$2" > "$RUNNER_TEMP/$3"; }
+          fixture "$vigente" "$g64" aviso-otro-hash.ts
+          fixture 2000-01-01 "$(printf '0%.0s' $(seq 64))" aviso-web-adelante.ts
+          fixture 9999-12-31 "$(printf '0%.0s' $(seq 64))" aviso-api-adelante.ts
+          debe_fallar() { if RAMA_API="$1" node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/$2" > /dev/null 2>&1; then echo "El script debia fallar: $2 (RAMA_API=$1)"; exit 1; fi; }
+          debe_fallar develop aviso-otro-hash.ts
+          debe_fallar develop aviso-web-adelante.ts
+          debe_fallar main aviso-api-adelante.ts
+          RAMA_API=develop node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/aviso-api-adelante.ts" > /dev/null \
+            || { echo 'El script debia pasar con warning: API adelante en develop'; exit 1; }
+          # El check real, contra la rama de keyloop-api del mismo nombre que la base.
+          curl -sSfL --retry 3 --connect-timeout 10 --max-time 30 -o "$RUNNER_TEMP/aviso-api.ts" \
             "https://raw.githubusercontent.com/GungryNutria/keyloop-api/${RAMA_API}/src/core/aviso-privacidad.ts"
-          sed 's/sha256: '"'"'[0-9a-f]/sha256: '"'"'g/' "$RUNNER_TEMP/aviso-api.ts" > "$RUNNER_TEMP/aviso-api-malo.ts"
-          if node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/aviso-api-malo.ts" > /dev/null 2>&1; then
-            echo 'El script debia fallar con un sha256 distinto'; exit 1
-          fi
           node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/aviso-api.ts"
       # Spec 023 (AC-17): un aviso publicado es inmutable. Falla si el PR modifica, borra o renombra un versiones/*.md que ya
-      # existe en la rama base. La checkout de pull_request es el merge con la base, así que el diff es solo lo del PR.
+      # existe en la rama base. La checkout de pull_request es el merge con la base: HEAD^1 es la base y el diff es solo lo del PR.
       - name: Avisos publicados sin cambios
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.base_ref }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE"
-          cambiados=$(git diff --no-renames --name-only --diff-filter=DMT FETCH_HEAD HEAD -- 'src/residente/aviso-privacidad/versiones/*.md')
+          cambiados=$(git diff --no-renames --name-only --diff-filter=DMT HEAD^1 HEAD -- 'src/residente/aviso-privacidad/versiones/*.md')
           if [ -n "$cambiados" ]; then
             echo "::error::Un aviso de privacidad publicado no se edita ni se borra (spec 023). Crea una versión nueva. Cambiados respecto a ${BASE}:"
             echo "$cambiados"; exit 1
