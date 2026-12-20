@@ -15,7 +15,6 @@ import { useCierreDia } from './datos'
 import { EstadoDelDia } from './Etiquetas'
 import type { Gasto } from './gastos'
 import { ListaDeGastos } from './ListaDeGastos'
-import { puedeVerPagosEnLinea } from '../pagos/textos'
 import { ReembolsosDelDia } from './ReembolsosDelDia'
 import { RegistrarGasto } from './RegistrarGasto'
 
@@ -106,7 +105,7 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
           <Box sx={{ display: 'grid', gap: 4, minWidth: 0 }}>
             {gastos}
             {/* Spec 019 (UX-7, frame 23): se registran al aprobar la solicitud; aquí solo se leen. */}
-            <ReembolsosDelDia reembolsos={cierre.data?.reembolsos ?? []} veLosPagos={puedeVerPagosEnLinea(sesion.usuario.rol)} />
+            <ReembolsosDelDia reembolsos={cierre.data?.reembolsos ?? []} rol={sesion.usuario.rol} />
           </Box>
         </Box>
       ) : (

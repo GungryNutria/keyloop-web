@@ -10,7 +10,6 @@ export type EstadoDevolucion = 'pendiente' | 'hecha' | 'retenida'
 /** La píldora: siempre ícono y texto, nunca solo color. */
 export const ESTADO_DEVOLUCION: Record<EstadoDevolucion, string> = { pendiente: 'Pendiente', hecha: 'Devuelta', retenida: 'Retenida' }
 
-
 /** «Ticket 1342» o, sin folio (`ticketFolio` nulo), «Ticket —». */
 export const ticketDeDevolucion = (folio: number | null): string => `Ticket ${folio ?? '—'}`
 

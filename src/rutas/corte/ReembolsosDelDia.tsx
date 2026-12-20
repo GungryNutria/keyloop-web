@@ -7,14 +7,17 @@ import { Panel } from '../../componentes/Panel'
 import { formatoMoneda } from '../../lib/formato'
 import { METODO_REEMBOLSO, textoDeAprobacion } from '../../lib/suspension'
 import type { ReembolsoDelDia } from './cierre'
-import { RUTA_PAGOS_EN_LINEA } from '../pagos/textos'
+import type { Rol } from '../../sesion/sesion'
+import { puedeVerPagosEnLinea, RUTA_PAGOS_EN_LINEA } from '../pagos/textos'
 import { Desplazable, MONO, NUM, Nota, TABLA } from './reporte/piezas'
 
 /**
  * Spec 019 (UX-7, frames 23 y 25): "Reembolsos del día" en /corte (columna derecha) y en el reporte de cierre. Hora · Concepto (con
  * quién aprobó y los folios) · Método · Monto. Sin reembolsos no se muestra.
  */
-export function ReembolsosDelDia({ reembolsos, veLosPagos }: { reembolsos: ReembolsoDelDia[]; veLosPagos: boolean }) {
+export function ReembolsosDelDia({ reembolsos, rol }: { reembolsos: ReembolsoDelDia[]; rol: Rol }) {
+  // T-0 019: el enlace a Pagos en línea, solo para quien la ve (`ROLES_PAGO_VER`); las páginas solo pasan el rol.
+  const veLosPagos = puedeVerPagosEnLinea(rol)
   const idTitulo = useId()
   if (reembolsos.length === 0) return null
   return (
