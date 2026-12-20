@@ -2,10 +2,10 @@ import SellIcon from '@mui/icons-material/Sell'
 import Box from '@mui/material/Box'
 import { useQuery } from '@tanstack/react-query'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
-import { claves, consultas, titularActivo, useAPagar, useYo } from '../api'
+import { claves, consultas, titularActivo, useYo } from '../api'
 import { Encabezado, ErrorDeBloque, Esqueleto, Hueso, soloLector, Subtitulo, Tarjeta, Vacio } from '../piezas'
 import { primerNombre } from '../textos'
-import { ofertaSegunPrivada } from '../pagos/pago'
+import { useOfertaDeInicio } from '../pagos/ofertaInicio'
 import { ComoPagar, LoQueDebes, TarjetaCasa, TarjetaTag } from './piezasInicio'
 
 // Inicio (maquetas 12, 13 y 20 a 22). Lo que debes y los TAGs se cargan y fallan por separado: si falla el adeudo, los TAGs siguen.
@@ -31,9 +31,7 @@ export function Inicio() {
   const conceptos = adeudo.data?.conceptos ?? []
   const casa = conceptos.find((c) => c.tipo === 'cuota_unidad')
   // Spec 020 F2 (frame 01): con el pago en línea en la privada, el botón con el monto de la vista previa de la API.
-  const enLinea = inicio.data?.privada.pagosEnLinea === true
-  const aPagar = useAPagar(enLinea)
-  const oferta = ofertaSegunPrivada(inicio, aPagar)
+  const oferta = useOfertaDeInicio(inicio)
 
   const saludo = (
     <Encabezado

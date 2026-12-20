@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import {
-  ofertaSegunPrivada, renovarLlaveTras,
+  debePedirAPagar, ofertaSegunPrivada, renovarLlaveTras,
   CONSULTA_CADA_MS, CONSULTA_HASTA_MS, desenlace, errorDelPagar, esUrlDeOpenpay, gruposAPagar, mesesDelPago, motivoDeDevolucion, ofertaDeInicio, resumenAPagar,
   resumenDelPago, siguienteConsulta, siguienteTrasCrear, type ConceptoPago, type EstadoPago, type RenglonAPagar,
 } from './pago'
@@ -203,6 +203,14 @@ describe('ofertaSegunPrivada (frame 01; mutante M4 del tester)', () => {
   })
 })
 
+describe('debePedirAPagar', () => {
+  it('solo con pagosEnLinea en true; sin Inicio o con la privada apagada, no', () => {
+    expect(debePedirAPagar({ data: { privada: { pagosEnLinea: true } }, isPending: false })).toBe(true)
+    expect(debePedirAPagar({ data: { privada: { pagosEnLinea: false } }, isPending: false })).toBe(false)
+    expect(debePedirAPagar({ isPending: true })).toBe(false)
+  })
+})
+
 describe('renovarLlaveTras (R2: una Idempotency-Key por intención)', () => {
   it('se renueva tras el éxito y tras un 4xx (respuesta definitiva)', () => {
     expect(renovarLlaveTras(null)).toBe(true)
@@ -215,5 +223,6 @@ describe('renovarLlaveTras (R2: una Idempotency-Key por intención)', () => {
     expect(renovarLlaveTras(error(502, 'PASARELA_FALLO'))).toBe(false)
     expect(renovarLlaveTras(error(500, 'ERROR'))).toBe(false)
     expect(renovarLlaveTras(new Error('x'))).toBe(false)
+    expect(renovarLlaveTras(new ErrorDeApi(204, { codigo: 'RARO', mensaje: 'x' }))).toBe(false) // un ErrorDeApi sin 4xx no es definitivo
   })
 })

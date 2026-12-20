@@ -91,18 +91,23 @@ const PAGA_EN_CAJA = 'Mientras, puedes pagar en la caja de tu privada.'
 export function renovarLlaveTras(error: unknown | null): boolean {
   if (error === null) return true
   if (!(error instanceof ErrorDeApi)) return false
-  return error.estado >= 200 && error.estado < 500
+  return error.estado >= 400 && error.estado < 500
 }
+
+export type InicioParaPagar = { data?: { privada: { pagosEnLinea: boolean } }; isPending: boolean }
+
+/** Solo se pide la vista previa (`a-pagar`) si la privada tiene el pago en línea: si no, la API responde 422 y no vale la pena. */
+export const debePedirAPagar = (inicio: InicioParaPagar): boolean => inicio.data?.privada.pagosEnLinea === true
 
 /**
  * Qué ofrece Inicio según la privada (frame 01): sin `pagosEnLinea` no hay botón, aunque la vista previa tuviera monto (`null`: el
  * bloque de la caja); mientras Inicio carga, `esperando`.
  */
 export function ofertaSegunPrivada(
-  inicio: { data?: { privada: { pagosEnLinea: boolean } }; isPending: boolean },
+  inicio: InicioParaPagar,
   aPagar: Parameters<typeof ofertaDeInicio>[0],
 ): OfertaDeInicio | null {
-  if (inicio.data?.privada.pagosEnLinea === true) return ofertaDeInicio(aPagar)
+  if (debePedirAPagar(inicio)) return ofertaDeInicio(aPagar)
   return inicio.isPending ? { tipo: 'esperando' } : null
 }
 
