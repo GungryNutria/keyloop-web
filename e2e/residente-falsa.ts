@@ -78,7 +78,7 @@ export class ResidenteFalso {
    * Spec 023: versión vigente del aviso en la API (copia de `AVISO_PRIVACIDAD_VIGENTE` de keyloop-api, igual a la última línea de
    * src/residente/aviso-privacidad/versiones.ts) y quién la aceptó (las cuentas de siempre ya la aceptaron).
    */
-  avisoVigente = { version: '2026-12-19', sha256: '0223e965f309704b6189262c7e7ea3817690d1f49016d57be285951c637e8324' }
+  avisoVigente = { version: '2026-12-20', sha256: '8b05a679e9c484a43130d79422af9e58e3f42bc2a24d808f9836e7070b9d6e55' }
   avisoAceptado = new Set<string>([CELULARES.ana, CELULARES.dos])
   /** Lo que pidió cada llamada, para revisar el contrato (credenciales y cuerpos). */
   llamadas: { metodo: string; ruta: string; cuerpo: unknown }[] = []

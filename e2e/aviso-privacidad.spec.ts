@@ -47,14 +47,14 @@ for (const [nombre, viewport] of MEDIDAS) {
   test.describe(`aviso de privacidad a ${nombre} px`, () => {
     test.use({ viewport })
 
-    test('AC-13: la página pública muestra la versión vigente y «Borrador», sin llamar a la API', async ({ page }) => {
+    test('AC-13: la página pública muestra la versión vigente, sin «Borrador» (T-4: texto definitivo) y sin llamar a la API', async ({ page }) => {
       const api: string[] = []
       page.on('request', (r) => { if (new URL(r.url()).pathname.startsWith('/api')) api.push(r.url()) })
       await page.goto('/residente/aviso-privacidad')
       await expect(page.getByRole('heading', { level: 1, name: 'Aviso de privacidad' })).toBeVisible()
-      await expect(page.getByText('Versión vigente: 2026-12-19 · publicada el 19 dic 2026')).toBeVisible()
-      await expect(page.getByText('Borrador', { exact: true })).toBeVisible()
-      await expect(page.getByRole('heading', { level: 2, name: 'Aviso de privacidad integral' })).toBeVisible()
+      await expect(page.getByText('Versión vigente: 2026-12-20 · publicada el 20 dic 2026')).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2, name: 'AVISO DE PRIVACIDAD INTEGRAL' })).toBeVisible()
+      await expect(page.getByText('Borrador', { exact: true })).toHaveCount(0)
       await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Aviso de privacidad' })).toHaveAttribute('aria-current', 'page')
       await expect(page.getByRole('link', { name: /^Entrar/ })).toHaveAttribute('href', '/residente')
       await sinScrollHorizontal(page)

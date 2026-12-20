@@ -41,10 +41,12 @@ describe('TextoAviso', () => {
     expect(screen.getByText('uno').tagName).toBe('STRONG')
   })
 
-  it('el texto vigente pinta sus secciones y la marca de borrador', () => {
+  it('el texto vigente pinta sus secciones, el correo como mailto y ya no trae la marca de borrador', () => {
     const { container } = pintar(textoVigente)
-    expect(screen.getByRole('heading', { level: 2, name: 'Aviso de privacidad integral' })).toBeTruthy()
-    expect(screen.getByRole('heading', { level: 3, name: 'Derechos ARCO' })).toBeTruthy()
-    expect(container.querySelector('blockquote strong')?.textContent).toBe('BORRADOR.')
+    expect(screen.getByRole('heading', { level: 2, name: 'AVISO DE PRIVACIDAD INTEGRAL' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 3, name: 'DERECHOS ARCO' })).toBeTruthy()
+    const correos = screen.getAllByRole('link', { name: 'administracion@inovachain.com' })
+    expect(correos.map((a) => a.getAttribute('href'))).toEqual(['mailto:administracion@inovachain.com', 'mailto:administracion@inovachain.com'])
+    expect(container.querySelector('blockquote')).toBeNull()
   })
 })
