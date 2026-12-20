@@ -12,11 +12,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ErrorDeApi } from '../../api/errores'
-import { formatoMoneda } from '../../lib/formato'
+import { EstadoCobranza } from '../../componentes/Indicadores'
+import { suspendidoVigente } from '../../lib/estadoCobranza'
+import { formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { claves, descargarTicket, pagos } from '../api'
-import { Dato, Datos, ErrorDeBloque, Esqueleto, Hueso, Monto, Tarjeta } from '../piezas'
+import { useInicio } from '../inicio/Inicio'
+import { Dato, Datos, ErrorDeBloque, Esqueleto, Hueso, Monto, Mono, Tarjeta } from '../piezas'
 import { RUTA_BASE, RUTA_PAGAR } from '../Shell'
-import { CONSULTA_HASTA_MS, desenlace, esAbierto, siguienteConsulta, type Desenlace, type PagoEnLinea } from './pago'
+import { numeroDeTag, type TagResidente } from '../textos'
+import { CONSULTA_HASTA_MS, desenlace, esAbierto, motivoDeDevolucion, resumenDelPago, siguienteConsulta, type ConceptoPago, type Desenlace, type PagoEnLinea } from './pago'
 import { DatosDelComercio, TarjetaResultado, TONOS } from './piezasPago'
 
 // Regreso de Openpay (spec 020 F2, T-6; diseño 020-f2, frames 04 a 07): `/residente/pagos/:id` es la `redirect_url`. El estado sale
@@ -52,8 +56,8 @@ function Paso({ icono, texto, detalle }: { icono: ReactNode; texto: string; deta
   )
 }
 
-function DescargarTicket({ ticketId }: { ticketId: string }) {
-  const descarga = useMutation({ mutationFn: () => descargarTicket(ticketId) })
+function DescargarTicket({ ticketId, folio }: { ticketId: string; folio: number | null }) {
+  const descarga = useMutation({ mutationFn: () => descargarTicket(ticketId, folio ?? undefined) })
   return (
     <Box sx={{ flex: 1, display: 'grid', gap: 0.5 }}>
       <Button variant="outlined" size="large" startIcon={<DownloadIcon />} loading={descarga.isPending} onClick={() => descarga.mutate()} sx={{ minHeight: 48 }}>
@@ -64,7 +68,21 @@ function DescargarTicket({ ticketId }: { ticketId: string }) {
   )
 }
 
-function Resultado({ pago, d, onRevisar }: { pago: PagoEnLinea; d: Desenlace; onRevisar: () => void }) {
+/** Un renglón por TAG (o la casa) del aplicado (frame 05): su estado de hoy, de Inicio (se relee al aplicarse), y hasta cuándo quedó. */
+function DatoDelConcepto({ concepto: c, tags }: { concepto: ConceptoPago; tags: TagResidente[] }) {
+  const tag = c.tipo === 'mensual' ? tags.find((t) => t.id === c.tagId) : undefined
+  const etiqueta = c.tipo === 'cuota_unidad' ? `Casa ${c.unidad ?? ''}`.trim() : `TAG ${numeroDeTag(c.numero ?? '')}`
+  return (
+    <Dato etiqueta={etiqueta}>
+      <Box sx={{ display: 'grid', justifyItems: 'end', gap: 0.5 }}>
+        {tag && <EstadoCobranza estado={tag.estadoCobranza} suspendido={suspendidoVigente(tag.suspendido)} />}
+        <Box component="span" sx={{ fontSize: 13, color: 'text.secondary' }}>pagado hasta {formatoMes(c.hastaMes)}</Box>
+      </Box>
+    </Dato>
+  )
+}
+
+function Resultado({ pago, d, onRevisar, tags }: { pago: PagoEnLinea; d: Desenlace; onRevisar: () => void; tags: TagResidente[] }) {
   const monto = <Monto sx={{ fontSize: 30 }}>{formatoMoneda(pago.totalCentavos)}</Monto>
   const texto = (t: ReactNode, sutil = false) => <Box component="p" sx={{ m: 0, maxWidth: 460, ...(sutil ? { fontSize: 14, color: 'text.secondary' } : {}) }}>{t}</Box>
   switch (d) {
@@ -98,11 +116,18 @@ function Resultado({ pago, d, onRevisar }: { pago: PagoEnLinea; d: Desenlace; on
           {monto}
           {texto('Listo. Tu pago ya está en tu cuenta y el ticket en Mis tickets.')}
           <Box sx={{ width: '100%', borderTop: 1, borderColor: 'hairline', textAlign: 'left', '& > dl > div': { px: 0 } }}>
-            <Datos><Dato etiqueta="Método">Tarjeta en línea · Openpay</Dato></Datos>
+            <Datos>
+              {pago.folio !== null && (
+                <Dato etiqueta="Ticket"><Mono>{pago.folio}</Mono>{pago.aplicadoEn ? ` · ${formatoFechaHora(pago.aplicadoEn)}` : ''}</Dato>
+              )}
+              {resumenDelPago(pago.conceptos) && <Dato etiqueta="Pagaste">{resumenDelPago(pago.conceptos)}</Dato>}
+              {pago.conceptos.map((c) => <DatoDelConcepto key={`${c.tipo}-${c.tagId ?? c.unidad}`} concepto={c} tags={tags} />)}
+              <Dato etiqueta="Método">Tarjeta en línea · Openpay</Dato>
+            </Datos>
           </Box>
           <Botones>
             <IrAInicio />
-            {pago.ticketId && <DescargarTicket ticketId={pago.ticketId} />}
+            {pago.ticketId && <DescargarTicket ticketId={pago.ticketId} folio={pago.folio} />}
           </Botones>
         </TarjetaResultado>
       )
@@ -128,30 +153,37 @@ function Resultado({ pago, d, onRevisar }: { pago: PagoEnLinea; d: Desenlace; on
         </TarjetaResultado>
       )
     case 'devolviendo':
-    case 'devuelto':
+    case 'devuelto': {
+      const motivo = motivoDeDevolucion(pago.motivo, pago.conceptos)
       return (
         <TarjetaResultado tono="violeta" icono={<UndoIcon />}>
           <Titulo enfocar={d}>{d === 'devuelto' ? 'Te devolvimos tu pago' : 'Estamos devolviendo tu pago'}</Titulo>
           {monto}
-          {texto('Openpay cobró tu pago, pero ya no aplicaba (por ejemplo, esos meses ya se pagaron en la caja). Te lo devolvemos completo a la misma tarjeta.')}
+          {texto(motivo
+            ? <>Openpay cobró tu pago, pero ya no aplicaba: <strong>{motivo}</strong>. Te lo devolvemos completo a la misma tarjeta.</>
+            : 'Openpay cobró tu pago, pero ya no aplicaba (por ejemplo, esos meses ya se pagaron en la caja). Te lo devolvemos completo a la misma tarjeta.')}
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 2, justifySelf: 'stretch' }}>
             <Paso icono={<CheckCircleIcon sx={{ color: TONOS.verde.tinta }} />} texto="Pago cobrado por Openpay" detalle="Ya no aplicaba a tu cuenta." />
             <Paso
               icono={<UndoIcon sx={{ color: TONOS.violeta.tinta }} />}
               texto="Devolución completa a la misma tarjeta"
-              detalle={d === 'devuelto' ? 'Tu banco la refleja en 1 a 3 días hábiles, o según tu banco.' : 'En proceso.'}
+              detalle={d !== 'devuelto' ? 'En proceso.' : pago.reembolsadoEn
+                ? `${formatoFechaHora(pago.reembolsadoEn)} · tu banco la refleja en 1 a 3 días hábiles, o según tu banco.`
+                : 'Tu banco la refleja en 1 a 3 días hábiles, o según tu banco.'}
             />
           </Box>
           <Botones><IrAInicio /></Botones>
           <DatosDelComercio corto />
         </TarjetaResultado>
       )
+    }
   }
 }
 
 export function RegresoDelPago() {
   const { id = '' } = useParams()
   const clientes = useQueryClient()
+  const tags = useInicio().data?.tags ?? []
   const [desde, setDesde] = useState(() => Date.now())
   const [agotado, setAgotado] = useState(false)
   const pago = useQuery({
@@ -172,6 +204,7 @@ export function RegresoDelPago() {
     // Lo que debe, los TAGs y los tickets cambian con el desenlace: Inicio y Tickets se releen.
     if (d && DESENLACES_QUE_MUEVEN_LA_CUENTA.includes(d)) {
       void clientes.invalidateQueries({ queryKey: claves.adeudo })
+      void clientes.invalidateQueries({ queryKey: claves.aPagar })
       void clientes.invalidateQueries({ queryKey: claves.inicio })
       void clientes.invalidateQueries({ queryKey: claves.tickets })
     }
@@ -199,7 +232,7 @@ export function RegresoDelPago() {
       </Box>
     )
   } else if (pago.data && d) {
-    contenido = <Resultado pago={pago.data} d={d} onRevisar={revisar} />
+    contenido = <Resultado pago={pago.data} d={d} onRevisar={revisar} tags={tags} />
   }
 
   return <Box sx={{ pt: { xs: 0, md: 4 } }}>{contenido}</Box>

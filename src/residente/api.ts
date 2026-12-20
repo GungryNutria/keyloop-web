@@ -5,6 +5,7 @@ import type { components, paths } from '../api/tipos'
 import { descargarArchivo } from '../lib/descarga'
 import { exigir } from '../sesion/sesion'
 import { AVISO_VIGENTE } from './aviso-privacidad/versiones'
+import { TERMINOS_VIGENTES } from './pagos/legal/terminos'
 
 // Cliente del portal del residente (spec 020). Va aparte del cliente del panel: su sesión es la cookie HttpOnly
 // `__Host-keyloop-residente` (la pone la API; el token nunca llega al JavaScript) y sus avisos de sesión tienen sus propios
@@ -61,6 +62,7 @@ export const claves = {
   perfil: ['residente', 'perfil'] as const,
   avisos: ['residente', 'avisos'] as const,
   pago: (id: string) => ['residente', 'pago', id] as const,
+  aPagar: ['residente', 'a-pagar'] as const,
 }
 
 /** Quién entró. `null` = sin sesión (401: nunca entró, salió o venció). */
@@ -125,12 +127,23 @@ export const consultas = {
 }
 
 /**
- * Pago en línea (spec 020 F2). `crear`: cuerpo vacío a propósito (el monto lo decide la API) y la `Idempotency-Key` del intento. La
- * aceptación de T&C no viaja: la API todavía no la registra (gap para la T-3b).
+ * Pago en línea (spec 020 F2). `crear`: el monto lo decide la API; solo viaja la versión de los términos y la política de reembolsos que
+ * se mostró (T-2b: 409 `TERMINOS_DESACTUALIZADOS` si ya no es la vigente) y la `Idempotency-Key` del intento. `aPagar`: lo que
+ * congelaría el POST ahora (la misma cuenta de la API).
  */
 export const pagos = {
-  crear: (llave: string) => exigir(apiR.POST('/api/v1/residente/pagos', { params: { header: { 'Idempotency-Key': llave } }, body: {} })),
+  aPagar: () => exigir(apiR.GET('/api/v1/residente/pagos/a-pagar')),
+  crear: (llave: string) =>
+    exigir(apiR.POST('/api/v1/residente/pagos', { params: { header: { 'Idempotency-Key': llave } }, body: { terminos: { version: TERMINOS_VIGENTES.version } } })),
   ver: (id: string) => exigir(apiR.GET('/api/v1/residente/pagos/{id}', { params: { path: { id } } })),
+}
+
+/**
+ * Spec 020 F2 (T-2b): lo que se pagaría en línea ahora. `habilitado`: solo si la privada tiene el pago en línea (`pagosEnLinea` de
+ * Inicio); si no, la API responde 422 y no vale la pena preguntar. Sus 422 (`NADA_QUE_PAGAR`, `TOPE_EXCEDIDO`) son respuestas, no fallas.
+ */
+export function useAPagar(habilitado = true) {
+  return useQuery({ queryKey: claves.aPagar, queryFn: pagos.aPagar, enabled: habilitado })
 }
 
 /**

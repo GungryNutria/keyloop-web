@@ -1476,6 +1476,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/residente/pagos/a-pagar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PagosEnLineaController_aPagar_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/residente/pagos/{id}": {
         parameters: {
             query?: never;
@@ -1486,6 +1502,22 @@ export interface paths {
         get: operations["PagosEnLineaController_ver_v1"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pasarela/openpay/notificaciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PasarelaController_notificacion_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2809,6 +2841,7 @@ export interface components {
             privada: {
                 nombre: string;
                 tieneLogo: boolean;
+                pagosEnLinea: boolean;
             };
             faltantes: components["schemas"]["FaltanteDto"][];
             tags: components["schemas"]["TagResidenteDto"][];
@@ -3362,7 +3395,22 @@ export interface components {
             noAceptan: number;
             pendientes: components["schemas"]["PendienteRecordatorioDto"][];
         };
-        CrearPagoEnLineaDto: Record<string, never>;
+        TerminosAceptadosDto: {
+            version: string;
+        };
+        CrearPagoEnLineaDto: {
+            terminos: components["schemas"]["TerminosAceptadosDto"];
+        };
+        ConceptoPagoEnLineaDto: {
+            /** @enum {string} */
+            tipo: "mensual" | "cuota_unidad";
+            tagId: string | null;
+            numero: string | null;
+            unidad: string | null;
+            desdeMes: string;
+            hastaMes: string;
+            meses: number;
+        };
         PagoEnLineaDto: {
             /** @enum {string} */
             estado: "creando" | "pendiente" | "expirado" | "aplicado" | "por_reembolsar" | "reembolsado" | "rechazado";
@@ -3371,6 +3419,45 @@ export interface components {
             url: string | null;
             expiraEn: string;
             ticketId: string | null;
+            folio: number | null;
+            periodo: string;
+            conceptos: components["schemas"]["ConceptoPagoEnLineaDto"][];
+            motivo: string | null;
+            creadoEn: string;
+            aplicadoEn: string | null;
+            reembolsadoEn: string | null;
+        };
+        RenglonAPagarDto: {
+            /** @enum {string} */
+            tipo: "mensual" | "cuota_unidad";
+            /** @enum {string} */
+            situacion: "debe" | "por_vencer";
+            /** @enum {string} */
+            estadoCobranza: "OK" | "AVISAR" | "MOROSO" | "SUSPENDER" | "SIN_PAGO";
+            tagId: string | null;
+            numero: string | null;
+            unidad: string | null;
+            desdeMes: string;
+            hastaMes: string;
+            meses: number;
+            precioUnitarioCentavos: number;
+            importeCentavos: number;
+            fechaLimite: string | null;
+        };
+        PagoEnCursoDto: {
+            id: string;
+            totalCentavos: number;
+            expiraEn: string;
+        };
+        APagarDto: {
+            /** @enum {string|null} */
+            variante: "debe" | "por_vencer" | "al_corriente" | null;
+            periodo: string;
+            renglones: components["schemas"]["RenglonAPagarDto"][];
+            subtotalCentavos: number;
+            ivaCentavos: number;
+            totalCentavos: number;
+            pagoEnCurso: components["schemas"]["PagoEnCursoDto"] | null;
         };
     };
     responses: never;
@@ -5844,6 +5931,25 @@ export interface operations {
             };
         };
     };
+    PagosEnLineaController_aPagar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APagarDto"];
+                };
+            };
+        };
+    };
     PagosEnLineaController_ver_v1: {
         parameters: {
             query?: never;
@@ -5862,6 +5968,28 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PagoEnLineaDto"];
                 };
+            };
+        };
+    };
+    PasarelaController_notificacion_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Recibida. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

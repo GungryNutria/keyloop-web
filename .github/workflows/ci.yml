@@ -78,6 +78,33 @@ jobs:
           curl -sSfL --retry 3 --connect-timeout 10 --max-time 30 -o "$RUNNER_TEMP/aviso-api.ts" \
             "https://raw.githubusercontent.com/GungryNutria/keyloop-api/${RAMA_API}/src/core/aviso-privacidad.ts"
           node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/aviso-api.ts"
+      # Spec 020 F2 (T-2b): lo mismo para los términos y la política de reembolsos del pago en línea (el sha256 de terminos.md ‖
+      # reembolsos.md). Mientras la base de keyloop-api no tenga `src/core/terminos-pago.ts` (404, release de la F2 en curso), pasa con
+      # warning fuera de main; en main es error.
+      - name: Términos del pago en línea iguales a los de keyloop-api
+        env:
+          RAMA_API: ${{ github.base_ref || github.ref_name }}
+        run: |
+          vigente=$(grep -oE "version: '[^']+'" src/residente/pagos/legal/terminos.ts | head -1 | cut -d"'" -f2)
+          g64=$(printf 'g%.0s' $(seq 64))
+          fixture() { printf "export const TERMINOS_PAGO_VIGENTES: TerminosPago = {\n  version: '%s',\n  sha256: '%s',\n  borrador: true,\n};\n" "$1" "$2" > "$RUNNER_TEMP/$3"; }
+          fixture "$vigente" "$g64" terminos-otro-hash.ts
+          fixture 2000-01-01 "$(printf '0%.0s' $(seq 64))" terminos-web-adelante.ts
+          fixture 9999-12-31 "$(printf '0%.0s' $(seq 64))" terminos-api-adelante.ts
+          debe_fallar() { if RAMA_API="$1" node scripts/verificar-terminos-api.mjs "$RUNNER_TEMP/$2" > /dev/null 2>&1; then echo "El script debia fallar: $2 (RAMA_API=$1)"; exit 1; fi; }
+          debe_fallar develop terminos-otro-hash.ts
+          debe_fallar develop terminos-web-adelante.ts
+          debe_fallar main terminos-api-adelante.ts
+          RAMA_API=develop node scripts/verificar-terminos-api.mjs "$RUNNER_TEMP/terminos-api-adelante.ts" > /dev/null \
+            || { echo 'El script debia pasar con warning: API adelante en develop'; exit 1; }
+          codigo=$(curl -sSL --retry 3 --connect-timeout 10 --max-time 30 -o "$RUNNER_TEMP/terminos-api.ts" -w '%{http_code}' \
+            "https://raw.githubusercontent.com/GungryNutria/keyloop-api/${RAMA_API}/src/core/terminos-pago.ts")
+          if [ "$codigo" = 404 ] && [ "$RAMA_API" != main ]; then
+            echo "::warning::keyloop-api@${RAMA_API} todavía no tiene src/core/terminos-pago.ts: mergea antes su PR de la T-2b y vuelve a correr."
+            exit 0
+          fi
+          [ "$codigo" = 200 ] || { echo "::error::No se pudo descargar terminos-pago.ts de keyloop-api@${RAMA_API} (HTTP ${codigo})."; exit 1; }
+          node scripts/verificar-terminos-api.mjs "$RUNNER_TEMP/terminos-api.ts"
       # Spec 023 (AC-17): un aviso publicado es inmutable. Falla si el PR modifica, borra o renombra un versiones/*.md que ya
       # existe en la rama base. La checkout de pull_request es el merge con la base: HEAD^1 es la base y el diff es solo lo del PR.
       - name: Avisos publicados sin cambios

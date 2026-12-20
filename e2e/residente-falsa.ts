@@ -58,6 +58,23 @@ const VEHICULOS: S['VehiculoResidenteDto'][] = [
 
 const PDF = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF'
 
+/**
+ * Spec 020 F2 (T-2b): la vista previa del Pagar, como el frame 02. El 0002 7781 debe oct y nov y además le vence dic; el 0004 2210 solo
+ * vence dic (a más tardar el 25 dic). Mismo total que `ADEUDO` a propósito: el desglose cambia, el monto no.
+ */
+const renglon = (t: S['TagResidenteDto'], situacion: 'debe' | 'por_vencer', desdeMes: string, hastaMes: string, meses: number, estadoCobranza: S['RenglonAPagarDto']['estadoCobranza'], fechaLimite: string | null): S['RenglonAPagarDto'] => ({
+  tipo: 'mensual', situacion, estadoCobranza, tagId: t.id, numero: t.numero, unidad: null, desdeMes, hastaMes, meses, precioUnitarioCentavos: 30000, importeCentavos: 30000 * meses, fechaLimite,
+})
+export const A_PAGAR: S['APagarDto'] = {
+  variante: 'debe', periodo: '2026-12',
+  renglones: [
+    renglon(TAGS[0]!, 'debe', '2026-10', '2026-11', 2, 'SUSPENDER', null),
+    renglon(TAGS[0]!, 'por_vencer', '2026-12', '2026-12', 1, 'SUSPENDER', '2026-12-25'),
+    renglon(TAGS[1]!, 'por_vencer', '2026-12', '2026-12', 1, 'MOROSO', '2026-12-25'),
+  ],
+  subtotalCentavos: 120000, ivaCentavos: 0, totalCentavos: 120000, pagoEnCurso: null,
+}
+
 /** Spec 020 F2: el pago en línea de la API simulada y el formulario de Openpay del sandbox (lo intercepta el e2e). */
 export const PAGO_ID = 'e4444444-0000-4000-8000-000000000001'
 export const URL_OPENPAY = 'https://sandbox-api.openpay.mx/v1/mdemo/charges/trdemo/card_capture'
@@ -87,11 +104,20 @@ export class ResidenteFalso {
   avisoAceptado = new Set<string>([CELULARES.ana, CELULARES.dos])
   /** Lo que pidió cada llamada, para revisar el contrato (credenciales y cuerpos). */
   llamadas: { metodo: string; ruta: string; cuerpo: unknown }[] = []
+  /** Spec 020 F2 (T-2b): `privada.pagosEnLinea` de `GET /inicio` (apagado por omisión, como la F1). */
+  pagosEnLinea = false
+  /** `GET /pagos/a-pagar`: la vista previa, o [estado, código, mensaje] para sus 422. */
+  aPagar: S['APagarDto'] | [number, string, string] = structuredClone(A_PAGAR)
   /**
-   * Spec 020 F2 (como keyloop-api@73184ca): cómo responde `POST /residente/pagos`. Por omisión crea el pago por el total del adeudo y con
-   * la URL de Openpay del sandbox; `error` = [estado, código, mensaje].
+   * Versión vigente de los términos y reembolsos en la API (copia de `TERMINOS_PAGO_VIGENTES` de keyloop-api, igual a
+   * src/residente/pagos/legal/terminos.ts): otra en el POST es 409 `TERMINOS_DESACTUALIZADOS`; sin ella, 400.
    */
-  pagar: { error?: [number, string, string]; totalCentavos?: number; url?: string | null } = {}
+  terminosVigentes = '2026-12-19'
+  /**
+   * Spec 020 F2 (como keyloop-api@4ba31bc): cómo responde `POST /residente/pagos`. Por omisión crea el pago por el total de la vista
+   * previa y con la URL de Openpay del sandbox; `error` = [estado, código, mensaje]; `motivo`: el de `GET /pagos/:id` al devolverlo.
+   */
+  pagar: { error?: [number, string, string]; totalCentavos?: number; url?: string | null; motivo?: string | null } = {}
   /** Los estados que va devolviendo `GET /residente/pagos/:id`, uno por consulta; el último se queda. */
   estadosDelPago: EstadoPago[] = ['pendiente']
   /** La `Idempotency-Key` de cada `POST /residente/pagos`. */
@@ -177,8 +203,8 @@ export class ResidenteFalso {
     }
 
     // Solo los campos que acepta cada DTO de la API (el celular nunca se completa: H4).
-    // El Pagar (spec 020 F2) va con el cuerpo vacío: el monto lo decide la API.
-    const permitidos = ruta === '/completar' ? ['tenencia'] : /^\/vehiculos\/[^/]+\/completar$/.test(ruta) ? ['marcaModelo', 'placas'] : metodo === 'POST' && ruta === '/pagos' ? [] : null
+    // El Pagar (spec 020 F2) solo manda los términos aceptados: el monto lo decide la API.
+    const permitidos = ruta === '/completar' ? ['tenencia'] : /^\/vehiculos\/[^/]+\/completar$/.test(ruta) ? ['marcaModelo', 'placas'] : metodo === 'POST' && ruta === '/pagos' ? ['terminos'] : null
     const deMas = permitidos ? Object.keys(cuerpo).filter((k) => !permitidos.includes(k)) : []
     if (deMas.length > 0) {
       this.cuerposDeMas.push(`${ruta}: ${deMas.join(', ')}`)
@@ -210,7 +236,7 @@ export class ResidenteFalso {
     if (!this.titularActivo) return error(409, 'ELEGIR_TITULAR', 'Elige qué titular quieres ver.')
     const t = this.titularesDe(this.sesion).find((x) => x.id === this.titularActivo)!
 
-    if (metodo === 'GET' && ruta === '/inicio') return json(200, { nombre: t.nombre, privada: { nombre: t.privada.nombre, tieneLogo: false }, faltantes: [], tags: TAGS } satisfies S['InicioDto'])
+    if (metodo === 'GET' && ruta === '/inicio') return json(200, { nombre: t.nombre, privada: { nombre: t.privada.nombre, tieneLogo: false, pagosEnLinea: this.pagosEnLinea }, faltantes: [], tags: TAGS } satisfies S['InicioDto'])
     if (metodo === 'GET' && ruta === '/adeudo') {
       if (this.fallarAdeudo) {
         this.fallarAdeudo = false
@@ -252,14 +278,29 @@ export class ResidenteFalso {
       this.aceptaAvisos = (cuerpo as unknown as { acepta: boolean }).acepta
       return json(200, avisos())
     }
-    // Spec 020 F2: Pagar y el regreso (`url` solo en `pendiente`; `ticketId` en `aplicado`).
+    // Spec 020 F2: Pagar y el regreso (`url` solo en `pendiente`; ticket y folio en `aplicado`; motivo y reembolso al devolverlo).
+    const vista = Array.isArray(this.aPagar) ? null : this.aPagar
     const pago = (estado: EstadoPago): S['PagoEnLineaDto'] => ({
-      id: PAGO_ID, estado, totalCentavos: this.pagar.totalCentavos ?? ADEUDO.totalCentavos,
+      id: PAGO_ID, estado, totalCentavos: this.pagar.totalCentavos ?? vista?.totalCentavos ?? ADEUDO.totalCentavos,
       url: estado === 'pendiente' ? ('url' in this.pagar ? this.pagar.url! : URL_OPENPAY) : null,
-      expiraEn: new Date(Date.now() + 30 * 60_000).toISOString(), ticketId: estado === 'aplicado' ? TICKETS[0]!.id : null,
+      expiraEn: new Date(Date.now() + 30 * 60_000).toISOString(),
+      ticketId: estado === 'aplicado' ? TICKETS[0]!.id : null, folio: estado === 'aplicado' ? TICKETS[0]!.folio : null,
+      periodo: '2026-12',
+      conceptos: [
+        { tipo: 'mensual', tagId: TAGS[0]!.id, numero: TAGS[0]!.numero, unidad: null, desdeMes: '2026-10', hastaMes: '2026-12', meses: 3 },
+        { tipo: 'mensual', tagId: TAGS[1]!.id, numero: TAGS[1]!.numero, unidad: null, desdeMes: '2026-12', hastaMes: '2026-12', meses: 1 },
+      ],
+      motivo: ['por_reembolsar', 'reembolsado', 'rechazado'].includes(estado) ? (this.pagar.motivo ?? null) : null,
+      creadoEn: '2026-12-19T00:40:00.000Z',
+      aplicadoEn: estado === 'aplicado' ? '2026-12-19T00:42:00.000Z' : null,
+      reembolsadoEn: estado === 'reembolsado' ? '2026-12-19T00:42:00.000Z' : null,
     })
+    if (metodo === 'GET' && ruta === '/pagos/a-pagar') return Array.isArray(this.aPagar) ? error(...this.aPagar) : json(200, this.aPagar)
     if (metodo === 'POST' && ruta === '/pagos') {
       this.llavesDePago.push(req.headers()['idempotency-key'])
+      const version = (cuerpo as unknown as { terminos?: { version?: unknown } }).terminos?.version
+      if (typeof version !== 'string') return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.')
+      if (version !== this.terminosVigentes) return error(409, 'TERMINOS_DESACTUALIZADOS', 'Actualizamos los términos y condiciones del pago en línea. Recarga la página.')
       if (this.pagar.error) return error(...this.pagar.error)
       return json(201, pago('pendiente'))
     }

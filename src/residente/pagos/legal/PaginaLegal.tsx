@@ -7,10 +7,11 @@ import { PieResidente } from '../../aviso-privacidad/PieResidente'
 import { TextoAviso } from '../../aviso-privacidad/TextoAviso'
 import { BarraResidente, RUTA_BASE } from '../../Shell'
 import reembolsos from './reembolsos.md?raw'
+import { TERMINOS_VIGENTES } from './terminos'
 import terminos from './terminos.md?raw'
 
 // Términos y condiciones y política de reembolsos del pago en línea (spec 020 F2, 023 Q7). Públicas, como el aviso de privacidad:
-// sin sesión ni llamadas a la API. Los textos son de ejemplo y van marcados «Borrador» hasta que InnovAccess entregue los definitivos.
+// sin sesión ni llamadas a la API. Los textos son de ejemplo y van marcados «Borrador» (manifiesto `terminos.ts`) hasta que InnovAccess entregue los definitivos.
 
 function PaginaLegal({ titulo, texto }: { titulo: string; texto: string }) {
   const entrar = (
@@ -24,7 +25,7 @@ function PaginaLegal({ titulo, texto }: { titulo: string; texto: string }) {
       <BarraResidente yo={null} navegacion={false} accion={entrar} />
       <Box component="main" sx={{ flex: 1, width: '100%', maxWidth: 720 + 48, mx: 'auto', p: { xs: 4, sm: 6 }, pb: { xs: 8, sm: 12 }, display: 'grid', gap: 3, alignContent: 'start' }}>
         <Typography variant="h1" sx={{ fontSize: 24 }}>{titulo}</Typography>
-        <Box><MarcaBorrador /></Box>
+        {TERMINOS_VIGENTES.borrador && <Box><MarcaBorrador /></Box>}
         <TextoAviso texto={texto} />
       </Box>
       <PieResidente />

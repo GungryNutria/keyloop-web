@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { CELULARES, CONTRASENA_R, PAGO_ID, ResidenteFalso, URL_OPENPAY } from './residente-falsa'
+import { A_PAGAR, CELULARES, CONTRASENA_R, PAGO_ID, ResidenteFalso, URL_OPENPAY } from './residente-falsa'
 
-// E2E del pago en línea del portal (spec 020 F2, T-6, AC-24) con la API simulada (contrato de keyloop-api@73184ca), a 360 y 1366: Pagar
-// (casilla, Idempotency-Key, cuerpo vacío, solo a Openpay y en la misma pestaña), el regreso con cada estado del enum de la API, los
-// bloqueos (429, tope, pago en curso, no disponible) y los T&C y reembolsos de ejemplo. Solo local. Con CAPTURAS=<carpeta> guarda capturas.
+// E2E del pago en línea del portal (spec 020 F2, T-6, AC-24) con la API simulada (contrato de keyloop-api@4ba31bc), a 360 y 1366: el
+// botón de Inicio, Pagar (desglose de la vista previa, casilla, Idempotency-Key, la versión de los términos, solo a Openpay y en la misma
+// pestaña), el regreso con cada estado del enum de la API, los bloqueos (429, tope, pago en curso, no disponible, términos
+// desactualizados) y los T&C y reembolsos de ejemplo. Solo local. Con CAPTURAS=<carpeta> guarda capturas.
 
 const MEDIDAS = [
   { nombre: '360', viewport: { width: 360, height: 740 }, movil: true },
@@ -49,14 +50,53 @@ for (const m of MEDIDAS) {
       await entrarComoAna(page)
     })
 
-    test('Pagar: desglose, casilla obligatoria y a Openpay en la misma pestaña con Idempotency-Key y cuerpo vacío', async ({ page }) => {
+    test('Inicio (frame 01): «Pagar $X en línea» con el total de la vista previa, solo con el pago en línea en la privada', async ({ page }) => {
+      const debes = page.getByRole('region', { name: 'Lo que debes' })
+      // Sin pago en línea: el bloque de la caja, sin «muy pronto» ni botón, y la vista previa no se pide.
+      await expect(debes.getByText('Para pagar, acércate a la caja.')).toBeVisible()
+      await expect(debes).not.toContainText('Muy pronto')
+      await expect(debes.getByRole('link', { name: /en línea/ })).toHaveCount(0)
+      expect(api.llamadas.filter((l) => l.ruta === '/pagos/a-pagar')).toHaveLength(0)
+
+      // Con pago en línea: el monto es el de la API (aquí distinto del de «Lo que debes hoy» a propósito) y lleva a Pagar.
+      api.pagosEnLinea = true
+      api.aPagar = { ...A_PAGAR, totalCentavos: 150000 }
+      await page.reload()
+      const boton = debes.getByRole('link', { name: 'Pagar $1,500.00 en línea' })
+      await expect(boton).toBeVisible()
+      await expect(debes).toContainText('Con tarjeta, sin comisión. También puedes pagar en la caja.')
+      await expect(debes.getByText('Para pagar, acércate a la caja.')).toHaveCount(0)
+      await revisarPantalla(page, `inicio-pagar-${m.nombre}`)
+      await boton.click()
+      await expect(page.getByRole('heading', { level: 1, name: 'Pagar en línea' })).toBeVisible()
+
+      // NADA_QUE_PAGAR: sin botón ni bloque. TOPE_EXCEDIDO: la caja con el porqué de la API.
+      api.aPagar = [422, 'NADA_QUE_PAGAR', 'No tienes nada que pagar en este momento.']
+      await page.goto('/residente')
+      await expect(debes).toBeVisible()
+      await expect(debes.getByRole('link', { name: /en línea/ })).toHaveCount(0)
+      await expect(debes.getByText('Para pagar, acércate a la caja.')).toHaveCount(0)
+      api.aPagar = [422, 'TOPE_EXCEDIDO', 'Este monto no se puede pagar en línea. Por favor paga en la caja.']
+      await page.reload()
+      await expect(debes.getByText('Este monto no se puede pagar en línea. Por favor paga en la caja.')).toBeVisible()
+      await expect(debes.getByRole('link', { name: /en línea/ })).toHaveCount(0)
+    })
+
+    test('Pagar: desglose «Debes» + «Lo del mes», casilla obligatoria y a Openpay en la misma pestaña con Idempotency-Key y los términos', async ({ page }) => {
       const openpay = await simularOpenpay(page)
       await page.goto('/residente/pagar')
       await expect(page.getByRole('heading', { level: 1, name: 'Pagar en línea' })).toBeVisible()
       const desglose = page.getByRole('region', { name: 'Lo que pagas' })
-      await expect(desglose).toContainText('TAG 0002 7781 · Honda Fit')
-      await expect(desglose).toContainText('Mensualidad oct, nov y dic 2026 · 3 × $300.00')
+      await expect(desglose).toContainText('4 mensualidades · 2 TAGs')
+      const debe = desglose.getByRole('list', { name: 'Debes', exact: true })
+      await expect(debe.getByRole('listitem')).toHaveCount(1)
+      await expect(debe).toContainText('TAG 0002 7781 · Honda Fit')
+      await expect(debe).toContainText('Mensualidad oct y nov 2026 · 2 × $300.00')
+      const porVencer = desglose.getByRole('list', { name: 'Lo del mes · a más tardar el 25 dic' })
+      await expect(porVencer.getByRole('listitem')).toHaveCount(2)
+      await expect(porVencer).toContainText('TAG 0004 2210 · Chevrolet Aveo')
       await expect(desglose).toContainText('Total a pagar$1,200.00')
+      expect(api.llamadas.some((l) => l.ruta === '/pagos/a-pagar')).toBe(true)
       await expect(desglose).toContainText('Anualidades y pagos parciales, en la caja.')
 
       // Casilla desmarcada al llegar y botón deshabilitado sin mensaje de error; las 3 ligas abren en otra pestaña.
@@ -81,7 +121,7 @@ for (const m of MEDIDAS) {
       expect(openpay).toEqual([URL_OPENPAY])
       expect(api.llavesDePago).toHaveLength(1)
       expect(api.llavesDePago[0]).toMatch(/^[0-9a-f-]{36}$/)
-      expect(api.llamadas.find((l) => l.ruta === '/pagos')?.cuerpo).toEqual({})
+      expect(api.llamadas.find((l) => l.ruta === '/pagos')?.cuerpo).toEqual({ terminos: { version: '2026-12-19' } })
       expect(api.cuerposDeMas).toEqual([])
     })
 
@@ -111,6 +151,71 @@ for (const m of MEDIDAS) {
       expect(openpay).toEqual([])
       await botonPagar(page).click()
       await expect(page).toHaveURL(URL_OPENPAY)
+    })
+
+    test('pago en curso: «Continuar con tu pago de $X» con su total congelado, de Inicio a Openpay sin reconfirmar', async ({ page }) => {
+      const openpay = await simularOpenpay(page)
+      api.pagosEnLinea = true
+      api.aPagar = { variante: null, periodo: '2026-12', renglones: [], subtotalCentavos: 0, ivaCentavos: 0, totalCentavos: 0, pagoEnCurso: { id: PAGO_ID, totalCentavos: 90000, expiraEn: '2026-12-20T01:10:00.000Z' } }
+      api.pagar = { totalCentavos: 90000 }
+      await page.reload()
+      await page.getByRole('region', { name: 'Lo que debes' }).getByRole('link', { name: 'Continuar con tu pago de $900.00' }).click()
+      const enCurso = page.getByRole('region', { name: 'Pago en curso' })
+      await expect(enCurso.getByRole('heading', { name: 'Tienes un pago en curso de $900.00 (vence 19:10)' })).toBeVisible()
+      await expect(enCurso.getByRole('link', { name: 'Ver estado del pago' })).toHaveAttribute('href', `/residente/pagos/${PAGO_ID}`)
+      await expect(page.getByRole('region', { name: 'Lo que pagas' })).toHaveCount(0)
+      await revisarPantalla(page, `pagar-en-curso-${m.nombre}`)
+      const continuar = page.getByRole('button', { name: 'Continuar con tu pago de $900.00' })
+      await expect(continuar).toBeDisabled()
+      await casilla(page).check()
+      await continuar.click()
+      await expect(page).toHaveURL(URL_OPENPAY)
+      expect(openpay).toEqual([URL_OPENPAY])
+      // El POST lleva llave nueva y los términos; la API devuelve ese mismo pago.
+      expect(api.llavesDePago).toHaveLength(1)
+      expect(api.llamadas.find((l) => l.ruta === '/pagos')?.cuerpo).toEqual({ terminos: { version: '2026-12-19' } })
+    })
+
+    test('pago en curso sin url (todavía creando): «Continuar» va al regreso de ese pago', async ({ page }) => {
+      api.aPagar = { variante: null, periodo: '2026-12', renglones: [], subtotalCentavos: 0, ivaCentavos: 0, totalCentavos: 0, pagoEnCurso: { id: PAGO_ID, totalCentavos: 90000, expiraEn: '2026-12-20T01:10:00.000Z' } }
+      api.pagar = { totalCentavos: 90000, url: null }
+      api.estadosDelPago = ['creando']
+      await page.goto('/residente/pagar')
+      await casilla(page).check()
+      await page.getByRole('button', { name: 'Continuar con tu pago de $900.00' }).click()
+      await expect(page).toHaveURL(`/residente/pagos/${PAGO_ID}`)
+      await expect(page.getByRole('heading', { level: 1, name: 'Preparando tu pago…' })).toBeVisible()
+    })
+
+    test('vista previa con 422: tope («paga en la caja») o nada que pagar, sin casilla ni «Ir a pagar»', async ({ page }) => {
+      api.aPagar = [422, 'TOPE_EXCEDIDO', 'Este monto no se puede pagar en línea. Por favor paga en la caja.']
+      await page.goto('/residente/pagar')
+      await expect(page.getByRole('status').filter({ hasText: 'Este pago no se puede hacer en línea.' })).toContainText('Por favor paga en la caja.')
+      await expect(casilla(page)).toHaveCount(0)
+      await expect(botonPagar(page)).toHaveCount(0)
+      api.aPagar = [422, 'NADA_QUE_PAGAR', 'No tienes nada que pagar en este momento.']
+      await page.reload()
+      await expect(page.getByRole('status').filter({ hasText: 'No tienes nada que pagar en este momento.' })).toBeVisible()
+      await expect(botonPagar(page)).toHaveCount(0)
+      expect(api.llamadas.filter((l) => l.ruta === '/pagos')).toHaveLength(0)
+    })
+
+    test('409 TERMINOS_DESACTUALIZADOS: «Los términos cambiaron», recarga y no va a Openpay', async ({ page }) => {
+      const openpay = await simularOpenpay(page)
+      api.terminosVigentes = '2027-01-15'
+      await page.goto('/residente/pagar')
+      await casilla(page).check()
+      await botonPagar(page).click()
+      const aviso = page.getByRole('region', { name: 'Confirma y paga' }).getByRole('status')
+      await expect(aviso).toContainText('Los términos cambiaron.')
+      await expect(aviso).toContainText('Recarga la página para leer los nuevos y aceptarlos.')
+      await expect(botonPagar(page)).toBeDisabled()
+      // 409 que no es compuerta: no saca de la pantalla.
+      await expect(page).toHaveURL(/\/residente\/pagar$/)
+      expect(openpay).toEqual([])
+      await aviso.getByRole('button', { name: 'Recargar' }).click()
+      await expect(casilla(page)).not.toBeChecked()
+      await expect(page.getByRole('heading', { level: 1, name: 'Pagar en línea' })).toBeVisible()
     })
 
     test('bloqueos: 429, tope, pago en curso y no disponible dejan «Ir a pagar» deshabilitado con su aviso', async ({ page }) => {
@@ -146,6 +251,13 @@ for (const m of MEDIDAS) {
       await expect(page.getByRole('heading', { level: 1, name: 'Pago aplicado' })).toBeVisible({ timeout: 6_000 })
       await expect(page.getByRole('heading', { level: 1, name: 'Pago aplicado' })).toBeFocused()
       await expect(page.getByText('$1,200.00')).toBeVisible()
+      // Frame 05: folio y fecha del ticket, los meses y cada TAG con hasta cuándo quedó.
+      const datos = page.locator('dl')
+      await expect(datos).toContainText('Ticket1342 · 18 dic 2026, 18:42')
+      await expect(datos).toContainText('Pagasteoct, nov y dic 2026 · 2 TAGs')
+      await expect(datos).toContainText('0002 7781')
+      await expect(datos).toContainText('0004 2210')
+      await expect(datos.getByText('pagado hasta dic 2026')).toHaveCount(2)
       await revisarPantalla(page, `regreso-aplicado-${m.nombre}`)
       const consultas = api.llamadas.filter((l) => l.ruta === `/pagos/${PAGO_ID}`).length
       // Sin redirección automática: sigue aquí y deja de consultar.
@@ -174,15 +286,20 @@ for (const m of MEDIDAS) {
       const casos = [
         ['expirado', 'El intento de pago venció', 'No se hizo ningún cargo.'],
         ['por_reembolsar', 'Estamos devolviendo tu pago', 'En proceso.'],
-        ['reembolsado', 'Te devolvimos tu pago', 'Tu banco la refleja en 1 a 3 días hábiles'],
+        ['reembolsado', 'Te devolvimos tu pago', '18 dic 2026, 18:42 · tu banco la refleja en 1 a 3 días hábiles'],
       ] as const
+      api.pagar = { motivo: 'MES_YA_PAGADO' }
       for (const [estado, titulo, texto] of casos) {
         api.estadosDelPago = [estado]
         await page.goto(`/residente/pagos/${PAGO_ID}`)
         await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible()
         await expect(page.getByText(texto)).toBeVisible()
         await expect(page.getByRole('link', { name: 'Ir a Inicio' })).toBeVisible()
-        if (estado !== 'expirado') await expect(page.getByRole('link', { name: 'Intentar otra vez' })).toHaveCount(0)
+        if (estado !== 'expirado') {
+          await expect(page.getByRole('link', { name: 'Intentar otra vez' })).toHaveCount(0)
+          // Frame 07: el motivo legible a partir del código de la API.
+          await expect(page.getByText('Openpay cobró tu pago, pero ya no aplicaba: oct, nov y dic 2026 ya se pagaron en la caja.')).toBeVisible()
+        }
         await revisarPantalla(page, `regreso-${estado}-${m.nombre}`)
       }
     })

@@ -1,15 +1,19 @@
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
+import CreditCardIcon from '@mui/icons-material/CreditCard'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { EstadoAdministrativo, EstadoCobranza } from '../../componentes/Indicadores'
 import { suspendidoVigente } from '../../lib/estadoCobranza'
 import { formatoFechaConDia, formatoMoneda } from '../../lib/formato'
 import { cobranza } from '../../tema/tokens'
-import { RUTA_BASE } from '../Shell'
-import { AvisoCaja, Monto, Mono, soloLector, Subtitulo, Tarjeta, textoSutil } from '../piezas'
+import { RUTA_BASE, RUTA_PAGAR } from '../Shell'
+import { AvisoCaja, Esqueleto, Hueso, Monto, Mono, soloLector, Subtitulo, Tarjeta, textoSutil } from '../piezas'
 import { avisoDePago, fraseDelTag, mesesDelConcepto, numeroDeTag, type ConceptoAdeudo, type TagResidente } from '../textos'
 import type { components } from '../../api/tipos'
+import type { OfertaDeInicio } from '../pagos/pago'
 
 export type Adeudo = components['schemas']['AdeudoResidenteDto']
 
@@ -44,15 +48,19 @@ function resumen(a: Adeudo): string {
 
 const fila = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', columnGap: 3, rowGap: 0.5, py: 2.5, borderBottom: 1, borderColor: 'hairline' } as const
 
-/** "Lo que debes hoy" (12, 13 y 22): total, "acércate a la caja" y desglose por TAG o por casa. */
-export function LoQueDebes({ adeudo, tags, variante }: { adeudo: Adeudo; tags: TagResidente[]; variante: 'xs' | 'sm' | 'md' }) {
+/**
+ * "Lo que debes hoy" (12, 13 y 22; 020-f2 frame 01): total, cómo pagar (`pagar`: el botón «Pagar $X en línea» o el bloque de la caja,
+ * lo decide Inicio) y desglose por TAG o por casa.
+ */
+export function LoQueDebes({ adeudo, tags, variante, pagar }: { adeudo: Adeudo; tags: TagResidente[]; variante: 'xs' | 'sm' | 'md'; pagar: ReactNode }) {
   const debe = adeudo.totalCentavos > 0
   const total = (
     <Box>
       <Subtitulo>Lo que debes hoy</Subtitulo>
       <Monto sx={{ display: 'block', fontSize: 32, lineHeight: 1.1, my: 1, color: debe ? 'text.primary' : VERDE }}>{formatoMoneda(adeudo.totalCentavos)}</Monto>
       <Box sx={textoSutil}>{debe ? resumen(adeudo) : 'Estás al corriente.'}</Box>
-      {debe && <AvisoCaja sx={{ mt: 3 }} />}
+      {/* `ComoPagar` puede no pintar nada: sin margen de sobra. */}
+      <Box sx={{ mt: 3, '&:empty': { display: 'none' } }}>{pagar}</Box>
     </Box>
   )
   const desglose = debe && (
@@ -84,6 +92,40 @@ export function LoQueDebes({ adeudo, tags, variante }: { adeudo: Adeudo; tags: T
       </Box>
     </Tarjeta>
   )
+}
+
+/**
+ * Cómo pagar, en «Lo que debes hoy» (020-f2, frame 01). `oferta` nula: la privada no tiene el pago en línea (el bloque de la caja, si
+ * debe). Con el botón, el monto es el de la API y lleva a Pagar (la API y Openpay se tocan solo con «Ir a pagar»).
+ */
+export function ComoPagar({ oferta, debe }: { oferta: OfertaDeInicio | null; debe: boolean }) {
+  if (oferta === null) return debe ? <AvisoCaja /> : null
+  switch (oferta.tipo) {
+    case 'boton':
+      return (
+        <Box sx={{ display: 'grid', gap: 1.5 }}>
+          <Button component={Link} to={RUTA_PAGAR} variant="contained" size="large" fullWidth startIcon={<CreditCardIcon />} sx={{ minHeight: 48 }}>
+            Pagar {formatoMoneda(oferta.totalCentavos)} en línea
+          </Button>
+          <Box sx={{ ...textoSutil, textAlign: 'center' }}>Con tarjeta, sin comisión. También puedes pagar en la caja.</Box>
+        </Box>
+      )
+    case 'continuar':
+      return (
+        <Box sx={{ display: 'grid', gap: 1.5 }}>
+          <Button component={Link} to={RUTA_PAGAR} variant="contained" size="large" fullWidth startIcon={<CreditCardIcon />} sx={{ minHeight: 48 }}>
+            Continuar con tu pago de {formatoMoneda(oferta.totalCentavos)}
+          </Button>
+          <Box sx={{ ...textoSutil, textAlign: 'center' }}>Ya empezaste este pago en línea. No se cobra dos veces.</Box>
+        </Box>
+      )
+    case 'caja':
+      return debe || oferta.texto ? <AvisoCaja texto={oferta.texto} /> : null
+    case 'nada':
+      return null
+    case 'esperando':
+      return <Esqueleto><Hueso ancho="100%" alto={48} /></Esqueleto>
+  }
 }
 
 /** Estatus de la casa en una privada que cobra por casa (13). Solo sale si la casa debe. */

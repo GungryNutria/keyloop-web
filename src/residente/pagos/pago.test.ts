@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
-import { CONSULTA_CADA_MS, CONSULTA_HASTA_MS, desenlace, errorDelPagar, esUrlDeOpenpay, siguienteConsulta, siguienteTrasCrear, type EstadoPago } from './pago'
+import {
+  CONSULTA_CADA_MS, CONSULTA_HASTA_MS, desenlace, errorDelPagar, esUrlDeOpenpay, gruposAPagar, mesesDelPago, motivoDeDevolucion, ofertaDeInicio, resumenAPagar,
+  resumenDelPago, siguienteConsulta, siguienteTrasCrear, type ConceptoPago, type EstadoPago, type RenglonAPagar,
+} from './pago'
 
 const error = (estado: number, codigo: string, mensaje = 'Mensaje de la API.', detalles?: Record<string, unknown>) => new ErrorDeApi(estado, { codigo, mensaje, detalles })
 
@@ -77,6 +80,12 @@ describe('errorDelPagar', () => {
     }
   })
 
+  it('409 TERMINOS_DESACTUALIZADOS: bloqueo «Los términos cambiaron» con recargar (no es una compuerta ni se reintenta)', () => {
+    expect(errorDelPagar(error(409, 'TERMINOS_DESACTUALIZADOS'))).toEqual({
+      tipo: 'bloqueo', titulo: 'Los términos cambiaron.', texto: 'Recarga la página para leer los nuevos y aceptarlos.', recargar: true,
+    })
+  })
+
   it('NADA_QUE_PAGAR recarga; 502 y la red se pueden reintentar', () => {
     expect(errorDelPagar(error(422, 'NADA_QUE_PAGAR', 'No tienes nada que pagar.')).tipo).toBe('nada')
     expect(errorDelPagar(error(502, 'PASARELA_FALLO', 'No pudimos iniciar el pago.'))).toEqual({ tipo: 'error', texto: 'No pudimos iniciar el pago.' })
@@ -99,5 +108,76 @@ describe('siguienteTrasCrear', () => {
 
   it('si el total congelado no es el que vio, pide confirmar el nuevo antes de navegar', () => {
     expect(siguienteTrasCrear(pago, 90000)).toEqual({ a: 'reconfirmar', totalCentavos: 120000 })
+  })
+})
+
+describe('ofertaDeInicio (frame 01)', () => {
+  it('con la vista previa, el botón con el total de la API; en cero, nada', () => {
+    expect(ofertaDeInicio({ data: { totalCentavos: 120000, pagoEnCurso: null }, isPending: false })).toEqual({ tipo: 'boton', totalCentavos: 120000 })
+    expect(ofertaDeInicio({ data: { totalCentavos: 0, pagoEnCurso: null }, isPending: false })).toEqual({ tipo: 'nada' })
+  })
+
+  it('con un pago en curso, «continuar» con SU total congelado (la vista previa trae 0), no el botón ni «nada»', () => {
+    const pagoEnCurso = { id: 'p1', totalCentavos: 90000, expiraEn: '2026-12-20T07:00:00.000Z' }
+    expect(ofertaDeInicio({ data: { totalCentavos: 0, pagoEnCurso }, isPending: false })).toEqual({ tipo: 'continuar', totalCentavos: 90000 })
+  })
+
+  it('NADA_QUE_PAGAR: sin botón ni bloque; TOPE_EXCEDIDO y no disponible: la caja con el mensaje de la API', () => {
+    expect(ofertaDeInicio({ error: error(422, 'NADA_QUE_PAGAR'), isPending: false })).toEqual({ tipo: 'nada' })
+    expect(ofertaDeInicio({ error: error(422, 'TOPE_EXCEDIDO', 'Por favor paga en la caja.'), isPending: false })).toEqual({ tipo: 'caja', texto: 'Por favor paga en la caja.' })
+    expect(ofertaDeInicio({ error: error(422, 'PAGO_EN_LINEA_NO_DISPONIBLE', 'Puedes pagar en la caja.'), isPending: false })).toEqual({ tipo: 'caja', texto: 'Puedes pagar en la caja.' })
+  })
+
+  it('otro error (servidor o red): la caja de siempre, sin el mensaje técnico; cargando: esperando', () => {
+    expect(ofertaDeInicio({ error: error(500, 'ERROR', 'Falló.'), isPending: false })).toEqual({ tipo: 'caja', texto: null })
+    expect(ofertaDeInicio({ error: new Error('x'), isPending: false })).toEqual({ tipo: 'caja', texto: null })
+    expect(ofertaDeInicio({ isPending: true })).toEqual({ tipo: 'esperando' })
+  })
+})
+
+const renglon = (situacion: RenglonAPagar['situacion'], tagId: string, meses: number, fechaLimite: string | null): RenglonAPagar => ({
+  tipo: 'mensual', situacion, estadoCobranza: 'MOROSO', tagId, numero: '00027781', unidad: null, desdeMes: '2026-12', hastaMes: '2026-12', meses,
+  precioUnitarioCentavos: 30000, importeCentavos: 30000 * meses, fechaLimite,
+})
+
+describe('gruposAPagar y resumenAPagar (frame 02)', () => {
+  it('«Debes» primero y «Lo del mes» (lo por vencer) con su fecha límite; un grupo vacío no sale', () => {
+    const g = gruposAPagar([renglon('por_vencer', 't1', 1, '2026-12-25'), renglon('debe', 't1', 2, null), renglon('por_vencer', 't2', 1, '2026-12-25')])
+    expect(g.map((x) => [x.titulo, x.renglones.length])).toEqual([['Debes', 1], ['Lo del mes · a más tardar el 25 dic', 2]])
+    expect(gruposAPagar([renglon('por_vencer', 't1', 1, null)]).map((x) => x.titulo)).toEqual(['Lo del mes'])
+    expect(gruposAPagar([renglon('debe', 't1', 1, '2026-12-20')]).map((x) => x.titulo)).toEqual(['Debes'])
+  })
+
+  it('cuenta mensualidades y TAGs distintos (el que debe y además vence cuenta una vez) y la cuota de la casa', () => {
+    expect(resumenAPagar([renglon('debe', 't1', 2, null), renglon('por_vencer', 't1', 1, null), renglon('por_vencer', 't2', 1, null)])).toBe('4 mensualidades · 2 TAGs')
+    expect(resumenAPagar([{ tipo: 'cuota_unidad', tagId: null, meses: 1 }])).toBe('1 mensualidad · cuota de la casa')
+  })
+})
+
+const concepto = (desdeMes: string, hastaMes: string, tagId: string | null = 't1'): ConceptoPago => ({
+  tipo: tagId ? 'mensual' : 'cuota_unidad', tagId, numero: tagId ? '00027781' : null, unidad: tagId ? null : 'CN-031', desdeMes, hastaMes, meses: 1,
+})
+
+describe('el regreso: lo que pagaste y por qué se devolvió (frames 05 y 07)', () => {
+  it('los meses van del primero al último de todos los conceptos', () => {
+    expect(mesesDelPago([concepto('2026-12', '2026-12', 't2'), concepto('2026-10', '2026-12')])).toBe('oct, nov y dic 2026')
+    expect(mesesDelPago([])).toBeNull()
+    expect(resumenDelPago([concepto('2026-10', '2026-12'), concepto('2026-12', '2026-12', 't2')])).toBe('oct, nov y dic 2026 · 2 TAGs')
+    expect(resumenDelPago([concepto('2026-12', '2026-12', null)])).toBe('dic 2026 · cuota de la casa')
+  })
+
+  it('cada código de motivoLegible de keyloop-api tiene su frase en español; el desconocido no se inventa', () => {
+    const c = [concepto('2026-10', '2026-12')]
+    expect(motivoDeDevolucion('MES_YA_PAGADO', c)).toBe('oct, nov y dic 2026 ya se pagaron en la caja')
+    expect(motivoDeDevolucion('MES_YA_PAGADO', [])).toBe('esos meses ya se pagaron en la caja')
+    expect(motivoDeDevolucion('TOTAL_CAMBIO', c)).toBe('cambió el precio mientras pagabas')
+    expect(motivoDeDevolucion('TAG_SUSPENDIDO', c)).toBe('un TAG se suspendió')
+    expect(motivoDeDevolucion('CASA_SUSPENDIDA', c)).toBe('un TAG se suspendió')
+    expect(motivoDeDevolucion('TITULAR_EN_BAJA', c)).toBe('tu cuenta cambió en la caja')
+    expect(motivoDeDevolucion('MODALIDAD_CAMBIO', c)).toBe('tu cuenta cambió en la caja')
+    expect(motivoDeDevolucion('MONTO_DISTINTO', c)).toBe('el monto no coincidió')
+    expect(motivoDeDevolucion('CARGO_DISTINTO', c)).toBe('el monto no coincidió')
+    expect(motivoDeDevolucion('REEMBOLSADO_FUERA', c)).toBe('el cargo ya se había devuelto')
+    for (const m of ['OTRO', 'PAGO_RECHAZADO', 'SIN_CARGO', 'PAGO_YA_NO_APLICA:MES_YA_PAGADO', null]) expect(motivoDeDevolucion(m, c), String(m)).toBeNull()
   })
 })
