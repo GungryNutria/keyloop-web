@@ -12,6 +12,7 @@ export type AlertaPago = components['schemas']['AlertaPagoDto']
 export type EstadoPago = PagoPanel['estado']
 export type TipoAlerta = AlertaPago['tipo']
 export type Barrido = ListaPagos['barrido']
+export type DevolucionPago = PagoPanel['devoluciones'][number]
 
 export const RUTA_PAGOS_EN_LINEA = '/pagos-en-linea'
 
@@ -150,8 +151,63 @@ function desenlaceDeContracargo(variante: string | null): 'aceptado' | 'rechazad
   return 'abierto'
 }
 
-/** Título de la alerta; el reembolso parcial se dice aparte del reembolsado fuera del sistema. */
-export const tituloDeAlerta = (a: AlertaPago): string => (esParcial(a) ? 'Reembolso parcial' : TITULO_ALERTA[a.tipo])
+/**
+ * T-0 019: la devolución por suspensión de la que viene una alerta, por `detalle.devolucionId` o por la variante `devolucion:<id>`
+ * (`REEMBOLSADO_FUERA` y `SIN_CONCILIAR`); `null` si la alerta es del pago. Si la lista del pago no la trae, sale del detalle.
+ */
+export function devolucionDeAlerta(a: AlertaPago, p: PagoPanel): { id: string; montoCentavos: number | null; devolucion: DevolucionPago | null } | null {
+  const id = texto(a.detalle, 'devolucionId') ?? (a.variante?.startsWith('devolucion:') ? a.variante.slice('devolucion:'.length) : null)
+  if (!id) return null
+  const devolucion = p.devoluciones.find((d) => d.id === id) ?? null
+  return { id, montoCentavos: devolucion?.montoCentavos ?? numero(a.detalle, 'montoCentavos'), devolucion }
+}
+
+/** Título de la alerta; el reembolso parcial se dice aparte del reembolsado fuera del sistema, y las de una devolución, como tales. */
+export function tituloDeAlerta(a: AlertaPago, p?: PagoPanel): string {
+  const dev = p ? devolucionDeAlerta(a, p) : null
+  if (dev) {
+    if (a.tipo === 'SIN_CONCILIAR') return 'Devolución sin conciliar'
+    if (a.tipo === 'REEMBOLSO_FALLIDO' && dev.devolucion?.estado !== 'retenida') return 'Devolución fallida'
+    if (a.tipo === 'REEMBOLSO_FALLIDO' || a.tipo === 'REEMBOLSADO_FUERA') return 'Devolución retenida'
+  }
+  return esParcial(a) ? 'Reembolso parcial' : TITULO_ALERTA[a.tipo]
+}
+
+/** «$300.00» de una devolución, o vacío si no se sabe el monto. */
+const cuantoDe = (m: number | null) => (m !== null ? formatoMoneda(m) : '')
+/** «19 dic» de un instante, en la zona de la privada. */
+const diaSinAnio = (iso: string) => formatoFechaHora(iso).split(', ')[0]!.replace(/ \d{4}$/, '')
+
+/** Qué hacer con una alerta de una devolución por suspensión (frame 06); `null` si la alerta no es de una devolución. */
+function queHacerConDevolucion(a: AlertaPago, p: PagoPanel): string | null {
+  const dev = devolucionDeAlerta(a, p)
+  if (!dev || a.tipo === 'CONTRACARGO') return null
+  const monto = cuantoDe(dev.montoCentavos)
+  const de = monto ? `de ${monto} ` : ''
+  const fecha = dev.devolucion ? ` del ${diaSinAnio(dev.devolucion.creadaEn)}` : ''
+  const fuera = 'se resuelve fuera (desde el panel de Openpay o con el residente), nunca en efectivo. Después, resuelve la alerta con lo que se hizo.'
+  switch (a.tipo) {
+    case 'SIN_CONCILIAR':
+      return `La devolución ${de}por suspensión lleva más de 48 h pendiente. Búscala en Openpay con el cargo; si ya salió, el sistema la marca sola en la siguiente revisión.`
+    case 'REEMBOLSO_FALLIDO': {
+      if (dev.devolucion?.estado === 'retenida') {
+        return `Openpay no aceptó una segunda devolución parcial sobre este cobro (${monto || 'la devolución'} por la suspensión${fecha}). El sistema ya no la intenta: ${fuera}`
+      }
+      const n = numero(a.detalle, 'intentos') ?? dev.devolucion?.intentos ?? 0
+      const error = texto(a.detalle, 'error') ?? dev.devolucion?.error ?? ''
+      const porque = /4001/.test(error) ? 'Openpay sin saldo suficiente (4001)' : 'Openpay no aceptó la devolución'
+      return `${plural(n, 'intento', 'intentos')} de devolver ${monto || 'la devolución'} por la suspensión: ${porque}. Se reintenta sola, cada vez más espaciado; si sigue, revisa el saldo en Openpay.`
+    }
+    case 'REEMBOLSADO_FUERA':
+      return `Openpay muestra una devolución de este cobro que no hizo el sistema, así que la devolución ${de}por la suspensión${fecha} quedó retenida: ${fuera}`
+    default:
+      return null
+  }
+}
+
+/** Lo retenido por contracargo de las devoluciones de un pago, para decirlo en la alerta «Contracargo». */
+const retenidoPorContracargo = (p: PagoPanel): number =>
+  p.devoluciones.filter((d) => d.estado === 'retenida' && d.motivo === 'CONTRACARGO').reduce((t, d) => t + d.montoCentavos, 0)
 
 export const TITULO_ALERTA: Record<TipoAlerta, string> = {
   MONTO_DISTINTO: 'Monto distinto',
@@ -166,6 +222,8 @@ export const TITULO_ALERTA: Record<TipoAlerta, string> = {
 
 /** Qué pasó y qué hacer con cada tipo de alerta (frame 12: «Cada alerta dice qué hacer»). */
 export function queHacer(a: AlertaPago, p: PagoPanel): string {
+  const deDevolucion = queHacerConDevolucion(a, p)
+  if (deDevolucion) return deDevolucion
   switch (a.tipo) {
     case 'MONTO_DISTINTO': {
       const cobrado = numero(a.detalle, 'cobradoCentavos')
@@ -199,6 +257,11 @@ export function queHacer(a: AlertaPago, p: PagoPanel): string {
           : `El banco le dio la razón al tarjetahabiente (${fecha}): el dinero ya regresó a su tarjeta, no hace falta devolverlo.`
       }
       if (desenlace === 'rechazado') return `El banco rechazó el contracargo (${fecha}): el cobro se queda. Confírmalo en Openpay y resuelve la alerta.`
+      // T-0 019 (frame 06): con una devolución por suspensión retenida, el contracargo lo dice; ya no hay ticket que anular por ese monto.
+      const retenido = retenidoPorContracargo(p)
+      if (retenido > 0) {
+        return `El banco abrió un contracargo el ${diaSinAnio(a.creadaEn)}. La devolución por suspensión de ${formatoMoneda(retenido)} quedó retenida: el sistema no la manda mientras haya contracargo. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, el dinero ya regresó a su tarjeta.`
+      }
       return `El banco abrió un contracargo el ${fecha}. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, pide la anulación del ticket.`
     }
     case 'SIN_CONCILIAR':

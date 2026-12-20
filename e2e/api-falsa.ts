@@ -237,6 +237,8 @@ export interface SuspensionFalsa {
   resueltaPor: PersonaRef | null
   motivoRechazo: string | null
   reembolso: components['schemas']['ReembolsoSolicitudDto'] | null
+  /** T-0 019: las devoluciones a la tarjeta que creó la aprobación (o que un spec siembra ya resueltas). */
+  devolucionesEnLinea?: components['schemas']['DevolucionEnLineaSolicitudDto'][]
 }
 
 export class ApiFalsa {
@@ -1024,10 +1026,10 @@ export class ApiFalsa {
 
   private solicitudDeSuspension(x: SuspensionFalsa) {
     const p = this.persona!
-    const sugerido = x.estado === 'pendiente' ? this.sugeridos[x.tagId] ?? { desde: null, hasta: null, meses: 0, mesesSinTicket: 0, centavos: 0, desglose: [] } : null
+    const sugerido = x.estado === 'pendiente' ? this.sugeridos[x.tagId] ?? { desde: null, hasta: null, meses: 0, mesesSinTicket: 0, centavos: 0, cajaCentavos: 0, enLineaCentavos: 0, desglose: [] } : null
     return {
       id: x.id, tipo: 'suspension', estado: x.estado, ticketId: null, ticketFolio: null, ticketEstado: null, tagId: x.tagId, tagNumero: x.tagNumero, montoCentavos: null,
-      descuento: null, gasto: null, cierreAjuste: null, reembolso: x.reembolso, motivo: x.motivo, solicitadaPor: x.por, resueltaPor: x.resueltaPor,
+      descuento: null, gasto: null, cierreAjuste: null, reembolso: x.reembolso, devolucionesEnLinea: x.devolucionesEnLinea ?? [], motivo: x.motivo, solicitadaPor: x.por, resueltaPor: x.resueltaPor,
       resueltaEn: x.resueltaPor ? `${this.hoyPrivada}T22:10:00.000Z` : null, motivoRechazo: x.motivoRechazo, creadaEn: x.en, regresos: [],
       autorizable: p.rol !== 'cajero' && p.id !== x.por.id,
       suspension: {
@@ -1074,7 +1076,7 @@ export class ApiFalsa {
       const x = this.suspensiones.find((s) => s.id === resolver[1] && s.estado === 'pendiente')
       if (!x) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
       if (p.rol === 'cajero' || p.id === x.por.id) return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
-      const b = (req.postDataJSON() ?? {}) as { motivo?: string; reembolso?: { montoCentavos: number; metodo?: 'efectivo' | 'transferencia'; sugeridoCentavos: number } }
+      const b = (req.postDataJSON() ?? {}) as { motivo?: string; reembolso?: { montoCentavos: number; metodo?: 'efectivo' | 'transferencia'; sugeridoCentavos: number; enLineaCentavos?: number } }
       if (resolver[2] === 'rechazar') {
         if (!b.motivo?.trim()) return this.json(ruta, 422, { codigo: 'MOTIVO_REQUERIDO', mensaje: 'Escribe el motivo del rechazo.' })
         Object.assign(x, { estado: 'rechazada', resueltaPor: yo, motivoRechazo: b.motivo.trim() })
@@ -1087,8 +1089,13 @@ export class ApiFalsa {
       // Como `decidirReembolso` (core/reembolso.ts): sin decisión con sugerido > 0 es 422; el sugerido declarado debe coincidir.
       if (!r) { if (sugerido > 0) return this.json(ruta, 422, { codigo: 'REEMBOLSO_REQUERIDO', mensaje: 'Decide el reembolso: el monto a devolver, o 0 para aprobar sin reembolso.' }) }
       else {
+        // T-0 019: `montoCentavos` es la parte de caja; `enLineaCentavos`, la que vuelve a la tarjeta (obligatoria si hay sugerido en línea).
+        const caja = sug?.cajaCentavos ?? 0
+        const enLinea = sug?.enLineaCentavos ?? 0
         if (r.sugeridoCentavos !== sugerido) return this.json(ruta, 409, { codigo: 'SUGERIDO_CAMBIO', mensaje: 'El reembolso sugerido cambió mientras revisabas. Revisa el nuevo antes de aprobar.', detalles: { sugeridoCentavos: sugerido } })
-        if (r.montoCentavos > sugerido) return this.json(ruta, 422, { codigo: 'REEMBOLSO_EXCEDE', mensaje: 'El reembolso no puede pasar del sugerido.' })
+        if (r.enLineaCentavos === undefined && enLinea > 0) return this.json(ruta, 422, { codigo: 'REEMBOLSO_REQUERIDO', mensaje: 'Decide la parte pagada en línea: el monto que vuelve a la tarjeta, o 0 para no devolverla.' })
+        if (r.montoCentavos > caja) return this.json(ruta, 422, { codigo: 'REEMBOLSO_EXCEDE', mensaje: 'El reembolso no puede pasar del sugerido.', detalles: { maximoCentavos: caja } })
+        if ((r.enLineaCentavos ?? 0) > enLinea) return this.json(ruta, 422, { codigo: 'REEMBOLSO_EXCEDE', mensaje: 'La devolución a la tarjeta no puede pasar de lo sugerido en línea.', detalles: { parte: 'en_linea', maximoCentavos: enLinea } })
         if (r.montoCentavos > 0 && !r.metodo) return this.json(ruta, 422, { codigo: 'METODO_REQUERIDO', mensaje: 'Elige cómo se devuelve: efectivo o transferencia.' })
         if (r.montoCentavos > 0 && this.cierres.some((c) => c.fecha === this.hoyPrivada)) return this.json(ruta, 409, { codigo: 'DIA_CERRADO', mensaje: 'La caja de este día ya se cerró: no se puede registrar el reembolso.' })
       }
@@ -1097,12 +1104,27 @@ export class ApiFalsa {
       Object.assign(x, { estado: 'aprobada', resueltaPor: yo })
       if (r && r.montoCentavos > 0 && sug) {
         const en = `${this.hoyPrivada}T22:10:00.000Z`
-        x.reembolso = { id: `re-${x.id}`, montoCentavos: r.montoCentavos, sugeridoCentavos: sugerido, metodo: r.metodo!, ticketIds: sug.desglose.map((d) => d.ticketId), desde: sug.desde!, hasta: sug.hasta!, meses: sug.meses, en }
+        x.reembolso = { id: `re-${x.id}`, montoCentavos: r.montoCentavos, sugeridoCentavos: sugerido, metodo: r.metodo!, ticketIds: sug.desglose.filter((d) => d.metodo !== 'en_linea').map((d) => d.ticketId), desde: sug.desde!, hasta: sug.hasta!, meses: sug.meses, en }
         this.reembolsos.push({
           id: `re-${x.id}`, dia: this.hoyPrivada, en, hora: '16:10', concepto: `Suspensión del TAG ${x.tagNumero}`, titularNombre: x.titularNombre, autorizoPor: yo,
-          metodo: r.metodo!, montoCentavos: r.montoCentavos, ticketFolios: sug.desglose.map((d) => d.folio).filter((n): n is number => n !== null),
+          metodo: r.metodo!, montoCentavos: r.montoCentavos, ticketFolios: sug.desglose.filter((d) => d.metodo !== 'en_linea').map((d) => d.folio).filter((n): n is number => n !== null),
         })
       }
+      // T-0 019: la parte en línea se reparte LIFO por mes entre los cargos, cada uno hasta lo suyo; queda `pendiente`.
+      let falta = r?.enLineaCentavos ?? 0
+      const porTicket = new Map<string, { folio: number | null; monto: number }>()
+      for (const d of [...(sug?.desglose ?? [])].filter((d) => d.metodo === 'en_linea' && !d.retenido).sort((a, b) => b.hasta.localeCompare(a.hasta))) {
+        const toma = Math.min(d.subtotalCentavos, falta)
+        if (toma <= 0) break
+        falta -= toma
+        const t = porTicket.get(d.ticketId) ?? { folio: d.folio, monto: 0 }
+        t.monto += toma
+        porTicket.set(d.ticketId, t)
+      }
+      x.devolucionesEnLinea = [...porTicket].map(([ticketId, t], i) => ({
+        id: `dev-${x.id}-${i + 1}`, pagoId: `pago-${ticketId}`, ticketId, ticketFolio: t.folio, montoCentavos: t.monto, sugeridoCentavos: t.monto, estado: 'pendiente', motivo: null,
+        en: `${this.hoyPrivada}T22:10:00.000Z`, hechaEn: null,
+      }))
       return this.json(ruta, 200, this.solicitudDeSuspension(x))
     }
     return undefined

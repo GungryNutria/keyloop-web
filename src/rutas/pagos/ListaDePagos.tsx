@@ -19,6 +19,8 @@ import { DialogoMotivo } from '../../componentes/DialogoMotivo'
 import { ListaDeTarjetas, TarjetaDeLista } from '../../componentes/Tarjetas'
 import { formatoFechaHora, formatoMoneda } from '../../lib/formato'
 import { useBajoSm } from '../../lib/medidas'
+import { EstadoDevolucion } from '../../componentes/EstadoDevolucion'
+import { detalleDeDevolucion } from '../../lib/devolucion'
 import { pagoEnLinea } from '../../tema/tokens'
 import { mensajeDe } from '../configuracion/datos'
 import { useResolverAlerta } from './datos'
@@ -43,7 +45,27 @@ function EstadoDelPago({ p }: { p: PagoPanel }) {
         <Icono sx={{ fontSize: 16 }} aria-hidden="true" />{texto}
       </Box>
       {motivo && <Box component="span" sx={SEGUNDA}>{motivo}</Box>}
+      <Devoluciones p={p} />
     </>
+  )
+}
+
+/** T-0 019 (frames 06 y 07): «Devoluciones por suspensión» bajo el estado del pago (que sigue «Aplicado»: la devolución es parcial). */
+function Devoluciones({ p }: { p: PagoPanel }) {
+  if (p.devoluciones.length === 0) return null
+  return (
+    <Box sx={{ mt: 1.25, pt: 1, borderTop: '1px dashed', borderColor: 'hairline' }}>
+      <Box component="span" sx={{ display: 'block', fontSize: 12, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'text.secondary', mb: 0.5 }}>Devoluciones por suspensión</Box>
+      <Box component="ul" aria-label={`Devoluciones por suspensión del pago de ${p.titularNombre}`} sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 0.75 }}>
+        {p.devoluciones.map((d) => (
+          <Box component="li" key={d.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+            <Box component="span" sx={{ ...MONO, fontSize: 13 }}>{formatoMoneda(d.montoCentavos)}</Box>
+            <EstadoDevolucion estado={d.estado} />
+            <Box component="span" sx={{ fontSize: 13, color: 'text.secondary' }}>{detalleDeDevolucion(d)}</Box>
+          </Box>
+        ))}
+      </Box>
+    </Box>
   )
 }
 
@@ -66,9 +88,9 @@ function Alertas({ p, onResolver }: { p: PagoPanel; onResolver: (a: AlertaPago) 
         <Box key={a.id}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
             <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 13, fontWeight: 700, color: 'error.main' }}>
-              <WarningIcon sx={{ fontSize: 16 }} aria-hidden="true" />{tituloDeAlerta(a)}
+              <WarningIcon sx={{ fontSize: 16 }} aria-hidden="true" />{tituloDeAlerta(a, p)}
             </Box>
-            <Button variant="text" size="small" onClick={() => onResolver(a)} aria-label={`Resolver la alerta ${tituloDeAlerta(a)} del pago de ${p.titularNombre}`} sx={{ py: 0, px: 1, minWidth: 0, minHeight: { xs: 44, md: 24 } }}>
+            <Button variant="text" size="small" onClick={() => onResolver(a)} aria-label={`Resolver la alerta ${tituloDeAlerta(a, p)} del pago de ${p.titularNombre}`} sx={{ py: 0, px: 1, minWidth: 0, minHeight: { xs: 44, md: 24 } }}>
               Resolver
             </Button>
           </Box>
@@ -76,7 +98,7 @@ function Alertas({ p, onResolver }: { p: PagoPanel; onResolver: (a: AlertaPago) 
         </Box>
       ) : (
         <Box key={a.id} component="span" sx={{ ...SEGUNDA, mt: 0 }}>
-          <b>{tituloDeAlerta(a)}</b> · {textoDeResolucion(a.resolucion!)}
+          <b>{tituloDeAlerta(a, p)}</b> · {textoDeResolucion(a.resolucion!)}
         </Box>
       ))}
     </Box>
@@ -84,13 +106,13 @@ function Alertas({ p, onResolver }: { p: PagoPanel; onResolver: (a: AlertaPago) 
 }
 
 /** Diálogo de «Resolver»: motivo obligatorio (3 a 500 caracteres, lo valida la API). Si otra persona ya la resolvió, se avisa y se recarga. */
-function ResolverAlerta({ alerta, onCerrar }: { alerta: AlertaPago; onCerrar: () => void }) {
+function ResolverAlerta({ alerta, pago, onCerrar }: { alerta: AlertaPago; pago: PagoPanel; onCerrar: () => void }) {
   const resolver = useResolverAlerta()
   const avisar = useAviso()
   const yaNoEsta = resolver.error instanceof ErrorDeApi && [404, 409].includes(resolver.error.estado)
   return (
     <DialogoMotivo
-      titulo={`Resolver «${tituloDeAlerta(alerta)}»`}
+      titulo={`Resolver «${tituloDeAlerta(alerta, pago)}»`}
       texto="Escribe qué se hizo. La alerta se cierra; el pago y el ticket no cambian."
       etiquetaMotivo="Qué se hizo (obligatorio)"
       placeholder="Por ejemplo: se mandó la evidencia a Openpay"
@@ -107,7 +129,7 @@ function ResolverAlerta({ alerta, onCerrar }: { alerta: AlertaPago; onCerrar: ()
 /** Tabla del frame 12 desde `sm`; por debajo, tarjetas con la misma información (UX-D7). Titular abre la ficha; Ticket, el detalle. */
 export function ListaDePagos({ pagos, conPrivada }: { pagos: PagoPanel[]; conPrivada: boolean }) {
   const movil = useBajoSm()
-  const [resolviendo, setResolviendo] = useState<AlertaPago | null>(null)
+  const [resolviendo, setResolviendo] = useState<{ alerta: AlertaPago; pago: PagoPanel } | null>(null)
   const titular = (p: PagoPanel) => (
     <>
       <Link component={EnlaceRuta} to={`/titular/${p.titularId}`} sx={{ fontWeight: 600 }}>{p.titularNombre}</Link>
@@ -126,7 +148,7 @@ export function ListaDePagos({ pagos, conPrivada }: { pagos: PagoPanel[]; conPri
               titulo={formatoMoneda(p.totalCentavos)}
               indicadores={<EstadoDelPago p={p} />}
               pares={[['Titular', titular(p)], ['Fecha', formatoFechaHora(p.creadoEn)], ['Cargo', cargo(p)], ['Ticket', <Ticket key="t" p={p} />]]}
-              pie={p.alertas.length > 0 ? <Alertas p={p} onResolver={setResolviendo} /> : undefined}
+              pie={p.alertas.length > 0 ? <Alertas p={p} onResolver={(alerta) => setResolviendo({ alerta, pago: p })} /> : undefined}
             />
           ))}
         </ListaDeTarjetas>
@@ -152,7 +174,7 @@ export function ListaDePagos({ pagos, conPrivada }: { pagos: PagoPanel[]; conPri
                     <TableCell align="right" sx={{ ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(p.totalCentavos)}</TableCell>
                     <TableCell sx={{ maxWidth: 240 }}><EstadoDelPago p={p} /></TableCell>
                     <TableCell><Ticket p={p} /></TableCell>
-                    <TableCell sx={{ maxWidth: 400 }}><Alertas p={p} onResolver={setResolviendo} /></TableCell>
+                    <TableCell sx={{ maxWidth: 400 }}><Alertas p={p} onResolver={(alerta) => setResolviendo({ alerta, pago: p })} /></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -160,7 +182,7 @@ export function ListaDePagos({ pagos, conPrivada }: { pagos: PagoPanel[]; conPri
           </Box>
         </Box>
       )}
-      {resolviendo && <ResolverAlerta alerta={resolviendo} onCerrar={() => setResolviendo(null)} />}
+      {resolviendo && <ResolverAlerta alerta={resolviendo.alerta} pago={resolviendo.pago} onCerrar={() => setResolviendo(null)} />}
     </>
   )
 }
