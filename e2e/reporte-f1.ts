@@ -8,9 +8,10 @@ import type { components } from '../src/api/tipos'
 
 type Reporte = components['schemas']['ReporteCierreDto']
 type Metodo = Reporte['metodos'][number]
-type PorMetodo = Record<Metodo, number>
+// Los fixtures son del reporte de antes de la F2 (sin pagos en línea): `en_linea` va en 0 en la recaudación diaria.
+type PorMetodo = Record<Exclude<Metodo, 'en_linea'>, number>
 
-const METODOS: Metodo[] = ['efectivo', 'tarjeta', 'transferencia']
+const METODOS: Exclude<Metodo, 'en_linea'>[] = ['efectivo', 'tarjeta', 'transferencia']
 const FECHA = '2026-12-14'
 
 const DIA: PorMetodo = { efectivo: 685000, tarjeta: 360000, transferencia: 480000 }
@@ -78,7 +79,7 @@ function armar(vacio: boolean): Reporte {
   const totalMes = suma(mtd)
   const dias = Object.keys(base).map(Number).sort((a, b) => a - b).map((d) => {
     const [e, t, tr] = base[d]!
-    return { dia: d, fecha: `2026-12-${String(d).padStart(2, '0')}`, efectivoCentavos: e, tarjetaCentavos: t, transferenciaCentavos: tr, totalCentavos: e + t + tr, porcentajeDecimas: decimas(e + t + tr, totalMes) }
+    return { dia: d, fecha: `2026-12-${String(d).padStart(2, '0')}`, efectivoCentavos: e, tarjetaCentavos: t, transferenciaCentavos: tr, enLineaCentavos: 0, totalCentavos: e + t + tr, porcentajeDecimas: decimas(e + t + tr, totalMes) }
   })
 
   const tickets = vacio ? 0 : 17
@@ -127,7 +128,7 @@ function armar(vacio: boolean): Reporte {
     },
     recaudacionDiaria: {
       dias,
-      total: { efectivoCentavos: mtd.efectivo, tarjetaCentavos: mtd.tarjeta, transferenciaCentavos: mtd.transferencia, totalCentavos: totalMes },
+      total: { efectivoCentavos: mtd.efectivo, tarjetaCentavos: mtd.tarjeta, transferenciaCentavos: mtd.transferencia, enLineaCentavos: 0, totalCentavos: totalMes },
     },
     gastosYtdPorMes: {
       meses: gastoMes.map((v, i) => ({ mes: `2026-${String(i + 1).padStart(2, '0')}`, centavos: v, porcentajeDecimas: v === null ? null : decimas(v, gYtd) })),

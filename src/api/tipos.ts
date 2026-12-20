@@ -1460,6 +1460,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/residente/pagos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PagosEnLineaController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/pagos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PagosEnLineaController_ver_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2291,8 +2323,10 @@ export interface components {
             estado: string;
             fecha: string;
             titular: string;
-            cajeroId: string;
+            cajeroId: string | null;
             cajeroNombre: string;
+            /** @enum {string} */
+            autor: "sistema" | "usuario";
             metodo: string;
             totalCentavos: number;
             privada: {
@@ -2314,6 +2348,10 @@ export interface components {
             totalCentavos: number;
             totalesPorPrivada: components["schemas"]["TotalPrivadaDto"][] | null;
         };
+        PersonaDto: {
+            id: string;
+            nombre: string;
+        };
         TicketDetalleDto: {
             renglones: components["schemas"]["RenglonVistaDto"][];
             tags: components["schemas"]["TagResultadoDto"][];
@@ -2334,10 +2372,9 @@ export interface components {
                 id: string;
                 nombre: string;
             };
-            cajero: {
-                id: string;
-                nombre: string;
-            };
+            cajero: components["schemas"]["PersonaDto"] | null;
+            /** @enum {string} */
+            autor: "sistema" | "usuario";
             metodo: string;
             referencia: string | null;
             observaciones: string | null;
@@ -2468,14 +2505,10 @@ export interface components {
             meses: number;
             en: string;
         };
-        PersonaDto: {
-            id: string;
-            nombre: string;
-        };
         SolicitudDto: {
             id: string;
             /** @enum {string} */
-            tipo: "suspension" | "activacion_reposicion" | "descuento_libre" | "anulacion" | "gasto_cancelacion" | "cierre_ajuste";
+            tipo: "suspension" | "activacion_reposicion" | "anulacion" | "descuento_libre" | "gasto_cancelacion" | "cierre_ajuste";
             /** @enum {string} */
             estado: "pendiente" | "rechazada" | "aprobada";
             ticketId: string | null;
@@ -2968,7 +3001,7 @@ export interface components {
             tipo: "ticket_anulado" | "ticket_cobrado" | "gasto_cancelado";
             folio: number | null;
             /** @enum {string|null} */
-            metodo: "efectivo" | "transferencia" | "tarjeta" | null;
+            metodo: "efectivo" | "transferencia" | "tarjeta" | "en_linea" | null;
             montoCentavos: number;
             en: string;
             hora: string;
@@ -3018,7 +3051,7 @@ export interface components {
         };
         FilaResultadoDto: {
             /** @enum {string} */
-            etiqueta: "efectivo" | "transferencia" | "tarjeta";
+            etiqueta: "efectivo" | "transferencia" | "tarjeta" | "en_linea";
             valores: number[];
             total: number;
         };
@@ -3044,7 +3077,7 @@ export interface components {
         };
         SegmentoPagoDto: {
             /** @enum {string} */
-            metodo: "efectivo" | "transferencia" | "tarjeta";
+            metodo: "efectivo" | "transferencia" | "tarjeta" | "en_linea";
             centavos: number;
             porcentajeDecimas: number | null;
         };
@@ -3095,6 +3128,7 @@ export interface components {
             efectivoCentavos: number;
             tarjetaCentavos: number;
             transferenciaCentavos: number;
+            enLineaCentavos: number;
             totalCentavos: number;
             porcentajeDecimas: number | null;
         };
@@ -3102,6 +3136,7 @@ export interface components {
             efectivoCentavos: number;
             tarjetaCentavos: number;
             transferenciaCentavos: number;
+            enLineaCentavos: number;
             totalCentavos: number;
         };
         RecaudacionDiariaDto: {
@@ -3142,7 +3177,7 @@ export interface components {
             mtdDesde: string;
             ytdDesde: string;
             datosDesde: string | null;
-            metodos: ("efectivo" | "transferencia" | "tarjeta")[];
+            metodos: ("efectivo" | "transferencia" | "tarjeta" | "en_linea")[];
             resultados: components["schemas"]["ResultadosDto"];
             formaDePago: components["schemas"]["FormaDePagoDto"];
             efectivoEnCaja: components["schemas"]["EfectivoEnCajaDto"] | null;
@@ -3326,6 +3361,16 @@ export interface components {
             sinCelular: number;
             noAceptan: number;
             pendientes: components["schemas"]["PendienteRecordatorioDto"][];
+        };
+        CrearPagoEnLineaDto: Record<string, never>;
+        PagoEnLineaDto: {
+            /** @enum {string} */
+            estado: "creando" | "pendiente" | "expirado" | "aplicado" | "por_reembolsar" | "reembolsado" | "rechazado";
+            id: string;
+            totalCentavos: number;
+            url: string | null;
+            expiraEn: string;
+            ticketId: string | null;
         };
     };
     responses: never;
@@ -5769,6 +5814,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResumenRecordatoriosDto"];
+                };
+            };
+        };
+    };
+    PagosEnLineaController_crear_v1: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description La misma llave devuelve el mismo pago, sin otro cargo (hasta 100 caracteres). */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearPagoEnLineaDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagoEnLineaDto"];
+                };
+            };
+        };
+    };
+    PagosEnLineaController_ver_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagoEnLineaDto"];
                 };
             };
         };
