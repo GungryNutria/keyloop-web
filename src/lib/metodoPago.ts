@@ -7,7 +7,8 @@ export const METODO_PAGO: Readonly<Record<string, string>> = { efectivo: 'Efecti
 export const etiquetaDeMetodo = (metodo: string): string => METODO_PAGO[metodo] ?? metodo
 
 /**
- * Un ticket sin cajero, cobrado por la pasarela de pago en línea (`autor_sistema = 'pasarela'` en la API). Se decide por el método
- * `en_linea`, no por `autor = 'sistema'`: el autor de sistema no es exclusivo de la pasarela (la caja nunca acepta `en_linea`, AC-23).
+ * Un ticket sin cajero, cobrado por la pasarela de pago en línea (`autor_sistema = 'pasarela'` en la API). Hoy `autor = 'sistema'` y
+ * `metodo = 'en_linea'` van juntos (regla 5 del ADR 0006: solo la pasarela crea tickets de sistema, y la caja nunca acepta `en_linea`,
+ * AC-23). Se decide por el método porque es lo que la pantalla muestra («En línea»), no porque el autor pueda ser otro.
  */
 export const cobradoEnLinea = (t: { metodo: string }): boolean => t.metodo === 'en_linea'
