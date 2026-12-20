@@ -161,7 +161,7 @@ function Resultado({ pago, d, onRevisar, tags }: { pago: PagoEnLinea; d: Desenla
           <Titulo enfocar={d}>{d === 'devuelto' ? 'Te devolvimos tu pago' : 'Estamos devolviendo tu pago'}</Titulo>
           {monto}
           {texto(anulado
-            ? <><strong>{DEVOLUCION_POR_ANULACION.texto}</strong> completo a la misma tarjeta.</>
+            ? <><strong>{DEVOLUCION_POR_ANULACION.texto}</strong> a la misma tarjeta.</>
             : motivo
               ? <>Openpay cobró tu pago, pero ya no aplicaba: <strong>{motivo}</strong>. Te lo devolvemos completo a la misma tarjeta.</>
               : 'Openpay cobró tu pago, pero ya no aplicaba (por ejemplo, esos meses ya se pagaron en la caja). Te lo devolvemos completo a la misma tarjeta.')}
@@ -169,7 +169,7 @@ function Resultado({ pago, d, onRevisar, tags }: { pago: PagoEnLinea; d: Desenla
             <Paso icono={<CheckCircleIcon sx={{ color: TONOS.verde.tinta }} />} texto="Pago cobrado por Openpay" detalle={anulado ? DEVOLUCION_POR_ANULACION.detalle : 'Ya no aplicaba a tu cuenta.'} />
             <Paso
               icono={<UndoIcon sx={{ color: TONOS.violeta.tinta }} />}
-              texto="Devolución completa a la misma tarjeta"
+              texto={anulado ? DEVOLUCION_POR_ANULACION.paso : 'Devolución completa a la misma tarjeta'}
               detalle={d !== 'devuelto' ? 'En proceso.' : pago.reembolsadoEn
                 ? `${formatoFechaHora(pago.reembolsadoEn)} · tu banco la refleja en 1 a 3 días hábiles, o según tu banco.`
                 : 'Tu banco la refleja en 1 a 3 días hábiles, o según tu banco.'}

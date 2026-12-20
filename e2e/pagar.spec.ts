@@ -352,7 +352,10 @@ for (const m of MEDIDAS) {
       api.estadosDelPago = ['por_reembolsar']
       await page.goto(`/residente/pagos/${PAGO_ID}`)
       await expect(page.getByRole('heading', { level: 1, name: 'Estamos devolviendo tu pago' })).toBeVisible()
-      await expect(page.getByText('Se anuló el ticket; te devolvemos el dinero completo a la misma tarjeta.')).toBeVisible()
+      await expect(page.getByText('Se anuló el ticket; te devolvemos el dinero a la misma tarjeta.')).toBeVisible()
+      // Review de #81 (R1): el portal no sabe si fue parcial, así que no promete «completo».
+      await expect(page.getByText('Devolución a la misma tarjeta', { exact: true })).toBeVisible()
+      await expect(page.getByText(/completa?\b/)).toHaveCount(0)
       await expect(page.getByText('Se aplicó a tu cuenta y después se anuló el ticket.')).toBeVisible()
       // Discriminante: no es «ya no aplicaba» (el pago sí se aplicó).
       await expect(page.getByText(/ya no aplicaba/)).toHaveCount(0)

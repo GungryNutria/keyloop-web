@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { consultaDePagos } from './datos'
 import {
-  alertaAbierta, consultaDelFiltro, dialogoDeActivacion, ESTADO_PAGO, estadoDelBarrido, FILTRO_INICIAL, FILTROS, motivoDelPago, puedeVerPagosEnLinea, queHacer,
+  alertaAbierta, avisoDeAnulacionEnLinea, consultaDelFiltro, dialogoDeActivacion, ESTADO_PAGO, estadoDelBarrido, FILTRO_INICIAL, FILTROS, motivoDelPago, puedeVerPagosEnLinea, queHacer,
   textoDeActivacion, textoDelPie, textoDeResolucion, textoSinPagos, tituloDeAlerta, TITULO_ALERTA, type AlertaPago, type PagoPanel, type TipoAlerta,
 } from './textos'
 
@@ -38,8 +38,10 @@ describe('permiso y filtros (spec 020 F2, T-7)', () => {
   it('vacío y pie según el filtro', () => {
     expect(textoSinPagos('con_alerta')).toBe('No hay alertas abiertas. Todo en orden.')
     expect(textoSinPagos('todos')).toBe('No hay pagos en línea con estos filtros.')
-    expect(textoDelPie('con_alerta', 3)).toBe('3 pagos con alerta abierta')
-    expect(textoDelPie('todos', 1)).toBe('1 pago en línea')
+    expect(textoDelPie('con_alerta', 3, 3)).toBe('3 pagos con alerta abierta')
+    // La API cuenta alertas y la tabla pagos: si no cuadran, el pie lo dice.
+    expect(textoDelPie('con_alerta', 2, 3)).toBe('2 pagos con alerta abierta (3 alertas abiertas en total)')
+    expect(textoDelPie('todos', 1, 3)).toBe('1 pago en línea')
   })
 })
 
@@ -74,8 +76,8 @@ describe('alertas: qué pasó y qué hacer', () => {
   it('reembolso fallido por saldo (4001) dice los intentos y revisar el saldo', () => {
     const p = pago({ estado: 'por_reembolsar', ticket: null })
     expect(queHacer(alerta('REEMBOLSO_FALLIDO', { intentos: 3, error: 'OPENPAY_4001' }), p))
-      .toBe('3 intentos: Openpay sin saldo suficiente (4001). Se reintenta solo cada hora; si sigue, revisa el saldo en Openpay.')
-    expect(queHacer(alerta('REEMBOLSO_FALLIDO', { intentos: 1, error: 'TIMEOUT' }), p)).toBe('1 intento: Openpay no aceptó la devolución. Se reintenta solo cada hora; si sigue, revisa el saldo en Openpay.')
+      .toBe('3 intentos: Openpay sin saldo suficiente (4001). Se reintenta solo, cada vez más espaciado (hasta cada 4 horas); si sigue, revisa el saldo en Openpay.')
+    expect(queHacer(alerta('REEMBOLSO_FALLIDO', { intentos: 1, error: 'TIMEOUT' }), p)).toBe('1 intento: Openpay no aceptó la devolución. Se reintenta solo, cada vez más espaciado (hasta cada 4 horas); si sigue, revisa el saldo en Openpay.')
   })
   it('monto distinto con los dos montos; reembolsado fuera con el folio', () => {
     expect(queHacer(alerta('MONTO_DISTINTO', { cobradoCentavos: 50000 }), pago())).toMatch(/^Openpay cobró \$500\.00 y el pago era de \$600\.00\./)
@@ -128,5 +130,38 @@ describe('interruptor del Pagar', () => {
     expect(textoDeActivacion(true, 'Demo Norte')).toBe('Encendido en Demo Norte: los residentes ven «Pagar» en su portal.')
     expect(dialogoDeActivacion(false, 'Demo Norte').accion).toBe('Apagar')
     expect(dialogoDeActivacion(true, 'Demo Norte').titulo).toBe('Encender el pago en línea en Demo Norte')
+  })
+})
+
+describe('review de #81: los textos no prometen lo que la API no hace (R1 a R3)', () => {
+  const anulado = { id: 'k', folio: 1340, estado: 'anulado' as const }
+  it('R1: contracargo aceptado o abierto con el ticket ya anulado: no hay devolución del sistema', () => {
+    for (const v of ['chargeback_accepted', 'chargeback.accepted', 'chargeback_pending', 'chargeback.created', null]) {
+      expect(queHacer(alerta('CONTRACARGO', {}, null, v), pago({ estado: 'por_reembolsar', ticket: anulado })), String(v))
+        .toBe('Contracargo del 18 dic 2026: el ticket 1340 ya está anulado; el sistema no manda devolución porque el banco ya la hizo.')
+    }
+    // Rechazado: el cobro se queda, aunque el ticket esté anulado (lo decide la oficina).
+    expect(queHacer(alerta('CONTRACARGO', {}, null, 'chargeback.rejected'), pago({ ticket: anulado }))).toMatch(/^El banco rechazó el contracargo/)
+  })
+  it('R1: TICKET_ANULADO con un contracargo o una devolución desde Openpay no promete otra devolución', () => {
+    for (const otra of ['CONTRACARGO', 'REEMBOLSADO_FUERA'] as const) {
+      const p = pago({ estado: 'por_reembolsar', ticket: anulado, alertas: [alerta(otra), alerta('TICKET_ANULADO')] })
+      expect(queHacer(alerta('TICKET_ANULADO'), p), otra).toBe('Se anuló el ticket 1340, pero no se devuelve otra vez: ya hubo un contracargo o una devolución desde Openpay. Revisa la otra alerta.')
+    }
+    const solo = pago({ estado: 'por_reembolsar', ticket: anulado, alertas: [alerta('TICKET_ANULADO')] })
+    expect(queHacer(alerta('TICKET_ANULADO'), solo)).toBe('Se anuló el ticket 1340; el sistema devuelve el dinero a la tarjeta solo. Revisa que el pago llegue a «Reembolsado».')
+  })
+  it('R1: el aviso del detalle dice la excepción y a quién preguntar', () => {
+    expect(avisoDeAnulacionEnLinea('$1,200.00', true)).toBe('Al autorizarse la anulación, el sistema pide la devolución de $1,200.00 a Openpay, salvo que el banco ya lo haya devuelto por un contracargo o se haya devuelto desde Openpay; míralo en Pagos en línea. No sale efectivo de la caja.')
+    expect(avisoDeAnulacionEnLinea('$1,200.00', false)).toMatch(/; un supervisor lo ve en Pagos en línea\. No sale efectivo de la caja\.$/)
+  })
+  it('R2: CARGO_DISTINTO con variante id no toca nada; sin variante no hay ticket y se devuelve solo', () => {
+    expect(queHacer(alerta('CARGO_DISTINTO', {}, null, 'id'), pago())).toMatch(/No se tocó nada/)
+    const sinVariante = queHacer(alerta('CARGO_DISTINTO'), pago({ ticket: null, estado: 'por_reembolsar' }))
+    expect(sinVariante).toBe('Lo que cobró Openpay no corresponde a este pago. No se hizo ticket y el sistema lo devuelve solo; revisa en Openpay que la devolución salga.')
+    expect(sinVariante).not.toMatch(/No se tocó nada/)
+  })
+  it('R3: el reembolso fallido no promete reintentos cada hora', () => {
+    expect(queHacer(alerta('REEMBOLSO_FALLIDO', { intentos: 5, error: 'OPENPAY_4001' }), pago())).not.toMatch(/cada hora/)
   })
 })

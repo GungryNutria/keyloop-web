@@ -7,7 +7,7 @@ export const METODO_PAGO: Readonly<Record<string, string>> = { efectivo: 'Efecti
 export const etiquetaDeMetodo = (metodo: string): string => METODO_PAGO[metodo] ?? metodo
 
 /**
- * Un ticket sin cajero: lo cobró la pasarela de pago en línea (`autor_sistema = 'pasarela'` en la API, que llega como `autor = 'sistema'`).
- * Los de la caja llegan con `autor = 'usuario'`.
+ * Un ticket sin cajero, cobrado por la pasarela de pago en línea (`autor_sistema = 'pasarela'` en la API). Se decide por el método
+ * `en_linea`, no por `autor = 'sistema'`: el autor de sistema no es exclusivo de la pasarela (la caja nunca acepta `en_linea`, AC-23).
  */
-export const cobradoEnLinea = (t: { autor: 'sistema' | 'usuario' }): boolean => t.autor === 'sistema'
+export const cobradoEnLinea = (t: { metodo: string }): boolean => t.metodo === 'en_linea'

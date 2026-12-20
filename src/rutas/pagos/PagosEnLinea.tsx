@@ -65,9 +65,8 @@ export function PagosEnLinea({ sesion }: { sesion: SesionVista }) {
       <Box role="group" aria-label="Filtrar pagos" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mb: 2 }}>
         {FILTROS.map((f) => {
           const elegido = f.valor === filtros.filtro
-          const etiqueta = f.valor === 'con_alerta' && datos ? `${f.etiqueta} (${datos.alertasAbiertas})` : f.etiqueta
           return (
-            <Chip key={f.valor} label={etiqueta} clickable aria-pressed={elegido} color={elegido ? 'primary' : 'default'} variant={elegido ? 'filled' : 'outlined'}
+            <Chip key={f.valor} label={f.etiqueta} clickable aria-pressed={elegido} color={elegido ? 'primary' : 'default'} variant={elegido ? 'filled' : 'outlined'}
               icon={elegido ? <CheckIcon aria-hidden="true" sx={{ fontSize: 18 }} /> : undefined} onClick={() => cambiar({ filtro: f.valor as Filtro })}
               sx={{ height: { xs: 44, md: 32 }, fontSize: 14, px: 1 }} />
           )
@@ -98,7 +97,7 @@ export function PagosEnLinea({ sesion }: { sesion: SesionVista }) {
         <>
           <ListaDePagos pagos={datos.items} conPrivada={!filtros.privadaId} />
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3, flexWrap: 'wrap', mt: 2 }}>
-            <Typography role="status" variant="body2" color="text.secondary">{textoDelPie(filtros.filtro, datos.total)}</Typography>
+            <Typography role="status" variant="body2" color="text.secondary">{textoDelPie(filtros.filtro, datos.total, datos.alertasAbiertas)}</Typography>
             {paginas > 1 && (
               <Pagination aria-label="Páginas de pagos en línea" count={paginas} page={filtros.pagina} color="primary" onChange={(_, n) => setFiltros((f) => ({ ...f, pagina: n }))} />
             )}

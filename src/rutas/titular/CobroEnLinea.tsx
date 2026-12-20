@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography'
 import { Link as EnlaceRuta } from 'react-router-dom'
 import { formatoFechaHora, formatoMoneda } from '../../lib/formato'
 import { useSesion } from '../../sesion/sesion'
-import { puedeVerPagosEnLinea, RUTA_PAGOS_EN_LINEA } from '../pagos/textos'
+import { avisoDeAnulacionEnLinea, puedeVerPagosEnLinea, RUTA_PAGOS_EN_LINEA } from '../pagos/textos'
 
 /**
  * Spec 020 F2 (frame 10): quién cobró un ticket en línea. No hay cajero: lo aplicó el sistema al confirmarse el pago en Openpay.
@@ -32,15 +32,16 @@ export function AutorEnLinea({ fecha }: { fecha: string }) {
 /** Frame 10, columna de acciones: anular un ticket en línea devuelve el dinero a la tarjeta, no sale de la caja. */
 export function AvisoAnulacionEnLinea({ totalCentavos }: { totalCentavos: number }) {
   const rol = useSesion().data?.usuario.rol
+  const veLosPagos = !!rol && puedeVerPagosEnLinea(rol)
   return (
     <>
       <Box role="note" sx={{ display: 'flex', gap: 1.5, border: 1, borderColor: 'primary.main', borderRadius: 1.5, p: 2, bgcolor: 'background.paper' }}>
         <InfoIcon fontSize="small" color="primary" aria-hidden="true" sx={{ mt: '2px' }} />
         <Typography variant="body2">
-          <b>Si se anula, se devuelve a la tarjeta.</b> Al autorizarse la anulación, el sistema pide la devolución de {formatoMoneda(totalCentavos)} a Openpay; no sale efectivo de la caja.
+          <b>Si se anula, se devuelve a la tarjeta.</b> {avisoDeAnulacionEnLinea(formatoMoneda(totalCentavos), veLosPagos)}
         </Typography>
       </Box>
-      {rol && puedeVerPagosEnLinea(rol) && (
+      {veLosPagos && (
         <Link component={EnlaceRuta} to={RUTA_PAGOS_EN_LINEA} variant="body2">Ver los pagos en línea ›</Link>
       )}
     </>

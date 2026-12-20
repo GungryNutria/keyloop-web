@@ -11,8 +11,8 @@ describe('método de pago del panel (spec 020 F2, T-7, AC-25)', () => {
   it('un método desconocido sale tal cual', () => {
     expect(etiquetaDeMetodo('cheque')).toBe('cheque')
   })
-  it('sin cajero solo cuando lo cobró el sistema (la pasarela)', () => {
-    expect(cobradoEnLinea({ autor: 'sistema' })).toBe(true)
-    expect(cobradoEnLinea({ autor: 'usuario' })).toBe(false)
+  it('sin cajero solo con el método en_linea (la pasarela)', () => {
+    expect(cobradoEnLinea({ metodo: 'en_linea' })).toBe(true)
+    for (const m of ['tarjeta', 'efectivo', 'transferencia']) expect(cobradoEnLinea({ metodo: m }), m).toBe(false)
   })
 })

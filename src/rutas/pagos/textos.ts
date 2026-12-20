@@ -63,9 +63,22 @@ export const textoSinPagos = (f: Filtro): string =>
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
-/** Pie de la tabla: «3 pagos con alerta abierta» o «41 pagos en línea». */
-export const textoDelPie = (f: Filtro, total: number): string =>
-  f === 'con_alerta' ? plural(total, 'pago con alerta abierta', 'pagos con alerta abierta') : plural(total, 'pago en línea', 'pagos en línea')
+/**
+ * Pie de la tabla: «3 pagos con alerta abierta» o «41 pagos en línea». La tabla cuenta pagos y la API cuenta alertas (`alertasAbiertas`,
+ * sin los filtros de fecha): un pago puede tener varias. Si no coinciden, el pie lo aclara.
+ */
+export function textoDelPie(f: Filtro, total: number, alertasAbiertas: number): string {
+  if (f !== 'con_alerta') return plural(total, 'pago en línea', 'pagos en línea')
+  const pagos = plural(total, 'pago con alerta abierta', 'pagos con alerta abierta')
+  return alertasAbiertas === total ? pagos : `${pagos} (${plural(alertasAbiertas, 'alerta abierta', 'alertas abiertas')} en total)`
+}
+
+/**
+ * Frame 10: qué pasa al anular un ticket en línea. La API pide la devolución a Openpay, salvo que el pago esté retenido por un
+ * contracargo o por una devolución hecha desde Openpay (B1 de la T-4). Quien no ve «Pagos en línea» (el cajero) no puede revisarlo.
+ */
+export const avisoDeAnulacionEnLinea = (total: string, veLosPagos: boolean): string =>
+  `Al autorizarse la anulación, el sistema pide la devolución de ${total} a Openpay, salvo que el banco ya lo haya devuelto por un contracargo o se haya devuelto desde Openpay; ${veLosPagos ? 'míralo en Pagos en línea' : 'un supervisor lo ve en Pagos en línea'}. No sale efectivo de la caja.`
 
 // ---------- Estado de cada pago ----------
 
@@ -160,9 +173,13 @@ export function queHacer(a: AlertaPago, p: PagoPanel): string {
       return `${cuanto}. No se hizo ticket y el sistema lo devuelve solo; revisa en Openpay que la devolución salga.`
     }
     case 'CARGO_DISTINTO':
-      return 'Openpay respondió con un cargo que no es el de este pago. No se tocó nada: revísalo en Openpay y avisa a soporte técnico.'
+      // Variante `id`: al consultar, Openpay devolvió otro cargo (N2) y la API no toca nada. Sin variante: lo cobrado no corresponde
+      // al pago (moneda, orden o método; S22) y, como MONTO_DISTINTO, no hay ticket y el barrido lo devuelve.
+      return a.variante === 'id'
+        ? 'Openpay respondió con un cargo que no es el de este pago. No se tocó nada: revísalo en Openpay y avisa a soporte técnico.'
+        : 'Lo que cobró Openpay no corresponde a este pago. No se hizo ticket y el sistema lo devuelve solo; revisa en Openpay que la devolución salga.'
     case 'REEMBOLSO_FALLIDO':
-      return `${intentosDeReembolso(a, p)}. Se reintenta solo cada hora; si sigue, revisa el saldo en Openpay.`
+      return `${intentosDeReembolso(a, p)}. Se reintenta solo, cada vez más espaciado (hasta cada 4 horas); si sigue, revisa el saldo en Openpay.`
     case 'REEMBOLSADO_FUERA': {
       if (!esParcial(a)) return `Alguien lo devolvió desde Openpay; ${folioDe(p)} sigue vigente. Revisa si hay que anularlo.`
       const devuelto = numero(a.detalle, 'reembolsadoCentavos')
@@ -172,6 +189,10 @@ export function queHacer(a: AlertaPago, p: PagoPanel): string {
     case 'CONTRACARGO': {
       const fecha = formatoFechaHora(a.creadaEn).split(', ')[0]
       const desenlace = desenlaceDeContracargo(a.variante)
+      // B1 de la API: con contracargo el pago se retiene y nunca se manda `/refund`; anular el ticket no devuelve otra vez.
+      if (desenlace !== 'rechazado' && p.ticket?.estado === 'anulado') {
+        return `Contracargo del ${fecha}: el ticket ${p.ticket.folio} ya está anulado; el sistema no manda devolución porque el banco ya la hizo.`
+      }
       if (desenlace === 'aceptado') {
         return p.ticket
           ? `El banco le dio la razón al tarjetahabiente (${fecha}): el dinero regresó a su tarjeta. Pide la anulación del ticket ${p.ticket.folio}.`
@@ -185,7 +206,10 @@ export function queHacer(a: AlertaPago, p: PagoPanel): string {
     case 'ATORADO':
       return 'El sistema no pudo terminar de procesarlo: el cobro puede estar hecho sin ticket ni devolución. Avisa hoy a soporte técnico.'
     case 'TICKET_ANULADO':
-      return `Se anuló ${folioDe(p)}; el sistema devuelve el dinero a la tarjeta solo. Revisa que el pago llegue a «Reembolsado».`
+      // Con un contracargo o una devolución desde Openpay (abierta o resuelta) la API retiene el pago y no lo devuelve otra vez.
+      return p.alertas.some((x) => x.tipo === 'CONTRACARGO' || x.tipo === 'REEMBOLSADO_FUERA')
+        ? `Se anuló ${folioDe(p)}, pero no se devuelve otra vez: ya hubo un contracargo o una devolución desde Openpay. Revisa la otra alerta.`
+        : `Se anuló ${folioDe(p)}; el sistema devuelve el dinero a la tarjeta solo. Revisa que el pago llegue a «Reembolsado».`
   }
 }
 

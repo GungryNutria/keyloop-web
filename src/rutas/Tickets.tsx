@@ -24,7 +24,7 @@ import { exigir, type SesionVista } from '../sesion/sesion'
 
 const ESTADO: Record<string, string> = { vigente: 'Vigente', anulado: 'Anulado', en_espera: 'En espera', descartado: 'Descartado' }
 
-type Fila = { autor: 'sistema' | 'usuario'; cajeroNombre: string }
+type Fila = { metodo: string; cajeroNombre: string }
 // Spec 020 F2 (frame 09): quién cobró; un ticket en línea no tiene cajero y lleva la marca «En línea».
 const cobro = (t: Fila) => (cobradoEnLinea(t) ? <MarcaEnLinea /> : t.cajeroNombre)
 

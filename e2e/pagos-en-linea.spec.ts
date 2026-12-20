@@ -20,7 +20,7 @@ const pago = (id: string, titularNombre: string, creadoEn: string, totalCentavos
 /** Frame 12: 3 pagos con alerta (reembolso fallido, contracargo, reembolsado fuera) y 2 sin alerta. */
 const pagosDelFrame = (): PagoFalso[] => [
   pago('p1', 'Jorge Muestra', '2026-12-19T00:30:00.000Z', 60000, {
-    estado: 'por_reembolsar', motivo: 'PAGO_YA_NO_APLICA:MES_YA_PAGADO', reembolso: { intentos: 3, error: 'OPENPAY_4001', reembolsadoEn: null },
+    estado: 'por_reembolsar', motivo: 'PAGO_YA_NO_APLICA:MES_YA_PAGADO', cargoId: null, reembolso: { intentos: 3, error: 'OPENPAY_4001', reembolsadoEn: null },
     alertas: [alerta('a1', 'p1', 'REEMBOLSO_FALLIDO', { intentos: 3, error: 'OPENPAY_4001' })],
   }),
   pago('p2', 'Mariana Ejemplo', '2026-12-17T16:12:00.000Z', 30000, { ticket: { id: 't1', folio: 1340, estado: 'vigente' }, alertas: [alerta('a2', 'p2', 'CONTRACARGO')] }),
@@ -45,10 +45,12 @@ async function entrar(page: Page, usuario: string, preparar?: (api: ApiFalsa) =>
   return api
 }
 
-async function sinViolacionesGraves(page: Page) {
+/** `sinMenu`: a 360 el botón «Abrir menú» ya falla `label-content-name-mismatch` en cualquier pantalla (previo; ver cierre.spec). */
+async function sinViolacionesGraves(page: Page, { sinMenu = false } = {}) {
   await page.waitForLoadState('networkidle')
   await page.waitForTimeout(450)
-  const r = await new AxeBuilder({ page }).analyze()
+  const axe = new AxeBuilder({ page })
+  const r = await (sinMenu ? axe.exclude('button[aria-controls="cajon-principal"]') : axe).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }
 
@@ -86,7 +88,7 @@ test.describe('Spec 020 F2, T-7: tickets «En línea»', () => {
     await expect(autor).toHaveText('En línea · sin cajero (lo aplicó el sistema al confirmarse el pago)')
     await expect(page.getByText('Openpay · tarjeta')).toBeVisible()
     await expect(page.getByText('En línea · sin factura')).toBeVisible()
-    await expect(page.getByRole('note').filter({ hasText: 'Si se anula, se devuelve a la tarjeta.' })).toContainText('pide la devolución de $90.00 a Openpay; no sale efectivo de la caja.')
+    await expect(page.getByRole('note').filter({ hasText: 'Si se anula, se devuelve a la tarjeta.' })).toContainText('pide la devolución de $90.00 a Openpay, salvo que el banco ya lo haya devuelto por un contracargo o se haya devuelto desde Openpay; míralo en Pagos en línea. No sale efectivo de la caja.')
     await expect(page.getByRole('link', { name: 'Ver los pagos en línea ›' })).toBeVisible()
     await captura(page, '10-ticket-detalle')
     await sinViolacionesGraves(page)
@@ -174,14 +176,17 @@ test.describe('Spec 020 F2, T-7: «Pagos en línea»', () => {
     await expect(riel(page).getByRole('listitem')).toHaveText([/^Caja/, /^Solicitudes/, /^Corte de caja/, 'Pagos en línea3 alertas abiertas', 'Carga al panel', 'Reportes'])
     await entrada.click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pagos en línea · Demo Norte')
-    await expect(page.getByRole('button', { name: 'Con alerta (3)' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: 'Con alerta' })).toHaveAttribute('aria-pressed', 'true')
     expect(api.consultasPagos.at(-1)).toEqual({ conAlerta: 'true', privadaId: '11111111-1111-4111-8111-111111111111', pagina: '1', tamano: '50' })
     await expect(filas(page)).toHaveCount(4)
     const jorge = filas(page).filter({ hasText: 'Jorge Muestra' })
     await expect(jorge).toContainText('Reembolso pendiente')
     await expect(jorge).toContainText('Ya no aplicaba: esos meses ya se cobraron en la caja.')
     await expect(jorge).toContainText('Reembolso fallido')
-    await expect(jorge).toContainText('3 intentos: Openpay sin saldo suficiente (4001). Se reintenta solo cada hora; si sigue, revisa el saldo en Openpay.')
+    await expect(jorge).toContainText('3 intentos: Openpay sin saldo suficiente (4001). Se reintenta solo, cada vez más espaciado (hasta cada 4 horas); si sigue, revisa el saldo en Openpay.')
+    // R4: el cargo de Openpay en la fila, o «Sin cargo».
+    await expect(jorge).toContainText('Sin cargo')
+    await expect(filas(page).filter({ hasText: 'Mariana Ejemplo' })).toContainText('Cargo tr_ficticio')
     await expect(filas(page).filter({ hasText: 'Mariana Ejemplo' })).toContainText('Manda la evidencia a Openpay')
     await expect(filas(page).filter({ hasText: 'Óscar Muestra' })).toContainText('Alguien lo devolvió desde Openpay; el ticket 1322 sigue vigente. Revisa si hay que anularlo.')
     await expect(page.getByText('Última conciliación con Openpay: 18 dic 2026, 09:00.')).toBeVisible()
@@ -223,7 +228,7 @@ test.describe('Spec 020 F2, T-7: «Pagos en línea»', () => {
     await expect(dialogo).toHaveCount(0)
     expect(api.resoluciones).toEqual([{ id: 'a2', motivo: 'Se mandó la evidencia a Openpay' }])
     await expect(filas(page)).toHaveCount(3)
-    await expect(page.getByRole('button', { name: 'Con alerta (2)' })).toBeVisible()
+    await expect(page.getByText('2 pagos con alerta abierta')).toBeVisible()
     await expect(riel(page).getByRole('link', { name: /^Pagos en línea/ })).toHaveText('Pagos en línea2 alertas abiertas')
     // En «Todos» la resuelta queda en gris con quién y qué se hizo.
     await page.getByRole('button', { name: 'Todos' }).click()
@@ -236,6 +241,28 @@ test.describe('Spec 020 F2, T-7: «Pagos en línea»', () => {
     await otro.getByLabel('Qué se hizo (obligatorio)').fill('Se recargó el saldo')
     await otro.getByRole('button', { name: 'Resolver' }).click()
     await expect(otro.getByRole('alert')).toHaveText('La alerta ya se resolvió. La lista ya se actualizó.')
+  })
+
+  test('R5: a 360 px el frame 12 va en tarjetas, con filtros y «Resolver» de 44 px y sin scroll horizontal', async ({ page }) => {
+    await entrar(page, 'super.norte')
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.goto('/pagos-en-linea')
+    const tarjetas = page.getByRole('list', { name: 'Pagos en línea' }).getByRole('listitem')
+    await expect(tarjetas).toHaveCount(3)
+    await expect(page.getByRole('table', { name: 'Pagos en línea' })).toHaveCount(0)
+    const jorge = tarjetas.filter({ hasText: 'Jorge Muestra' })
+    await expect(jorge).toContainText('Sin cargo')
+    await expect(jorge).toContainText('Reembolso fallido')
+    for (const boton of [page.getByRole('button', { name: 'Con alerta' }), page.getByRole('button', { name: 'Sin completar' }), jorge.getByRole('button', { name: /^Resolver la alerta/ })]) {
+      const caja = (await boton.boundingBox())!
+      expect(caja.height).toBeGreaterThanOrEqual(44)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+    await captura(page, '12-pagos-en-linea-360')
+    // El shell desplaza su propio contenedor: se lleva la segunda tarjeta a la vista para la captura de las tarjetas.
+    await tarjetas.filter({ hasText: 'Mariana Ejemplo' }).scrollIntoViewIfNeeded()
+    await captura(page, '12-pagos-en-linea-360-tarjetas')
+    await sinViolacionesGraves(page, { sinMenu: true })
   })
 
   test('la conciliación atrasada se avisa con qué hacer', async ({ page }) => {

@@ -241,7 +241,8 @@ export function resumenDelPago(conceptos: readonly ConceptoPago[]): string | nul
  * T-7 (Q4): la oficina anuló el ticket de un pago ya aplicado y se devuelve el dinero. No es «ya no aplicaba»: sí se aplicó, y después se
  * anuló. Con este motivo, el regreso dice la frase propia en lugar de la de devolución.
  */
-export const DEVOLUCION_POR_ANULACION = { texto: 'Se anuló el ticket; te devolvemos el dinero', detalle: 'Se aplicó a tu cuenta y después se anuló el ticket.' } as const
+// El portal no sabe cuánto se devuelve (un contracargo o una devolución parcial desde Openpay): el texto no promete «completo».
+export const DEVOLUCION_POR_ANULACION = { texto: 'Se anuló el ticket; te devolvemos el dinero', detalle: 'Se aplicó a tu cuenta y después se anuló el ticket.', paso: 'Devolución a la misma tarjeta' } as const
 export const esDevolucionPorAnulacion = (motivo: string | null): boolean => motivo === 'TICKET_ANULADO'
 
 export function motivoDeDevolucion(motivo: string | null, conceptos: readonly Pick<ConceptoPago, 'desdeMes' | 'hastaMes'>[]): string | null {

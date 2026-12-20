@@ -26,6 +26,9 @@ import { alertaAbierta, ESTADO_PAGO, motivoDelPago, queHacer, textoDeResolucion,
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const SEGUNDA = { display: 'block', fontSize: 13, color: 'text.secondary', mt: 0.5 } as const
+
+/** El cargo de Openpay (para buscarlo en su panel); no es dato de la tarjeta. Sin cargo todavía: «Sin cargo». */
+const cargo = (p: PagoPanel) => (p.cargoId ? <Box component="span" sx={{ ...MONO, wordBreak: 'break-all' }}>{p.cargoId}</Box> : 'Sin cargo')
 const ICONO: Record<Tono, typeof ScheduleIcon> = { enProceso: ScheduleIcon, aplicado: CheckCircleIcon, reembolsoPendiente: UndoIcon, reembolsado: UndoIcon, noCompletado: CloseIcon }
 
 /** Píldora del estado del pago (frame 12): ícono y texto, nunca solo color. */
@@ -122,7 +125,7 @@ export function ListaDePagos({ pagos, conPrivada }: { pagos: PagoPanel[]; conPri
               key={p.id}
               titulo={formatoMoneda(p.totalCentavos)}
               indicadores={<EstadoDelPago p={p} />}
-              pares={[['Titular', titular(p)], ['Fecha', formatoFechaHora(p.creadoEn)], ['Ticket', <Ticket key="t" p={p} />]]}
+              pares={[['Titular', titular(p)], ['Fecha', formatoFechaHora(p.creadoEn)], ['Cargo', cargo(p)], ['Ticket', <Ticket key="t" p={p} />]]}
               pie={p.alertas.length > 0 ? <Alertas p={p} onResolver={setResolviendo} /> : undefined}
             />
           ))}
@@ -144,7 +147,7 @@ export function ListaDePagos({ pagos, conPrivada }: { pagos: PagoPanel[]; conPri
               <TableBody>
                 {pagos.map((p) => (
                   <TableRow key={p.id} data-alerta={conAlerta(p) || undefined} sx={conAlerta(p) ? { '& > td:first-of-type': { boxShadow: (t) => `inset 4px 0 0 ${t.palette.error.main}` } } : undefined}>
-                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatoFechaHora(p.creadoEn)}</TableCell>
+                    <TableCell sx={{ maxWidth: 170 }}><Box component="span" sx={{ whiteSpace: 'nowrap' }}>{formatoFechaHora(p.creadoEn)}</Box><Box component="span" sx={SEGUNDA}>{p.cargoId ? <>Cargo {cargo(p)}</> : 'Sin cargo'}</Box></TableCell>
                     <TableCell>{titular(p)}</TableCell>
                     <TableCell align="right" sx={{ ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(p.totalCentavos)}</TableCell>
                     <TableCell sx={{ maxWidth: 240 }}><EstadoDelPago p={p} /></TableCell>
