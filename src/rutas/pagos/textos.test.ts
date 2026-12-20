@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+import { consultaDePagos } from './datos'
+import {
+  alertaAbierta, consultaDelFiltro, dialogoDeActivacion, ESTADO_PAGO, estadoDelBarrido, FILTRO_INICIAL, FILTROS, motivoDelPago, puedeVerPagosEnLinea, queHacer,
+  textoDeActivacion, textoDelPie, textoDeResolucion, textoSinPagos, TITULO_ALERTA, type AlertaPago, type PagoPanel, type TipoAlerta,
+} from './textos'
+
+// Escenario ficticio del frame 12 (Demo Norte, dic 2026).
+const pago = (extra: Partial<PagoPanel> = {}): PagoPanel => ({
+  id: 'p1', privadaId: 'pn', privadaNombre: 'Demo Norte', titularId: 't1', titularNombre: 'Jorge Ejemplo', unidadClave: null, estado: 'aplicado',
+  estadoDesde: '2026-12-18T00:30:00.000Z', totalCentavos: 60000, periodo: '2026-12', cargoId: 'tr_x', motivo: null, ticket: { id: 'k1', folio: 1340, estado: 'vigente' },
+  reembolso: { intentos: 0, error: null, reembolsadoEn: null }, creadoEn: '2026-12-18T00:30:00.000Z', actualizadoEn: '2026-12-18T00:30:00.000Z', alertas: [], ...extra,
+})
+const alerta = (tipo: TipoAlerta, detalle: Record<string, unknown> = {}, resolucion: AlertaPago['resolucion'] = null): AlertaPago => ({
+  id: 'a1', pagoId: 'p1', privadaId: 'pn', tipo, variante: null, detalle, creadaEn: '2026-12-18T16:00:00.000Z', resolucion,
+})
+
+describe('permiso y filtros (spec 020 F2, T-7)', () => {
+  it('solo supervisor y administrador (pago.ver); el cajero no', () => {
+    expect(puedeVerPagosEnLinea('supervisor')).toBe(true)
+    expect(puedeVerPagosEnLinea('administrador')).toBe(true)
+    expect(puedeVerPagosEnLinea('cajero')).toBe(false)
+  })
+  it('por omisión «Con alerta» (S19), que pide conAlerta=true y ningún estado', () => {
+    expect(FILTRO_INICIAL).toBe('con_alerta')
+    expect(consultaDelFiltro('con_alerta')).toEqual({ conAlerta: true })
+    expect(consultaDelFiltro('todos')).toEqual({})
+  })
+  it('cada filtro de estado pide un solo estado del contrato', () => {
+    const estados = FILTROS.filter((f) => !['todos', 'con_alerta'].includes(f.valor)).map((f) => consultaDelFiltro(f.valor).estado)
+    expect(estados).toEqual(['pendiente', 'aplicado', 'por_reembolsar', 'reembolsado', 'rechazado', 'expirado'])
+  })
+  it('la consulta lleva solo lo que tiene valor, con la página y su tamaño', () => {
+    expect(consultaDePagos({ filtro: 'con_alerta', privadaId: 'pn', desde: '', hasta: '', pagina: 1 })).toEqual({ conAlerta: true, privadaId: 'pn', pagina: 1, tamano: 50 })
+    expect(consultaDePagos({ filtro: 'aplicados', privadaId: undefined, desde: '2026-12-01', hasta: '2026-12-18', pagina: 2 }))
+      .toEqual({ estado: 'aplicado', desde: '2026-12-01', hasta: '2026-12-18', pagina: 2, tamano: 50 })
+  })
+  it('vacío y pie según el filtro', () => {
+    expect(textoSinPagos('con_alerta')).toBe('No hay alertas abiertas. Todo en orden.')
+    expect(textoSinPagos('todos')).toBe('No hay pagos en línea con estos filtros.')
+    expect(textoDelPie('con_alerta', 3)).toBe('3 pagos con alerta abierta')
+    expect(textoDelPie('todos', 1)).toBe('1 pago en línea')
+  })
+})
+
+describe('estado y motivo del pago', () => {
+  it('estados del frame 12', () => {
+    expect(ESTADO_PAGO.pendiente.texto).toBe('En proceso')
+    expect(ESTADO_PAGO.creando.texto).toBe('En proceso')
+    expect(ESTADO_PAGO.por_reembolsar.texto).toBe('Reembolso pendiente')
+    expect(ESTADO_PAGO.reembolsado.texto).toBe('Reembolsado')
+    expect(ESTADO_PAGO.expirado.texto).toBe('Sin completar')
+  })
+  it('motivo legible, sin el detalle técnico de la pasarela', () => {
+    expect(motivoDelPago({ estado: 'por_reembolsar', motivo: 'PAGO_YA_NO_APLICA:MES_YA_PAGADO' })).toBe('Ya no aplicaba: esos meses ya se cobraron en la caja.')
+    expect(motivoDelPago({ estado: 'reembolsado', motivo: 'PAGO_YA_NO_APLICA:OTRO_CODIGO' })).toBe('Ya no aplicaba: cambió la cuenta en la caja.')
+    expect(motivoDelPago({ estado: 'por_reembolsar', motivo: 'TICKET_ANULADO' })).toBe('Se anuló el ticket.')
+    expect(motivoDelPago({ estado: 'rechazado', motivo: 'PASARELA:3001 card declined' })).toBe('El banco u Openpay no autorizaron el cargo.')
+  })
+  it('sin motivo fuera de por_reembolsar, reembolsado y rechazado', () => {
+    expect(motivoDelPago({ estado: 'aplicado', motivo: 'TICKET_ANULADO' })).toBeNull()
+    expect(motivoDelPago({ estado: 'por_reembolsar', motivo: null })).toBeNull()
+  })
+})
+
+describe('alertas: qué pasó y qué hacer', () => {
+  it('cada tipo del contrato tiene título y qué hacer', () => {
+    const tipos: TipoAlerta[] = ['MONTO_DISTINTO', 'CARGO_DISTINTO', 'REEMBOLSO_FALLIDO', 'REEMBOLSADO_FUERA', 'CONTRACARGO', 'SIN_CONCILIAR', 'ATORADO', 'TICKET_ANULADO']
+    for (const t of tipos) {
+      expect(TITULO_ALERTA[t], t).toBeTruthy()
+      expect(queHacer(alerta(t), pago()), t).toMatch(/\.$/)
+    }
+  })
+  it('reembolso fallido por saldo (4001) dice los intentos y revisar el saldo', () => {
+    const p = pago({ estado: 'por_reembolsar', ticket: null })
+    expect(queHacer(alerta('REEMBOLSO_FALLIDO', { intentos: 3, error: 'OPENPAY_4001' }), p))
+      .toBe('3 intentos: Openpay sin saldo suficiente (4001). Se reintenta solo cada hora; si sigue, revisa el saldo en Openpay.')
+    expect(queHacer(alerta('REEMBOLSO_FALLIDO', { intentos: 1, error: 'TIMEOUT' }), p)).toBe('1 intento: Openpay no aceptó la devolución. Se reintenta solo cada hora; si sigue, revisa el saldo en Openpay.')
+  })
+  it('monto distinto con los dos montos; reembolsado fuera con el folio', () => {
+    expect(queHacer(alerta('MONTO_DISTINTO', { cobradoCentavos: 50000 }), pago())).toMatch(/^Openpay cobró \$500\.00 y el pago era de \$600\.00\./)
+    expect(queHacer(alerta('REEMBOLSADO_FUERA'), pago({ ticket: { id: 'k', folio: 1322, estado: 'vigente' } }))).toBe('Alguien lo devolvió desde Openpay; el ticket 1322 sigue vigente. Revisa si hay que anularlo.')
+  })
+  it('contracargo con la fecha local de la alerta', () => {
+    expect(queHacer(alerta('CONTRACARGO'), pago())).toMatch(/^El banco abrió un contracargo el 18 dic 2026\./)
+  })
+  it('abierta = sin resolución; la resuelta dice quién y qué se hizo', () => {
+    expect(alertaAbierta(alerta('CONTRACARGO'))).toBe(true)
+    const r = { en: '2026-12-19T16:12:00.000Z', usuarioId: 'u', usuarioNombre: 'Luis Ejemplo', motivo: 'Se mandó la evidencia' }
+    expect(alertaAbierta(alerta('CONTRACARGO', {}, r))).toBe(false)
+    expect(textoDeResolucion(r)).toBe('Resuelta por Luis Ejemplo el 19 dic 2026, 10:12: Se mandó la evidencia')
+  })
+})
+
+describe('conciliación (barrido)', () => {
+  it('atrasada: «la conciliación no corre desde …» con qué hacer', () => {
+    const e = estadoDelBarrido({ ultimaCorridaEn: '2026-12-18T15:00:00.000Z', atrasado: true, umbralMin: 45 })
+    expect(e).toMatchObject({ atrasado: true, texto: 'La conciliación no corre desde 18 dic 2026, 09:00.' })
+    expect(e?.queHacer).toMatch(/Avisa a soporte técnico/)
+    expect(estadoDelBarrido({ ultimaCorridaEn: null, atrasado: true, umbralMin: 45 })?.texto).toBe('La conciliación no ha corrido nunca.')
+  })
+  it('al día: la última corrida; sin corridas y sin atraso (apagado): nada', () => {
+    expect(estadoDelBarrido({ ultimaCorridaEn: '2026-12-18T15:00:00.000Z', atrasado: false, umbralMin: 45 })).toEqual({ atrasado: false, texto: 'Última conciliación con Openpay: 18 dic 2026, 09:00.' })
+    expect(estadoDelBarrido({ ultimaCorridaEn: null, atrasado: false, umbralMin: 45 })).toBeNull()
+  })
+})
+
+describe('interruptor del Pagar', () => {
+  it('dice qué ve el residente y pide confirmar lo contrario', () => {
+    expect(textoDeActivacion(true, 'Demo Norte')).toBe('Encendido en Demo Norte: los residentes ven «Pagar» en su portal.')
+    expect(dialogoDeActivacion(false, 'Demo Norte').accion).toBe('Apagar')
+    expect(dialogoDeActivacion(true, 'Demo Norte').titulo).toBe('Encender el pago en línea en Demo Norte')
+  })
+})

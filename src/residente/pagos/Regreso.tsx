@@ -20,7 +20,7 @@ import { useInicio } from '../inicio/Inicio'
 import { Dato, Datos, ErrorDeBloque, Esqueleto, Hueso, Monto, Mono, Tarjeta } from '../piezas'
 import { RUTA_BASE, RUTA_PAGAR } from '../Shell'
 import { numeroDeTag, type TagResidente } from '../textos'
-import { CONSULTA_HASTA_MS, desenlace, esAbierto, motivoDeDevolucion, resumenDelPago, siguienteConsulta, type ConceptoPago, type Desenlace, type PagoEnLinea } from './pago'
+import { CONSULTA_HASTA_MS, DEVOLUCION_POR_ANULACION, desenlace, esAbierto, esDevolucionPorAnulacion, motivoDeDevolucion, resumenDelPago, siguienteConsulta, type ConceptoPago, type Desenlace, type PagoEnLinea } from './pago'
 import { DatosDelComercio, TarjetaResultado, TONOS } from './piezasPago'
 
 // Regreso de Openpay (spec 020 F2, T-6; diseño 020-f2, frames 04 a 07): `/residente/pagos/:id` es la `redirect_url`. El estado sale
@@ -155,15 +155,18 @@ function Resultado({ pago, d, onRevisar, tags }: { pago: PagoEnLinea; d: Desenla
     case 'devolviendo':
     case 'devuelto': {
       const motivo = motivoDeDevolucion(pago.motivo, pago.conceptos)
+      const anulado = esDevolucionPorAnulacion(pago.motivo)
       return (
         <TarjetaResultado tono="violeta" icono={<UndoIcon />}>
           <Titulo enfocar={d}>{d === 'devuelto' ? 'Te devolvimos tu pago' : 'Estamos devolviendo tu pago'}</Titulo>
           {monto}
-          {texto(motivo
-            ? <>Openpay cobró tu pago, pero ya no aplicaba: <strong>{motivo}</strong>. Te lo devolvemos completo a la misma tarjeta.</>
-            : 'Openpay cobró tu pago, pero ya no aplicaba (por ejemplo, esos meses ya se pagaron en la caja). Te lo devolvemos completo a la misma tarjeta.')}
+          {texto(anulado
+            ? <><strong>{DEVOLUCION_POR_ANULACION.texto}</strong> completo a la misma tarjeta.</>
+            : motivo
+              ? <>Openpay cobró tu pago, pero ya no aplicaba: <strong>{motivo}</strong>. Te lo devolvemos completo a la misma tarjeta.</>
+              : 'Openpay cobró tu pago, pero ya no aplicaba (por ejemplo, esos meses ya se pagaron en la caja). Te lo devolvemos completo a la misma tarjeta.')}
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 2, justifySelf: 'stretch' }}>
-            <Paso icono={<CheckCircleIcon sx={{ color: TONOS.verde.tinta }} />} texto="Pago cobrado por Openpay" detalle="Ya no aplicaba a tu cuenta." />
+            <Paso icono={<CheckCircleIcon sx={{ color: TONOS.verde.tinta }} />} texto="Pago cobrado por Openpay" detalle={anulado ? DEVOLUCION_POR_ANULACION.detalle : 'Ya no aplicaba a tu cuenta.'} />
             <Paso
               icono={<UndoIcon sx={{ color: TONOS.violeta.tinta }} />}
               texto="Devolución completa a la misma tarjeta"

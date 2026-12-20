@@ -237,6 +237,13 @@ export function resumenDelPago(conceptos: readonly ConceptoPago[]): string | nul
  * «Openpay cobró tu pago, pero ya no aplicaba: …». `null` si no hay motivo o no se conoce: la pantalla dice la frase general, sin
  * inventar (decisión 7). `PAGO_RECHAZADO` y `SIN_CARGO` no son de una devolución: ahí no hubo cobro.
  */
+/**
+ * T-7 (Q4): la oficina anuló el ticket de un pago ya aplicado y se devuelve el dinero. No es «ya no aplicaba»: sí se aplicó, y después se
+ * anuló. Con este motivo, el regreso dice la frase propia en lugar de la de devolución.
+ */
+export const DEVOLUCION_POR_ANULACION = { texto: 'Se anuló el ticket; te devolvemos el dinero', detalle: 'Se aplicó a tu cuenta y después se anuló el ticket.' } as const
+export const esDevolucionPorAnulacion = (motivo: string | null): boolean => motivo === 'TICKET_ANULADO'
+
 export function motivoDeDevolucion(motivo: string | null, conceptos: readonly Pick<ConceptoPago, 'desdeMes' | 'hastaMes'>[]): string | null {
   switch (motivo) {
     case 'MES_YA_PAGADO': {

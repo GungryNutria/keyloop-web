@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import {
   ajusteDe, cifrasQueCambiaron, diferenciaDe, errorAlCerrar, esperadoDe, MSG_OBSERVACIONES, MSG_RETIRO, origenDelSaldo, saldoAContinuarDe,
-  textoDeDiaSinCerrar, textoDeGastosDelCierre, textoDeMovimiento, textoDeTickets, validarCierre, type CierreDia,
+  soloPagosEnLinea, textoDeDiaSinCerrar, textoDeGastosDelCierre, textoDeMovimiento, textoDeTickets, validarCierre, type CierreDia,
 } from './cierre'
 
 // Escenario de los frames 06 a 12 (diseño 010-012): Demo Norte, lun 14 dic 2026.
@@ -130,5 +130,21 @@ describe('ajusteDe (UX-D6)', () => {
   it('igual al saldo a continuar actual no cambia nada; volver a 0 con un ajuste previo sí es cambio', () => {
     expect(ajusteDe(273980, cierre)).toEqual({ ajusteCentavos: 0, sinCambio: true })
     expect(ajusteDe(273980, { ...cierre, saldoAContinuarCentavos: 278530 })).toEqual({ ajusteCentavos: 0, sinCambio: false })
+  })
+})
+
+describe('movimientos después del cierre con pagos en línea (spec 020 F2, frame 11)', () => {
+  it('solo tickets en línea ⇒ no hace falta ajuste', () => {
+    expect(soloPagosEnLinea([{ metodo: 'en_linea' }])).toBe(true)
+    expect(soloPagosEnLinea([{ metodo: 'en_linea' }, { metodo: 'en_linea' }])).toBe(true)
+  })
+  it('cualquier otro movimiento (o ninguno) ⇒ la frase de siempre', () => {
+    expect(soloPagosEnLinea([])).toBe(false)
+    expect(soloPagosEnLinea([{ metodo: 'en_linea' }, { metodo: 'efectivo' }])).toBe(false)
+    expect(soloPagosEnLinea([{ metodo: 'tarjeta' }])).toBe(false)
+    expect(soloPagosEnLinea([{ metodo: null }])).toBe(false)
+  })
+  it('el movimiento dice «en línea», no «tarjeta»', () => {
+    expect(textoDeMovimiento({ tipo: 'ticket_cobrado', folio: 1352, metodo: 'en_linea', hora: '22:14', montoCentavos: 30000, en: '2026-12-19T04:14:00.000Z', efectoCentavos: 0 })).toBe('Ticket 1352 cobrado después del cierre · en línea · 22:14')
   })
 })

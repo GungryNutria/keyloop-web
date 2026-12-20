@@ -1,0 +1,197 @@
+import type { components } from '../../api/tipos'
+import { formatoFechaHora, formatoMoneda } from '../../lib/formato'
+import { ROLES_PAGO_VER } from '../../sesion/navegacion'
+import type { Rol } from '../../sesion/sesion'
+
+// Spec 020 F2 (T-7; diseño 020-f2, frame 12): textos de «Pagos en línea», sin DOM. Español claro para un supervisor que no es técnico:
+// cada alerta dice qué pasó y qué hacer. Nunca hay datos de la tarjeta (la API no los manda).
+
+export type ListaPagos = components['schemas']['ListaPagosEnLineaDto']
+export type PagoPanel = components['schemas']['PagoPanelDto']
+export type AlertaPago = components['schemas']['AlertaPagoDto']
+export type EstadoPago = PagoPanel['estado']
+export type TipoAlerta = AlertaPago['tipo']
+export type Barrido = ListaPagos['barrido']
+
+export const RUTA_PAGOS_EN_LINEA = '/pagos-en-linea'
+
+/** `pago.ver` de la matriz de la API: supervisor y administrador. */
+export const puedeVerPagosEnLinea = (rol: Rol): boolean => ROLES_PAGO_VER.includes(rol)
+
+/** Abierta = sin resolución. */
+export const alertaAbierta = (a: AlertaPago): boolean => a.resolucion === null
+
+// ---------- Filtros ----------
+
+export type Filtro = 'todos' | 'con_alerta' | 'en_proceso' | 'aplicados' | 'reembolso_pendiente' | 'reembolsados' | 'rechazados' | 'sin_completar'
+
+/**
+ * Los filtros del frame 12. `GET /pagos-en-linea` acepta un solo `estado`, así que cada filtro de estado es uno del contrato
+ * (desviación del frame: «Reembolsos» y «No completados» juntaban dos). «En proceso» es `pendiente`: `creando` dura segundos y, si se
+ * queda, sale en «Con alerta» (`SIN_CONCILIAR`).
+ */
+export const FILTROS: readonly { valor: Filtro; etiqueta: string }[] = [
+  { valor: 'todos', etiqueta: 'Todos' },
+  { valor: 'con_alerta', etiqueta: 'Con alerta' },
+  { valor: 'en_proceso', etiqueta: 'En proceso' },
+  { valor: 'aplicados', etiqueta: 'Aplicados' },
+  { valor: 'reembolso_pendiente', etiqueta: 'Reembolso pendiente' },
+  { valor: 'reembolsados', etiqueta: 'Reembolsados' },
+  { valor: 'rechazados', etiqueta: 'Rechazados' },
+  { valor: 'sin_completar', etiqueta: 'Sin completar' },
+]
+
+/** Filtro por omisión (S19): «Con alerta». */
+export const FILTRO_INICIAL: Filtro = 'con_alerta'
+
+const ESTADO_DEL_FILTRO: Partial<Record<Filtro, EstadoPago>> = {
+  en_proceso: 'pendiente', aplicados: 'aplicado', reembolso_pendiente: 'por_reembolsar', reembolsados: 'reembolsado', rechazados: 'rechazado', sin_completar: 'expirado',
+}
+
+export const esFiltro = (x: string | null): x is Filtro => FILTROS.some((f) => f.valor === x)
+
+/** Lo que va en la consulta de `GET /pagos-en-linea` por cada filtro. */
+export function consultaDelFiltro(f: Filtro): { conAlerta?: true; estado?: EstadoPago } {
+  if (f === 'con_alerta') return { conAlerta: true }
+  const estado = ESTADO_DEL_FILTRO[f]
+  return estado ? { estado } : {}
+}
+
+/** Lista vacía, según el filtro. */
+export const textoSinPagos = (f: Filtro): string =>
+  f === 'con_alerta' ? 'No hay alertas abiertas. Todo en orden.' : 'No hay pagos en línea con estos filtros.'
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
+
+/** Pie de la tabla: «3 pagos con alerta abierta» o «41 pagos en línea». */
+export const textoDelPie = (f: Filtro, total: number): string =>
+  f === 'con_alerta' ? plural(total, 'pago con alerta abierta', 'pagos con alerta abierta') : plural(total, 'pago en línea', 'pagos en línea')
+
+// ---------- Estado de cada pago ----------
+
+export type Tono = 'enProceso' | 'aplicado' | 'reembolsoPendiente' | 'reembolsado' | 'noCompletado'
+
+export const ESTADO_PAGO: Record<EstadoPago, { texto: string; tono: Tono }> = {
+  creando: { texto: 'En proceso', tono: 'enProceso' },
+  pendiente: { texto: 'En proceso', tono: 'enProceso' },
+  aplicado: { texto: 'Aplicado', tono: 'aplicado' },
+  por_reembolsar: { texto: 'Reembolso pendiente', tono: 'reembolsoPendiente' },
+  reembolsado: { texto: 'Reembolsado', tono: 'reembolsado' },
+  rechazado: { texto: 'Rechazado', tono: 'noCompletado' },
+  expirado: { texto: 'Sin completar', tono: 'noCompletado' },
+}
+
+const YA_NO_APLICA: Record<string, string> = {
+  MES_YA_PAGADO: 'esos meses ya se cobraron en la caja',
+  TOTAL_CAMBIO: 'cambió el precio mientras pagaba',
+  TAG_SUSPENDIDO: 'se suspendió un TAG',
+  CASA_SUSPENDIDA: 'se suspendió la casa',
+  TITULAR_EN_BAJA: 'el titular se dio de baja',
+  MODALIDAD_CAMBIO: 'cambió la forma de cobro de la privada',
+}
+
+/**
+ * Por qué un pago no se aplicó o se devolvió, a partir de `motivo` (interno de la API): solo en `por_reembolsar`, `reembolsado` y
+ * `rechazado`, como `motivoLegible` de keyloop-api. `null` sin motivo. El detalle técnico de la pasarela nunca se muestra.
+ */
+export function motivoDelPago(p: Pick<PagoPanel, 'estado' | 'motivo'>): string | null {
+  if (!p.motivo || !['por_reembolsar', 'reembolsado', 'rechazado'].includes(p.estado)) return null
+  const conflicto = /^PAGO_YA_NO_APLICA:(.+)$/.exec(p.motivo)
+  if (conflicto) return `Ya no aplicaba: ${YA_NO_APLICA[conflicto[1]!] ?? 'cambió la cuenta en la caja'}.`
+  switch (p.motivo) {
+    case 'MONTO_DISTINTO': return 'Openpay cobró otro monto.'
+    case 'CARGO_DISTINTO': return 'El cargo de Openpay no corresponde a este pago.'
+    case 'REEMBOLSADO_FUERA': return 'Se devolvió desde Openpay.'
+    case 'SIN_CARGO': return 'Openpay no registró el cargo.'
+    case 'TICKET_ANULADO': return 'Se anuló el ticket.'
+  }
+  if (p.motivo.startsWith('PASARELA:')) return 'El banco u Openpay no autorizaron el cargo.'
+  return null
+}
+
+// ---------- Alertas ----------
+
+const numero = (d: Record<string, unknown>, k: string): number | null => (typeof d[k] === 'number' ? d[k] : null)
+const texto = (d: Record<string, unknown>, k: string): string | null => (typeof d[k] === 'string' ? d[k] : null)
+
+/** «3 intentos: Openpay sin saldo suficiente (4001)». El error 4001 de Openpay es falta de saldo; otro error no se detalla. */
+function intentosDeReembolso(a: AlertaPago, p: PagoPanel): string {
+  const n = numero(a.detalle, 'intentos') ?? p.reembolso.intentos
+  const error = texto(a.detalle, 'error') ?? p.reembolso.error ?? ''
+  const porque = /4001/.test(error) ? 'Openpay sin saldo suficiente (4001)' : 'Openpay no aceptó la devolución'
+  return `${plural(n, 'intento', 'intentos')}: ${porque}`
+}
+
+const folioDe = (p: PagoPanel) => (p.ticket ? `el ticket ${p.ticket.folio}` : 'el ticket')
+
+export const TITULO_ALERTA: Record<TipoAlerta, string> = {
+  MONTO_DISTINTO: 'Monto distinto',
+  CARGO_DISTINTO: 'Cargo que no corresponde',
+  REEMBOLSO_FALLIDO: 'Reembolso fallido',
+  REEMBOLSADO_FUERA: 'Reembolsado fuera del sistema',
+  CONTRACARGO: 'Contracargo',
+  SIN_CONCILIAR: 'Sin conciliar',
+  ATORADO: 'Atorado',
+  TICKET_ANULADO: 'Ticket anulado',
+}
+
+/** Qué pasó y qué hacer con cada tipo de alerta (frame 12: «Cada alerta dice qué hacer»). */
+export function queHacer(a: AlertaPago, p: PagoPanel): string {
+  switch (a.tipo) {
+    case 'MONTO_DISTINTO': {
+      const cobrado = numero(a.detalle, 'cobradoCentavos')
+      const cuanto = cobrado !== null ? `Openpay cobró ${formatoMoneda(cobrado)} y el pago era de ${formatoMoneda(p.totalCentavos)}` : 'Openpay cobró otro monto'
+      return `${cuanto}. No se hizo ticket y el sistema lo devuelve solo; revisa en Openpay que la devolución salga.`
+    }
+    case 'CARGO_DISTINTO':
+      return 'Openpay respondió con un cargo que no es el de este pago. No se tocó nada: revísalo en Openpay y avisa a soporte técnico.'
+    case 'REEMBOLSO_FALLIDO':
+      return `${intentosDeReembolso(a, p)}. Se reintenta solo cada hora; si sigue, revisa el saldo en Openpay.`
+    case 'REEMBOLSADO_FUERA':
+      return `Alguien lo devolvió desde Openpay; ${folioDe(p)} sigue vigente. Revisa si hay que anularlo.`
+    case 'CONTRACARGO':
+      return `El banco abrió un contracargo el ${formatoFechaHora(a.creadaEn).split(', ')[0]}. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, pide la anulación del ticket.`
+    case 'SIN_CONCILIAR':
+      return 'Lleva más de 48 horas sin confirmarse ni devolverse. Búscalo en Openpay y avisa a soporte técnico.'
+    case 'ATORADO':
+      return 'El sistema no pudo terminar de procesarlo: el cobro puede estar hecho sin ticket ni devolución. Avisa hoy a soporte técnico.'
+    case 'TICKET_ANULADO':
+      return `Se anuló ${folioDe(p)}; el sistema devuelve el dinero a la tarjeta solo. Revisa que el pago llegue a «Reembolsado».`
+  }
+}
+
+/** Una alerta ya resuelta: «Resuelta por Luis Medina el 19 dic 2026, 10:12: Se mandó la evidencia». */
+export const textoDeResolucion = (r: NonNullable<AlertaPago['resolucion']>, zona?: string): string =>
+  `Resuelta por ${r.usuarioNombre || 'alguien del panel'} el ${formatoFechaHora(r.en, zona)}: ${r.motivo}`
+
+// ---------- Conciliación (barrido) ----------
+
+/**
+ * Estado del barrido que concilia los pagos con Openpay. Atrasado: aviso con qué hacer. Al día: la última corrida. Sin corridas y sin
+ * atraso (el pago en línea está apagado en el servidor): nada.
+ */
+export function estadoDelBarrido(b: Barrido, zona?: string): { atrasado: boolean; texto: string; queHacer?: string } | null {
+  if (b.atrasado) {
+    return {
+      atrasado: true,
+      texto: b.ultimaCorridaEn ? `La conciliación no corre desde ${formatoFechaHora(b.ultimaCorridaEn, zona)}.` : 'La conciliación no ha corrido nunca.',
+      queHacer: 'Mientras no corra, los pagos pueden quedarse sin confirmar o sin devolver. Avisa a soporte técnico.',
+    }
+  }
+  return b.ultimaCorridaEn ? { atrasado: false, texto: `Última conciliación con Openpay: ${formatoFechaHora(b.ultimaCorridaEn, zona)}.` } : null
+}
+
+// ---------- Interruptor del Pagar (solo administrador) ----------
+
+export function textoDeActivacion(activo: boolean, privada: string): string {
+  return activo ? `Encendido en ${privada}: los residentes ven «Pagar» en su portal.` : `Apagado en ${privada}: los residentes no ven «Pagar» y pagan en la caja.`
+}
+
+/** Con el pago en línea apagado en el servidor, encender una privada no muestra el botón. */
+export const AVISO_SIN_PAGAR = 'El pago en línea está apagado en el servidor; «Pagar» no aparece aunque lo enciendas.'
+
+export function dialogoDeActivacion(activar: boolean, privada: string): { titulo: string; texto: string; accion: string } {
+  return activar
+    ? { titulo: `Encender el pago en línea en ${privada}`, texto: 'Los residentes verán «Pagar» en su portal y podrán pagar con tarjeta.', accion: 'Encender' }
+    : { titulo: `Apagar el pago en línea en ${privada}`, texto: 'Los residentes dejan de ver «Pagar». Los pagos que ya están en curso se terminan de confirmar o devolver.', accion: 'Apagar' }
+}

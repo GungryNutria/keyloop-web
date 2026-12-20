@@ -347,6 +347,18 @@ for (const m of MEDIDAS) {
       }
     })
 
+    test('regreso: la oficina anuló el ticket (TICKET_ANULADO) → «Se anuló el ticket; te devolvemos el dinero» (spec 020 F2, T-7)', async ({ page }) => {
+      api.pagar = { motivo: 'TICKET_ANULADO' }
+      api.estadosDelPago = ['por_reembolsar']
+      await page.goto(`/residente/pagos/${PAGO_ID}`)
+      await expect(page.getByRole('heading', { level: 1, name: 'Estamos devolviendo tu pago' })).toBeVisible()
+      await expect(page.getByText('Se anuló el ticket; te devolvemos el dinero completo a la misma tarjeta.')).toBeVisible()
+      await expect(page.getByText('Se aplicó a tu cuenta y después se anuló el ticket.')).toBeVisible()
+      // Discriminante: no es «ya no aplicaba» (el pago sí se aplicó).
+      await expect(page.getByText(/ya no aplicaba/)).toHaveCount(0)
+      await revisarPantalla(page, `regreso-ticket-anulado-${m.nombre}`)
+    })
+
     test('regreso: creando sin URL que no se resuelve en 60 s deja de consultar y lo dice (seguimiento de la T-2)', async ({ page }) => {
       await page.clock.install()
       api.estadosDelPago = ['creando']

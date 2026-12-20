@@ -61,6 +61,9 @@ export const nombrePdf = (fecha: string) => `reporte-cierre-${fecha}.pdf`
 export const montoNegativo = (centavos: number): string => (centavos === 0 ? formatoMoneda(0) : `−${formatoMoneda(Math.abs(centavos))}`)
 
 /** La nota de Resultados: con reembolsos, el Total los descuenta y restan en el periodo en que se aprobaron. */
-export const notaDeResultados = (conReembolsos: boolean): string => conReembolsos
+export const notaDeResultados = (conReembolsos: boolean, conEnLinea = false): string => (conReembolsos
   ? 'Neto = ingresos − gastos; el Total descuenta además los reembolsos (efectivo y transferencia), en el periodo en que se aprobaron. Todos los gastos son en efectivo.'
-  : 'Neto = ingresos − gastos. Todos los gastos son en efectivo.'
+  : 'Neto = ingresos − gastos. Todos los gastos son en efectivo.') + (conEnLinea ? ` ${NOTA_EN_LINEA}` : '')
+
+/** Spec 020 F2 (frame 11): «En línea» es el pago con tarjeta desde el portal; no pasa por la caja. */
+export const NOTA_EN_LINEA = '«En línea» (pago con tarjeta desde el portal) sale solo si hubo pagos en línea en el año y no entra al efectivo esperado en caja.'

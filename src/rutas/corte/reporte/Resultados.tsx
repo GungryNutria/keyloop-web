@@ -1,5 +1,6 @@
 import Box from '@mui/material/Box'
 import { Fragment, useId } from 'react'
+import { MarcaEnLinea } from '../../../componentes/MarcaEnLinea'
 import { Panel } from '../../../componentes/Panel'
 import { formatoMoneda } from '../../../lib/formato'
 import { Desplazable, NUM, Nota, TABLA, TOTAL } from './piezas'
@@ -49,8 +50,9 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
           </thead>
           <tbody>
             {reporte.metodos.map((m) => (
-              <tr key={m}>
-                <th scope="row">{METODO[m]}</th>
+              // Spec 020 F2 (frame 11): «En línea» con su marca y fondo tenue, para no confundirlo con «Tarjeta» de la caja.
+              <Box component="tr" key={m} sx={m === 'en_linea' ? { bgcolor: 'rgba(56,88,144,.06)' } : undefined}>
+                <th scope="row">{m === 'en_linea' ? <MarcaEnLinea /> : METODO[m]}</th>
                 {PERIODOS.map((p, i) => {
                   const f = fila(p, m)
                   const [ingresos = 0, gastos = 0] = f?.valores ?? []
@@ -62,7 +64,7 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
                     </Fragment>
                   )
                 })}
-              </tr>
+              </Box>
             ))}
             {conReembolsos && (
               <tr>
@@ -100,7 +102,7 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
           </tbody>
         </Box>
       </Desplazable>
-      <Nota>{notaDeResultados(conReembolsos)}</Nota>
+      <Nota>{notaDeResultados(conReembolsos, reporte.metodos.includes('en_linea'))}</Nota>
     </Panel>
   )
 }
