@@ -13,8 +13,14 @@ export type RenglonAPagar = APagar['renglones'][number]
 export type ConceptoPago = PagoEnLinea['conceptos'][number]
 
 /**
- * S4: solo se navega al formulario de Openpay (`https:` y un host `openpay.mx` o `*.openpay.mx`, sin usuario ni puerto). La API ya
- * filtra por el host exacto del ambiente; esto es la segunda barrera contra una respuesta manipulada (open redirect).
+ * Los hosts del formulario de Openpay, los mismos de `HOST_OPENPAY` de keyloop-api (`comun/openpay.ts`): sandbox y producción.
+ * Ningún otro subdominio de openpay.mx (review de #80, R1).
+ */
+export const HOSTS_OPENPAY: ReadonlySet<string> = new Set(['sandbox-api.openpay.mx', 'api.openpay.mx'])
+
+/**
+ * S4: solo se navega al formulario de Openpay (`https:` y un host exacto de `HOSTS_OPENPAY`, sin usuario ni puerto). La API ya filtra
+ * por el host exacto del ambiente; esto es la segunda barrera contra una respuesta manipulada (open redirect).
  */
 export function esUrlDeOpenpay(url: unknown): url is string {
   if (typeof url !== 'string') return false
@@ -24,8 +30,7 @@ export function esUrlDeOpenpay(url: unknown): url is string {
   } catch {
     return false
   }
-  const host = u.hostname.toLowerCase()
-  return u.protocol === 'https:' && !u.username && !u.password && !u.port && (host === 'openpay.mx' || host.endsWith('.openpay.mx'))
+  return u.protocol === 'https:' && !u.username && !u.password && !u.port && HOSTS_OPENPAY.has(u.hostname.toLowerCase())
 }
 
 /** El regreso consulta cada 3 s hasta 60 s (T-0 §4.2); después se detiene y lo dice. */
@@ -77,6 +82,29 @@ export type ErrorDelPagar =
   | { tipo: 'nada'; texto: string }
 
 const PAGA_EN_CAJA = 'Mientras, puedes pagar en la caja de tu privada.'
+
+/**
+ * La `Idempotency-Key` es una por intención de pago (review de #80, R2): se renueva solo tras una respuesta definitiva de la API (2xx o
+ * 4xx). Tras un error de red o un 5xx no se sabe si la API creó el pago, así que el reintento va con la misma llave y la API devuelve
+ * ese pago en lugar de crear otro.
+ */
+export function renovarLlaveTras(error: unknown | null): boolean {
+  if (error === null) return true
+  if (!(error instanceof ErrorDeApi)) return false
+  return error.estado >= 200 && error.estado < 500
+}
+
+/**
+ * Qué ofrece Inicio según la privada (frame 01): sin `pagosEnLinea` no hay botón, aunque la vista previa tuviera monto (`null`: el
+ * bloque de la caja); mientras Inicio carga, `esperando`.
+ */
+export function ofertaSegunPrivada(
+  inicio: { data?: { privada: { pagosEnLinea: boolean } }; isPending: boolean },
+  aPagar: Parameters<typeof ofertaDeInicio>[0],
+): OfertaDeInicio | null {
+  if (inicio.data?.privada.pagosEnLinea === true) return ofertaDeInicio(aPagar)
+  return inicio.isPending ? { tipo: 'esperando' } : null
+}
 
 export function errorDelPagar(error: unknown, ahora: Date = new Date()): ErrorDelPagar {
   if (!(error instanceof ErrorDeApi)) return { tipo: 'error', texto: 'Algo salió mal. Reintenta.' }

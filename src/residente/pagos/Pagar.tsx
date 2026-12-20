@@ -7,7 +7,7 @@ import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { formatoHora, formatoMoneda } from '../../lib/formato'
 import { useBajoMd } from '../../lib/medidas'
@@ -17,7 +17,7 @@ import { useInicio } from '../inicio/Inicio'
 import { Alerta, Encabezado, ErrorDeBloque, Esqueleto, Hueso, Monto, Mono, Subtitulo, Tarjeta, textoSutil } from '../piezas'
 import { RUTA_BASE, RUTA_REEMBOLSOS, RUTA_TERMINOS, rutaDelPago } from '../Shell'
 import { mesesDelConcepto, numeroDeTag, type TagResidente } from '../textos'
-import { errorDelPagar, gruposAPagar, resumenAPagar, siguienteTrasCrear, type APagar, type ErrorDelPagar, type RenglonAPagar } from './pago'
+import { errorDelPagar, gruposAPagar, renovarLlaveTras, resumenAPagar, siguienteTrasCrear, type APagar, type ErrorDelPagar, type RenglonAPagar } from './pago'
 import { DatosDelComercio } from './piezasPago'
 
 // Pagar en línea (spec 020 F2, T-6; diseño 020-f2, frames 02, 03 y 08). Openpay se toca solo con «Ir a pagar». El desglose «Debes» +
@@ -91,10 +91,27 @@ function ConfirmaYPaga({ totalCentavos, enCurso = false }: { totalCentavos: numb
   const [totalNuevo, setTotalNuevo] = useState<number | null>(null)
   const [abriendo, setAbriendo] = useState(false)
   const total = totalNuevo ?? totalCentavos
+  // R2 (review de #80): candado síncrono contra el doble clic (TanStack v5 publica `isPending` en un `setTimeout(0)`, así que un segundo
+  // clic en el mismo tick todavía ve el botón habilitado) y una `Idempotency-Key` por intención de pago (`renovarLlaveTras`).
+  const enVuelo = useRef(false)
+  const llave = useRef<string | null>(null)
+
+  // R4: al volver con «Atrás» desde Openpay, el navegador puede restaurar esta página del bfcache con «Abriendo Openpay…» puesto.
+  useEffect(() => {
+    const alVolver = (e: PageTransitionEvent) => {
+      if (e.persisted) setAbriendo(false)
+    }
+    window.addEventListener('pageshow', alVolver)
+    return () => window.removeEventListener('pageshow', alVolver)
+  }, [])
 
   const crear = useMutation({
-    // Una llave por intento: la API devuelve el pago abierto del titular si ya hay uno, así que un segundo clic no crea otro cargo.
-    mutationFn: () => pagos.crear(crypto.randomUUID()),
+    // La API devuelve el pago abierto del titular si ya hay uno, así que ni una llave nueva crea otro cargo.
+    mutationFn: () => pagos.crear((llave.current ??= crypto.randomUUID())),
+    onSettled: (_pago, error) => {
+      enVuelo.current = false
+      if (renovarLlaveTras(error ?? null)) llave.current = null
+    },
     onSuccess: (pago) => {
       setAviso(null)
       const s = siguienteTrasCrear(pago, total)
@@ -176,7 +193,11 @@ function ConfirmaYPaga({ totalCentavos, enCurso = false }: { totalCentavos: numb
         loading={crear.isPending || abriendo}
         loadingPosition="end"
         endIcon={<OpenInNewIcon />}
-        onClick={() => crear.mutate()}
+        onClick={() => {
+          if (enVuelo.current) return
+          enVuelo.current = true
+          crear.mutate()
+        }}
         sx={{ minHeight: 48 }}
       >
         {abriendo ? 'Abriendo Openpay…' : `${enCurso && totalNuevo === null ? 'Continuar con tu pago de' : 'Ir a pagar'} ${formatoMoneda(total)}`}

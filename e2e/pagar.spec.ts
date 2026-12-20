@@ -153,6 +153,49 @@ for (const m of MEDIDAS) {
       await expect(page).toHaveURL(URL_OPENPAY)
     })
 
+    test('R2: doble clic hace un solo POST; tras un corte de red el reintento lleva la misma Idempotency-Key', async ({ page }) => {
+      const openpay = await simularOpenpay(page)
+      api.cortarPagos = 1
+      await page.goto('/residente/pagar')
+      await casilla(page).check()
+      await botonPagar(page).dblclick()
+      await expect(page.getByRole('region', { name: 'Confirma y paga' }).getByRole('alert')).toContainText('Sin conexión.')
+      expect(api.llavesDePago).toHaveLength(1)
+      await botonPagar(page).click()
+      await expect(page).toHaveURL(URL_OPENPAY)
+      expect(openpay).toEqual([URL_OPENPAY])
+      expect(api.llavesDePago).toHaveLength(2)
+      expect(api.llavesDePago[1]).toBe(api.llavesDePago[0])
+    })
+
+    test('R2: tras una respuesta definitiva (4xx) el siguiente intento lleva una llave nueva', async ({ page }) => {
+      // Un 4xx que deja reintentar en la misma pantalla (sin recargar, que también renovaría la llave).
+      api.pagar = { error: [400, 'VALIDACION', 'Hay datos inválidos en la solicitud.'] }
+      await simularOpenpay(page)
+      await page.goto('/residente/pagar')
+      await casilla(page).check()
+      await botonPagar(page).click()
+      await expect(page.getByRole('region', { name: 'Confirma y paga' }).getByRole('alert')).toContainText('Hay datos inválidos en la solicitud.')
+      api.pagar = {}
+      await botonPagar(page).click()
+      await expect(page).toHaveURL(URL_OPENPAY)
+      expect(api.llavesDePago).toHaveLength(2)
+      expect(api.llavesDePago[1]).not.toBe(api.llavesDePago[0])
+    })
+
+    test('R4: al volver del bfcache (pageshow con persisted) deja de decir «Abriendo Openpay…»', async ({ page }) => {
+      // Openpay responde 204: el navegador no sale de la página, que se queda con «Abriendo Openpay…» como la que guarda el bfcache.
+      await page.route('https://sandbox-api.openpay.mx/**', (route) => route.fulfill({ status: 204 }))
+      await page.goto('/residente/pagar')
+      await casilla(page).check()
+      await botonPagar(page).click()
+      const abriendo = page.getByRole('button', { name: /Abriendo Openpay/ })
+      await expect(abriendo).toBeVisible()
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+      await expect(botonPagar(page)).toHaveText('Ir a pagar $1,200.00')
+      await expect(botonPagar(page)).toBeEnabled()
+    })
+
     test('pago en curso: «Continuar con tu pago de $X» con su total congelado, de Inicio a Openpay sin reconfirmar', async ({ page }) => {
       const openpay = await simularOpenpay(page)
       api.pagosEnLinea = true

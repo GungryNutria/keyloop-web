@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import {
+  ofertaSegunPrivada, renovarLlaveTras,
   CONSULTA_CADA_MS, CONSULTA_HASTA_MS, desenlace, errorDelPagar, esUrlDeOpenpay, gruposAPagar, mesesDelPago, motivoDeDevolucion, ofertaDeInicio, resumenAPagar,
   resumenDelPago, siguienteConsulta, siguienteTrasCrear, type ConceptoPago, type EstadoPago, type RenglonAPagar,
 } from './pago'
@@ -8,10 +9,16 @@ import {
 const error = (estado: number, codigo: string, mensaje = 'Mensaje de la API.', detalles?: Record<string, unknown>) => new ErrorDeApi(estado, { codigo, mensaje, detalles })
 
 describe('esUrlDeOpenpay (S4: solo el formulario de Openpay)', () => {
-  it('acepta https en openpay.mx y sus subdominios', () => {
+  it('acepta https solo en los hosts exactos de HOST_OPENPAY de la API (sandbox y producción)', () => {
     expect(esUrlDeOpenpay('https://sandbox-api.openpay.mx/v1/m1/charges/tr1/card_capture')).toBe(true)
     expect(esUrlDeOpenpay('https://api.openpay.mx/pago?x=1')).toBe(true)
-    expect(esUrlDeOpenpay('https://OPENPAY.MX/a')).toBe(true)
+    expect(esUrlDeOpenpay('https://API.OPENPAY.MX/a')).toBe(true) // el host no distingue mayúsculas
+  })
+
+  it('rechaza otros subdominios y el dominio raíz de openpay.mx (R1)', () => {
+    for (const url of ['https://www.openpay.mx/pago', 'https://OPENPAY.MX/a', 'https://openpay.mx/a', 'https://dashboard.openpay.mx/a', 'https://x.api.openpay.mx/a']) {
+      expect(esUrlDeOpenpay(url), url).toBe(false)
+    }
   })
 
   it('rechaza otro host, otro protocolo, usuario o puerto y lo que no es URL', () => {
@@ -179,5 +186,34 @@ describe('el regreso: lo que pagaste y por qué se devolvió (frames 05 y 07)', 
     expect(motivoDeDevolucion('CARGO_DISTINTO', c)).toBe('el monto no coincidió')
     expect(motivoDeDevolucion('REEMBOLSADO_FUERA', c)).toBe('el cargo ya se había devuelto')
     for (const m of ['OTRO', 'PAGO_RECHAZADO', 'SIN_CARGO', 'PAGO_YA_NO_APLICA:MES_YA_PAGADO', null]) expect(motivoDeDevolucion(m, c), String(m)).toBeNull()
+  })
+})
+
+describe('ofertaSegunPrivada (frame 01; mutante M4 del tester)', () => {
+  const conMonto = { data: { totalCentavos: 120000, pagoEnCurso: null }, isPending: false }
+  it('sin pagosEnLinea no hay botón aunque la vista previa traiga monto: el bloque de la caja', () => {
+    expect(ofertaSegunPrivada({ data: { privada: { pagosEnLinea: false } }, isPending: false }, conMonto)).toBeNull()
+  })
+  it('con pagosEnLinea, el botón con el total de la API', () => {
+    expect(ofertaSegunPrivada({ data: { privada: { pagosEnLinea: true } }, isPending: false }, conMonto)).toEqual({ tipo: 'boton', totalCentavos: 120000 })
+  })
+  it('Inicio cargando: esperando; Inicio con error: el bloque de la caja', () => {
+    expect(ofertaSegunPrivada({ isPending: true }, conMonto)).toEqual({ tipo: 'esperando' })
+    expect(ofertaSegunPrivada({ isPending: false }, conMonto)).toBeNull()
+  })
+})
+
+describe('renovarLlaveTras (R2: una Idempotency-Key por intención)', () => {
+  it('se renueva tras el éxito y tras un 4xx (respuesta definitiva)', () => {
+    expect(renovarLlaveTras(null)).toBe(true)
+    expect(renovarLlaveTras(error(429, 'DEMASIADOS_INTENTOS'))).toBe(true)
+    expect(renovarLlaveTras(error(409, 'TERMINOS_DESACTUALIZADOS'))).toBe(true)
+    expect(renovarLlaveTras(error(422, 'NADA_QUE_PAGAR'))).toBe(true)
+  })
+  it('se reutiliza tras un error de red, un 5xx o algo que no es de la API (no se sabe si se creó el pago)', () => {
+    expect(renovarLlaveTras(new ErrorDeApi(0, { codigo: 'SIN_CONEXION', mensaje: 'x' }))).toBe(false)
+    expect(renovarLlaveTras(error(502, 'PASARELA_FALLO'))).toBe(false)
+    expect(renovarLlaveTras(error(500, 'ERROR'))).toBe(false)
+    expect(renovarLlaveTras(new Error('x'))).toBe(false)
   })
 })

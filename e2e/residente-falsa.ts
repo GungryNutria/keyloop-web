@@ -120,6 +120,8 @@ export class ResidenteFalso {
   pagar: { error?: [number, string, string]; totalCentavos?: number; url?: string | null; motivo?: string | null } = {}
   /** Los estados que va devolviendo `GET /residente/pagos/:id`, uno por consulta; el último se queda. */
   estadosDelPago: EstadoPago[] = ['pendiente']
+  /** Cuántos `POST /residente/pagos` se cortan por la red (sin respuesta) antes de responder: R2, la llave se reutiliza. */
+  cortarPagos = 0
   /** La `Idempotency-Key` de cada `POST /residente/pagos`. */
   llavesDePago: (string | undefined)[] = []
 
@@ -298,6 +300,10 @@ export class ResidenteFalso {
     if (metodo === 'GET' && ruta === '/pagos/a-pagar') return Array.isArray(this.aPagar) ? error(...this.aPagar) : json(200, this.aPagar)
     if (metodo === 'POST' && ruta === '/pagos') {
       this.llavesDePago.push(req.headers()['idempotency-key'])
+      if (this.cortarPagos > 0) {
+        this.cortarPagos -= 1
+        return route.abort('connectionreset')
+      }
       const version = (cuerpo as unknown as { terminos?: { version?: unknown } }).terminos?.version
       if (typeof version !== 'string') return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.')
       if (version !== this.terminosVigentes) return error(409, 'TERMINOS_DESACTUALIZADOS', 'Actualizamos los términos y condiciones del pago en línea. Recarga la página.')
