@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { consultaDePagos } from './datos'
 import {
-  alertaAbierta, avisoDeAnulacionEnLinea, consultaDelFiltro, dialogoDeActivacion, ESTADO_PAGO, estadoDelBarrido, FILTRO_INICIAL, FILTROS, motivoDelPago, puedeVerPagosEnLinea, queHacer,
+  alertaAbierta, avisoDeAnulacionEnLinea, consultaDelFiltro, devolucionDeAlerta, dialogoDeActivacion, ESTADO_PAGO, estadoDelBarrido, FILTRO_INICIAL, FILTROS, motivoDelPago, puedeVerPagosEnLinea, queHacer,
   textoDeActivacion, textoDelPie, textoDeResolucion, textoSinPagos, tituloDeAlerta, TITULO_ALERTA, type AlertaPago, type PagoPanel, type TipoAlerta,
 } from './textos'
 
@@ -9,7 +9,7 @@ import {
 const pago = (extra: Partial<PagoPanel> = {}): PagoPanel => ({
   id: 'p1', privadaId: 'pn', privadaNombre: 'Demo Norte', titularId: 't1', titularNombre: 'Jorge Ejemplo', unidadClave: null, estado: 'aplicado',
   estadoDesde: '2026-12-18T00:30:00.000Z', totalCentavos: 60000, periodo: '2026-12', cargoId: 'tr_x', motivo: null, ticket: { id: 'k1', folio: 1340, estado: 'vigente' },
-  reembolso: { intentos: 0, error: null, reembolsadoEn: null }, creadoEn: '2026-12-18T00:30:00.000Z', actualizadoEn: '2026-12-18T00:30:00.000Z', alertas: [], ...extra,
+  reembolso: { intentos: 0, error: null, reembolsadoEn: null }, creadoEn: '2026-12-18T00:30:00.000Z', actualizadoEn: '2026-12-18T00:30:00.000Z', alertas: [], devoluciones: [], ...extra,
 })
 const alerta = (tipo: TipoAlerta, detalle: Record<string, unknown> = {}, resolucion: AlertaPago['resolucion'] = null, variante: string | null = null): AlertaPago => ({
   id: 'a1', pagoId: 'p1', privadaId: 'pn', tipo, variante, detalle, creadaEn: '2026-12-18T16:00:00.000Z', resolucion,
@@ -163,5 +163,52 @@ describe('review de #81: los textos no prometen lo que la API no hace (R1 a R3)'
   })
   it('R3: el reembolso fallido no promete reintentos cada hora', () => {
     expect(queHacer(alerta('REEMBOLSO_FALLIDO', { intentos: 5, error: 'OPENPAY_4001' }), pago())).not.toMatch(/cada hora/)
+  })
+})
+
+describe('devoluciones por suspensión (T-0 019, frame 06)', () => {
+  const dev = (extra: Partial<PagoPanel['devoluciones'][number]> = {}): PagoPanel['devoluciones'][number] => ({
+    id: 'd1', solicitudId: 's1', ticketId: 'k1', ticketFolio: 1340, montoCentavos: 30000, estado: 'pendiente', motivo: null, intentos: 0, error: null,
+    creadaEn: '2026-12-19T18:00:00.000Z', hechaEn: null, ...extra,
+  })
+  it('la alerta se liga por `detalle.devolucionId` o por la variante `devolucion:<id>`; las del pago, no', () => {
+    const p = pago({ devoluciones: [dev()] })
+    expect(devolucionDeAlerta(alerta('REEMBOLSO_FALLIDO', { devolucionId: 'd1' }, null, 'd1'), p)).toEqual({ id: 'd1', montoCentavos: 30000, devolucion: p.devoluciones[0] })
+    expect(devolucionDeAlerta(alerta('SIN_CONCILIAR', {}, null, 'devolucion:d1'), p)?.id).toBe('d1')
+    expect(devolucionDeAlerta(alerta('REEMBOLSADO_FUERA', { devolucionId: 'dx', montoCentavos: 12300 }), p)).toEqual({ id: 'dx', montoCentavos: 12300, devolucion: null })
+    expect(devolucionDeAlerta(alerta('REEMBOLSO_FALLIDO', { intentos: 3 }, null, null), p)).toBeNull()
+    expect(devolucionDeAlerta(alerta('REEMBOLSADO_FUERA', {}, null, 'parcial'), p)).toBeNull()
+  })
+  it('títulos: fallida, retenida y sin conciliar; el contracargo y las del pago no cambian', () => {
+    const p = pago({ devoluciones: [dev(), dev({ id: 'd2', estado: 'retenida', motivo: 'REEMBOLSO_FALLIDO' })] })
+    expect(tituloDeAlerta(alerta('REEMBOLSO_FALLIDO', { devolucionId: 'd1' }), p)).toBe('Devolución fallida')
+    expect(tituloDeAlerta(alerta('REEMBOLSO_FALLIDO', { devolucionId: 'd2' }), p)).toBe('Devolución retenida')
+    expect(tituloDeAlerta(alerta('REEMBOLSADO_FUERA', {}, null, 'devolucion:d1'), p)).toBe('Devolución retenida')
+    expect(tituloDeAlerta(alerta('SIN_CONCILIAR', {}, null, 'devolucion:d1'), p)).toBe('Devolución sin conciliar')
+    expect(tituloDeAlerta(alerta('CONTRACARGO', { devolucionId: 'd1' }, null, 'chargeback_pending'), p)).toBe('Contracargo')
+    expect(tituloDeAlerta(alerta('REEMBOLSO_FALLIDO', { intentos: 3 }), p)).toBe('Reembolso fallido')
+    expect(tituloDeAlerta(alerta('SIN_CONCILIAR'), p)).toBe('Sin conciliar')
+    expect(tituloDeAlerta(alerta('REEMBOLSO_FALLIDO', { devolucionId: 'd1' }))).toBe('Reembolso fallido')
+  })
+  it('qué hacer con cada una (textos del frame 06)', () => {
+    const p = pago({ devoluciones: [dev({ intentos: 3, error: 'OPENPAY_4001', montoCentavos: 60000 }), dev({ id: 'd2', estado: 'retenida', motivo: 'REEMBOLSO_FALLIDO' })] })
+    expect(queHacer(alerta('REEMBOLSO_FALLIDO', { devolucionId: 'd1', intentos: 3, error: 'OPENPAY_4001' }), p))
+      .toBe('3 intentos de devolver $600.00 por la suspensión: Openpay sin saldo suficiente (4001). Se reintenta sola, cada vez más espaciado; si sigue, revisa el saldo en Openpay.')
+    expect(queHacer(alerta('REEMBOLSO_FALLIDO', { devolucionId: 'd1' }), pago({ devoluciones: [dev({ intentos: 1, error: 'OPENPAY_1001' })] })))
+      .toBe('1 intento de devolver $300.00 por la suspensión: Openpay no aceptó la devolución. Se reintenta sola, cada vez más espaciado; si sigue, revisa el saldo en Openpay.')
+    expect(queHacer(alerta('REEMBOLSO_FALLIDO', { devolucionId: 'd2' }), p))
+      .toBe('Openpay no aceptó una segunda devolución parcial sobre este cobro ($300.00 por la suspensión del 19 dic). El sistema ya no la intenta: se resuelve fuera (desde el panel de Openpay o con el residente), nunca en efectivo. Después, resuelve la alerta con lo que se hizo.')
+    expect(queHacer(alerta('REEMBOLSADO_FUERA', {}, null, 'devolucion:d2'), p))
+      .toBe('Openpay muestra una devolución de este cobro que no hizo el sistema, así que la devolución de $300.00 por la suspensión del 19 dic quedó retenida: se resuelve fuera (desde el panel de Openpay o con el residente), nunca en efectivo. Después, resuelve la alerta con lo que se hizo.')
+    expect(queHacer(alerta('SIN_CONCILIAR', {}, null, 'devolucion:d1'), pago({ devoluciones: [dev()] })))
+      .toBe('La devolución de $300.00 por suspensión lleva más de 48 h pendiente. Búscala en Openpay con el cargo; si ya salió, el sistema la marca sola en la siguiente revisión.')
+    expect(queHacer(alerta('SIN_CONCILIAR', { devolucionId: 'dx' }), pago()))
+      .toBe('La devolución por suspensión lleva más de 48 h pendiente. Búscala en Openpay con el cargo; si ya salió, el sistema la marca sola en la siguiente revisión.')
+  })
+  it('el contracargo dice lo retenido de las devoluciones; sin ellas, el texto de siempre', () => {
+    const c = { ...alerta('CONTRACARGO', { devolucionId: 'd1' }, null, 'chargeback_pending'), creadaEn: '2026-12-17T18:00:00.000Z' }
+    const p = pago({ devoluciones: [dev({ estado: 'retenida', motivo: 'CONTRACARGO' }), dev({ id: 'd2', estado: 'retenida', motivo: 'REEMBOLSADO_FUERA', montoCentavos: 999 })] })
+    expect(queHacer(c, p)).toBe('El banco abrió un contracargo el 17 dic. La devolución por suspensión de $300.00 quedó retenida: el sistema no la manda mientras haya contracargo. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, el dinero ya regresó a su tarjeta.')
+    expect(queHacer(c, pago({ devoluciones: [dev()] }))).toBe('El banco abrió un contracargo el 17 dic 2026. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, pide la anulación del ticket.')
   })
 })

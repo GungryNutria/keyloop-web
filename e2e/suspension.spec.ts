@@ -13,8 +13,8 @@ function escenario(api: ApiFalsa) {
   const tm1 = (maria.tags as Record<string, unknown>[])[0]!
   Object.assign(tm1, { pagadoHasta: '2027-03', estadoCobranza: 'OK', suspension: null, mesesAtraso: 0 })
   api.sugeridos.tm1 = {
-    desde: '2027-01', hasta: '2027-03', meses: 3, mesesSinTicket: 0, centavos: 27000,
-    desglose: [{ ticketId: 't0', folio: 100, en: '2026-10-05T16:00:00.000Z', tipo: 'mensual', desde: '2027-01', hasta: '2027-03', meses: 3, porMesCentavos: 9000, subtotalCentavos: 27000 }],
+    desde: '2027-01', hasta: '2027-03', meses: 3, mesesSinTicket: 0, centavos: 27000, cajaCentavos: 27000, enLineaCentavos: 0,
+    desglose: [{ ticketId: 't0', folio: 100, en: '2026-10-05T16:00:00.000Z', tipo: 'mensual', desde: '2027-01', hasta: '2027-03', meses: 3, porMesCentavos: 9000, subtotalCentavos: 27000, metodo: 'efectivo', retenido: false, motivoRetenido: null }],
   }
 }
 
@@ -87,7 +87,7 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
     const detalle = page.getByRole('region', { name: 'Detalle de la solicitud' })
     await expect(detalle.getByRole('table', { name: 'Desglose por ticket' })).toContainText('$270.00')
     await expect(detalle.getByRole('radio', { name: 'Reembolsar' })).toBeChecked()
-    const monto = detalle.getByRole('textbox', { name: 'Monto (hasta $270.00)' })
+    const monto = detalle.getByRole('textbox', { name: 'Monto en caja (hasta $270.00)' })
     await expect(monto).toHaveValue('$270.00')
     await expect(detalle.getByRole('radio', { name: 'Efectivo' })).toHaveAttribute('aria-checked', 'true')
     await monto.fill('300')
@@ -101,12 +101,12 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
     // Review R2: el sugerido cambia mientras se revisa (otro ticket se anuló): 409 SUGERIDO_CAMBIO, la bandeja se relee y la
     // decisión vuelve a arrancar con el sugerido nuevo; al aprobar otra vez se declara el nuevo.
     api.sugeridos.tm1 = {
-      desde: '2027-01', hasta: '2027-02', meses: 2, mesesSinTicket: 0, centavos: 18000,
-      desglose: [{ ticketId: 't0', folio: 100, en: '2026-10-05T16:00:00.000Z', tipo: 'mensual', desde: '2027-01', hasta: '2027-02', meses: 2, porMesCentavos: 9000, subtotalCentavos: 18000 }],
+      desde: '2027-01', hasta: '2027-02', meses: 2, mesesSinTicket: 0, centavos: 18000, cajaCentavos: 18000, enLineaCentavos: 0,
+      desglose: [{ ticketId: 't0', folio: 100, en: '2026-10-05T16:00:00.000Z', tipo: 'mensual', desde: '2027-01', hasta: '2027-02', meses: 2, porMesCentavos: 9000, subtotalCentavos: 18000, metodo: 'efectivo', retenido: false, motivoRetenido: null }],
     }
     await detalle.getByRole('button', { name: /^Aprobar y reembolsar \$180\.00/ }).click()
     await expect(detalle.getByRole('alert')).toHaveText('El reembolso sugerido cambió mientras revisabas. Revisa el nuevo antes de aprobar.')
-    const nuevo = detalle.getByRole('textbox', { name: 'Monto (hasta $180.00)' })
+    const nuevo = detalle.getByRole('textbox', { name: 'Monto en caja (hasta $180.00)' })
     await expect(nuevo).toHaveValue('$180.00')
     await expect(opcion).toHaveCount(0)
     await expect(page.getByRole('option', { name: /Suspensión del TAG 10000001 · sugerido \$180\.00/ })).toBeVisible()
@@ -114,8 +114,8 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
     await detalle.getByRole('button', { name: /^Aprobar y reembolsar \$150\.00/ }).click()
     await expect(page.getByText('Suspensión aprobada · reembolso $150.00 en efectivo.')).toBeVisible()
     expect(api.aprobacionesSuspension).toEqual([
-      { id: 'ss-1', cuerpo: { reembolso: { montoCentavos: 18000, metodo: 'efectivo', sugeridoCentavos: 27000 } } },
-      { id: 'ss-1', cuerpo: { reembolso: { montoCentavos: 15000, metodo: 'efectivo', sugeridoCentavos: 18000 } } },
+      { id: 'ss-1', cuerpo: { reembolso: { montoCentavos: 18000, metodo: 'efectivo', sugeridoCentavos: 27000, enLineaCentavos: 0 } } },
+      { id: 'ss-1', cuerpo: { reembolso: { montoCentavos: 15000, metodo: 'efectivo', sugeridoCentavos: 18000, enLineaCentavos: 0 } } },
     ])
 
     // 3. /corte: "− Reembolsos en efectivo" con el monto y la sección "Reembolsos del día".
@@ -144,7 +144,7 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
     await page.setViewportSize({ width: 1366, height: 768 })
     const api = new ApiFalsa()
     escenario(api)
-    api.sugeridos.tm1 = { desde: '2027-01', hasta: '2027-03', meses: 3, mesesSinTicket: 3, centavos: 0, desglose: [] }
+    api.sugeridos.tm1 = { desde: '2027-01', hasta: '2027-03', meses: 3, mesesSinTicket: 3, centavos: 0, cajaCentavos: 0, enLineaCentavos: 0, desglose: [] }
     await api.instalar(page)
     await entrar(page, api, 'caja.norte')
     await page.goto('/titular/maria')
@@ -171,7 +171,7 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
     await sinViolacionesGraves(page)
     await detalle.getByRole('button', { name: /^Aprobar sin reembolso/ }).click()
     await expect(page.getByText('Suspensión aprobada sin reembolso.')).toBeVisible()
-    expect(api.aprobacionesSuspension).toEqual([{ id: 'ss-1', cuerpo: { reembolso: { montoCentavos: 0, sugeridoCentavos: 0 } } }])
+    expect(api.aprobacionesSuspension).toEqual([{ id: 'ss-1', cuerpo: { reembolso: { montoCentavos: 0, sugeridoCentavos: 0, enLineaCentavos: 0 } } }])
   })
 
   test('el cajero no reanuda: "Lo reanuda un supervisor" en el TAG y "La reanuda un supervisor" en la casa (review W1)', async ({ page }) => {

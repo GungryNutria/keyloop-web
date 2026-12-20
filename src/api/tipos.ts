@@ -2061,7 +2061,7 @@ export interface components {
             id: number;
             en: string;
             /** @enum {string} */
-            tipo: "titular" | "tags" | "tickets" | "documentos";
+            tipo: "tags" | "titular" | "tickets" | "documentos";
             accion: string;
             frase: string;
             /** @enum {string} */
@@ -2166,7 +2166,7 @@ export interface components {
             /** @enum {string|null} */
             suspensionActual: "MOROSO" | "SUSPENDIDO" | null;
             /** @enum {string} */
-            esquema: "ciclo" | "mensual";
+            esquema: "mensual" | "ciclo";
             desdeMes: string | null;
             meses: number;
             vigenteHastaSugerida: string | null;
@@ -2285,7 +2285,7 @@ export interface components {
         };
         RenglonVistaDto: {
             /** @enum {string} */
-            tipo: "reposicion" | "porta_tag" | "nuevo_tag" | "ciclo" | "mensual" | "anual" | "cuota_unidad";
+            tipo: "mensual" | "anual" | "ciclo" | "cuota_unidad" | "reposicion" | "porta_tag" | "nuevo_tag";
             tagId: string | null;
             numero: string | null;
             sinNumero: boolean;
@@ -2374,7 +2374,7 @@ export interface components {
         };
         DescuentoTicketDto: {
             /** @enum {string} */
-            alcance: "tags" | "total";
+            alcance: "total" | "tags";
             motivo: string;
             tags: components["schemas"]["DescuentoTagTicketDto"][];
         };
@@ -2513,16 +2513,21 @@ export interface components {
             motivo?: string;
         };
         DesgloseReembolsoDto: {
+            /** @enum {string|null} */
+            motivoRetenido: "contracargo" | "reembolsado_fuera" | "devolucion_retenida" | "pago_no_aplicado" | null;
             ticketId: string;
             folio: number | null;
             en: string;
             /** @enum {string} */
-            tipo: "ciclo" | "mensual" | "anual" | "cuota_unidad";
+            tipo: "mensual" | "anual" | "ciclo" | "cuota_unidad";
             desde: string;
             hasta: string;
             meses: number;
             porMesCentavos: number;
             subtotalCentavos: number;
+            /** @enum {string} */
+            metodo: "efectivo" | "tarjeta" | "transferencia" | "en_linea";
+            retenido: boolean;
         };
         SugeridoReembolsoDto: {
             desde: string | null;
@@ -2530,6 +2535,8 @@ export interface components {
             meses: number;
             mesesSinTicket: number;
             centavos: number;
+            cajaCentavos: number;
+            enLineaCentavos: number;
             desglose: components["schemas"]["DesgloseReembolsoDto"][];
         };
         SuspensionSolicitadaDto: {
@@ -2543,7 +2550,7 @@ export interface components {
         };
         DescuentoSolicitudDto: {
             /** @enum {string} */
-            alcance: "tags" | "total";
+            alcance: "total" | "tags";
             tags: components["schemas"]["DescuentoTagSolicitudDto"][];
         };
         GastoSolicitudDto: {
@@ -2552,7 +2559,7 @@ export interface components {
             montoCentavos: number;
             concepto: string;
             /** @enum {string} */
-            estado: "registrado" | "cancelado";
+            estado: "cancelado" | "registrado";
         };
         CierreAjusteSolicitudDto: {
             cierreId: string;
@@ -2585,6 +2592,19 @@ export interface components {
             meses: number;
             en: string;
         };
+        DevolucionEnLineaSolicitudDto: {
+            id: string;
+            pagoId: string;
+            ticketId: string;
+            ticketFolio: number | null;
+            montoCentavos: number;
+            sugeridoCentavos: number;
+            /** @enum {string} */
+            estado: "pendiente" | "hecha" | "retenida";
+            motivo: string | null;
+            en: string;
+            hechaEn: string | null;
+        };
         SolicitudDto: {
             id: string;
             /** @enum {string} */
@@ -2602,6 +2622,7 @@ export interface components {
             cierreAjuste: components["schemas"]["CierreAjusteSolicitudDto"] | null;
             suspension: components["schemas"]["SuspensionSolicitudDto"] | null;
             reembolso: components["schemas"]["ReembolsoSolicitudDto"] | null;
+            devolucionesEnLinea: components["schemas"]["DevolucionEnLineaSolicitudDto"][];
             motivo: string;
             solicitadaPor: components["schemas"]["PersonaDto"];
             resueltaPor: components["schemas"]["PersonaDto"] | null;
@@ -2620,6 +2641,7 @@ export interface components {
             /** @enum {string} */
             metodo?: "efectivo" | "transferencia";
             sugeridoCentavos: number;
+            enLineaCentavos?: number;
         };
         AprobarDto: {
             credenciales?: Record<string, never>;
@@ -3014,7 +3036,7 @@ export interface components {
             concepto: string;
             autorizo: string | null;
             /** @enum {string} */
-            estado: "registrado" | "cancelado";
+            estado: "cancelado" | "registrado";
             registradoPor: components["schemas"]["PersonaDto"];
             creadoEn: string;
             cancelacion: components["schemas"]["CancelacionGastoDto"] | null;
@@ -3082,7 +3104,7 @@ export interface components {
             tipo: "ticket_anulado" | "ticket_cobrado" | "gasto_cancelado";
             folio: number | null;
             /** @enum {string|null} */
-            metodo: "efectivo" | "transferencia" | "tarjeta" | "en_linea" | null;
+            metodo: "efectivo" | "tarjeta" | "transferencia" | "en_linea" | null;
             montoCentavos: number;
             en: string;
             hora: string;
@@ -3132,13 +3154,13 @@ export interface components {
         };
         FilaResultadoDto: {
             /** @enum {string} */
-            etiqueta: "efectivo" | "transferencia" | "tarjeta" | "en_linea";
+            etiqueta: "efectivo" | "tarjeta" | "transferencia" | "en_linea";
             valores: number[];
             total: number;
         };
         ReembolsoMetodoDto: {
             /** @enum {string} */
-            metodo: "efectivo" | "transferencia";
+            metodo: "efectivo" | "transferencia" | "en_linea";
             centavos: number;
         };
         ReembolsosResultadoDto: {
@@ -3158,7 +3180,7 @@ export interface components {
         };
         SegmentoPagoDto: {
             /** @enum {string} */
-            metodo: "efectivo" | "transferencia" | "tarjeta" | "en_linea";
+            metodo: "efectivo" | "tarjeta" | "transferencia" | "en_linea";
             centavos: number;
             porcentajeDecimas: number | null;
         };
@@ -3240,7 +3262,7 @@ export interface components {
             autorizo: string | null;
             registradoPor: components["schemas"]["PersonaDto"];
             /** @enum {string} */
-            estado: "registrado" | "cancelado";
+            estado: "cancelado" | "registrado";
             montoCentavos: number;
         };
         GastosDelDiaDto: {
@@ -3258,7 +3280,7 @@ export interface components {
             mtdDesde: string;
             ytdDesde: string;
             datosDesde: string | null;
-            metodos: ("efectivo" | "transferencia" | "tarjeta" | "en_linea")[];
+            metodos: ("efectivo" | "tarjeta" | "transferencia" | "en_linea")[];
             resultados: components["schemas"]["ResultadosDto"];
             formaDePago: components["schemas"]["FormaDePagoDto"];
             efectivoEnCaja: components["schemas"]["EfectivoEnCajaDto"] | null;
@@ -3274,7 +3296,7 @@ export interface components {
         };
         SegmentoRepartoDto: {
             /** @enum {string} */
-            metodo: "efectivo" | "transferencia" | "tarjeta" | "sin_metodo";
+            metodo: "efectivo" | "tarjeta" | "transferencia" | "sin_metodo";
             porcentajeDecimas: number;
             centavos: number;
         };
@@ -3296,7 +3318,7 @@ export interface components {
         };
         PorcentajeMetodoDto: {
             /** @enum {string} */
-            metodo: "efectivo" | "transferencia" | "tarjeta" | "sin_metodo";
+            metodo: "efectivo" | "tarjeta" | "transferencia" | "sin_metodo";
             porcentajeDecimas: number;
         };
         MezclaProyeccionDto: {
@@ -3547,6 +3569,20 @@ export interface components {
             creadaEn: string;
             resolucion: components["schemas"]["ResolucionAlertaDto"] | null;
         };
+        DevolucionPagoPanelDto: {
+            /** @enum {string} */
+            estado: "pendiente" | "hecha" | "retenida";
+            id: string;
+            solicitudId: string;
+            ticketId: string;
+            ticketFolio: number | null;
+            montoCentavos: number;
+            motivo: string | null;
+            intentos: number;
+            error: string | null;
+            creadaEn: string;
+            hechaEn: string | null;
+        };
         PagoPanelDto: {
             /** @enum {string} */
             estado: "creando" | "pendiente" | "expirado" | "aplicado" | "por_reembolsar" | "reembolsado" | "rechazado";
@@ -3566,6 +3602,7 @@ export interface components {
             creadoEn: string;
             actualizadoEn: string;
             alertas: components["schemas"]["AlertaPagoDto"][];
+            devoluciones: components["schemas"]["DevolucionPagoPanelDto"][];
         };
         ListaPagosEnLineaDto: {
             barrido: components["schemas"]["EstadoBarridoDto"];

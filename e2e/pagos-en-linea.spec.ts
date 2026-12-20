@@ -15,7 +15,7 @@ const alerta = (id: string, pagoId: string, tipo: PagoFalso['alertas'][number]['
 const pago = (id: string, titularNombre: string, creadoEn: string, totalCentavos: number, extra: Partial<PagoFalso>): PagoFalso => ({
   id, privadaId: '11111111-1111-4111-8111-111111111111', privadaNombre: 'Demo Norte', titularId: 'maria', titularNombre, unidadClave: null, estado: 'aplicado',
   estadoDesde: creadoEn, totalCentavos, periodo: '2026-12', cargoId: 'tr_ficticio', motivo: null, ticket: null,
-  reembolso: { intentos: 0, error: null, reembolsadoEn: null }, creadoEn, actualizadoEn: creadoEn, alertas: [], ...extra,
+  reembolso: { intentos: 0, error: null, reembolsadoEn: null }, creadoEn, actualizadoEn: creadoEn, alertas: [], devoluciones: [], ...extra,
 })
 /** Frame 12: 3 pagos con alerta (reembolso fallido, contracargo, reembolsado fuera) y 2 sin alerta. */
 const pagosDelFrame = (): PagoFalso[] => [

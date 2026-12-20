@@ -18,7 +18,9 @@ import { mensajeDe } from '../configuracion/datos'
 import { claveCierre, claveGastos } from '../corte/datos'
 import type { TicketDetalle } from '../titular/datos'
 import { ErrorDeApi } from '../../api/errores'
-import { avisoDeResolucion, cuerpoDeAprobar, errorDeMonto } from '../../lib/suspension'
+import { avisoDeResolucion, cuerpoDeAprobar, erroresDeDecision, hayErrores, montosDeDecision, textoDeAprobar, type ErroresDeReembolso } from '../../lib/suspension'
+import { clavePagos } from '../pagos/datos'
+import { ReembolsoAprobado } from './ReembolsoAprobado'
 import { AlAprobar, DatosDeSuspension, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
 import { claveSolicitudes, hace, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
 
@@ -151,16 +153,18 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   )
 }
 
+const SIN_ERRORES: ErroresDeReembolso = { caja: null, metodo: null, enLinea: null }
+const CAMBIO_DEL_SUGERIDO = new Set(['SUGERIDO_CAMBIO', 'REEMBOLSO_REQUERIDO', 'REEMBOLSO_EXCEDE'])
+
 function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; ticket?: TicketDetalle; ajena: boolean; onResuelta: () => void; onReleer: () => void }) {
   const clientes = useQueryClient()
   const avisar = useAviso()
   const [motivo, setMotivo] = useState('')
-  // Spec 019 (UX-6): la decisión del reembolso; aprobar la manda SIEMPRE (monto 0 = sin reembolso).
-  const sugerido = s.suspension?.sugerido?.centavos ?? 0
+  // Spec 019 (UX-6) y T-0 019: la decisión del reembolso en dos partes; aprobar la manda SIEMPRE (las dos en 0 = sin reembolso).
+  const sugerido = s.suspension?.sugerido
   const [decision, setDecision] = useDecisionReembolso(sugerido)
   const [intento, setIntento] = useState(false)
-  const errorMonto = s.tipo === 'suspension' && decision.reembolsar && intento ? errorDeMonto(decision.monto, sugerido) : null
-  const montoAprobado = decision.reembolsar ? decision.monto ?? 0 : 0
+  const montos = montosDeDecision(decision, sugerido)
   const resolver = {
     onSuccess: () => {
       void clientes.invalidateQueries({ queryKey: claveSolicitudes })
@@ -170,21 +174,23 @@ function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; tic
       void clientes.invalidateQueries({ queryKey: claveCierre })
       void clientes.invalidateQueries({ queryKey: ['unidad'] })
       void clientes.invalidateQueries({ queryKey: ['busqueda'] })
+      void clientes.invalidateQueries({ queryKey: clavePagos })
       onResuelta()
     },
   }
   const aprobar = useMutation({
     mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/aprobar', {
       params: { path: { id: s.id } },
-      body: cuerpoDeAprobar(s.tipo, { ...decision, sugerido }),
+      body: cuerpoDeAprobar(s.tipo, decision, sugerido),
     })),
     onSuccess: () => {
       resolver.onSuccess()
       if (s.tipo === 'gasto_cancelacion' && s.gasto) avisar(`Gasto ${s.gasto.folio} cancelado.`)
-      if (s.tipo === 'suspension') avisar(avisoDeResolucion({ aprobada: true, montoCentavos: montoAprobado, metodo: decision.metodo }))
+      if (s.tipo === 'suspension') avisar(avisoDeResolucion({ aprobada: true, montoCentavos: montos.caja, metodo: decision.metodo, enLineaCentavos: montos.enLinea }))
     },
-    // 409 SUGERIDO_CAMBIO: el sugerido se recalculó; se relee la bandeja y la decisión arranca con el nuevo.
-    onError: (e) => { if (e instanceof ErrorDeApi && e.error.codigo === 'SUGERIDO_CAMBIO') onReleer() },
+    // 409 SUGERIDO_CAMBIO o 422 REEMBOLSO_REQUERIDO/REEMBOLSO_EXCEDE: el sugerido (o su reparto entre caja y tarjeta) se recalculó; se
+    // relee la bandeja y la decisión arranca con el nuevo.
+    onError: (e) => { if (e instanceof ErrorDeApi && CAMBIO_DEL_SUGERIDO.has(e.error.codigo)) onReleer() },
   })
   const rechazar = useMutation({
     mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/rechazar', { params: { path: { id: s.id } }, body: { motivo: motivo.trim() } })),
@@ -193,14 +199,16 @@ function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; tic
       if (s.tipo === 'suspension') avisar(avisoDeResolucion({ aprobada: false, montoCentavos: 0 }))
     },
   })
+  const errores = s.tipo === 'suspension' && intento ? erroresDeDecision(decision, sugerido) : SIN_ERRORES
   const alAprobar = () => {
-    if (s.tipo === 'suspension' && decision.reembolsar) {
+    if (s.tipo === 'suspension') {
       setIntento(true)
-      if (errorDeMonto(decision.monto, sugerido)) { document.getElementById('monto-reembolso')?.focus(); return }
+      const e = erroresDeDecision(decision, sugerido)
+      if (hayErrores(e)) { document.getElementById(e.caja ? 'monto-caja' : e.metodo ? 'metodo-efectivo' : 'monto-en-linea')?.focus(); return }
     }
     aprobar.mutate()
   }
-  const textoAprobar = s.tipo !== 'suspension' ? 'Aprobar' : montoAprobado > 0 && decision.reembolsar ? `Aprobar y reembolsar ${formatoMoneda(montoAprobado)}` : 'Aprobar sin reembolso'
+  const textoAprobar = s.tipo !== 'suspension' ? 'Aprobar' : textoDeAprobar(montos.total)
   const error = mensajeDe(aprobar.error) ?? mensajeDe(rechazar.error)
   const ocupado = aprobar.isPending || rechazar.isPending
 
@@ -247,7 +255,7 @@ function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; tic
         </Typography>
       ) : (
         <>
-          {s.tipo === 'suspension' && <AlAprobar s={s} d={decision} onCambio={setDecision} errorMonto={errorMonto} />}
+          {s.tipo === 'suspension' && <AlAprobar s={s} d={decision} onCambio={setDecision} errores={errores} />}
           <Box sx={{ display: 'flex', gap: 3, mb: 3, alignItems: 'center', flexWrap: 'wrap' }}>
             {s.tipo === 'activacion_reposicion'
               ? <Typography>Se resuelve desde la ficha del TAG (Activar)</Typography>
@@ -312,16 +320,19 @@ function Mias({ sesion }: { sesion: SesionVista }) {
   return (
     <Box component="ul" aria-label="Mis solicitudes" sx={{ listStyle: 'none', m: 0, p: 3, maxWidth: 900, bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, display: 'grid', gap: 2 }}>
       {lista.data.items.map((s) => (
-        <Box component="li" key={s.id} sx={{ display: 'flex', justifyContent: 'space-between', gap: 3, p: 2 }}>
-          <Box>
-            <Typography sx={{ fontWeight: 700 }}>{titulo(s)}</Typography>
-            <Typography variant="body2" color="text.secondary">
-              {hace(s.creadaEn)} · Motivo: {s.motivo}
-              {s.resueltaPor && <> · {s.estado === 'aprobada' ? 'La aprobó' : 'La rechazó'} {s.resueltaPor.nombre}</>}
-              {s.motivoRechazo && <> · Motivo del rechazo: {s.motivoRechazo}</>}
-            </Typography>
+        <Box component="li" key={s.id} sx={{ p: 2 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: { xs: 1, sm: 3 }, flexDirection: { xs: 'column', sm: 'row' } }}>
+            <Box>
+              <Typography sx={{ fontWeight: 700 }}>{titulo(s)}</Typography>
+              <Typography variant="body2" color="text.secondary">
+                {hace(s.creadaEn)} · Motivo: {s.motivo}
+                {s.resueltaPor && <> · {s.estado === 'aprobada' ? 'La aprobó' : 'La rechazó'} {s.resueltaPor.nombre}</>}
+                {s.motivoRechazo && <> · Motivo del rechazo: {s.motivoRechazo}</>}
+              </Typography>
+            </Box>
+            <Box component="span" sx={marco}>{ESTADO[s.estado]}</Box>
           </Box>
-          <Box component="span" sx={marco}>{ESTADO[s.estado]}</Box>
+          {s.tipo === 'suspension' && <ReembolsoAprobado s={s} />}
         </Box>
       ))}
     </Box>

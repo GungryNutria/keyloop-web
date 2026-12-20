@@ -77,3 +77,13 @@ export const espaciado = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as co
 export const radios = { tag: 2, control: 6, pill: 999 } as const
 
 export const alturas = { control: 36, filaTabla: 40, chip: 24, rail: 232 } as const
+
+/**
+ * T-0 019 (diseño 019-devoluciones): estado de una devolución a la tarjeta. Reusa pares: Pendiente como «Reembolso pendiente», Devuelta
+ * como «Reembolsado» y Retenida con el rojo tenue de la alerta del riel.
+ */
+export const devolucionEnLinea = {
+  pendiente: pagoEnLinea.reembolsoPendiente,
+  hecha: pagoEnLinea.reembolsado,
+  retenida: pagoEnLinea.alertaRiel,
+} as const satisfies Record<string, ParDeEstado>

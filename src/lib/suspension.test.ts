@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  avisoDeResolucion, cuerpoDeAprobar, decisionDeReembolso, errorDeMonto, mesesNoUsados, razonNoSuspende, rangoSinConteo, textoDeAprobacion, textoDeReembolsosDelDia, textoReanudar, textoSolicitar,
+  avisoDeResolucion, ayudaDeMetodo, cobrosQueReciben, cobrosRetenidos, cuerpoDeAprobar, decisionDeReembolso, decisionInicial, errorDeParte, erroresDeDecision, hayErrores, mesesNoUsados,
+  metodoPorOmision, montosDeDecision, MOTIVO_RETENIDO, razonNoSuspende, rangoSinConteo, resumenDeReembolso, textoDeAprobacion, textoDeAprobar, textoDeReembolsosDelDia, textoReanudar,
+  textoSolicitar, tituloDeRetenido, ultimoMesEnLinea, type MetodoDePago, type RenglonSugerido, type SugeridoPartido, type Trozo,
 } from './suspension'
 
 // Spec 019 (diseño rev. 2, UX-2, UX-4, UX-6 y UX-7). Hoy, 20 dic 2026; periodo en curso dic 2026.
@@ -58,22 +60,168 @@ describe('textos de los diálogos (UX-4)', () => {
   })
 })
 
-describe('reembolso al aprobar (UX-6)', () => {
-  it('monto: mayor que 0 y hasta el sugerido', () => {
-    expect(errorDeMonto(120000, 120000)).toBeNull()
-    expect(errorDeMonto(50000, 120000)).toBeNull()
-    expect(errorDeMonto(120001, 120000)).toBe('No puede pasar de $1,200.00.')
-    expect(errorDeMonto(0, 120000)).toBe('Escribe un monto mayor que $0.00.')
-    expect(errorDeMonto(null, 120000)).toBe('Escribe un monto mayor que $0.00.')
+// T-0 019 (diseño 019-devoluciones, frames 01 a 03): el sugerido partido en caja y a la tarjeta.
+const renglon = (ticketId: string, folio: number | null, metodo: MetodoDePago, hasta: string, subtotalCentavos: number, retenido: RenglonSugerido['motivoRetenido'] = null): RenglonSugerido =>
+  ({ ticketId, folio, metodo, hasta, subtotalCentavos, retenido: retenido !== null, motivoRetenido: retenido })
+const partido = (desglose: RenglonSugerido[]): SugeridoPartido => {
+  const caja = desglose.filter((d) => d.metodo !== 'en_linea').reduce((t, d) => t + d.subtotalCentavos, 0)
+  const enLinea = desglose.filter((d) => d.metodo === 'en_linea' && !d.retenido).reduce((t, d) => t + d.subtotalCentavos, 0)
+  return { centavos: caja + enLinea, cajaCentavos: caja, enLineaCentavos: enLinea, desglose }
+}
+/** Frame 01: 1301 en efectivo (ene), 1342 en línea (feb–mar) y 1351 en línea (abr). */
+const A = partido([renglon('t1301', 1301, 'efectivo', '2027-01', 30000), renglon('t1342', 1342, 'en_linea', '2027-03', 60000), renglon('t1351', 1351, 'en_linea', '2027-04', 30000)])
+/** Frame 02: 1290 por transferencia (ene–mar) y 1360 en línea retenido por contracargo (abr). */
+const B = partido([renglon('t1290', 1290, 'transferencia', '2027-03', 90000), renglon('t1360', 1360, 'en_linea', '2027-04', 30000, 'contracargo')])
+const texto = (t: Trozo[] | null) => t?.map((x) => (typeof x === 'string' ? x : `<b>${x.fuerte}</b>`)).join('') ?? null
+
+describe('método por omisión según cómo se pagó en la caja (corrección 1)', () => {
+  const m = (...metodos: MetodoDePago[]) => metodoPorOmision(metodos.map((metodo) => ({ metodo })))
+  it.each([
+    [['efectivo'], 'efectivo'],
+    [['efectivo', 'efectivo', 'en_linea'], 'efectivo'],
+    [['transferencia'], 'transferencia'],
+    [['tarjeta'], 'transferencia'],
+    [['tarjeta', 'transferencia', 'en_linea'], 'transferencia'],
+    [['efectivo', 'transferencia'], null],
+    [['efectivo', 'tarjeta'], null],
+    [['en_linea', 'en_linea'], null],
+    [[], null],
+  ] as [MetodoDePago[], string | null][])('%j → %s', (metodos, r) => expect(m(...metodos)).toBe(r))
+})
+
+describe('decisión inicial', () => {
+  it('Reembolsar con cada parte en su tope y el método de la caja', () => {
+    expect(decisionInicial(A)).toEqual({ reembolsar: true, caja: 30000, metodo: 'efectivo', enLinea: 90000 })
+    expect(decisionInicial(B)).toEqual({ reembolsar: true, caja: 90000, metodo: 'transferencia', enLinea: 0 })
   })
-  it('aprobar siempre manda la decisión: monto 0 = sin reembolso, con el sugerido que se vio', () => {
-    expect(decisionDeReembolso({ reembolsar: true, monto: 90000, metodo: 'transferencia', sugerido: 120000 })).toEqual({ montoCentavos: 90000, metodo: 'transferencia', sugeridoCentavos: 120000 })
-    expect(decisionDeReembolso({ reembolsar: false, monto: 90000, metodo: 'efectivo', sugerido: 120000 })).toEqual({ montoCentavos: 0, sugeridoCentavos: 120000 })
-    expect(decisionDeReembolso({ reembolsar: false, monto: null, metodo: 'efectivo', sugerido: 0 })).toEqual({ montoCentavos: 0, sugeridoCentavos: 0 })
+  it('sin parte en caja no hay método; con mezcla, ninguno', () => {
+    expect(decisionInicial(partido([renglon('a', 1, 'en_linea', '2027-02', 10000)])).metodo).toBeNull()
+    expect(decisionInicial(partido([renglon('a', 1, 'efectivo', '2027-01', 10000), renglon('b', 2, 'tarjeta', '2027-02', 10000)]))).toEqual({ reembolsar: true, caja: 20000, metodo: null, enLinea: 0 })
   })
-  it('avisos', () => {
+  it('sin parte en caja no hay método, aunque el desglose traiga un renglón de caja en $0.00', () => {
+    expect(decisionInicial({ ...partido([renglon('a', 1, 'efectivo', '2027-01', 0), renglon('b', 2, 'en_linea', '2027-02', 10000)]) }).metodo).toBeNull()
+  })
+  it('sugerido 0 o sin sugerido: Sin reembolso', () => {
+    expect(decisionInicial(partido([])).reembolsar).toBe(false)
+    expect(decisionInicial(null)).toEqual({ reembolsar: false, caja: 0, metodo: null, enLinea: 0 })
+  })
+})
+
+describe('cada parte, de $0.00 a su tope', () => {
+  it('errorDeParte: 0 y el tope valen; uno más o vacío no', () => {
+    expect(errorDeParte(0, 30000)).toBeNull()
+    expect(errorDeParte(30000, 30000)).toBeNull()
+    expect(errorDeParte(30001, 30000)).toBe('No puede pasar de $300.00.')
+    expect(errorDeParte(null, 30000)).toBe('Escribe el monto; $0.00 si no se devuelve nada aquí.')
+    expect(errorDeParte(-1, 30000)).toBe('Escribe el monto; $0.00 si no se devuelve nada aquí.')
+  })
+  it('erroresDeDecision: cada parte contra su tope, no contra el total', () => {
+    const d = decisionInicial(A)
+    expect(erroresDeDecision(d, A)).toEqual({ caja: null, metodo: null, enLinea: null })
+    expect(erroresDeDecision({ ...d, caja: 30001 }, A).caja).toBe('No puede pasar de $300.00.')
+    expect(erroresDeDecision({ ...d, enLinea: 90001 }, A).enLinea).toBe('No puede pasar de $900.00.')
+    expect(erroresDeDecision({ ...d, enLinea: null }, A).enLinea).toMatch(/^Escribe el monto/)
+    expect(hayErrores(erroresDeDecision({ ...d, enLinea: 90001 }, A))).toBe(true)
+    expect(hayErrores(erroresDeDecision(d, A))).toBe(false)
+  })
+  it('un monto en caja mayor que 0 exige método; en 0, no', () => {
+    const d = { reembolsar: true, caja: 30000, metodo: null, enLinea: 90000 }
+    expect(erroresDeDecision(d, A).metodo).toBe('Elige cómo se devuelve: efectivo o transferencia.')
+    expect(erroresDeDecision({ ...d, caja: 0 }, A).metodo).toBeNull()
+    expect(hayErrores(erroresDeDecision(d, A))).toBe(true)
+  })
+  it('una parte sin sugerido no se valida; «Sin reembolso» nunca tiene errores', () => {
+    expect(erroresDeDecision({ reembolsar: true, caja: 90000, metodo: 'efectivo', enLinea: null }, B)).toEqual({ caja: null, metodo: null, enLinea: null })
+    expect(erroresDeDecision({ reembolsar: false, caja: 999999, metodo: null, enLinea: 999999 }, A)).toEqual({ caja: null, metodo: null, enLinea: null })
+  })
+})
+
+describe('reparto de montos y cuerpo de aprobar', () => {
+  it('montos: «Sin reembolso» manda las dos partes en 0; una parte sin sugerido va en 0', () => {
+    expect(montosDeDecision({ reembolsar: true, caja: 20000, metodo: 'efectivo', enLinea: 50000 }, A)).toEqual({ caja: 20000, enLinea: 50000, total: 70000 })
+    expect(montosDeDecision({ reembolsar: false, caja: 20000, metodo: 'efectivo', enLinea: 50000 }, A)).toEqual({ caja: 0, enLinea: 0, total: 0 })
+    expect(montosDeDecision({ reembolsar: true, caja: 90000, metodo: 'transferencia', enLinea: 30000 }, B)).toEqual({ caja: 90000, enLinea: 0, total: 90000 })
+    expect(montosDeDecision({ reembolsar: true, caja: null, metodo: 'efectivo', enLinea: null }, A)).toEqual({ caja: 0, enLinea: 0, total: 0 })
+  })
+  it('el cuerpo: caja + método, en línea y el total que se vio', () => {
+    expect(decisionDeReembolso(decisionInicial(A), A)).toEqual({ montoCentavos: 30000, metodo: 'efectivo', sugeridoCentavos: 120000, enLineaCentavos: 90000 })
+    expect(decisionDeReembolso({ reembolsar: true, caja: 0, metodo: 'efectivo', enLinea: 40000 }, A)).toEqual({ montoCentavos: 0, sugeridoCentavos: 120000, enLineaCentavos: 40000 })
+    expect(decisionDeReembolso({ reembolsar: false, caja: 30000, metodo: 'efectivo', enLinea: 90000 }, A)).toEqual({ montoCentavos: 0, sugeridoCentavos: 120000, enLineaCentavos: 0 })
+    expect(decisionDeReembolso(decisionInicial(B), B)).toEqual({ montoCentavos: 90000, metodo: 'transferencia', sugeridoCentavos: 90000, enLineaCentavos: 0 })
+    expect(decisionDeReembolso(decisionInicial(null), null)).toEqual({ montoCentavos: 0, sugeridoCentavos: 0, enLineaCentavos: 0 })
+  })
+  it('una suspensión siempre lleva `reembolso`; los demás tipos van vacíos', () => {
+    expect(cuerpoDeAprobar('suspension', decisionInicial(A), A)).toEqual({ reembolso: { montoCentavos: 30000, metodo: 'efectivo', sugeridoCentavos: 120000, enLineaCentavos: 90000 } })
+    for (const tipo of ['anulacion', 'descuento_libre', 'gasto_cancelacion', 'cierre_ajuste']) expect(cuerpoDeAprobar(tipo, decisionInicial(A), A)).toEqual({})
+  })
+  it('cobros que reciben: LIFO por mes, los retenidos no cuentan', () => {
+    expect(cobrosQueReciben(A.desglose, 90000)).toBe(2)
+    expect(cobrosQueReciben(A.desglose, 30000)).toBe(1) // solo abr 2027 (1351)
+    expect(cobrosQueReciben(A.desglose, 30001)).toBe(2)
+    expect(cobrosQueReciben(A.desglose, 0)).toBe(0)
+    // Sin ordenar, mar ($100.00) iría primero y $300.00 alcanzaría a los dos; con LIFO, abr ($300.00) lo toma todo.
+    expect(cobrosQueReciben([renglon('a', 1, 'en_linea', '2027-03', 10000), renglon('b', 2, 'en_linea', '2027-04', 30000)], 30000)).toBe(1)
+    expect(cobrosQueReciben(B.desglose, 30000)).toBe(0)
+  })
+  it('último mes en línea (por ahí empieza al bajar el monto), sin los retenidos', () => {
+    expect(ultimoMesEnLinea(A.desglose)).toBe('2027-04')
+    expect(ultimoMesEnLinea([renglon('a', 1, 'en_linea', '2027-02', 1), renglon('b', 2, 'en_linea', '2027-05', 1, 'contracargo'), renglon('c', 3, 'efectivo', '2027-06', 1)])).toBe('2027-02')
+    expect(ultimoMesEnLinea(B.desglose)).toBeNull()
+  })
+})
+
+describe('cobro retenido (corrección 2)', () => {
+  it('uno por ticket con su subtotal y su motivo; sin motivo cuenta como pago no aplicado', () => {
+    const d = [renglon('k', 1360, 'en_linea', '2027-03', 30000, 'reembolsado_fuera'), renglon('k', 1360, 'en_linea', '2027-04', 30000, 'reembolsado_fuera'), renglon('j', null, 'en_linea', '2027-04', 100, null)]
+    d[2] = { ...d[2]!, retenido: true }
+    expect(cobrosRetenidos(d)).toEqual([{ ticketId: 'k', folio: 1360, centavos: 60000, motivo: 'reembolsado_fuera' }, { ticketId: 'j', folio: null, centavos: 100, motivo: 'pago_no_aplicado' }])
+    expect(cobrosRetenidos(A.desglose)).toEqual([])
+    // Solo los cobros en línea se retienen: un renglón de caja nunca entra, aunque viniera marcado.
+    expect(cobrosRetenidos([{ ...renglon('c', 9, 'efectivo', '2027-01', 100), retenido: true }])).toEqual([])
+  })
+  it('título y motivos exactos', () => {
+    expect(tituloDeRetenido({ folio: 1360, centavos: 30000 })).toBe('El cobro en línea del ticket 1360 ($300.00) está retenido')
+    expect(tituloDeRetenido({ folio: null, centavos: 30000 })).toBe('El cobro en línea del ticket — ($300.00) está retenido')
+    expect(MOTIVO_RETENIDO).toEqual({
+      contracargo: 'Tiene un contracargo del banco',
+      reembolsado_fuera: 'Openpay muestra una devolución que no hizo el sistema',
+      devolucion_retenida: 'Una devolución anterior de este cobro quedó retenida',
+      pago_no_aplicado: 'El pago no está aplicado',
+    })
+  })
+})
+
+describe('textos de «Al aprobar»', () => {
+  it('ayuda del método', () => {
+    expect(ayudaDeMetodo('efectivo', 'efectivo')).toBe('El efectivo sale hoy de la caja: aparece en el corte como «Reembolsos en efectivo».')
+    expect(ayudaDeMetodo('transferencia', 'transferencia')).toBe('Se pagó en la caja por transferencia o con tarjeta de terminal. No sale efectivo de la caja; se registra como reembolso por transferencia.')
+    expect(ayudaDeMetodo('transferencia', 'efectivo')).toBe('No sale de la caja; se registra como reembolso por transferencia.')
+    expect(ayudaDeMetodo(null, null)).toBe('Elige cómo se devuelve: se pagó en la caja de varias formas.')
+  })
+  it('resumen gris del frame 01 y del 02', () => {
+    expect(texto(resumenDeReembolso(decisionInicial(A), A))).toBe('<b>$300.00</b> sale hoy de la caja en efectivo · <b>$900.00</b> vuelve a la tarjeta (2 cobros en línea; el sistema la pide a Openpay en los siguientes minutos).')
+    expect(texto(resumenDeReembolso(decisionInicial(B), B))).toBe('<b>$900.00</b> se devuelve por transferencia. A la tarjeta: <b>$0.00</b> (retenido, se resuelve fuera).')
+  })
+  it('resumen con una parte en 0, sin método, todo en 0 y «Sin reembolso»', () => {
+    expect(texto(resumenDeReembolso({ reembolsar: true, caja: 0, metodo: 'efectivo', enLinea: 30000 }, A))).toBe('<b>$300.00</b> vuelve a la tarjeta (1 cobro en línea; el sistema la pide a Openpay en los siguientes minutos).')
+    expect(texto(resumenDeReembolso({ reembolsar: true, caja: 30000, metodo: null, enLinea: 0 }, A))).toBe('<b>$300.00</b> se devuelve desde la caja.')
+    expect(texto(resumenDeReembolso({ reembolsar: true, caja: 0, metodo: null, enLinea: 0 }, A))).toBe('No se devuelve nada.')
+    expect(texto(resumenDeReembolso({ reembolsar: true, caja: 0, metodo: null, enLinea: 0 }, B))).toBe('A la tarjeta: <b>$0.00</b> (retenido, se resuelve fuera).')
+    expect(resumenDeReembolso({ ...decisionInicial(A), reembolsar: false }, A)).toBeNull()
+    // Un cobro retenido y otro que sí vuelve a la tarjeta: el resumen no dice «$0.00 (retenido…)».
+    const mixto = partido([...A.desglose, renglon('t1360', 1360, 'en_linea', '2027-05', 30000, 'contracargo')])
+    expect(texto(resumenDeReembolso(decisionInicial(mixto), mixto))).toBe('<b>$300.00</b> sale hoy de la caja en efectivo · <b>$900.00</b> vuelve a la tarjeta (2 cobros en línea; el sistema la pide a Openpay en los siguientes minutos).')
+  })
+  it('el botón dice el total', () => {
+    expect(textoDeAprobar(120000)).toBe('Aprobar y reembolsar $1,200.00')
+    expect(textoDeAprobar(0)).toBe('Aprobar sin reembolso')
+  })
+  it('avisos al resolver', () => {
     expect(avisoDeResolucion({ aprobada: true, montoCentavos: 120000, metodo: 'efectivo' })).toBe('Suspensión aprobada · reembolso $1,200.00 en efectivo.')
+    expect(avisoDeResolucion({ aprobada: true, montoCentavos: 30000, metodo: 'efectivo', enLineaCentavos: 90000 })).toBe('Suspensión aprobada · reembolso $300.00 en efectivo y $900.00 a la tarjeta.')
+    expect(avisoDeResolucion({ aprobada: true, montoCentavos: 0, metodo: 'efectivo', enLineaCentavos: 90000 })).toBe('Suspensión aprobada · $900.00 a la tarjeta por Openpay.')
     expect(avisoDeResolucion({ aprobada: true, montoCentavos: 0 })).toBe('Suspensión aprobada sin reembolso.')
+    expect(avisoDeResolucion({ aprobada: true, montoCentavos: 5000, metodo: null })).toBe('Suspensión aprobada sin reembolso.')
     expect(avisoDeResolucion({ aprobada: false, montoCentavos: 0 })).toBe('Solicitud rechazada.')
   })
 })
@@ -92,18 +240,5 @@ describe('textoDeAprobacion (Reembolsos del día)', () => {
     expect(textoDeAprobacion('Luis Medina', [1301, 1342])).toBe('Aprobó Luis Medina · tickets 1301 y 1342')
     expect(textoDeAprobacion('Luis Medina', [1, 2, 3])).toBe('Aprobó Luis Medina · tickets 1, 2 y 3')
     expect(textoDeAprobacion('Luis Medina', [])).toBe('Aprobó Luis Medina')
-  })
-})
-
-describe('cuerpo de aprobar (review W2)', () => {
-  const d = { metodo: 'efectivo' as const, sugerido: 27000 }
-  it('una suspensión siempre lleva `reembolso`, también sin reembolso (monto 0)', () => {
-    expect(cuerpoDeAprobar('suspension', { ...d, reembolsar: true, monto: 18000 })).toEqual({ reembolso: { montoCentavos: 18000, metodo: 'efectivo', sugeridoCentavos: 27000 } })
-    expect(cuerpoDeAprobar('suspension', { ...d, reembolsar: false, monto: 18000 })).toEqual({ reembolso: { montoCentavos: 0, sugeridoCentavos: 27000 } })
-    expect(cuerpoDeAprobar('suspension', { ...d, reembolsar: true, monto: null })).toEqual({ reembolso: { montoCentavos: 0, sugeridoCentavos: 27000 } })
-    expect(cuerpoDeAprobar('suspension', { metodo: 'efectivo', sugerido: 0, reembolsar: false, monto: null })).toEqual({ reembolso: { montoCentavos: 0, sugeridoCentavos: 0 } })
-  })
-  it('los demás tipos van vacíos', () => {
-    for (const tipo of ['anulacion', 'descuento_libre', 'gasto_cancelacion', 'cierre_ajuste']) expect(cuerpoDeAprobar(tipo, { ...d, reembolsar: true, monto: 100 })).toEqual({})
   })
 })

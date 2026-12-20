@@ -22,7 +22,7 @@ const json = (estado: number, cuerpo: unknown) => new Response(JSON.stringify(cu
 const pago: PagoPanel = {
   id: 'p2', privadaId: PRIVADA, privadaNombre: 'Demo Norte', titularId: 'maria', titularNombre: 'Mariana Ejemplo', unidadClave: null, estado: 'aplicado',
   estadoDesde: '2026-12-17T16:12:00.000Z', totalCentavos: 30000, periodo: '2026-12', cargoId: CARGO, motivo: null, ticket: { id: 't1', folio: 1340, estado: 'vigente' },
-  reembolso: { intentos: 0, error: null, reembolsadoEn: null }, creadoEn: '2026-12-17T16:12:00.000Z', actualizadoEn: '2026-12-17T16:12:00.000Z',
+  reembolso: { intentos: 0, error: null, reembolsadoEn: null }, creadoEn: '2026-12-17T16:12:00.000Z', actualizadoEn: '2026-12-17T16:12:00.000Z', devoluciones: [],
   alertas: [{ id: 'a2', pagoId: 'p2', privadaId: PRIVADA, tipo: 'CONTRACARGO', variante: 'chargeback_pending', detalle: {}, creadaEn: '2026-12-18T16:00:00.000Z', resolucion: null }],
 }
 const sinCargo: PagoPanel = { ...pago, id: 'p1', titularNombre: 'Jorge Muestra', cargoId: null, ticket: null, alertas: [] }
