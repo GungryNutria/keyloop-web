@@ -19,15 +19,20 @@ export function VersionDelAviso({ aviso, prefijo = 'Versión vigente:', publicad
       <span>
         {prefijo} <Box component="strong" sx={{ color: 'text.primary' }}><Mono>{aviso.version}</Mono></Box> · {publicada}{formatoFecha(aviso.publicadoEl)}
       </span>
-      {aviso.borrador && (
-        <Box
-          component="span"
-          sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, height: 24, px: 2, border: `1px solid ${colores.faltaDato}`, borderRadius: 3, color: colores.faltaDato, bgcolor: '#FFF8E6', fontSize: 13, fontWeight: 700 }}
-        >
-          <EditIcon aria-hidden="true" sx={{ fontSize: 16 }} />
-          Borrador
-        </Box>
-      )}
+      {aviso.borrador && <MarcaBorrador />}
+    </Box>
+  )
+}
+
+/** La marca «Borrador» de un texto legal provisional (el aviso en borrador y, en la F2, los T&C y la política de reembolsos). */
+export function MarcaBorrador() {
+  return (
+    <Box
+      component="span"
+      sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, height: 24, px: 2, border: `1px solid ${colores.faltaDato}`, borderRadius: 3, color: colores.faltaDato, bgcolor: '#FFF8E6', fontSize: 13, fontWeight: 700 }}
+    >
+      <EditIcon aria-hidden="true" sx={{ fontSize: 16 }} />
+      Borrador
     </Box>
   )
 }

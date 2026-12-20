@@ -5,19 +5,20 @@ import { sectores } from '../../lib/graficas'
 import { colores, fuentes } from '../../tema/tokens'
 
 export interface SegmentoDePastel {
-  clave: 'efectivo' | 'tarjeta' | 'transferencia' | 'sin_metodo'
+  clave: 'efectivo' | 'tarjeta' | 'transferencia' | 'en_linea' | 'sin_metodo'
   etiqueta: string
   centavos: number
   porcentajeDecimas: number | null
 }
 
 // UX-D13: legibles en gris. La transferencia lleva rayado a 45°: nunca solo color. "Sin método asignado" (spec 014) va en blanco
-// con contorno, como en el PDF.
-const RELLENO = { efectivo: colores.rail, tarjeta: colores.railBlockBorder, transferencia: colores.hairline, sin_metodo: colores.surface } as const
+// con contorno, como en el PDF. "En línea" (spec 020 F2) va en el azul primario hasta que la T-7 cierre su diseño en el panel.
+const RELLENO = { efectivo: colores.rail, tarjeta: colores.railBlockBorder, transferencia: colores.hairline, en_linea: colores.primary, sin_metodo: colores.surface } as const
 const MUESTRA = {
   efectivo: colores.rail,
   tarjeta: colores.railBlockBorder,
   transferencia: `repeating-linear-gradient(45deg, ${colores.hairline} 0 3px, ${colores.inkMuted} 3px 4px)`,
+  en_linea: colores.primary,
   sin_metodo: colores.surface,
 } as const
 

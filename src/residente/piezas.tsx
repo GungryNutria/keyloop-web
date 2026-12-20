@@ -51,13 +51,17 @@ export function Mono({ children }: { children: ReactNode }) {
 }
 
 /** "Para pagar, acércate a la caja": sin botón "Pagar" deshabilitado hasta la F2. */
-export function AvisoCaja({ sx }: { sx?: SxProps<Theme> }) {
+/**
+ * «Para pagar, acércate a la caja.» (F1). Con la F2 ya no dice «muy pronto» (diseño 020-f2, frame 01): sale cuando la privada no tiene el
+ * pago en línea o el monto no se puede pagar en línea (`texto`: el porqué de la API, p. ej. el tope).
+ */
+export function AvisoCaja({ sx, texto }: { sx?: SxProps<Theme>; texto?: string | null }) {
   return (
     <Box sx={[{ display: 'flex', gap: 2.5, alignItems: 'flex-start', bgcolor: 'paper', borderRadius: 1.5, px: 3, py: 2.5, fontSize: 14 }, ...(Array.isArray(sx) ? sx : [sx])]}>
       <StorefrontIcon aria-hidden="true" sx={{ fontSize: 20, color: 'primary.main', mt: '1px' }} />
       <Box>
         <Box component="strong" sx={{ display: 'block', fontSize: 15 }}>Para pagar, acércate a la caja.</Box>
-        Muy pronto también podrás pagar aquí con tarjeta.
+        {texto}
       </Box>
     </Box>
   )

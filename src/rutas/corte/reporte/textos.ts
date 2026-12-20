@@ -8,7 +8,7 @@ export type Reporte = components['schemas']['ReporteCierreDto']
 export type Metodo = Reporte['metodos'][number]
 export type Periodo = 'dia' | 'mtd' | 'ytd'
 
-export const METODO: Record<Metodo, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }
+export const METODO: Record<Metodo, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', en_linea: 'En línea' }
 
 const MESES_LARGOS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'] as const
 

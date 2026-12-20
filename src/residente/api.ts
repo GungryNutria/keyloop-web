@@ -5,6 +5,7 @@ import type { components, paths } from '../api/tipos'
 import { descargarArchivo } from '../lib/descarga'
 import { exigir } from '../sesion/sesion'
 import { AVISO_VIGENTE } from './aviso-privacidad/versiones'
+import { TERMINOS_VIGENTES } from './pagos/legal/terminos'
 
 // Cliente del portal del residente (spec 020). Va aparte del cliente del panel: su sesión es la cookie HttpOnly
 // `__Host-keyloop-residente` (la pone la API; el token nunca llega al JavaScript) y sus avisos de sesión tienen sus propios
@@ -60,6 +61,8 @@ export const claves = {
   vehiculos: ['residente', 'vehiculos'] as const,
   perfil: ['residente', 'perfil'] as const,
   avisos: ['residente', 'avisos'] as const,
+  pago: (id: string) => ['residente', 'pago', id] as const,
+  aPagar: ['residente', 'a-pagar'] as const,
 }
 
 /** Quién entró. `null` = sin sesión (401: nunca entró, salió o venció). */
@@ -123,10 +126,33 @@ export const consultas = {
     exigir(apiR.POST('/api/v1/residente/vehiculos/{id}/completar', { params: { path: { id } }, body })),
 }
 
-/** El PDF de un ticket propio (el mismo que da la caja). Un 401 aquí también es sesión vencida. */
-export async function descargarTicket(id: string, folio: number): Promise<void> {
+/**
+ * Pago en línea (spec 020 F2). `crear`: el monto lo decide la API; solo viaja la versión de los términos y la política de reembolsos que
+ * se mostró (T-2b: 409 `TERMINOS_DESACTUALIZADOS` si ya no es la vigente) y la `Idempotency-Key` del intento. `aPagar`: lo que
+ * congelaría el POST ahora (la misma cuenta de la API).
+ */
+export const pagos = {
+  aPagar: () => exigir(apiR.GET('/api/v1/residente/pagos/a-pagar')),
+  crear: (llave: string) =>
+    exigir(apiR.POST('/api/v1/residente/pagos', { params: { header: { 'Idempotency-Key': llave } }, body: { terminos: { version: TERMINOS_VIGENTES.version } } })),
+  ver: (id: string) => exigir(apiR.GET('/api/v1/residente/pagos/{id}', { params: { path: { id } } })),
+}
+
+/**
+ * Spec 020 F2 (T-2b): lo que se pagaría en línea ahora. `habilitado`: solo si la privada tiene el pago en línea (`pagosEnLinea` de
+ * Inicio); si no, la API responde 422 y no vale la pena preguntar. Sus 422 (`NADA_QUE_PAGAR`, `TOPE_EXCEDIDO`) son respuestas, no fallas.
+ */
+export function useAPagar(habilitado = true) {
+  return useQuery({ queryKey: claves.aPagar, queryFn: pagos.aPagar, enabled: habilitado })
+}
+
+/**
+ * El PDF de un ticket propio (el mismo que da la caja). Un 401 aquí también es sesión vencida. El nombre lo da la API (con el folio); el
+ * de aquí es solo por si no lo manda (el regreso de un pago en línea conoce el id del ticket, no su folio).
+ */
+export async function descargarTicket(id: string, folio?: number): Promise<void> {
   try {
-    await descargarArchivo(`/api/v1/residente/tickets/${id}/pdf`, `ticket-${folio}.pdf`)
+    await descargarArchivo(`/api/v1/residente/tickets/${id}/pdf`, `ticket-${folio ?? id}.pdf`)
   } catch (e) {
     if (e instanceof ErrorDeApi && e.estado === 401) eventosResidente.dispatchEvent(new Event(SESION_VENCIDA))
     throw e

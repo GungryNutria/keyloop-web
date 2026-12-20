@@ -64,7 +64,7 @@ export function origenDelSaldo(d: CierreDia, cerrado = false): string | null {
 export const textoDeDiaSinCerrar = (x: { fecha: string; efectivoCentavos: number; gastosCentavos: number }) =>
   `${formatoFechaConDia(x.fecha)} sin cerrar: efectivo ${formatoMoneda(x.efectivoCentavos)} − gastos ${formatoMoneda(x.gastosCentavos)}`
 
-const METODO = { efectivo: 'efectivo', tarjeta: 'tarjeta', transferencia: 'transferencia' } as const
+const METODO = { efectivo: 'efectivo', tarjeta: 'tarjeta', transferencia: 'transferencia', en_linea: 'en línea' } as const
 
 /** D-12: la fila de un movimiento posterior al cierre. */
 export function textoDeMovimiento(m: Movimiento): string {

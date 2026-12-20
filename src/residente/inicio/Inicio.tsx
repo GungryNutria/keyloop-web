@@ -5,7 +5,8 @@ import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { claves, consultas, titularActivo, useYo } from '../api'
 import { Encabezado, ErrorDeBloque, Esqueleto, Hueso, soloLector, Subtitulo, Tarjeta, Vacio } from '../piezas'
 import { primerNombre } from '../textos'
-import { LoQueDebes, TarjetaCasa, TarjetaTag } from './piezasInicio'
+import { useOfertaDeInicio } from '../pagos/ofertaInicio'
+import { ComoPagar, LoQueDebes, TarjetaCasa, TarjetaTag } from './piezasInicio'
 
 // Inicio (maquetas 12, 13 y 20 a 22). Lo que debes y los TAGs se cargan y fallan por separado: si falla el adeudo, los TAGs siguen.
 // xs: una columna. sm: total y desglose lado a lado, TAGs en 2 columnas. md: lo que debes a la izquierda (380 px, fija) y TAGs en 2.
@@ -29,6 +30,8 @@ export function Inicio() {
   const tags = inicio.data?.tags ?? []
   const conceptos = adeudo.data?.conceptos ?? []
   const casa = conceptos.find((c) => c.tipo === 'cuota_unidad')
+  // Spec 020 F2 (frame 01): con el pago en línea en la privada, el botón con el monto de la vista previa de la API.
+  const oferta = useOfertaDeInicio(inicio)
 
   const saludo = (
     <Encabezado
@@ -48,7 +51,7 @@ export function Inicio() {
   ) : adeudo.isError ? (
     <ErrorDeBloque error={adeudo.error} texto="No pudimos cargar lo que debes. Revisa tu conexión y reintenta." onReintentar={() => void adeudo.refetch()} />
   ) : (
-    <LoQueDebes adeudo={adeudo.data} tags={tags} variante={variante} />
+    <LoQueDebes adeudo={adeudo.data} tags={tags} variante={variante} pagar={<ComoPagar oferta={oferta} debe={adeudo.data.totalCentavos > 0} />} />
   )
 
   const bloqueTags = inicio.isPending ? (
