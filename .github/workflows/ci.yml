@@ -79,8 +79,7 @@ jobs:
             "https://raw.githubusercontent.com/GungryNutria/keyloop-api/${RAMA_API}/src/core/aviso-privacidad.ts"
           node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/aviso-api.ts"
       # Spec 020 F2 (T-2b): lo mismo para los términos y la política de reembolsos del pago en línea (el sha256 de terminos.md ‖
-      # reembolsos.md). Mientras la base de keyloop-api no tenga `src/core/terminos-pago.ts` (404, release de la F2 en curso), pasa con
-      # warning fuera de main; en main es error.
+      # reembolsos.md). Sin tolerancia al 404: keyloop-api ya publica `src/core/terminos-pago.ts` en develop (review de #80, R3).
       - name: Términos del pago en línea iguales a los de keyloop-api
         env:
           RAMA_API: ${{ github.base_ref || github.ref_name }}
@@ -97,13 +96,12 @@ jobs:
           debe_fallar main terminos-api-adelante.ts
           RAMA_API=develop node scripts/verificar-terminos-api.mjs "$RUNNER_TEMP/terminos-api-adelante.ts" > /dev/null \
             || { echo 'El script debia pasar con warning: API adelante en develop'; exit 1; }
-          codigo=$(curl -sSL --retry 3 --connect-timeout 10 --max-time 30 -o "$RUNNER_TEMP/terminos-api.ts" -w '%{http_code}' \
-            "https://raw.githubusercontent.com/GungryNutria/keyloop-api/${RAMA_API}/src/core/terminos-pago.ts")
-          if [ "$codigo" = 404 ] && [ "$RAMA_API" != main ]; then
-            echo "::warning::keyloop-api@${RAMA_API} todavía no tiene src/core/terminos-pago.ts: mergea antes su PR de la T-2b y vuelve a correr."
-            exit 0
-          fi
-          [ "$codigo" = 200 ] || { echo "::error::No se pudo descargar terminos-pago.ts de keyloop-api@${RAMA_API} (HTTP ${codigo})."; exit 1; }
+          # Un archivo de la API sin la constante también falla (el script no encuentra versión ni sha256).
+          printf "export const OTRA = 1;\n" > "$RUNNER_TEMP/terminos-sin-constante.ts"
+          debe_fallar develop terminos-sin-constante.ts
+          # El check real, contra la rama de keyloop-api del mismo nombre que la base; un 404 falla (curl -f).
+          curl -sSfL --retry 3 --connect-timeout 10 --max-time 30 -o "$RUNNER_TEMP/terminos-api.ts" \
+            "https://raw.githubusercontent.com/GungryNutria/keyloop-api/${RAMA_API}/src/core/terminos-pago.ts"
           node scripts/verificar-terminos-api.mjs "$RUNNER_TEMP/terminos-api.ts"
       # Spec 023 (AC-17): un aviso publicado es inmutable. Falla si el PR modifica, borra o renombra un versiones/*.md que ya
       # existe en la rama base. La checkout de pull_request es el merge con la base: HEAD^1 es la base y el diff es solo lo del PR.
