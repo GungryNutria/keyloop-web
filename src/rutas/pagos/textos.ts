@@ -124,6 +124,22 @@ function intentosDeReembolso(a: AlertaPago, p: PagoPanel): string {
 
 const folioDe = (p: PagoPanel) => (p.ticket ? `el ticket ${p.ticket.folio}` : 'el ticket')
 
+/** `REEMBOLSADO_FUERA` con variante `parcial` (R5 de la T-4): Openpay devolvió menos del total y el sistema no manda otra devolución. */
+const esParcial = (a: AlertaPago) => a.tipo === 'REEMBOLSADO_FUERA' && a.variante === 'parcial'
+
+/**
+ * La variante de `CONTRACARGO` sale de una lista blanca de la API: `chargeback_pending|accepted|adjustment`,
+ * `chargeback.created|accepted|rejected`, `chargeback_otro` y `chargeback.otro`. Solo «aceptado» y «rechazado» cambian qué hacer.
+ */
+function desenlaceDeContracargo(variante: string | null): 'aceptado' | 'rechazado' | 'abierto' {
+  if (variante === 'chargeback_accepted' || variante === 'chargeback.accepted') return 'aceptado'
+  if (variante === 'chargeback.rejected') return 'rechazado'
+  return 'abierto'
+}
+
+/** Título de la alerta; el reembolso parcial se dice aparte del reembolsado fuera del sistema. */
+export const tituloDeAlerta = (a: AlertaPago): string => (esParcial(a) ? 'Reembolso parcial' : TITULO_ALERTA[a.tipo])
+
 export const TITULO_ALERTA: Record<TipoAlerta, string> = {
   MONTO_DISTINTO: 'Monto distinto',
   CARGO_DISTINTO: 'Cargo que no corresponde',
@@ -147,10 +163,23 @@ export function queHacer(a: AlertaPago, p: PagoPanel): string {
       return 'Openpay respondió con un cargo que no es el de este pago. No se tocó nada: revísalo en Openpay y avisa a soporte técnico.'
     case 'REEMBOLSO_FALLIDO':
       return `${intentosDeReembolso(a, p)}. Se reintenta solo cada hora; si sigue, revisa el saldo en Openpay.`
-    case 'REEMBOLSADO_FUERA':
-      return `Alguien lo devolvió desde Openpay; ${folioDe(p)} sigue vigente. Revisa si hay que anularlo.`
-    case 'CONTRACARGO':
-      return `El banco abrió un contracargo el ${formatoFechaHora(a.creadaEn).split(', ')[0]}. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, pide la anulación del ticket.`
+    case 'REEMBOLSADO_FUERA': {
+      if (!esParcial(a)) return `Alguien lo devolvió desde Openpay; ${folioDe(p)} sigue vigente. Revisa si hay que anularlo.`
+      const devuelto = numero(a.detalle, 'reembolsadoCentavos')
+      const cuanto = devuelto !== null ? `Openpay devolvió solo ${formatoMoneda(devuelto)} de ${formatoMoneda(p.totalCentavos)}` : 'Openpay devolvió solo una parte'
+      return `${cuanto}. El sistema no devuelve el resto por su cuenta: decide en Openpay si se devuelve lo que falta.`
+    }
+    case 'CONTRACARGO': {
+      const fecha = formatoFechaHora(a.creadaEn).split(', ')[0]
+      const desenlace = desenlaceDeContracargo(a.variante)
+      if (desenlace === 'aceptado') {
+        return p.ticket
+          ? `El banco le dio la razón al tarjetahabiente (${fecha}): el dinero regresó a su tarjeta. Pide la anulación del ticket ${p.ticket.folio}.`
+          : `El banco le dio la razón al tarjetahabiente (${fecha}): el dinero ya regresó a su tarjeta, no hace falta devolverlo.`
+      }
+      if (desenlace === 'rechazado') return `El banco rechazó el contracargo (${fecha}): el cobro se queda. Confírmalo en Openpay y resuelve la alerta.`
+      return `El banco abrió un contracargo el ${fecha}. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, pide la anulación del ticket.`
+    }
     case 'SIN_CONCILIAR':
       return 'Lleva más de 48 horas sin confirmarse ni devolverse. Búscalo en Openpay y avisa a soporte técnico.'
     case 'ATORADO':

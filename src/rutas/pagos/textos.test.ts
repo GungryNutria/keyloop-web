@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { consultaDePagos } from './datos'
 import {
   alertaAbierta, consultaDelFiltro, dialogoDeActivacion, ESTADO_PAGO, estadoDelBarrido, FILTRO_INICIAL, FILTROS, motivoDelPago, puedeVerPagosEnLinea, queHacer,
-  textoDeActivacion, textoDelPie, textoDeResolucion, textoSinPagos, TITULO_ALERTA, type AlertaPago, type PagoPanel, type TipoAlerta,
+  textoDeActivacion, textoDelPie, textoDeResolucion, textoSinPagos, tituloDeAlerta, TITULO_ALERTA, type AlertaPago, type PagoPanel, type TipoAlerta,
 } from './textos'
 
 // Escenario ficticio del frame 12 (Demo Norte, dic 2026).
@@ -11,8 +11,8 @@ const pago = (extra: Partial<PagoPanel> = {}): PagoPanel => ({
   estadoDesde: '2026-12-18T00:30:00.000Z', totalCentavos: 60000, periodo: '2026-12', cargoId: 'tr_x', motivo: null, ticket: { id: 'k1', folio: 1340, estado: 'vigente' },
   reembolso: { intentos: 0, error: null, reembolsadoEn: null }, creadoEn: '2026-12-18T00:30:00.000Z', actualizadoEn: '2026-12-18T00:30:00.000Z', alertas: [], ...extra,
 })
-const alerta = (tipo: TipoAlerta, detalle: Record<string, unknown> = {}, resolucion: AlertaPago['resolucion'] = null): AlertaPago => ({
-  id: 'a1', pagoId: 'p1', privadaId: 'pn', tipo, variante: null, detalle, creadaEn: '2026-12-18T16:00:00.000Z', resolucion,
+const alerta = (tipo: TipoAlerta, detalle: Record<string, unknown> = {}, resolucion: AlertaPago['resolucion'] = null, variante: string | null = null): AlertaPago => ({
+  id: 'a1', pagoId: 'p1', privadaId: 'pn', tipo, variante, detalle, creadaEn: '2026-12-18T16:00:00.000Z', resolucion,
 })
 
 describe('permiso y filtros (spec 020 F2, T-7)', () => {
@@ -89,6 +89,24 @@ describe('alertas: qué pasó y qué hacer', () => {
     const r = { en: '2026-12-19T16:12:00.000Z', usuarioId: 'u', usuarioNombre: 'Luis Ejemplo', motivo: 'Se mandó la evidencia' }
     expect(alertaAbierta(alerta('CONTRACARGO', {}, r))).toBe(false)
     expect(textoDeResolucion(r)).toBe('Resuelta por Luis Ejemplo el 19 dic 2026, 10:12: Se mandó la evidencia')
+  })
+})
+
+describe('variantes de la API develop (8df3b9f)', () => {
+  it('REEMBOLSADO_FUERA parcial: título propio, cuánto devolvió y que el sistema no devuelve el resto', () => {
+    const a = alerta('REEMBOLSADO_FUERA', { reembolsadoCentavos: 20000 }, null, 'parcial')
+    expect(tituloDeAlerta(a)).toBe('Reembolso parcial')
+    expect(queHacer(a, pago({ estado: 'por_reembolsar' }))).toBe('Openpay devolvió solo $200.00 de $600.00. El sistema no devuelve el resto por su cuenta: decide en Openpay si se devuelve lo que falta.')
+    // Discriminante: sin la variante es el de siempre.
+    expect(tituloDeAlerta(alerta('REEMBOLSADO_FUERA'))).toBe('Reembolsado fuera del sistema')
+  })
+  it('CONTRACARGO: aceptado pide anular el ticket; rechazado dice que el cobro se queda; los demás, la evidencia', () => {
+    for (const v of ['chargeback_accepted', 'chargeback.accepted']) expect(queHacer(alerta('CONTRACARGO', {}, null, v), pago()), v).toBe('El banco le dio la razón al tarjetahabiente (18 dic 2026): el dinero regresó a su tarjeta. Pide la anulación del ticket 1340.')
+    expect(queHacer(alerta('CONTRACARGO', {}, null, 'chargeback_accepted'), pago({ ticket: null, estado: 'por_reembolsar' }))).toMatch(/no hace falta devolverlo\.$/)
+    expect(queHacer(alerta('CONTRACARGO', {}, null, 'chargeback.rejected'), pago())).toBe('El banco rechazó el contracargo (18 dic 2026): el cobro se queda. Confírmalo en Openpay y resuelve la alerta.')
+    for (const v of ['chargeback_pending', 'chargeback_adjustment', 'chargeback.created', 'chargeback_otro', 'chargeback.otro', null]) {
+      expect(queHacer(alerta('CONTRACARGO', {}, null, v), pago()), String(v)).toMatch(/^El banco abrió un contracargo el 18 dic 2026\. Manda la evidencia/)
+    }
   })
 })
 

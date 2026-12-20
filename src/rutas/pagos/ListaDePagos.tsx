@@ -22,7 +22,7 @@ import { useBajoSm } from '../../lib/medidas'
 import { pagoEnLinea } from '../../tema/tokens'
 import { mensajeDe } from '../configuracion/datos'
 import { useResolverAlerta } from './datos'
-import { alertaAbierta, ESTADO_PAGO, motivoDelPago, queHacer, textoDeResolucion, TITULO_ALERTA, type AlertaPago, type PagoPanel, type Tono } from './textos'
+import { alertaAbierta, ESTADO_PAGO, motivoDelPago, queHacer, textoDeResolucion, tituloDeAlerta, type AlertaPago, type PagoPanel, type Tono } from './textos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const SEGUNDA = { display: 'block', fontSize: 13, color: 'text.secondary', mt: 0.5 } as const
@@ -63,9 +63,9 @@ function Alertas({ p, onResolver }: { p: PagoPanel; onResolver: (a: AlertaPago) 
         <Box key={a.id}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
             <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 13, fontWeight: 700, color: 'error.main' }}>
-              <WarningIcon sx={{ fontSize: 16 }} aria-hidden="true" />{TITULO_ALERTA[a.tipo]}
+              <WarningIcon sx={{ fontSize: 16 }} aria-hidden="true" />{tituloDeAlerta(a)}
             </Box>
-            <Button variant="text" size="small" onClick={() => onResolver(a)} aria-label={`Resolver la alerta ${TITULO_ALERTA[a.tipo]} del pago de ${p.titularNombre}`} sx={{ py: 0, px: 1, minWidth: 0, minHeight: { xs: 44, md: 24 } }}>
+            <Button variant="text" size="small" onClick={() => onResolver(a)} aria-label={`Resolver la alerta ${tituloDeAlerta(a)} del pago de ${p.titularNombre}`} sx={{ py: 0, px: 1, minWidth: 0, minHeight: { xs: 44, md: 24 } }}>
               Resolver
             </Button>
           </Box>
@@ -73,7 +73,7 @@ function Alertas({ p, onResolver }: { p: PagoPanel; onResolver: (a: AlertaPago) 
         </Box>
       ) : (
         <Box key={a.id} component="span" sx={{ ...SEGUNDA, mt: 0 }}>
-          <b>{TITULO_ALERTA[a.tipo]}</b> · {textoDeResolucion(a.resolucion!)}
+          <b>{tituloDeAlerta(a)}</b> · {textoDeResolucion(a.resolucion!)}
         </Box>
       ))}
     </Box>
@@ -87,7 +87,7 @@ function ResolverAlerta({ alerta, onCerrar }: { alerta: AlertaPago; onCerrar: ()
   const yaNoEsta = resolver.error instanceof ErrorDeApi && [404, 409].includes(resolver.error.estado)
   return (
     <DialogoMotivo
-      titulo={`Resolver «${TITULO_ALERTA[alerta.tipo]}»`}
+      titulo={`Resolver «${tituloDeAlerta(alerta)}»`}
       texto="Escribe qué se hizo. La alerta se cierra; el pago y el ticket no cambian."
       etiquetaMotivo="Qué se hizo (obligatorio)"
       placeholder="Por ejemplo: se mandó la evidencia a Openpay"
