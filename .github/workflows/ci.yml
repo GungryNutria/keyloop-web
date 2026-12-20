@@ -52,6 +52,33 @@ jobs:
           # Spec 017 (W-2): siempre activa; no depende de una variable del repo.
           VERIFICAR_ESTADOS: 'true'
         run: node scripts/verificar-textos-dist.mjs dist
+      # Spec 023: la vigente del manifiesto debe ser la de keyloop-api en la misma rama base (develop o main); si divergen, 409
+      # para todos al aceptar el aviso. El repo de la API es público: raw URL sin secretos. Regla del release en AGENTS.md.
+      - name: Aviso de privacidad igual al de keyloop-api
+        env:
+          RAMA_API: ${{ github.base_ref || github.ref_name }}
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/aviso-api.ts" \
+            "https://raw.githubusercontent.com/GungryNutria/keyloop-api/${RAMA_API}/src/core/aviso-privacidad.ts"
+          sed 's/sha256: '"'"'[0-9a-f]/sha256: '"'"'g/' "$RUNNER_TEMP/aviso-api.ts" > "$RUNNER_TEMP/aviso-api-malo.ts"
+          if node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/aviso-api-malo.ts" > /dev/null 2>&1; then
+            echo 'El script debia fallar con un sha256 distinto'; exit 1
+          fi
+          node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/aviso-api.ts"
+      # Spec 023 (AC-17): un aviso publicado es inmutable. Falla si el PR modifica, borra o renombra un versiones/*.md que ya
+      # existe en la rama base. La checkout de pull_request es el merge con la base, así que el diff es solo lo del PR.
+      - name: Avisos publicados sin cambios
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          cambiados=$(git diff --no-renames --name-only --diff-filter=DMT FETCH_HEAD HEAD -- 'src/residente/aviso-privacidad/versiones/*.md')
+          if [ -n "$cambiados" ]; then
+            echo "::error::Un aviso de privacidad publicado no se edita ni se borra (spec 023). Crea una versión nueva. Cambiados respecto a ${BASE}:"
+            echo "$cambiados"; exit 1
+          fi
+          echo "Ningún versiones/*.md de ${BASE} cambió."
 
   gitleaks:
     name: Gitleaks

@@ -174,6 +174,10 @@ test('AC-16: un 409 ACEPTAR_AVISO a media sesión lleva a la re-aceptación', as
   await api.instalar(page)
   await entrar(page, CELULARES.ana)
   await expect(page.getByRole('heading', { level: 1, name: 'Hola, Ana' })).toBeVisible()
+  // El saludo sale de /yo antes que /inicio y /adeudo respondan: si alguna sigue en vuelo, recibe el 409 antes del clic y el
+  // menú se desmonta. Se espera a que Inicio termine para que el 409 lo provoque la navegación a Tickets.
+  await expect(page.getByRole('list', { name: 'Tus TAGs' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Lo que debes' })).toBeVisible()
   api.avisoAceptado.clear() // la API publicó una versión nueva
   await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Tickets' }).click()
   await expect(page).toHaveURL(/\/aviso-privacidad\/aceptar$/)
