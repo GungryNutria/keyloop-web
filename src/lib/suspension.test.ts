@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   avisoDeResolucion, ayudaDeMetodo, cobrosQueReciben, cobrosRetenidos, cuerpoDeAprobar, decisionDeReembolso, decisionInicial, errorDeParte, erroresDeDecision, hayErrores, mesesNoUsados,
   metodoPorOmision, montosDeDecision, MOTIVO_RETENIDO, razonNoSuspende, rangoSinConteo, resumenDeReembolso, textoDeAprobacion, textoDeAprobar, textoDeReembolsosDelDia, textoReanudar,
-  textoSolicitar, tituloDeRetenido, ultimoMesEnLinea, type MetodoDePago, type RenglonSugerido, type SugeridoPartido, type Trozo,
+  textoSolicitar, tituloDeRetenido, topeExacto, ultimoMesEnLinea, type MetodoDePago, type RenglonSugerido, type SugeridoPartido, type Trozo,
 } from './suspension'
 
 // Spec 019 (diseño rev. 2, UX-2, UX-4, UX-6 y UX-7). Hoy, 20 dic 2026; periodo en curso dic 2026.
@@ -142,6 +142,9 @@ describe('reparto de montos y cuerpo de aprobar', () => {
     expect(montosDeDecision({ reembolsar: false, caja: 20000, metodo: 'efectivo', enLinea: 50000 }, A)).toEqual({ caja: 0, enLinea: 0, total: 0 })
     expect(montosDeDecision({ reembolsar: true, caja: 90000, metodo: 'transferencia', enLinea: 30000 }, B)).toEqual({ caja: 90000, enLinea: 0, total: 90000 })
     expect(montosDeDecision({ reembolsar: true, caja: null, metodo: 'efectivo', enLinea: null }, A)).toEqual({ caja: 0, enLinea: 0, total: 0 })
+    // M16: sin parte en caja (todo se pagó en línea), un monto en caja que haya quedado en la decisión no se manda.
+    const soloEnLinea = partido([renglon('a', 1, 'en_linea', '2027-02', 30000)])
+    expect(montosDeDecision({ reembolsar: true, caja: 50000, metodo: 'efectivo', enLinea: 30000 }, soloEnLinea)).toEqual({ caja: 0, enLinea: 30000, total: 30000 })
   })
   it('el cuerpo: caja + método, en línea y el total que se vio', () => {
     expect(decisionDeReembolso(decisionInicial(A), A)).toEqual({ montoCentavos: 30000, metodo: 'efectivo', sugeridoCentavos: 120000, enLineaCentavos: 90000 })
@@ -211,6 +214,14 @@ describe('textos de «Al aprobar»', () => {
     // Un cobro retenido y otro que sí vuelve a la tarjeta: el resumen no dice «$0.00 (retenido…)».
     const mixto = partido([...A.desglose, renglon('t1360', 1360, 'en_linea', '2027-05', 30000, 'contracargo')])
     expect(texto(resumenDeReembolso(decisionInicial(mixto), mixto))).toBe('<b>$300.00</b> sale hoy de la caja en efectivo · <b>$900.00</b> vuelve a la tarjeta (2 cobros en línea; el sistema la pide a Openpay en los siguientes minutos).')
+  })
+  it('N1: con un cargo topado (ya se le devolvió algo), el resumen no promete cuántos cobros', () => {
+    expect(topeExacto(A)).toBe(true)
+    expect(topeExacto(B)).toBe(true)
+    // 1342 ya tenía $200.00 devueltos: la API sugiere $700.00 en línea, no los $900.00 de los renglones.
+    const topado = { ...A, enLineaCentavos: 70000, centavos: 100000 }
+    expect(topeExacto(topado)).toBe(false)
+    expect(texto(resumenDeReembolso(decisionInicial(topado), topado))).toBe('<b>$300.00</b> sale hoy de la caja en efectivo · <b>$700.00</b> vuelve a la tarjeta (de los cobros en línea; el sistema la pide a Openpay en los siguientes minutos).')
   })
   it('el botón dice el total', () => {
     expect(textoDeAprobar(120000)).toBe('Aprobar y reembolsar $1,200.00')

@@ -1,17 +1,20 @@
 import Box from '@mui/material/Box'
+import Link from '@mui/material/Link'
 import Typography from '@mui/material/Typography'
 import { useId } from 'react'
+import { Link as EnlaceRuta } from 'react-router-dom'
 import { Panel } from '../../componentes/Panel'
 import { formatoMoneda } from '../../lib/formato'
 import { METODO_REEMBOLSO, textoDeAprobacion } from '../../lib/suspension'
 import type { ReembolsoDelDia } from './cierre'
+import { RUTA_PAGOS_EN_LINEA } from '../pagos/textos'
 import { Desplazable, MONO, NUM, Nota, TABLA } from './reporte/piezas'
 
 /**
  * Spec 019 (UX-7, frames 23 y 25): "Reembolsos del día" en /corte (columna derecha) y en el reporte de cierre. Hora · Concepto (con
  * quién aprobó y los folios) · Método · Monto. Sin reembolsos no se muestra.
  */
-export function ReembolsosDelDia({ reembolsos }: { reembolsos: ReembolsoDelDia[] }) {
+export function ReembolsosDelDia({ reembolsos, veLosPagos }: { reembolsos: ReembolsoDelDia[]; veLosPagos: boolean }) {
   const idTitulo = useId()
   if (reembolsos.length === 0) return null
   return (
@@ -40,6 +43,11 @@ export function ReembolsosDelDia({ reembolsos }: { reembolsos: ReembolsoDelDia[]
         </Box>
       </Desplazable>
       <Nota>Solo el efectivo resta del esperado en caja. Se registran al aprobar la solicitud; no se capturan aquí.</Nota>
+      {/* T-0 019 (frame 08): la devolución a la tarjeta no sale de la caja. El enlace, solo para quien ve Pagos en línea (`ROLES_PAGO_VER`). */}
+      <Nota>
+        Solo lo que salió de la caja; la devolución a la tarjeta está en{' '}
+        {veLosPagos ? <Link component={EnlaceRuta} to={RUTA_PAGOS_EN_LINEA}>Pagos en línea</Link> : 'Pagos en línea'}.
+      </Nota>
     </Panel>
   )
 }

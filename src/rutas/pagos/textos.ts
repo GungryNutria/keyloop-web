@@ -1,5 +1,5 @@
 import type { components } from '../../api/tipos'
-import { formatoFechaHora, formatoMoneda } from '../../lib/formato'
+import { formatoFechaCorta, formatoFechaHora, formatoMoneda } from '../../lib/formato'
 import { ROLES_PAGO_VER } from '../../sesion/navegacion'
 import type { Rol } from '../../sesion/sesion'
 
@@ -175,8 +175,6 @@ export function tituloDeAlerta(a: AlertaPago, p?: PagoPanel): string {
 
 /** «$300.00» de una devolución, o vacío si no se sabe el monto. */
 const cuantoDe = (m: number | null) => (m !== null ? formatoMoneda(m) : '')
-/** «19 dic» de un instante, en la zona de la privada. */
-const diaSinAnio = (iso: string) => formatoFechaHora(iso).split(', ')[0]!.replace(/ \d{4}$/, '')
 
 /** Qué hacer con una alerta de una devolución por suspensión (frame 06); `null` si la alerta no es de una devolución. */
 function queHacerConDevolucion(a: AlertaPago, p: PagoPanel): string | null {
@@ -184,7 +182,7 @@ function queHacerConDevolucion(a: AlertaPago, p: PagoPanel): string | null {
   if (!dev || a.tipo === 'CONTRACARGO') return null
   const monto = cuantoDe(dev.montoCentavos)
   const de = monto ? `de ${monto} ` : ''
-  const fecha = dev.devolucion ? ` del ${diaSinAnio(dev.devolucion.creadaEn)}` : ''
+  const fecha = dev.devolucion ? ` del ${formatoFechaCorta(dev.devolucion.creadaEn)}` : ''
   const fuera = 'se resuelve fuera (desde el panel de Openpay o con el residente), nunca en efectivo. Después, resuelve la alerta con lo que se hizo.'
   switch (a.tipo) {
     case 'SIN_CONCILIAR':
@@ -260,7 +258,7 @@ export function queHacer(a: AlertaPago, p: PagoPanel): string {
       // T-0 019 (frame 06): con una devolución por suspensión retenida, el contracargo lo dice; ya no hay ticket que anular por ese monto.
       const retenido = retenidoPorContracargo(p)
       if (retenido > 0) {
-        return `El banco abrió un contracargo el ${diaSinAnio(a.creadaEn)}. La devolución por suspensión de ${formatoMoneda(retenido)} quedó retenida: el sistema no la manda mientras haya contracargo. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, el dinero ya regresó a su tarjeta.`
+        return `El banco abrió un contracargo el ${formatoFechaCorta(a.creadaEn)}. La devolución por suspensión de ${formatoMoneda(retenido)} quedó retenida: el sistema no la manda mientras haya contracargo. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, el dinero ya regresó a su tarjeta.`
       }
       return `El banco abrió un contracargo el ${fecha}. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, pide la anulación del ticket.`
     }

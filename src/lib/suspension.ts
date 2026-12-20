@@ -172,6 +172,15 @@ export function cobrosQueReciben(desglose: readonly RenglonSugerido[], monto: nu
   return reciben.size
 }
 
+/**
+ * ¿El conteo de `cobrosQueReciben` es exacto? Solo si ningún cargo quedó topado: la API topa cada cargo en min(sus renglones, total del
+ * pago − lo ya devuelto), pero el DTO no trae el tope por cargo. Si la suma de los renglones en línea no retenidos es el sugerido en
+ * línea, cada cargo vale lo de sus renglones y el reparto LIFO de la web es el de la API; si no, la web no sabe cuántos cobros reciben.
+ */
+export function topeExacto(s: Pick<SugeridoPartido, 'enLineaCentavos' | 'desglose'>): boolean {
+  return s.desglose.filter((d) => d.metodo === 'en_linea' && !d.retenido).reduce((t, d) => t + d.subtotalCentavos, 0) === s.enLineaCentavos
+}
+
 /** El último mes pagado en línea que se devolvería (por ahí empieza si se baja el monto), o `null`. */
 export function ultimoMesEnLinea(desglose: readonly RenglonSugerido[]): string | null {
   const meses = desglose.filter((d) => d.metodo === 'en_linea' && !d.retenido).map((d) => d.hasta).sort()
@@ -230,9 +239,10 @@ export function resumenDeReembolso(d: DecisionReembolso, s: SugeridoPartido | nu
   const t: Trozo[] = []
   if (caja > 0) t.push({ fuerte: formatoMoneda(caja) }, ` ${EN_RESUMEN[d.metodo ?? 'ninguno']}`)
   if (enLinea > 0) {
-    const n = cobrosQueReciben(s.desglose, enLinea)
+    const n = topeExacto(s) ? cobrosQueReciben(s.desglose, enLinea) : null
+    const cobros = n === null ? 'de los cobros en línea' : `${n} ${n === 1 ? 'cobro' : 'cobros'} en línea`
     if (t.length > 0) t.push(' · ')
-    t.push({ fuerte: formatoMoneda(enLinea) }, ` vuelve a la tarjeta (${n} ${n === 1 ? 'cobro' : 'cobros'} en línea; el sistema la pide a Openpay en los siguientes minutos)`)
+    t.push({ fuerte: formatoMoneda(enLinea) }, ` vuelve a la tarjeta (${cobros}; el sistema la pide a Openpay en los siguientes minutos)`)
   }
   if (s.enLineaCentavos === 0 && cobrosRetenidos(s.desglose).length > 0) {
     if (t.length > 0) t.push('. ')

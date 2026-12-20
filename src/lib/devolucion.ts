@@ -1,4 +1,4 @@
-import { formatoFechaHora } from './formato'
+import { formatoFechaCorta, formatoFechaHora } from './formato'
 import { METODO_REEMBOLSO, type MetodoReembolso } from './suspension'
 
 // T-0 019 (diseño 019-devoluciones, frames 04 a 07): las devoluciones a la tarjeta por suspensión, sin DOM. La API las crea `pendiente`
@@ -10,8 +10,6 @@ export type EstadoDevolucion = 'pendiente' | 'hecha' | 'retenida'
 /** La píldora: siempre ícono y texto, nunca solo color. */
 export const ESTADO_DEVOLUCION: Record<EstadoDevolucion, string> = { pendiente: 'Pendiente', hecha: 'Devuelta', retenida: 'Retenida' }
 
-/** «19 dic» de un instante, en la zona de la privada. */
-const dia = (iso: string) => formatoFechaHora(iso).split(', ')[0]!.replace(/ \d{4}$/, '')
 
 /** «Ticket 1342» o, sin folio (`ticketFolio` nulo), «Ticket —». */
 export const ticketDeDevolucion = (folio: number | null): string => `Ticket ${folio ?? '—'}`
@@ -46,7 +44,7 @@ export const NOTA_DEVOLUCION = 'Openpay la devuelve a la misma tarjeta con la qu
 
 /** La nota corta junto a la píldora en «Devoluciones por suspensión»: intentos o desde cuándo, cuándo se hizo o por qué se retuvo. */
 export function detalleDeDevolucion(d: { estado: EstadoDevolucion; motivo: string | null; intentos: number; creadaEn: string; hechaEn: string | null }): string {
-  if (d.estado === 'pendiente') return d.intentos > 0 ? `${d.intentos} ${d.intentos === 1 ? 'intento' : 'intentos'}` : `desde ${dia(d.creadaEn)}`
-  if (d.estado === 'hecha') return d.hechaEn ? dia(d.hechaEn) : ''
+  if (d.estado === 'pendiente') return d.intentos > 0 ? `${d.intentos} ${d.intentos === 1 ? 'intento' : 'intentos'}` : `desde ${formatoFechaCorta(d.creadaEn)}`
+  if (d.estado === 'hecha') return d.hechaEn ? formatoFechaCorta(d.hechaEn) : ''
   return { CONTRACARGO: 'contracargo', REEMBOLSADO_FUERA: 'fuera del sistema', REEMBOLSO_FALLIDO: '2.ª parcial' }[d.motivo ?? ''] ?? 'se resuelve fuera'
 }
