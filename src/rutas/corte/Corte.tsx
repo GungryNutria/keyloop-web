@@ -105,7 +105,7 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
           <Box sx={{ display: 'grid', gap: 4, minWidth: 0 }}>
             {gastos}
             {/* Spec 019 (UX-7, frame 23): se registran al aprobar la solicitud; aquí solo se leen. */}
-            <ReembolsosDelDia reembolsos={cierre.data?.reembolsos ?? []} />
+            <ReembolsosDelDia reembolsos={cierre.data?.reembolsos ?? []} rol={sesion.usuario.rol} />
           </Box>
         </Box>
       ) : (

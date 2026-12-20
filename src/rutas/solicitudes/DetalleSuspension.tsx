@@ -9,6 +9,7 @@ import RadioGroup from '@mui/material/RadioGroup'
 import Typography from '@mui/material/Typography'
 import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link as EnlaceRuta } from 'react-router-dom'
+import { Campo } from '../../componentes/Campo'
 import { CampoMonto } from '../../componentes/CampoMonto'
 import { MarcaEnLinea } from '../../componentes/MarcaEnLinea'
 import { formatoFecha, formatoMes, formatoMoneda } from '../../lib/formato'
@@ -233,7 +234,7 @@ const AYUDA = { fontSize: 13 } as const
 /** Corrección 2: el aviso de un cobro en línea retenido, con el motivo exacto; se resuelve fuera, nunca en efectivo. */
 function AvisoDeRetenido({ r }: { r: ReturnType<typeof cobrosRetenidos>[number] }) {
   return (
-    <Box role="note" sx={{ bgcolor: cobranza.avisar.bg, borderLeft: 4, borderColor: cobranza.avisar.ink, borderRadius: 1, px: 2, py: 1.5, fontSize: 14 }}>
+    <Box role="note" id={`retenido-${r.ticketId}`} sx={{ bgcolor: cobranza.avisar.bg, borderLeft: 4, borderColor: cobranza.avisar.ink, borderRadius: 1, px: 2, py: 1.5, fontSize: 14 }}>
       <Typography sx={{ fontWeight: 700, fontSize: 14, color: cobranza.avisar.ink, display: 'flex', gap: 0.75, alignItems: 'center' }}>
         <WarningIcon sx={{ fontSize: 18 }} aria-hidden="true" />{tituloDeRetenido(r)}
       </Typography>
@@ -304,7 +305,10 @@ export function AlAprobar({ s, d, onCambio, errores }: { s: Solicitud; d: Decisi
                   </>
                 ) : retenidos.length > 0 ? (
                   <Box sx={CAMPO_ANGOSTO}>
-                    <CampoMonto id="monto-en-linea" etiqueta="Monto a la tarjeta" valor={0} onCambio={() => undefined} disabled />
+                    {/* N3 (frame 02): deshabilitado pero enfocable (`aria-disabled` + solo lectura), para que el aviso de abajo se lea con el foco. */}
+                    <Campo id="monto-en-linea" etiqueta="Monto a la tarjeta" value={formatoMoneda(0)}
+                      slotProps={{ htmlInput: { readOnly: true, 'aria-disabled': true, 'aria-describedby': retenidos.map((r) => `retenido-${r.ticketId}`).join(' '), style: { textAlign: 'right', fontFamily: "'Atkinson Hyperlegible Mono', monospace" } } }}
+                      sx={{ '& .MuiInputBase-root': { bgcolor: 'action.hover', color: 'text.secondary' }, '& .MuiOutlinedInput-notchedOutline': { borderStyle: 'dashed' } }} />
                   </Box>
                 ) : NADA}
                 {retenidos.map((r) => <AvisoDeRetenido key={r.ticketId} r={r} />)}

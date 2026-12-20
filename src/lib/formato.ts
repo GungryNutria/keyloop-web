@@ -114,6 +114,11 @@ export function formatoFechaHora(instante: string | Date, zona: string = ZONA_PO
   return `${valor('day')} ${nombreMes(Number(valor('month')))} ${valor('year')}, ${valor('hour')}:${valor('minute')}`
 }
 
+/** Día y mes sin año ("19 dic") de un instante, en la zona de la privada (devoluciones a la tarjeta, T-0 019). */
+export function formatoFechaCorta(instante: string | Date, zona: string = ZONA_POR_OMISION): string {
+  return formatoFechaHora(instante, zona).split(', ')[0]!.replace(/ \d{4}$/, '')
+}
+
 /** Solo la hora ("14:30") de un instante, en la zona de la privada. */
 export function formatoHora(instante: string | Date, zona: string = ZONA_POR_OMISION): string {
   return formatoFechaHora(instante, zona).split(', ')[1]!

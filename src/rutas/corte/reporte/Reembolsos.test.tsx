@@ -107,18 +107,24 @@ describe('Resultados', () => {
 
 describe('Efectivo en caja y Reembolsos del día', () => {
   it('sin reembolsos no aparece la línea ni la sección', () => {
-    pintar(<><DelDia reporte={reporte(false)} /><ReembolsosDelDia reembolsos={[]} /></>)
+    pintar(<><DelDia reporte={reporte(false)} /><ReembolsosDelDia reembolsos={[]} rol="supervisor" /></>)
     expect(screen.queryByText('Reembolsos en efectivo')).toBeNull()
     expect(screen.queryByRole('region', { name: /^Reembolsos del día/ })).toBeNull()
   })
   it('con reembolsos: la línea en Efectivo en caja y la sección con quién aprobó y los folios', () => {
     const r = reporte(true)
-    pintar(<><DelDia reporte={r} /><ReembolsosDelDia reembolsos={r.reembolsosDelDia} /></>)
+    pintar(<><DelDia reporte={r} /><ReembolsosDelDia reembolsos={r.reembolsosDelDia} rol="supervisor" /></>)
     const linea = screen.getByText('Reembolsos en efectivo').closest('div')!
     expect(linea.textContent).toContain('$1,200.00')
     const seccion = screen.getByRole('region', { name: 'Reembolsos del día (1)' })
     expect(seccion.textContent).toContain('Suspensión del TAG 0005 1290 · Mariana Ejemplo')
     expect(seccion.textContent).toContain('Aprobó Luis Ejemplo · tickets 1301 y 1342')
     expect(seccion.textContent).toContain('Efectivo')
+  })
+  it.each([['supervisor', true], ['administrador', true], ['cajero', false]] as const)('T-0 019 (frame 08): la nota dice dónde está la devolución; con %s, enlace = %s', (rol, enlace) => {
+    pintar(<ReembolsosDelDia reembolsos={reporte(true).reembolsosDelDia} rol={rol} />)
+    expect(screen.getByText(/^Solo lo que salió de la caja/).textContent).toBe('Solo lo que salió de la caja; la devolución a la tarjeta está en Pagos en línea.')
+    const link = screen.queryByRole('link', { name: 'Pagos en línea' })
+    expect(link?.getAttribute('href') ?? null).toBe(enlace ? '/pagos-en-linea' : null)
   })
 })

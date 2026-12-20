@@ -9,6 +9,11 @@ import { etiquetasDePeriodo, METODO, montoNegativo, notaDeResultados, type Perio
 const PERIODOS: readonly Periodo[] = ['dia', 'mtd', 'ytd']
 // Neto cierra cada grupo con una línea a su derecha (separa DÍA | MTD | YTD).
 const SEPARADOR = { borderRight: 1, borderRightColor: 'hairline' } as const
+/**
+ * El desglose de «− Reembolsos» bajo el neto: el método puede partirse en su propia línea («Transferencia» / «−$900.00») para que la
+ * celda no ensanche su columna; a 1366 la tabla cabe entera, sin desplazarse (seguimiento de la T-0 019).
+ */
+const DESGLOSE = { display: 'block', fontSize: 11, color: 'text.secondary', whiteSpace: 'normal' } as const
 
 /**
  * B1 · Resultados (UX-D9, D-10): una sola rejilla que junta al pintar las 3 `TablaConTotales` de la API. Cada periodo lleva su
@@ -25,7 +30,7 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
   return (
     <Panel titulo="Resultados: ingresos, gastos y neto" idTitulo={idTitulo}>
       <Desplazable nombre="Resultados">
-        <Box component="table" aria-labelledby={idTitulo} sx={{ ...TABLA, minWidth: 900 }}>
+        <Box component="table" aria-labelledby={idTitulo} sx={{ ...TABLA, minWidth: 900, '& th, & td': { ...TABLA['& th, & td'], px: 1 } }}>
           <colgroup><col /></colgroup>
           {PERIODOS.map((p) => <colgroup key={p} span={3} />)}
           <thead>
@@ -78,7 +83,7 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
                       <Box component="td" sx={{ ...NUM, ...(i < 2 ? SEPARADOR : {}) }}>
                         {montoNegativo(r?.totalCentavos ?? 0)}
                         {r?.porMetodo.map((x) => (
-                          <Box key={x.metodo} component="span" sx={{ display: 'block', fontSize: 11, color: 'text.secondary' }}>{METODO[x.metodo]} {montoNegativo(x.centavos)}</Box>
+                          <Box key={x.metodo} component="span" sx={DESGLOSE}>{METODO[x.metodo]} <Box component="span" sx={{ whiteSpace: 'nowrap' }}>{montoNegativo(x.centavos)}</Box></Box>
                         ))}
                       </Box>
                     </Fragment>

@@ -117,7 +117,13 @@ test.describe('T-0 019 · devolver a la tarjeta lo pagado en línea', () => {
       await expect(detalle).toContainText('A la tarjeta (Openpay) · $300.00 retenido')
       await expect(detalle.getByRole('radio', { name: 'Transferencia' })).toHaveAttribute('aria-checked', 'true')
       await expect(detalle.getByText('Se pagó en la caja por transferencia o con tarjeta de terminal.', { exact: false })).toBeVisible()
-      await expect(detalle.getByRole('textbox', { name: 'Monto a la tarjeta' })).toBeDisabled()
+      const retenido = detalle.getByRole('textbox', { name: 'Monto a la tarjeta', exact: true })
+      await expect(retenido).toHaveAttribute('aria-disabled', 'true')
+      await expect(retenido).toHaveAttribute('readonly', '')
+      await expect(retenido).toHaveValue('$0.00')
+      await expect(retenido).toHaveAccessibleDescription(/está retenido/)
+      await retenido.focus()
+      await expect(retenido).toBeFocused()
       const aviso = detalle.getByRole('note').filter({ hasText: 'está retenido' })
       await expect(aviso).toContainText('El cobro en línea del ticket 1360 ($300.00) está retenido')
       await expect(aviso).toContainText('Tiene un contracargo del banco, así que el sistema no lo devuelve. Se resuelve fuera del sistema: revísalo en Pagos en línea. No lo devuelvas en efectivo.')
@@ -275,6 +281,10 @@ test.describe('T-0 019 · devolver a la tarjeta lo pagado en línea', () => {
       })
       const filas: Record<string, ReturnType<typeof fila>> = { dia: fila(30000, 0, 60000), mtd: fila(150000, 90000, 150000), ytd: fila(150000, 90000, 150000) }
       for (const p of ['dia', 'mtd', 'ytd']) r.resultados[p] = { ...r.resultados[p], reembolsos: filas[p], granTotal: r.resultados[p]!.granTotal + filas[p]!.totalCentavos }
+      r.reembolsosDelDia = [{
+        id: 're1', en: '2026-12-14T22:10:00.000Z', hora: '16:10', concepto: 'Suspensión del TAG 10000001', titularNombre: 'María Ejemplo',
+        autorizoPor: supervisor, metodo: 'efectivo', montoCentavos: 30000, ticketFolios: [1301],
+      }]
       api.reporteCierre = r
       await api.instalar(page)
       await entrar(page, api, 'super.norte')
@@ -287,6 +297,13 @@ test.describe('T-0 019 · devolver a la tarjeta lo pagado en línea', () => {
       expect(celdas[5]).toContain('En línea −$1,500.00')
       expect(celdas[8]).toContain('En línea −$1,500.00')
       await expect(page.getByText(/«En línea» en reembolsos son las devoluciones a la tarjeta por Openpay/)).toBeVisible()
+      // Seguimiento de la T-0 019: a 1366 la tabla cabe entera (YTD con su Neto), sin desplazarse; a 360 se desplaza.
+      const region = page.getByRole('region', { name: 'Resultados, desplazable' })
+      const sobra = await region.evaluate((e) => e.scrollWidth - e.clientWidth)
+      if (ancho === 1366) expect(sobra).toBeLessThanOrEqual(0)
+      else expect(sobra).toBeGreaterThan(0)
+      // Frame 08: la nota de «Reembolsos del día», con el enlace para el supervisor.
+      await expect(page.getByRole('region', { name: /^Reembolsos del día/ }).getByRole('link', { name: 'Pagos en línea' })).toBeVisible()
       await sinDesborde(page)
       await sinViolacionesGraves(page)
       await captura(page, `08-reporte-en-linea-${ancho}`)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatoAdeudo, formatoDecimas, formatoFecha, formatoFechaConDia, formatoFechaHora, formatoHora, formatoMes, formatoMoneda, formatoMonedaConSigno, formatoNumero, formatoPorcentaje, formatoRangoMeses, leerMonto, mesAbreviado } from './formato'
+import { formatoAdeudo, formatoDecimas, formatoFecha, formatoFechaConDia, formatoFechaCorta, formatoFechaHora, formatoHora, formatoMes, formatoMoneda, formatoMonedaConSigno, formatoNumero, formatoPorcentaje, formatoRangoMeses, leerMonto, mesAbreviado } from './formato'
 
 describe('formatoMoneda (RNF-12)', () => {
   it('formatea centavos como $1,500.00', () => {
@@ -133,5 +133,13 @@ describe('formatoRangoMeses y formatoNumero (SPEC 015)', () => {
   it('separa miles con coma', () => {
     expect(formatoNumero(1284)).toBe('1,284')
     expect(formatoNumero(0)).toBe('0')
+  })
+})
+
+describe('formatoFechaCorta (zona de la privada, sin año)', () => {
+  it('día y mes del instante en Monterrey; con otra zona, el de esa zona', () => {
+    expect(formatoFechaCorta('2026-12-19T18:00:00Z')).toBe('19 dic')
+    expect(formatoFechaCorta('2026-12-18T03:00:00Z')).toBe('17 dic')
+    expect(formatoFechaCorta('2026-12-18T03:00:00Z', 'UTC')).toBe('18 dic')
   })
 })
