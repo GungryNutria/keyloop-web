@@ -74,6 +74,12 @@ export class ResidenteFalso {
   cuerposDeMas: string[] = []
   /** Spec 021: si acepta avisos por WhatsApp (GET/PUT /residente/avisos). */
   aceptaAvisos = true
+  /**
+   * Spec 023: versión vigente del aviso en la API (copia de `AVISO_PRIVACIDAD_VIGENTE` de keyloop-api, igual a la última línea de
+   * src/residente/aviso-privacidad/versiones.ts) y quién la aceptó (las cuentas de siempre ya la aceptaron).
+   */
+  avisoVigente = { version: '2026-12-20', sha256: '8b05a679e9c484a43130d79422af9e58e3f42bc2a24d808f9836e7070b9d6e55' }
+  avisoAceptado = new Set<string>([CELULARES.ana, CELULARES.dos])
   /** Lo que pidió cada llamada, para revisar el contrato (credenciales y cuerpos). */
   llamadas: { metodo: string; ruta: string; cuerpo: unknown }[] = []
 
@@ -82,7 +88,10 @@ export class ResidenteFalso {
   }
 
   private yo(): S['YoDto'] {
-    return { celular: this.sesion!, titulares: this.titularesDe(this.sesion!), titularActivoId: this.titularActivo }
+    return {
+      celular: this.sesion!, titulares: this.titularesDe(this.sesion!), titularActivoId: this.titularActivo,
+      avisoPrivacidad: { vigente: this.avisoVigente.version, aceptado: this.avisoAceptado.has(this.sesion!) },
+    }
   }
 
   private abrir(celular: string): S['SesionResidenteDto'] {
@@ -131,7 +140,14 @@ export class ResidenteFalso {
       return error(422, 'CODIGO_INCORRECTO', `El código no coincide. Te quedan ${this.intentos} ${this.intentos === 1 ? 'intento' : 'intentos'}.`, { detalles: { intentosRestantes: this.intentos } })
     }
     if (metodo === 'POST' && ruta === '/acceso/contrasena') {
+      // Spec 023 (como keyloop-api PR #87): al activar, el aviso es obligatorio y debe ser el vigente; se valida antes de la verificación.
+      const aviso = (cuerpo as unknown as { avisoPrivacidad?: { version: string; sha256: string } }).avisoPrivacidad
+      if (cuerpo.proposito === 'activar') {
+        if (!aviso) return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.', { campos: [{ campo: 'avisoPrivacidad', codigo: 'requerido', mensaje: 'Acepta el aviso de privacidad.' }] })
+        if (aviso.version !== this.avisoVigente.version || aviso.sha256 !== this.avisoVigente.sha256) return error(409, 'AVISO_DESACTUALIZADO', 'Actualizamos el aviso de privacidad. Recarga la página.')
+      }
       if (cuerpo.verificacion !== 'verif-demo') return error(422, 'VERIFICACION_INVALIDA', 'La verificación venció. Pide un código nuevo.')
+      if (cuerpo.proposito === 'activar') this.avisoAceptado.add(cuerpo.celular!)
       this.conContrasena.add(cuerpo.celular!)
       // Spec 021 (cambio del Chief, 2026-12-19): la casilla al activar guarda el consentimiento con origen portal.
       if (cuerpo.proposito === 'activar') this.aceptaAvisos = (cuerpo as unknown as { aceptaAvisos?: boolean }).aceptaAvisos === true
@@ -157,6 +173,15 @@ export class ResidenteFalso {
     // Con sesión
     if (!this.sesion) return NO_AUT()
     if (metodo === 'GET' && ruta === '/yo') return json(200, this.yo())
+    if (metodo === 'POST' && ruta === '/aviso-privacidad') {
+      const a = cuerpo as unknown as { version: string; sha256: string }
+      if (a.version !== this.avisoVigente.version || a.sha256 !== this.avisoVigente.sha256) return error(409, 'AVISO_DESACTUALIZADO', 'Actualizamos el aviso de privacidad. Recarga la página.')
+      this.avisoAceptado.add(this.sesion)
+      return json(200, this.yo())
+    }
+    if (!this.avisoAceptado.has(this.sesion) && !(metodo === 'POST' && ruta === '/cuenta/eliminar')) {
+      return error(409, 'ACEPTAR_AVISO', 'Acepta el aviso de privacidad para seguir.')
+    }
     if (metodo === 'PUT' && ruta === '/sesion/titular') {
       this.titularActivo = cuerpo.titularId!
       return json(200, this.yo())

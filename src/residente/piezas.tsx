@@ -1,4 +1,6 @@
+import InfoIcon from '@mui/icons-material/InfoOutlined'
 import StorefrontIcon from '@mui/icons-material/Storefront'
+import WarningIcon from '@mui/icons-material/WarningAmber'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Skeleton from '@mui/material/Skeleton'
@@ -121,3 +123,18 @@ export const textoSutil = { fontSize: 13, color: 'text.secondary' } as const
 
 /** Texto solo para lector de pantalla (no ocupa espacio ni ensancha la página). */
 export const soloLector = { position: 'absolute', width: '1px', height: '1px', margin: '-1px', padding: 0, border: 0, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const
+
+/** Alerta con título (error: rojo, `role=alert`; info: azul, `role=status`). La usan Entrar y la re-aceptación del aviso. */
+export function Alerta({ tipo, titulo, children }: { tipo: 'error' | 'info'; titulo: string; children?: ReactNode }) {
+  const color = tipo === 'error' ? colores.error : colores.primary
+  const Icono = tipo === 'error' ? WarningIcon : InfoIcon
+  return (
+    <Box role={tipo === 'error' ? 'alert' : 'status'} sx={{ display: 'flex', gap: 2.5, alignItems: 'flex-start', border: `1px solid ${color}`, borderLeft: `4px solid ${color}`, bgcolor: 'background.paper', borderRadius: 1.5, p: 3 }}>
+      <Icono aria-hidden="true" sx={{ fontSize: 20, color, mt: '1px' }} />
+      <Box>
+        <Box component="strong" sx={{ display: 'block' }}>{titulo}</Box>
+        {children}
+      </Box>
+    </Box>
+  )
+}

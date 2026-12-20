@@ -3,13 +3,15 @@ import Typography from '@mui/material/Typography'
 import type { ReactNode } from 'react'
 import { Logo } from '../../componentes/Logo'
 import { colores } from '../../tema/tokens'
+import { PieResidente } from '../aviso-privacidad/PieResidente'
 
 // Entrar y códigos (maquetas 01 a 10). xs: barra con el logo y el formulario a todo el ancho. sm: formulario de 400 px centrado.
 // md: panel del riel de 520 px con la marca y el formulario de 400 px (el mismo patrón que el Entrar del personal).
+// Spec 023 (maqueta 05): el pie con la liga al aviso, al final de la página en xs y al pie de la columna del formulario en md.
 export function MarcoEntrada({ children }: { children: ReactNode }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, minHeight: '100dvh' }}>
-      <Box sx={{ display: { xs: 'block', md: 'none' }, bgcolor: 'rail.main', p: 4 }}>
+      <Box component="header" sx={{ display: { xs: 'block', md: 'none' }, bgcolor: 'rail.main', p: 4 }}>
         <Logo alto={24} placa={{ pad: '4px 6px' }} />
       </Box>
       <Box
@@ -24,6 +26,7 @@ export function MarcoEntrada({ children }: { children: ReactNode }) {
         </Typography>
         <Typography variant="body2" sx={{ color: colores.railTextMuted }}>Portal del residente</Typography>
       </Box>
+      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <Box component="main" sx={{ flex: 1, display: { xs: 'block', sm: 'grid' }, placeItems: 'center', p: { xs: 0, sm: 8 } }}>
         <Box
           sx={{
@@ -44,6 +47,8 @@ export function MarcoEntrada({ children }: { children: ReactNode }) {
         >
           {children}
         </Box>
+      </Box>
+      <PieResidente />
       </Box>
     </Box>
   )
