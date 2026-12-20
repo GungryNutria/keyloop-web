@@ -58,6 +58,11 @@ const VEHICULOS: S['VehiculoResidenteDto'][] = [
 
 const PDF = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF'
 
+/** Spec 020 F2: el pago en línea de la API simulada y el formulario de Openpay del sandbox (lo intercepta el e2e). */
+export const PAGO_ID = 'e4444444-0000-4000-8000-000000000001'
+export const URL_OPENPAY = 'https://sandbox-api.openpay.mx/v1/mdemo/charges/trdemo/card_capture'
+type EstadoPago = S['PagoEnLineaDto']['estado']
+
 export class ResidenteFalso {
   /** Celular con sesión abierta (la cookie HttpOnly del residente), o null. */
   sesion: string | null = null
@@ -82,6 +87,15 @@ export class ResidenteFalso {
   avisoAceptado = new Set<string>([CELULARES.ana, CELULARES.dos])
   /** Lo que pidió cada llamada, para revisar el contrato (credenciales y cuerpos). */
   llamadas: { metodo: string; ruta: string; cuerpo: unknown }[] = []
+  /**
+   * Spec 020 F2 (como keyloop-api@73184ca): cómo responde `POST /residente/pagos`. Por omisión crea el pago por el total del adeudo y con
+   * la URL de Openpay del sandbox; `error` = [estado, código, mensaje].
+   */
+  pagar: { error?: [number, string, string]; totalCentavos?: number; url?: string | null } = {}
+  /** Los estados que va devolviendo `GET /residente/pagos/:id`, uno por consulta; el último se queda. */
+  estadosDelPago: EstadoPago[] = ['pendiente']
+  /** La `Idempotency-Key` de cada `POST /residente/pagos`. */
+  llavesDePago: (string | undefined)[] = []
 
   private titularesDe(celular: string): Titular[] {
     return celular === CELULARES.dos ? [T_ANA, T_ANA_SUR] : [T_ANA]
@@ -163,7 +177,8 @@ export class ResidenteFalso {
     }
 
     // Solo los campos que acepta cada DTO de la API (el celular nunca se completa: H4).
-    const permitidos = ruta === '/completar' ? ['tenencia'] : /^\/vehiculos\/[^/]+\/completar$/.test(ruta) ? ['marcaModelo', 'placas'] : null
+    // El Pagar (spec 020 F2) va con el cuerpo vacío: el monto lo decide la API.
+    const permitidos = ruta === '/completar' ? ['tenencia'] : /^\/vehiculos\/[^/]+\/completar$/.test(ruta) ? ['marcaModelo', 'placas'] : metodo === 'POST' && ruta === '/pagos' ? [] : null
     const deMas = permitidos ? Object.keys(cuerpo).filter((k) => !permitidos.includes(k)) : []
     if (deMas.length > 0) {
       this.cuerposDeMas.push(`${ruta}: ${deMas.join(', ')}`)
@@ -236,6 +251,23 @@ export class ResidenteFalso {
     if (metodo === 'PUT' && ruta === '/avisos') {
       this.aceptaAvisos = (cuerpo as unknown as { acepta: boolean }).acepta
       return json(200, avisos())
+    }
+    // Spec 020 F2: Pagar y el regreso (`url` solo en `pendiente`; `ticketId` en `aplicado`).
+    const pago = (estado: EstadoPago): S['PagoEnLineaDto'] => ({
+      id: PAGO_ID, estado, totalCentavos: this.pagar.totalCentavos ?? ADEUDO.totalCentavos,
+      url: estado === 'pendiente' ? ('url' in this.pagar ? this.pagar.url! : URL_OPENPAY) : null,
+      expiraEn: new Date(Date.now() + 30 * 60_000).toISOString(), ticketId: estado === 'aplicado' ? TICKETS[0]!.id : null,
+    })
+    if (metodo === 'POST' && ruta === '/pagos') {
+      this.llavesDePago.push(req.headers()['idempotency-key'])
+      if (this.pagar.error) return error(...this.pagar.error)
+      return json(201, pago('pendiente'))
+    }
+    const pagoId = /^\/pagos\/([^/]+)$/.exec(ruta)?.[1]
+    if (metodo === 'GET' && pagoId) {
+      if (pagoId !== PAGO_ID) return error(404, 'NO_ENCONTRADO', 'No se encontró lo que buscas.')
+      const estado = this.estadosDelPago.length > 1 ? this.estadosDelPago.shift()! : this.estadosDelPago[0]!
+      return json(200, pago(estado))
     }
     return error(404, 'NO_ENCONTRADO', `Ruta simulada sin respuesta: ${metodo} ${ruta}`)
   }

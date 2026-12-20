@@ -60,6 +60,7 @@ export const claves = {
   vehiculos: ['residente', 'vehiculos'] as const,
   perfil: ['residente', 'perfil'] as const,
   avisos: ['residente', 'avisos'] as const,
+  pago: (id: string) => ['residente', 'pago', id] as const,
 }
 
 /** Quién entró. `null` = sin sesión (401: nunca entró, salió o venció). */
@@ -123,10 +124,22 @@ export const consultas = {
     exigir(apiR.POST('/api/v1/residente/vehiculos/{id}/completar', { params: { path: { id } }, body })),
 }
 
-/** El PDF de un ticket propio (el mismo que da la caja). Un 401 aquí también es sesión vencida. */
-export async function descargarTicket(id: string, folio: number): Promise<void> {
+/**
+ * Pago en línea (spec 020 F2). `crear`: cuerpo vacío a propósito (el monto lo decide la API) y la `Idempotency-Key` del intento. La
+ * aceptación de T&C no viaja: la API todavía no la registra (gap para la T-3b).
+ */
+export const pagos = {
+  crear: (llave: string) => exigir(apiR.POST('/api/v1/residente/pagos', { params: { header: { 'Idempotency-Key': llave } }, body: {} })),
+  ver: (id: string) => exigir(apiR.GET('/api/v1/residente/pagos/{id}', { params: { path: { id } } })),
+}
+
+/**
+ * El PDF de un ticket propio (el mismo que da la caja). Un 401 aquí también es sesión vencida. El nombre lo da la API (con el folio); el
+ * de aquí es solo por si no lo manda (el regreso de un pago en línea conoce el id del ticket, no su folio).
+ */
+export async function descargarTicket(id: string, folio?: number): Promise<void> {
   try {
-    await descargarArchivo(`/api/v1/residente/tickets/${id}/pdf`, `ticket-${folio}.pdf`)
+    await descargarArchivo(`/api/v1/residente/tickets/${id}/pdf`, `ticket-${folio ?? id}.pdf`)
   } catch (e) {
     if (e instanceof ErrorDeApi && e.estado === 401) eventosResidente.dispatchEvent(new Event(SESION_VENCIDA))
     throw e

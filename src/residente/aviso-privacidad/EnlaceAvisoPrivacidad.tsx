@@ -4,14 +4,15 @@ import { soloLector } from '../piezas'
 import { RUTA_AVISO } from '../Shell'
 
 /**
- * Liga al aviso de privacidad a mitad de un flujo (spec 023): el registro y, en la F2, la pantalla Pagar. Abre en otra pestaña para no
- * perder lo que se lleva (la verificación de 15 min del registro). Dentro de la etiqueta de una casilla, tocarla no marca la casilla.
+ * Liga a un texto legal a mitad de un flujo (spec 023; en la F2 también los T&C y la política de reembolsos en Pagar). Abre en otra
+ * pestaña para no perder lo que se lleva (la verificación de 15 min del registro, la casilla de Pagar). Dentro de la etiqueta de una
+ * casilla, tocarla no marca la casilla.
  */
-export function EnlaceAvisoPrivacidad({ children = 'aviso de privacidad' }: { children?: string }) {
+export function EnlaceEnOtraPestana({ href, children }: { href: string; children: string }) {
   return (
     <Box
       component="a"
-      href={RUTA_AVISO}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
       sx={{ color: 'primary.main', fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: '2px', whiteSpace: 'nowrap' }}
@@ -21,4 +22,8 @@ export function EnlaceAvisoPrivacidad({ children = 'aviso de privacidad' }: { ch
       <Box component="span" sx={soloLector}>(se abre en otra pestaña)</Box>
     </Box>
   )
+}
+
+export function EnlaceAvisoPrivacidad({ children = 'aviso de privacidad' }: { children?: string }) {
+  return <EnlaceEnOtraPestana href={RUTA_AVISO}>{children}</EnlaceEnOtraPestana>
 }
