@@ -1,12 +1,14 @@
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
+import Link from '@mui/material/Link'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import Typography from '@mui/material/Typography'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Link as RouterLink } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { Campo } from '../../componentes/Campo'
 import { CampoMonto } from '../../componentes/CampoMonto'
@@ -19,7 +21,8 @@ import { esPorCasa } from '../../lib/casa'
 import { colores } from '../../tema/tokens'
 import { esSinTarifa, mensajeDe, useConfiguracion, useTarifa, type MetodoPago, type Tarifa } from './datos'
 
-type Precios = Omit<Tarifa, 'id' | 'vigenteDesde'>
+// Spec 024 (D-6): `anualidadMesesCobrados` queda obsoleto en el contrato (siempre 12) y no se muestra ni se manda.
+type Precios = Omit<Tarifa, 'id' | 'vigenteDesde' | 'anualidadMesesCobrados'>
 
 const MONTOS: { campo: keyof Precios; etiqueta: string }[] = [
   { campo: 'mensualResidente', etiqueta: 'Residente · mensualidad' },
@@ -35,7 +38,7 @@ const MONTOS: { campo: keyof Precios; etiqueta: string }[] = [
 // de la tarifa vigente, R-3) y la pantalla queda igual que antes.
 const CUOTA_CASA = { campo: 'mensualUnidad', etiqueta: 'Cuota mensual por casa' } as const
 const montosDe = (porCasa: boolean) => (porCasa ? [CUOTA_CASA, ...MONTOS] : MONTOS)
-const todosDe = (porCasa: boolean): (keyof Precios)[] => [...montosDe(porCasa).map((m) => m.campo), 'anualidadMesesCobrados', 'ivaBp']
+const todosDe = (porCasa: boolean): (keyof Precios)[] => [...montosDe(porCasa).map((m) => m.campo), 'ivaBp']
 /** Ayudas que solo se ven en una privada por casa (spec 008, pantalla 3). */
 const AYUDA_POR_CASA: Partial<Record<keyof Precios, string>> = {
   mensualUnidad: 'Una sola cuota para todas las casas.',
@@ -45,12 +48,11 @@ const AYUDA_POR_CASA: Partial<Record<keyof Precios, string>> = {
 
 const ETIQUETA: Record<string, string> = {
   ...Object.fromEntries(montosDe(true).map((m) => [m.campo, m.etiqueta])),
-  anualidadMesesCobrados: 'Anualidad · meses que se cobran de 12',
   ivaBp: 'Tasa de IVA',
 }
 
 const comoTexto = (campo: keyof Precios, v: number) =>
-  campo === 'ivaBp' ? `${v / 100} %` : campo === 'anualidadMesesCobrados' ? `${v} de 12` : formatoMoneda(v)
+  campo === 'ivaBp' ? `${v / 100} %` : formatoMoneda(v)
 
 // Captura B5. Un cambio pide revisar el antes y el después, y desde cuándo aplica (REQ-94).
 // Con `tarifa` nula la privada aún no tiene precios: se capturan los primeros, sin "antes".
@@ -66,8 +68,6 @@ function FormPrecios({ tarifa, porCasa }: { tarifa: Tarifa | null; porCasa: bool
 
   const cambios = TODOS.filter((c) => vals[c] !== null && vals[c] !== tarifa?.[c])
   const invalidos = TODOS.some((c) => vals[c] === null)
-  const meses = vals.anualidadMesesCobrados
-  const mesesMal = meses !== null && (!Number.isInteger(meses) || meses < 1 || meses > 12)
 
   const guardar = useMutation({
     mutationFn: () => {
@@ -106,14 +106,6 @@ function FormPrecios({ tarifa, porCasa }: { tarifa: Tarifa | null; porCasa: bool
           ) : campo
         })}
         <Campo
-          etiqueta={ETIQUETA.anualidadMesesCobrados!}
-          type="number"
-          value={meses ?? ''}
-          error={mesesMal}
-          helperText={mesesMal ? 'Escribe un número entero de 1 a 12.' : porCasa ? 'Solo para TAGs que pagan su mensualidad; la cuota de la casa se cobra por meses.' : 'La anualidad cubre 12 meses; esto es cuántos se cobran.'}
-          onChange={(e) => { setVals({ ...vals, anualidadMesesCobrados: e.target.value === '' ? null : Number(e.target.value) }); setRevisando(false) }}
-        />
-        <Campo
           etiqueta="Tasa de IVA (%, solo con factura)"
           type="number"
           value={vals.ivaBp === null ? '' : vals.ivaBp / 100}
@@ -128,13 +120,17 @@ function FormPrecios({ tarifa, porCasa }: { tarifa: Tarifa | null; porCasa: bool
           slotProps={{ inputLabel: { shrink: true } }}
         />
       </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>
+      {/* D-6: el campo de la anualidad se fue; quien lo busque aquí encuentra dónde quedó el mes de regalo. */}
+      <Typography sx={{ mt: 3 }}>
+        La anualidad cobra los 12 meses. El mes de regalo se activa en <Link component={RouterLink} to="/configuracion/promos">Promos</Link>.
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
         {tarifa ? 'Editar un valor pide revisar antes y después. Cada precio tiene su historial.' : 'Todos los campos son obligatorios.'}
       </Typography>
       <Button
         variant="contained"
         sx={{ mt: 3 }}
-        disabled={invalidos || mesesMal || cambios.length === 0}
+        disabled={invalidos || cambios.length === 0}
         onClick={() => setRevisando(true)}
       >
         {tarifa ? 'Revisar cambio' : 'Revisar precios'}

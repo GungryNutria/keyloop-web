@@ -9,10 +9,13 @@ export type Configuracion = components['schemas']['ConfiguracionDto']
 export type MetodoPago = Configuracion['metodosPago']['activos'][number]
 export type Ciclo = components['schemas']['CicloDto']
 export type Usuario = components['schemas']['UsuarioDto']
+export type Promo = components['schemas']['PromoDto']
 
 export const useTarifa = () => useQuery({ queryKey: ['tarifa'], queryFn: () => exigir(api.GET('/api/v1/tarifas/vigente')) })
 export const useConfiguracion = () => useQuery({ queryKey: ['configuracion'], queryFn: () => exigir(api.GET('/api/v1/configuracion')) })
 export const useCiclos = () => useQuery({ queryKey: ['ciclos'], queryFn: () => exigir(api.GET('/api/v1/ciclos')) })
+/** Spec 024: las promos de la privada activa y su `hoy` (la fecha en la zona de la privada). */
+export const usePromos = () => useQuery({ queryKey: ['promos'], queryFn: () => exigir(api.GET('/api/v1/promos')) })
 export const useUsuarios = () => useQuery({ queryKey: ['usuarios'], queryFn: () => exigir(api.GET('/api/v1/usuarios')) })
 
 /** La privada aún no tiene ninguna tarifa: GET /tarifas/vigente responde 404 NO_ENCONTRADO. */

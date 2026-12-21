@@ -13,12 +13,15 @@ import { Cobranza } from './Cobranza'
 import { Importacion } from './Importacion'
 import { Logo } from './Logo'
 import { Precios } from './Precios'
+import { Promos } from './Promos'
 import { Ticket } from './Ticket'
 import { Privadas } from './Privadas'
 import { Usuarios } from './Usuarios'
 
 const PESTANAS = [
   { id: 'precios', etiqueta: 'Precios' },
+  // Spec 024 (D-1): después de Precios.
+  { id: 'promos', etiqueta: 'Promos' },
   { id: 'ciclos', etiqueta: 'Ciclos' },
   { id: 'cobranza', etiqueta: 'Cobranza' },
   { id: 'logo', etiqueta: 'Logo' },
@@ -31,6 +34,7 @@ const PESTANAS = [
 
 const SUBTITULO: Record<string, (privada: string, empresa: string) => string> = {
   precios: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
+  promos: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
   ciclos: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
   cobranza: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
   logo: () => 'El logo de la empresa lo usan todas las privadas que no tienen uno propio.',
@@ -64,6 +68,7 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
       </Tabs>
       <Box>
         {id === 'precios' && <Precios />}
+        {id === 'promos' && <Promos />}
         {id === 'ciclos' && <Ciclos />}
         {id === 'cobranza' && <Cobranza />}
         {id === 'logo' && <Logo sesion={sesion} />}

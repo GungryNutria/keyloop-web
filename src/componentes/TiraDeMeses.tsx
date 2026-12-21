@@ -21,10 +21,12 @@ interface Props {
 
 // Tira de meses (DESIGN.md): 12 celdas de 16 x 20, una por mes. Lleno = pagado, marco = mes en curso,
 // color del estado = atraso, rayado = lo que cobra este ticket. Siempre va con su texto "Pagado hasta ...".
+// Spec 024 (D-9): si lo que cobra el ticket empieza antes de esas 12 (vencidos + anualidad), la tira crece hasta su primer mes.
 export function TiraDeMeses({ pagadoHasta, hoy, estado, suspension, porCobrar, suspendido }: Props) {
   const { palette } = useTheme()
   const fin = [hoy, pagadoHasta, porCobrar?.hasta].filter((m): m is string => !!m).reduce((a, b) => (aIndice(b) > aIndice(a) ? b : a))
-  const meses = rangoDeMeses(sumarMeses(fin, -11), fin)
+  const doce = sumarMeses(fin, -11)
+  const meses = rangoDeMeses(porCobrar && aIndice(porCobrar.desde) < aIndice(doce) ? porCobrar.desde : doce, fin)
   const atraso = palette.cobranza[etiquetaDeCobranza(estado, suspension).clave]
   const primario = palette.primary.main
   const violeta = palette.cobranza.suspendido.ink
@@ -55,7 +57,7 @@ export function TiraDeMeses({ pagadoHasta, hoy, estado, suspension, porCobrar, s
 
   const descripcion = `${pagadoHasta ? `Pagado hasta ${formatoMes(pagadoHasta)}` : 'Sin pagos'}${suspendido?.desde ? `, suspendido desde ${formatoMes(suspendido.desde)}` : ''}, de ${formatoMes(meses[0]!)} a ${formatoMes(fin)}`
   return (
-    <Box role="img" aria-label={descripcion} sx={{ display: 'inline-flex', gap: '2px', verticalAlign: 'middle' }}>
+    <Box role="img" aria-label={descripcion} sx={{ display: 'inline-flex', flexWrap: 'wrap', maxWidth: '100%', gap: '2px', verticalAlign: 'middle' }}>
       {meses.map(celda)}
     </Box>
   )
