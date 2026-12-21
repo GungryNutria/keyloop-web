@@ -607,7 +607,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             const vehiculo = f.nuevo ? vehiculoDeTag(elegido && { descripcion: elegido.marcaModelo, placas: elegido.placas }) : vehiculoDeTag(ficha?.tags.find((t) => t.id === f.tagId)?.vehiculo)
             const errorVehiculo = f.nuevo && intento && faltaVehiculoNuevo(conVehiculo(f)) ? MSG_VEHICULO_NUEVO : undefined
             const hasta = f.esquema === 'mensual' && f.desdeMes && f.meses > 0 ? sumarMeses(f.desdeMes, f.meses - 1) : null
-            const tira = <TiraDeMeses pagadoHasta={tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={f.estadoActual} suspension={f.suspensionActual} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? porCobrarAnual(f) : null} />
+            const tira = <TiraDeMeses pagadoHasta={tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={f.estadoActual} suspension={f.suspensionActual} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? porCobrarAnual(f) : null} crecer={f.esquema === 'anual'} />
             // El campo del número: el de un TAG nuevo y el de la reposición son el mismo (FX-4 y FX-5). Enter sin número no guarda.
             const campoNumero = entrada && campoDeNumero(entrada, f.nuevo ? 'Número del TAG nuevo (8 dígitos)' : `Número del TAG nuevo que repone al ${f.numero} (8 dígitos)`, (n) => {
               if (f.nuevo) setFilas((fs) => fs.map((x, k) => (k === i ? { ...x, numero: n } : x)))

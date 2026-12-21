@@ -94,7 +94,7 @@ function TarjetaMesRegalo({ promo, hoy, porCasa, mensualResidente }: { promo: Pr
           />
         </Box>
         <Typography>Al cobrar una anualidad se cubren 12 meses y se cobran 11.</Typography>
-        {porCasa && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Solo para TAGs que pagan su mensualidad; la cuota de la casa se cobra por meses.</Typography>}
+        {porCasa && <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>Solo para TAGs que pagan su mensualidad; la cuota de la casa se cobra por meses.</Typography>}
         <Box component="ul" aria-label="Dónde aplica" sx={{ listStyle: 'none', p: 0, m: 0, mt: 3, display: 'grid', gap: 1.5 }}>
           <Box component="li" sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
             <CheckCircleOutlineIcon aria-hidden="true" sx={{ fontSize: 20, color: cobranza.ok.ink, mt: '2px' }} />
@@ -117,7 +117,7 @@ function TarjetaMesRegalo({ promo, hoy, porCasa, mensualResidente }: { promo: Pr
             onChange={(e) => editar(setFin)(e.target.value)} onBlur={() => setVerError(true)}
             slotProps={{ inputLabel: { shrink: true } }} />
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>
           Las dos fechas cuentan. Manda el día del cobro, en la hora de la privada. Fuera de las fechas no aplica, aunque esté activa.
         </Typography>
         <FranjaHoy promo={promo} hoy={hoy} pendiente={cambios.length > 0} />
@@ -126,7 +126,7 @@ function TarjetaMesRegalo({ promo, hoy, porCasa, mensualResidente }: { promo: Pr
             Ejemplo: con la mensualidad de residente de {ejemplo.mensualidad}, la anualidad cuesta <b>{ejemplo.conPromo}</b> en lugar de {ejemplo.sinPromo}.
           </Typography>
         )}
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>Los tickets ya emitidos no cambian. Cada cambio queda registrado con tu nombre.</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 3 }}>Los tickets ya emitidos no cambian. Cada cambio queda registrado con tu nombre.</Typography>
         <Button variant="contained" sx={{ mt: 3 }} disabled={!validas || cambios.length === 0} onClick={() => setRevisando(true)}>
           Revisar cambio
         </Button>

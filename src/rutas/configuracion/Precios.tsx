@@ -124,7 +124,7 @@ function FormPrecios({ tarifa, porCasa }: { tarifa: Tarifa | null; porCasa: bool
       <Typography sx={{ mt: 3 }}>
         La anualidad cobra los 12 meses. El mes de regalo se activa en <Link component={RouterLink} to="/configuracion/promos">Promos</Link>.
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>
         {tarifa ? 'Editar un valor pide revisar antes y después. Cada precio tiene su historial.' : 'Todos los campos son obligatorios.'}
       </Typography>
       <Button

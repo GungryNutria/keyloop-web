@@ -112,6 +112,25 @@ describe('Configuración › Promos (spec 024)', () => {
     expect(await screen.findByText('Empieza el vie 1 ene 2027')).toBeTruthy()
   })
 
+  it('usa `hoy` de la API, nunca el reloj del navegador (que aquí va en jun 2027)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime('2027-06-15T18:00:00Z')
+    try {
+      promo = { activa: true, inicio: '2027-01-01', fin: null, aplicaHoy: false }
+      montar()
+      const hoy = await screen.findByRole('status')
+      expect(hoy.textContent).toContain('Hoy, lun 21 dic')
+      expect(hoy.textContent).toContain('Empieza el vie 1 ene 2027')
+      fireEvent.change(screen.getByLabelText('Hasta (opcional)'), { target: { value: '2027-01-31' } })
+      fireEvent.click(revisar())
+      const panel = screen.getByRole('region', { name: /^Confirmar cambio: hasta/ })
+      // Con el reloj del navegador el 1 ene 2027 ya habría pasado y diría «desde que confirmes».
+      expect(panel.textContent).toContain('Aplica a los cobros en caja desde el vie 1 ene 2027.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('apagar sin fechas: un solo cambio y la nota «desde que confirmes»', async () => {
     const u = userEvent.setup()
     montar()

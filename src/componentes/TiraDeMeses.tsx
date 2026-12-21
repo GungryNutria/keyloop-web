@@ -17,16 +17,18 @@ interface Props {
   porCobrar?: { desde: string; hasta: string } | null
   /** Spec 019 (UX-1): la suspensión vigente; sus meses sin pagar (de `desde` al mes en curso) van rayados en violeta y no son atraso. */
   suspendido?: Suspendido | null
+  /** Spec 024 (D-9): solo vencidos + anualidad. La tira crece hacia atrás hasta el primer mes de `porCobrar`; los demás cobros no tienen diseño para eso. */
+  crecer?: boolean
 }
 
 // Tira de meses (DESIGN.md): 12 celdas de 16 x 20, una por mes. Lleno = pagado, marco = mes en curso,
 // color del estado = atraso, rayado = lo que cobra este ticket. Siempre va con su texto "Pagado hasta ...".
-// Spec 024 (D-9): si lo que cobra el ticket empieza antes de esas 12 (vencidos + anualidad), la tira crece hasta su primer mes.
-export function TiraDeMeses({ pagadoHasta, hoy, estado, suspension, porCobrar, suspendido }: Props) {
+// Spec 024 (D-9): con `crecer` (vencidos + anualidad), si lo que cobra el ticket empieza antes de esas 12, la tira crece hasta su primer mes.
+export function TiraDeMeses({ pagadoHasta, hoy, estado, suspension, porCobrar, suspendido, crecer }: Props) {
   const { palette } = useTheme()
   const fin = [hoy, pagadoHasta, porCobrar?.hasta].filter((m): m is string => !!m).reduce((a, b) => (aIndice(b) > aIndice(a) ? b : a))
   const doce = sumarMeses(fin, -11)
-  const meses = rangoDeMeses(porCobrar && aIndice(porCobrar.desde) < aIndice(doce) ? porCobrar.desde : doce, fin)
+  const meses = rangoDeMeses(crecer && porCobrar && aIndice(porCobrar.desde) < aIndice(doce) ? porCobrar.desde : doce, fin)
   const atraso = palette.cobranza[etiquetaDeCobranza(estado, suspension).clave]
   const primario = palette.primary.main
   const violeta = palette.cobranza.suspendido.ink
