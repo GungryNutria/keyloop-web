@@ -282,6 +282,13 @@ export class ApiFalsa {
   nombreDeCobro: string | null = null
   /** Estados de cobranza de los TAGs de la propuesta (tm1, tm2, tm3); `null` es MOROSO y SUSPENDER. Los OK traen el mes siguiente. */
   estadosDePropuesta: string[] | null = null
+  /**
+   * Spec 024 (keyloop-api PR #99, cb4e7a1): la promo del mes de regalo de la privada. Por omisión activa y sin fechas (Q1: las privadas
+   * que cobraban 11 arrancan así), y con ella la anualidad de la vista previa cobra 11. `aplicaHoy` se calcula con `hoyPrivada`.
+   */
+  promo: { activa: boolean; inicio: string | null; fin: string | null } = { activa: true, inicio: null, fin: null }
+  /** Cuerpos recibidos por PUT /promos/mes_regalo, en orden. */
+  promosGuardadas: unknown[] = []
   /** Titular que no es residente: la API real manda `anualidad: null` en cada renglón de la propuesta (cobro.service.ts). */
   sinAnualidad = false
   /** Ticket 't0' anulado, con quién lo pidió y quién lo autorizó. */
@@ -1395,8 +1402,19 @@ export class ApiFalsa {
     if (camino === '/api/v1/configuracion' && metodo === 'GET') {
       return this.json(ruta, 200, this.configuracion())
     }
+    if (camino === '/api/v1/promos' && metodo === 'GET') {
+      if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      return this.json(ruta, 200, { hoy: this.hoyPrivada, promos: [{ tipo: 'mes_regalo', ...this.promo, aplicaHoy: this.promoVigente() }] })
+    }
+    if (camino === '/api/v1/promos/mes_regalo' && metodo === 'PUT') {
+      if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      const cuerpo = req.postDataJSON() as { activa: boolean; inicio?: string | null; fin?: string | null }
+      this.promosGuardadas.push(cuerpo)
+      this.promo = { activa: cuerpo.activa, inicio: cuerpo.inicio ?? null, fin: cuerpo.fin ?? null }
+      return this.json(ruta, 200, { tipo: 'mes_regalo', ...this.promo, aplicaHoy: this.promoVigente() })
+    }
     if (camino === '/api/v1/tarifas/vigente') {
-      return this.json(ruta, 200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: PRECIO_MES, mensualProveedor: PRECIO_MES, mensualPersonalEspecial: 0, cicloEscolar: 0, nuevoTag: 20000, reposicion: 15000, portaTag: 3000, anualidadMesesCobrados: 11, ivaBp: IVA_BP, mensualUnidad: this.cuotaCasa })
+      return this.json(ruta, 200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: PRECIO_MES, mensualProveedor: PRECIO_MES, mensualPersonalEspecial: 0, cicloEscolar: 0, nuevoTag: 20000, reposicion: 15000, portaTag: 3000, anualidadMesesCobrados: 12, ivaBp: IVA_BP, mensualUnidad: this.cuotaCasa })
     }
     const estadoDeTag = /^\/api\/v1\/tags\/([^/]+)\/estado$/.exec(camino)
     if (estadoDeTag && metodo === 'POST') {
@@ -1540,6 +1558,12 @@ export class ApiFalsa {
     return undefined
   }
 
+  /** Como `promoVigente` de keyloop-api (core/promos.ts): encendida y con hoy entre inicio y fin, los dos bordes incluidos. */
+  private promoVigente(): boolean {
+    const { activa, inicio, fin } = this.promo
+    return activa && (!inicio || inicio <= this.hoyPrivada) && (!fin || this.hoyPrivada <= fin)
+  }
+
   private vistaPrevia(b: CuerpoCobro) {
     const numeros: Record<string, string> = { tm1: '10000001', tm2: '10000002', tm3: '10000003' }
     const desdes: Record<string, string> = { tm1: '2026-11', tm2: '2026-09', tm3: '2026-11' }
@@ -1555,17 +1579,19 @@ export class ApiFalsa {
       const sinNumero = delAlta !== undefined && !/^\d{8}$/.test(delAlta)
       const numero = numeros[r.tagId ?? ''] ?? (sinNumero ? null : delAlta ?? null)
       if (r.esquema === 'anual') {
+        // Spec 024: con la promo vigente se cubren 12 y se cobran 11; `mesesRegalo` = cubiertos − cobrados (RenglonVistaDto).
+        const cobrados = this.promoVigente() ? 11 : 12
         return {
-          tipo: 'anual', tagId: r.tagId ?? null, numero, desdeMes: '2026-11', hastaMes: '2027-10', mesesCubiertos: 12, mesesCobrados: 11,
-          vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: 11 * PRECIO_MES, sinNumero,
+          tipo: 'anual', tagId: r.tagId ?? null, numero, desdeMes: '2026-11', hastaMes: '2027-10', mesesCubiertos: 12, mesesCobrados: cobrados, mesesRegalo: 12 - cobrados,
+          vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: cobrados * PRECIO_MES, sinNumero,
         }
       }
       return {
-        tipo: 'mensual', tagId: r.tagId ?? null, numero, desdeMes: desde, hastaMes: sumar(desde, (r.meses ?? 1) - 1), mesesCubiertos: r.meses ?? 1, mesesCobrados: r.meses ?? 1,
+        tipo: 'mensual', tagId: r.tagId ?? null, numero, desdeMes: desde, hastaMes: sumar(desde, (r.meses ?? 1) - 1), mesesCubiertos: r.meses ?? 1, mesesCobrados: r.meses ?? 1, mesesRegalo: 0,
         vigenteHasta: null, cantidad: r.meses ?? 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: (r.meses ?? 1) * PRECIO_MES, sinNumero,
       }
     })
-    const extra = (tipo: string, unitario: number, cantidad = 1) => ({ tipo, tagId: null, numero: null, desdeMes: null, hastaMes: null, mesesCubiertos: null, mesesCobrados: null, vigenteHasta: null, cantidad, precioUnitarioCentavos: unitario, importeCentavos: cantidad * unitario, sinNumero: false })
+    const extra = (tipo: string, unitario: number, cantidad = 1) => ({ tipo, tagId: null, numero: null, desdeMes: null, hastaMes: null, mesesCubiertos: null, mesesCobrados: null, mesesRegalo: 0, vigenteHasta: null, cantidad, precioUnitarioCentavos: unitario, importeCentavos: cantidad * unitario, sinNumero: false })
     const renglones = [...mensuales, ...(b.extras?.nuevoTag ? [{ ...extra('nuevo_tag', 20000, b.extras.nuevoTag), sinNumero: (b.alta?.tags ?? []).some((t) => !/^\d{8}$/.test(t.numero)) }] : []), ...(b.extras?.portaTag ? [extra('porta_tag', 3000)] : []), ...(b.extras?.reposicion ?? []).map((r) => ({ ...extra('reposicion', 15000), ...(/^\d{8}$/.test(r.numeroNuevo) ? { numero: r.numeroNuevo } : { sinNumero: true }) }))]
     const extras = (b.extras?.nuevoTag ?? 0) * 20000 + (b.extras?.portaTag ?? 0) * 3000
     // Spec 008: la cuota de la casa va primero, como en keyloop-api (core/ticket.ts).

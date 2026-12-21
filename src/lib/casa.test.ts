@@ -49,7 +49,7 @@ describe('cobro por casa (spec 008)', () => {
 
   it('el renglón de la cuota: "N cuotas de la casa <clave>" con su periodo', () => {
     const r = {
-      tipo: 'cuota_unidad' as const, tagId: null, numero: null, sinNumero: false, desdeMes: '2026-12', hastaMes: '2027-02', mesesCubiertos: 3, mesesCobrados: 3,
+      tipo: 'cuota_unidad' as const, tagId: null, numero: null, sinNumero: false, desdeMes: '2026-12', hastaMes: '2027-02', mesesCubiertos: 3, mesesCobrados: 3, mesesRegalo: 0,
       vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: 60000, importeCentavos: 180000, unidadId: 'u', unidadClave: 'UNO-A-102', pagadoHastaAnterior: '2026-11',
     }
     expect(textoDeCuotas(r)).toBe('3 cuotas de la casa UNO-A-102')

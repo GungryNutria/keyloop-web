@@ -17,6 +17,7 @@ import { CampoMonto } from '../../componentes/CampoMonto'
 import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
 import { Cargando, ErrorConReintento, SinPrecios } from '../../componentes/Estados'
 import { EstadoCobranza } from '../../componentes/Indicadores'
+import { PromoDelRenglon } from '../../componentes/PromoDelRenglon'
 import { Ruta } from '../../componentes/Ruta'
 import { Tecla } from '../../componentes/Tecla'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
@@ -91,6 +92,10 @@ const filaDe = (r: Propuesta['renglones'][number]): Fila => {
   }
 }
 
+/** Spec 024 (D-9): con anualidad, la tira raya también los meses vencidos que el ticket cobra antes de ella (frame 10). */
+const porCobrarAnual = (f: Pick<Fila, 'anualidad' | 'vencidas'>) =>
+  f.anualidad && f.vencidas ? { desde: f.vencidas.desde, hasta: f.anualidad.hasta } : f.anualidad
+
 const DEBEN = ['MOROSO', 'SUSPENDER', 'SIN_PAGO']
 // REQ-49: desde "Reponer" el ticket trae solo los TAGs que deben. El TAG que se repone conserva su tarjeta (ahí se escribe el
 // número nuevo), con 0 meses si está al corriente: sin meses no genera renglón.
@@ -145,6 +150,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
               return <Typography variant="body2" color="text.secondary">Casa pagada hasta {c.pagadoHastaNuevo ? formatoMes(c.pagadoHastaNuevo) : '—'} · {textoDeCobranza(c.estadoNuevo, c.suspensionNueva)}{conTags}</Typography>
             })()}
             {r.tipo === 'nuevo_tag' && enCasa && <Typography variant="body2" color="text.secondary">Plástico · cubierto por la casa</Typography>}
+            <PromoDelRenglon renglon={r} />
             {r.numero && vista.renglones.findLastIndex((x) => x.numero === r.numero) === i && (() => {
               const t = vista.tags.find((x) => x.numero === r.numero)
               return t ? <Typography variant="body2" color="text.secondary">Pagado hasta {formatoMes(t.pagadoHastaNuevo)} · {textoDeCobranza(t.estadoNuevo, t.suspensionNueva)}</Typography> : null
@@ -601,7 +607,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             const vehiculo = f.nuevo ? vehiculoDeTag(elegido && { descripcion: elegido.marcaModelo, placas: elegido.placas }) : vehiculoDeTag(ficha?.tags.find((t) => t.id === f.tagId)?.vehiculo)
             const errorVehiculo = f.nuevo && intento && faltaVehiculoNuevo(conVehiculo(f)) ? MSG_VEHICULO_NUEVO : undefined
             const hasta = f.esquema === 'mensual' && f.desdeMes && f.meses > 0 ? sumarMeses(f.desdeMes, f.meses - 1) : null
-            const tira = <TiraDeMeses pagadoHasta={tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={f.estadoActual} suspension={f.suspensionActual} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? f.anualidad : null} />
+            const tira = <TiraDeMeses pagadoHasta={tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={f.estadoActual} suspension={f.suspensionActual} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? porCobrarAnual(f) : null} crecer={f.esquema === 'anual'} />
             // El campo del número: el de un TAG nuevo y el de la reposición son el mismo (FX-4 y FX-5). Enter sin número no guarda.
             const campoNumero = entrada && campoDeNumero(entrada, f.nuevo ? 'Número del TAG nuevo (8 dígitos)' : `Número del TAG nuevo que repone al ${f.numero} (8 dígitos)`, (n) => {
               if (f.nuevo) setFilas((fs) => fs.map((x, k) => (k === i ? { ...x, numero: n } : x)))

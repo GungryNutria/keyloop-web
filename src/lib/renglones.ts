@@ -47,3 +47,15 @@ export function textoDeCuotas(r: Pick<Renglon, 'mesesCobrados' | 'mesesCubiertos
   const n = r.mesesCobrados ?? r.mesesCubiertos ?? r.cantidad
   return `${n} ${n === 1 ? 'cuota' : 'cuotas'} de la casa${r.unidadClave ? ` ${r.unidadClave}` : ''}`
 }
+
+/**
+ * Spec 024 (D-7): la línea de la promo bajo un renglón anual con meses de regalo: «Promo: 1 mes de regalo» y «12 meses por 11», con
+ * los meses que da la API (no fijos). `null` en cualquier otro renglón o sin regalo: el talón queda como antes.
+ */
+export function textoDePromo(r: Pick<Renglon, 'tipo' | 'mesesRegalo' | 'mesesCubiertos' | 'mesesCobrados'>): { titulo: string; detalle: string } | null {
+  if (r.tipo !== 'anual' || !(r.mesesRegalo > 0) || r.mesesCubiertos === null || r.mesesCobrados === null) return null
+  return {
+    titulo: `Promo: ${r.mesesRegalo} ${r.mesesRegalo === 1 ? 'mes' : 'meses'} de regalo`,
+    detalle: `${r.mesesCubiertos} meses por ${r.mesesCobrados}`,
+  }
+}

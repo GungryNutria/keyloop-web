@@ -3,6 +3,7 @@ import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AvisosProvider } from '../../componentes/Avisos'
 import { tema } from '../../tema/tema'
@@ -32,7 +33,9 @@ function montar() {
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ThemeProvider theme={tema}>
         <AvisosProvider>
-          <Precios />
+          <MemoryRouter>
+            <Precios />
+          </MemoryRouter>
         </AvisosProvider>
       </ThemeProvider>
     </QueryClientProvider>,
@@ -63,7 +66,6 @@ describe('Precios de una privada sin tarifa (REQ-94)', () => {
       await u.type(campo, '100')
     }
     expect((revisar as HTMLButtonElement).disabled).toBe(true)
-    await u.type(screen.getByLabelText(/Anualidad/), '11')
     await u.type(screen.getByLabelText(/Tasa de IVA/), '16')
     expect((revisar as HTMLButtonElement).disabled).toBe(false)
 
@@ -74,9 +76,21 @@ describe('Precios de una privada sin tarifa (REQ-94)', () => {
 
     await u.click(within(panel).getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(peticiones.some((p) => p.metodo === 'POST' && p.ruta === '/api/v1/tarifas')).toBe(true))
-    expect(peticiones.find((p) => p.metodo === 'POST')?.cuerpo).toMatchObject({ mensualResidente: 10000, anualidadMesesCobrados: 11, ivaBp: 1600 })
+    const cuerpo = peticiones.find((p) => p.metodo === 'POST')?.cuerpo
+    expect(cuerpo).toMatchObject({ mensualResidente: 10000, ivaBp: 1600 })
+    // Spec 024 (D-T1): el campo obsoleto no viaja; la API cobra siempre 12.
+    expect(cuerpo).not.toHaveProperty('anualidadMesesCobrados')
     // Teclea 9 campos con userEvent: con la suite completa en paralelo pasa de los 5 s por omisión (tester de W-2, spec 017).
   }, 20_000)
+
+  it('spec 024 (D-6): sin el campo de la anualidad y con la frase que lleva a Promos', async () => {
+    tarifaVigente = () => json(200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: 50000, mensualProveedor: 60000, mensualPersonalEspecial: 30000, cicloEscolar: 240000, nuevoTag: 25000, reposicion: 20000, portaTag: 8000, anualidadMesesCobrados: 12, ivaBp: 1600, mensualUnidad: 0 })
+    montar()
+    expect(await screen.findByText(/La anualidad cobra los 12 meses\. El mes de regalo se activa en/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Promos' }).getAttribute('href')).toBe('/configuracion/promos')
+    expect(screen.queryByLabelText(/Anualidad/)).toBeNull()
+    expect(screen.queryByText(/meses que se cobran/)).toBeNull()
+  })
 
   it('otro error (500) sigue siendo un error con Reintentar', async () => {
     tarifaVigente = () => json(500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo falló en el servidor.' })
