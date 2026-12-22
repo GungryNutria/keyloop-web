@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { consultaDePagos } from './datos'
 import {
+  aDevolverDe, CLAVE_RASTREO, esDevolucionManual, lineaSpei, referenciaEnGrupos,
   alertaAbierta, avisoDeAnulacionEnLinea, consultaDelFiltro, devolucionDeAlerta, dialogoDeActivacion, ESTADO_PAGO, estadoDelBarrido, FILTRO_INICIAL, FILTROS, motivoDelPago, puedeVerPagosEnLinea, queHacer,
   textoDeActivacion, textoDelPie, textoDeResolucion, textoSinPagos, tituloDeAlerta, TITULO_ALERTA, type AlertaPago, type PagoPanel, type TipoAlerta,
 } from './textos'
 
 // Escenario ficticio del frame 12 (Demo Norte, dic 2026).
 const pago = (extra: Partial<PagoPanel> = {}): PagoPanel => ({
+  medio: 'tarjeta', referencia: null, cargoServicioCentavos: 0, expiraEn: '2026-12-18T01:00:00.000Z', recibidoCentavos: null, aDevolverCentavos: null, titularCelular: null, claveRastreo: null, 
   id: 'p1', privadaId: 'pn', privadaNombre: 'Demo Norte', titularId: 't1', titularNombre: 'Jorge Ejemplo', unidadClave: null, estado: 'aplicado',
   estadoDesde: '2026-12-18T00:30:00.000Z', totalCentavos: 60000, periodo: '2026-12', cargoId: 'tr_x', motivo: null, ticket: { id: 'k1', folio: 1340, estado: 'vigente' },
   reembolso: { intentos: 0, error: null, reembolsadoEn: null }, creadoEn: '2026-12-18T00:30:00.000Z', actualizadoEn: '2026-12-18T00:30:00.000Z', alertas: [], devoluciones: [], ...extra,
@@ -168,7 +170,7 @@ describe('review de #81: los textos no prometen lo que la API no hace (R1 a R3)'
 
 describe('devoluciones por suspensión (T-0 019, frame 06)', () => {
   const dev = (extra: Partial<PagoPanel['devoluciones'][number]> = {}): PagoPanel['devoluciones'][number] => ({
-    id: 'd1', solicitudId: 's1', ticketId: 'k1', ticketFolio: 1340, montoCentavos: 30000, estado: 'pendiente', motivo: null, intentos: 0, error: null,
+    forma: 'openpay', claveRastreo: null, id: 'd1', solicitudId: 's1', ticketId: 'k1', ticketFolio: 1340, montoCentavos: 30000, estado: 'pendiente', motivo: null, intentos: 0, error: null,
     creadaEn: '2026-12-19T18:00:00.000Z', hechaEn: null, ...extra,
   })
   it('la alerta se liga por `detalle.devolucionId` o por la variante `devolucion:<id>`; las del pago, no', () => {
@@ -210,5 +212,42 @@ describe('devoluciones por suspensión (T-0 019, frame 06)', () => {
     const p = pago({ devoluciones: [dev({ estado: 'retenida', motivo: 'CONTRACARGO' }), dev({ id: 'd2', estado: 'retenida', motivo: 'REEMBOLSADO_FUERA', montoCentavos: 999 })] })
     expect(queHacer(c, p)).toBe('El banco abrió un contracargo el 17 dic. La devolución por suspensión de $300.00 quedó retenida: el sistema no la manda mientras haya contracargo. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, el dinero ya regresó a su tarjeta.')
     expect(queHacer(c, pago({ devoluciones: [dev()] }))).toBe('El banco abrió un contracargo el 17 dic 2026. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, pide la anulación del ticket.')
+  })
+})
+
+describe('SPEI en el panel (spec 025, T-8; diseño 025, frames 18 y 19)', () => {
+  const spei = (extra: Partial<PagoPanel> = {}) => pago({
+    medio: 'spei', referencia: '00001234567890123402', cargoServicioCentavos: 600, cargoId: null, expiraEn: '2026-12-23T00:55:00.000Z', ...extra,
+  })
+  it('la referencia en grupos de 4, como la dicta el residente', () => {
+    expect(referenciaEnGrupos('00001234567890123402')).toBe('0000 1234 5678 9012 3402')
+  })
+  it('la línea bajo el estado: esperando con su vencimiento, cancelada por el titular (Q-1), devolución a mano; la tarjeta no cambia', () => {
+    expect(lineaSpei(spei({ estado: 'pendiente' }), 'America/Monterrey')).toBe('Esperando la transferencia · vence 22 dic, 18:55')
+    expect(lineaSpei(spei({ estado: 'expirado', motivo: 'CANCELADO', estadoDesde: '2026-12-20T15:40:00.000Z' }), 'America/Monterrey')).toBe('Cancelada por el titular · 20 dic, 09:40')
+    expect(lineaSpei(spei({ estado: 'expirado', motivo: null }))).toBe('Venció sin transferencia')
+    expect(lineaSpei(spei({ estado: 'por_reembolsar' }))).toBe('Devolución a mano')
+    expect(lineaSpei(spei({ estado: 'aplicado' }))).toBeNull()
+    expect(lineaSpei(pago({ estado: 'pendiente' }))).toBeNull()
+  })
+  it('DEVOLUCION_MANUAL: «Devolver a mano», sin «Resolver», con lo que llegó y el monto de la API', () => {
+    const p = spei({ estado: 'por_reembolsar', motivo: 'MONTO_DISTINTO', totalCentavos: 50000, recibidoCentavos: 50000, aDevolverCentavos: 50000, titularCelular: '8100000047' })
+    const a = alerta('DEVOLUCION_MANUAL')
+    expect(esDevolucionManual(a)).toBe(true)
+    expect(esDevolucionManual(alerta('MONTO_DISTINTO'))).toBe(false)
+    expect(tituloDeAlerta(a, p)).toBe('Devolver a mano')
+    expect(aDevolverDe(a, p)).toBe(50000)
+    expect(queHacer(a, p)).toBe('Llegaron $500.00 y la referencia era por $506.00. Llama al titular, pide su CLABE (no la anotes) y transfiere $500.00. Luego registra la clave de rastreo.')
+  })
+  it('DEVOLUCION_MANUAL de una suspensión (`devolucion:<id>`): el monto es el de la devolución', () => {
+    const p = spei({ devoluciones: [{ forma: 'manual', claveRastreo: null, id: 'd9', solicitudId: 's1', ticketId: 'k1', ticketFolio: 1340, montoCentavos: 30000, estado: 'pendiente', motivo: null, intentos: 0, error: null, creadaEn: '2026-12-19T18:00:00.000Z', hechaEn: null }] })
+    const a = alerta('DEVOLUCION_MANUAL', {}, null, 'devolucion:d9')
+    expect(aDevolverDe(a, p)).toBe(30000)
+    expect(tituloDeAlerta(a, p)).toBe('Devolver a mano')
+    expect(queHacer(a, p)).toMatch(/^Hay que devolver \$300\.00 por la suspensión/)
+  })
+  it('la clave de rastreo: de 1 a 30 letras o números (la regla de la API)', () => {
+    for (const ok of ['A', 'MBAN01002612210012345678', 'a'.repeat(30)]) expect(CLAVE_RASTREO.test(ok), ok).toBe(true)
+    for (const no of ['', 'a'.repeat(31), 'ABC-123', 'ABC 123', 'Ñ1']) expect(CLAVE_RASTREO.test(no), no).toBe(false)
   })
 })

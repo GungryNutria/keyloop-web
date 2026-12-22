@@ -90,12 +90,16 @@ for (const [nombre, viewport] of MEDIDAS) {
       await expect(aviso).not.toBeChecked()
 
       await aviso.check()
+      // Spec 025 (T-5): los términos y condiciones también son obligatorios.
+      await expect(crear).toBeDisabled()
+      await page.getByRole('checkbox', { name: /^Acepto los términos y condiciones/ }).check()
       await expect(crear).toBeEnabled()
       await captura(page, `02-crear-contrasena-lista-${nombre}`, true)
       await crear.click()
       await expect(page.getByRole('heading', { level: 1, name: 'Hola, Ana' })).toBeVisible()
       expect(api.llamadas.find((l) => l.ruta === '/acceso/contrasena')?.cuerpo).toEqual({
         celular: CELULARES.nuevo, proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', avisoPrivacidad: api.avisoVigente,
+        terminos: api.terminosCondiciones,
       })
       // Pie del portal con sesión (maqueta 06).
       await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Aviso de privacidad' })).toHaveAttribute('href', '/residente/aviso-privacidad')
@@ -121,6 +125,7 @@ for (const [nombre, viewport] of MEDIDAS) {
       await hastaCrearContrasena(page)
       await page.getByLabel('Contraseña', { exact: true }).fill('Nueva-clave-9')
       await page.getByRole('checkbox', { name: AVISO }).check()
+      await page.getByRole('checkbox', { name: /^Acepto los términos y condiciones/ }).check()
       await page.getByRole('button', { name: 'Crear contraseña y entrar' }).click()
       await expect(page.getByRole('status')).toContainText('Actualizamos el aviso de privacidad. Recarga la página.')
       await expect(page.getByRole('button', { name: 'Crear contraseña y entrar' })).toHaveCount(0)

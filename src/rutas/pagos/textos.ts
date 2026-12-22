@@ -123,6 +123,52 @@ export function motivoDelPago(p: Pick<PagoPanel, 'estado' | 'motivo'>): string |
   return null
 }
 
+// ---------- SPEI (spec 025, T-8; diseño 025, frames 18 a 20) ----------
+
+/** La regla de la API (`CLAVE_RASTREO`): de 1 a 30 letras o números, sin espacios ni signos. */
+export const CLAVE_RASTREO = /^[A-Za-z0-9]{1,30}$/
+
+/** «0000 1234 5678 9012 3456»: la referencia en grupos de 4, como la dicta el residente al llamar. */
+export const referenciaEnGrupos = (r: string): string => r.replace(/\s+/g, '').replace(/(.{4})(?=.)/g, '$1 ')
+
+
+/** «22 dic, 18:55» (sin año), en la zona de la privada. */
+const fechaCortaHora = (iso: string, zona?: string): string => formatoFechaHora(iso, zona).replace(/ \d{4},/, ',')
+
+/**
+ * La línea bajo el estado de un pago SPEI (frame 18): «Esperando la transferencia · vence …», «Cancelada por el titular · …» (Q-1) o
+ * «Devolución a mano» (T-3: SPEI se devuelve por transferencia hecha a mano). `null` en lo demás (el motivo de siempre).
+ */
+export function lineaSpei(p: Pick<PagoPanel, 'medio' | 'estado' | 'motivo' | 'expiraEn' | 'estadoDesde'>, zona?: string): string | null {
+  if (p.medio !== 'spei') return null
+  if (p.estado === 'pendiente' || p.estado === 'creando') return `Esperando la transferencia · vence ${fechaCortaHora(p.expiraEn, zona)}`
+  if (p.estado === 'expirado') return p.motivo === 'CANCELADO' ? `Cancelada por el titular · ${fechaCortaHora(p.estadoDesde, zona)}` : 'Venció sin transferencia'
+  if (p.estado === 'por_reembolsar') return 'Devolución a mano'
+  return null
+}
+
+/** Lo que hay que devolver a mano: lo de la devolución por suspensión, o `aDevolverCentavos` del pago (con los $6.00 si no fue culpa del residente). */
+export function aDevolverDe(a: AlertaPago, p: PagoPanel): number | null {
+  const dev = devolucionDeAlerta(a, p)
+  if (dev) return dev.montoCentavos
+  return p.aDevolverCentavos ?? p.recibidoCentavos
+}
+
+/** Si la alerta se cierra con «Registrar devolución» (T-3) en lugar de «Resolver»: la API responde 409 `USAR_DEVOLUCION_MANUAL`. */
+export const esDevolucionManual = (a: AlertaPago): boolean => a.tipo === 'DEVOLUCION_MANUAL'
+
+function queHacerManual(a: AlertaPago, p: PagoPanel): string {
+  const monto = aDevolverDe(a, p)
+  const cuanto = monto !== null ? formatoMoneda(monto) : 'lo que llegó'
+  const dev = devolucionDeAlerta(a, p)
+  const porque = dev
+    ? `Hay que devolver ${cuanto} por la suspensión${dev.devolucion ? ` del ${formatoFechaCorta(dev.devolucion.creadaEn)}` : ''}.`
+    : p.motivo === 'MONTO_DISTINTO' && p.recibidoCentavos !== null
+      ? `Llegaron ${formatoMoneda(p.recibidoCentavos)} y la referencia era por ${formatoMoneda(p.cargoServicioCentavos + p.totalCentavos)}.`
+      : 'Llegó la transferencia, pero ya no se podía aplicar.'
+  return `${porque} Llama al titular, pide su CLABE (no la anotes) y transfiere ${cuanto}. Luego registra la clave de rastreo.`
+}
+
 // ---------- Alertas ----------
 
 const numero = (d: Record<string, unknown>, k: string): number | null => (typeof d[k] === 'number' ? d[k] : null)
@@ -165,7 +211,7 @@ export function devolucionDeAlerta(a: AlertaPago, p: PagoPanel): { id: string; m
 /** Título de la alerta; el reembolso parcial se dice aparte del reembolsado fuera del sistema, y las de una devolución, como tales. */
 export function tituloDeAlerta(a: AlertaPago, p?: PagoPanel): string {
   const dev = p ? devolucionDeAlerta(a, p) : null
-  if (dev) {
+  if (dev && a.tipo !== 'DEVOLUCION_MANUAL') {
     if (a.tipo === 'SIN_CONCILIAR') return 'Devolución sin conciliar'
     if (a.tipo === 'REEMBOLSO_FALLIDO' && dev.devolucion?.estado !== 'retenida') return 'Devolución fallida'
     if (a.tipo === 'REEMBOLSO_FALLIDO' || a.tipo === 'REEMBOLSADO_FUERA') return 'Devolución retenida'
@@ -216,13 +262,17 @@ export const TITULO_ALERTA: Record<TipoAlerta, string> = {
   SIN_CONCILIAR: 'Sin conciliar',
   ATORADO: 'Atorado',
   TICKET_ANULADO: 'Ticket anulado',
+  DEVOLUCION_MANUAL: 'Devolver a mano',
 }
 
 /** Qué pasó y qué hacer con cada tipo de alerta (frame 12: «Cada alerta dice qué hacer»). */
 export function queHacer(a: AlertaPago, p: PagoPanel): string {
+  if (esDevolucionManual(a)) return queHacerManual(a, p)
   const deDevolucion = queHacerConDevolucion(a, p)
   if (deDevolucion) return deDevolucion
   switch (a.tipo) {
+    case 'DEVOLUCION_MANUAL':
+      return queHacerManual(a, p)
     case 'MONTO_DISTINTO': {
       const cobrado = numero(a.detalle, 'cobradoCentavos')
       const cuanto = cobrado !== null ? `Openpay cobró ${formatoMoneda(cobrado)} y el pago era de ${formatoMoneda(p.totalCentavos)}` : 'Openpay cobró otro monto'

@@ -19,9 +19,10 @@ import { ErrorDeApi } from '../../api/errores'
 import { Campo } from '../../componentes/Campo'
 import { colores, fuentes } from '../../tema/tokens'
 import { acceso, celularRecordado, claves, sesionAbierta, type SesionResidente } from '../api'
-import { destinoDe } from '../Shell'
-import { AvisoDesactualizado, esAvisoDesactualizado } from '../aviso-privacidad/AvisoDesactualizado'
-import { EnlaceAvisoPrivacidad } from '../aviso-privacidad/EnlaceAvisoPrivacidad'
+import { destinoDe, RUTA_TERMINOS } from '../Shell'
+import { AvisoDesactualizado } from '../aviso-privacidad/AvisoDesactualizado'
+import { AYUDA_TERMINOS, CasillaDocumento, esDocumentoDesactualizado } from '../terminos/AceptarDocumentos'
+import { EnlaceAvisoPrivacidad, EnlaceEnOtraPestana } from '../aviso-privacidad/EnlaceAvisoPrivacidad'
 import { cuentaRegresiva, estadoDelCodigo, formatoCelular, normalizarCelular, reglasDeContrasena, type EstadoDelCodigo } from '../textos'
 import { CampoCodigo } from './CampoCodigo'
 import { MarcoEntrada } from './MarcoEntrada'
@@ -121,13 +122,15 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
   const [aceptaAvisos, setAceptaAvisos] = useState(false)
   // Spec 023 (R-2): aceptación expresa del aviso de privacidad al activar; sin ella no se crea la cuenta.
   const [aceptaAviso, setAceptaAviso] = useState(false)
+  // Spec 025 (T-5, frame 15): igual con los términos y condiciones; sin ellos la API no crea la cuenta (400).
+  const [aceptaTerminos, setAceptaTerminos] = useState(false)
   const [codigo, setCodigo] = useState('')
   const [errorCelular, setErrorCelular] = useState<string | null>(null)
 
   const alEntrar = (s: SesionResidente) => {
     sesionAbierta(celular)
     clientes.removeQueries({ queryKey: claves.todo })
-    clientes.setQueryData(claves.yo, { celular: s.celular, titulares: s.titulares, titularActivoId: s.titularActivoId, avisoPrivacidad: s.avisoPrivacidad })
+    clientes.setQueryData(claves.yo, { celular: s.celular, titulares: s.titulares, titularActivoId: s.titularActivoId, avisoPrivacidad: s.avisoPrivacidad, terminos: s.terminos })
     navegar(destinoDe(s), { replace: true })
   }
 
@@ -295,8 +298,8 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
 
   const reglas = reglasDeContrasena(contrasena)
   const recuperar = paso.proposito === 'recuperar'
-  const desactualizado = esAvisoDesactualizado(crear.error)
-  const listo = reglas.largo && reglas.numero && (recuperar || aceptaAviso)
+  const desactualizado = esDocumentoDesactualizado(crear.error)
+  const listo = reglas.largo && reglas.numero && (recuperar || (aceptaAviso && aceptaTerminos))
   const errCrear = crear.isError && !desactualizado ? errorDeCampo(crear.error, 'contrasena') ?? mensajeDe(crear.error) : undefined
   return (
     <MarcoEntrada>
@@ -340,20 +343,23 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
                 </Box>
               }
             />
+            {/* Spec 025 (frame 15, D-9): la de los términos, obligatoria, después del aviso y antes de la opcional. */}
+            <CasillaDocumento id="ayuda-terminos" marcada={aceptaTerminos} onCambio={setAceptaTerminos} ayuda={AYUDA_TERMINOS}
+              etiqueta={<>Acepto los <EnlaceEnOtraPestana href={RUTA_TERMINOS}>términos y condiciones</EnlaceEnOtraPestana></>} />
             <FormControlLabel
               sx={{ m: 0, alignItems: 'flex-start', gap: 1 }}
               control={<Checkbox checked={aceptaAvisos} onChange={(e) => setAceptaAvisos(e.target.checked)} sx={{ mt: -1 }} slotProps={{ input: { 'aria-describedby': 'ayuda-avisos' } }} />}
               label={
                 <Box>
                   <Box sx={{ fontWeight: 600 }}>Acepto recibir notificaciones vía WhatsApp</Box>
-                  <Box id="ayuda-avisos" sx={{ fontSize: 13, color: 'text.secondary' }}>Te escribimos antes de que venza tu pago. Lo quitas cuando quieras en Perfil.</Box>
+                  <Box id="ayuda-avisos" sx={{ fontSize: 13, color: 'text.secondary' }}>Opcional. Te escribimos antes de que venza tu pago. Lo quitas cuando quieras en Perfil.</Box>
                 </Box>
               }
             />
           </Box>
         )}
         {desactualizado ? (
-          <AvisoDesactualizado />
+          <AvisoDesactualizado documento={crear.error instanceof ErrorDeApi && crear.error.error.codigo === 'TERMINOS_DESACTUALIZADOS' ? 'los términos y condiciones' : undefined} />
         ) : (
           <Button type="submit" variant="contained" size="large" fullWidth loading={crear.isPending} disabled={!listo}>
             {recuperar ? 'Guardar contraseña y entrar' : 'Crear contraseña y entrar'}

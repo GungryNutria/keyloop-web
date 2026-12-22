@@ -54,7 +54,7 @@ export function PagosEnLinea({ sesion }: { sesion: SesionVista }) {
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="h1" component="h1">Pagos en línea · {nombre}</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
-            Pagos con tarjeta desde el portal del residente (Openpay). Revisa las alertas cada día durante el piloto.
+            Pagos desde el portal del residente. Ahora son por transferencia SPEI; los de tarjeta anteriores siguen aquí.
           </Typography>
         </Box>
         {admin && datos && deLaActiva && activa && <Activacion privada={activa.nombre} activo={deLaActiva.activo} pagarDisponible={datos.pagarDisponible} />}

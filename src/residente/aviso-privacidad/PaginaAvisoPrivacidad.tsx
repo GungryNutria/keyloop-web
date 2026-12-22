@@ -60,7 +60,7 @@ export function PaginaAvisoPrivacidad() {
         <VersionDelAviso aviso={AVISO_VIGENTE} />
         <TextoAviso texto={textoVigente} />
       </Box>
-      <PieResidente actual />
+      <PieResidente actual="aviso" />
     </Box>
   )
 }

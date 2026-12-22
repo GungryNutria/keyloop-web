@@ -26,6 +26,8 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
   // Spec 019 (frame 25): la API manda la fila en los 3 periodos solo si hubo reembolsos en el año; sin ella la tabla queda igual. T-0 019
   // (frame 08): «En línea» (devoluciones a la tarjeta) va con efectivo y transferencia, en los mismos 3 periodos.
   const conReembolsos = PERIODOS.some((p) => !!reporte.resultados[p].reembolsos)
+  // Spec 025: la API manda `cargoServicio` solo si hubo pagos SPEI en el año.
+  const conCargo = PERIODOS.some((p) => !!reporte.resultados[p].cargoServicio)
 
   return (
     <Panel titulo="Resultados: ingresos, gastos y neto" idTitulo={idTitulo}>
@@ -104,9 +106,27 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
                 )
               })}
             </Box>
+            {conCargo && (
+              // Spec 025 (frame 20, ADR 0008 §3): el cargo por servicio en línea es de InnovAccess. Renglón informativo bajo «Total», fuera del
+              // total: «—» en Ingresos y Gastos y el monto en Neto, como en el PDF de la T-1.
+              <Box component="tr" sx={{ color: 'text.secondary', fontStyle: 'italic', '& > *': { borderTop: '1px dashed', borderTopColor: 'hairline' } }}>
+                <th scope="row" style={{ fontWeight: 400 }}>
+                  Cargo por servicio en línea
+                  <Box component="span" sx={{ display: 'block', fontSize: 12 }}>informativo · fuera del total</Box>
+                </th>
+                {PERIODOS.map((p, i) => (
+                  <Fragment key={p}>
+                    <Box component="td" sx={NUM}>—</Box>
+                    <Box component="td" sx={NUM}>—</Box>
+                    <Box component="td" sx={{ ...NUM, ...(i < 2 ? SEPARADOR : {}) }}>{formatoMoneda(reporte.resultados[p].cargoServicio?.centavos ?? 0)}</Box>
+                  </Fragment>
+                ))}
+              </Box>
+            )}
           </tbody>
         </Box>
       </Desplazable>
+      {conCargo && <Nota>El cargo por servicio en línea ($6.00 por pago SPEI) lo cobra InnovAccess: no es ingreso de la privada, no entra al total ni al corte.</Nota>}
       <Nota>{notaDeResultados(conReembolsos, reporte.metodos.includes('en_linea'), PERIODOS.some((p) => reporte.resultados[p].reembolsos?.porMetodo.some((x) => x.metodo === 'en_linea')))}</Nota>
     </Panel>
   )

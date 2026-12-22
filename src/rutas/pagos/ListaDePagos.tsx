@@ -24,13 +24,15 @@ import { detalleDeDevolucion } from '../../lib/devolucion'
 import { pagoEnLinea } from '../../tema/tokens'
 import { mensajeDe } from '../configuracion/datos'
 import { useResolverAlerta } from './datos'
-import { alertaAbierta, ESTADO_PAGO, motivoDelPago, queHacer, textoDeResolucion, tituloDeAlerta, type AlertaPago, type PagoPanel, type Tono } from './textos'
+import { RegistrarDevolucion } from './RegistrarDevolucion'
+import {
+  alertaAbierta, esDevolucionManual, ESTADO_PAGO, lineaSpei, motivoDelPago, queHacer, referenciaEnGrupos, textoDeResolucion, tituloDeAlerta, type AlertaPago, type PagoPanel,
+  type Tono,
+} from './textos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const SEGUNDA = { display: 'block', fontSize: 13, color: 'text.secondary', mt: 0.5 } as const
 
-/** El cargo de Openpay (para buscarlo en su panel); no es dato de la tarjeta. Sin cargo todavía: «Sin cargo». */
-const cargo = (p: PagoPanel) => (p.cargoId ? <Box component="span" sx={{ ...MONO, wordBreak: 'break-all' }}>{p.cargoId}</Box> : 'Sin cargo')
 const ICONO: Record<Tono, typeof ScheduleIcon> = { enProceso: ScheduleIcon, aplicado: CheckCircleIcon, reembolsoPendiente: UndoIcon, reembolsado: UndoIcon, noCompletado: CloseIcon }
 
 /** Píldora del estado del pago (frame 12): ícono y texto, nunca solo color. */
@@ -38,7 +40,7 @@ function EstadoDelPago({ p }: { p: PagoPanel }) {
   const { texto, tono } = ESTADO_PAGO[p.estado]
   const par = pagoEnLinea[tono]
   const Icono = ICONO[tono]
-  const motivo = motivoDelPago(p)
+  const motivo = lineaSpei(p) ?? motivoDelPago(p)
   return (
     <>
       <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 24, px: 1.25, borderRadius: 999, bgcolor: par.bg, color: par.ink, fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap' }}>
@@ -79,7 +81,36 @@ function Ticket({ p }: { p: PagoPanel }) {
   )
 }
 
-/** Alertas del pago: las abiertas en rojo con qué hacer y «Resolver»; las resueltas, en gris con quién y qué se hizo. */
+/** Spec 025 (frame 18): la marca SPEI o Tarjeta y debajo la referencia completa (SPEI) o el cargo truncado (tarjeta). La CLABE no va. */
+function MedioYReferencia({ p }: { p: PagoPanel }) {
+  const spei = p.medio === 'spei'
+  return (
+    <>
+      <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', height: 22, px: 1, borderRadius: 1, border: 1, borderColor: 'hairline', fontSize: 12, fontWeight: 700, letterSpacing: '.03em' }}>
+        {spei ? 'SPEI' : 'Tarjeta'}
+      </Box>
+      {spei
+        ? p.referencia && <Box component="span" sx={{ ...SEGUNDA, ...MONO, whiteSpace: 'nowrap' }}>Ref. {referenciaEnGrupos(p.referencia)}</Box>
+        // El cargo completo (review de #81: se busca tal cual en Openpay), no truncado como en el frame 18.
+        : <Box component="span" sx={SEGUNDA}>{p.cargoId ? <>Cargo <Box component="span" sx={{ ...MONO, wordBreak: 'break-all' }}>{p.cargoId}</Box></> : 'Sin cargo'}</Box>}
+    </>
+  )
+}
+
+/** «Importe»: lo que cobró (cuotas + cargo por servicio) y debajo el desglose si hubo cargo. */
+function Importe({ p }: { p: PagoPanel }) {
+  return (
+    <>
+      <Box component="span" sx={{ ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(p.totalCentavos + p.cargoServicioCentavos)}</Box>
+      {p.cargoServicioCentavos > 0 && <Box component="span" sx={{ ...SEGUNDA, ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(p.totalCentavos)} + {formatoMoneda(p.cargoServicioCentavos)} cargo</Box>}
+    </>
+  )
+}
+
+/**
+ * Alertas del pago: las abiertas en rojo con qué hacer y «Resolver» (o «Registrar devolución» si es `DEVOLUCION_MANUAL`, que la API no
+ * deja resolver con un motivo); las resueltas, en gris con quién y qué se hizo.
+ */
 function Alertas({ p, onResolver }: { p: PagoPanel; onResolver: (a: AlertaPago) => void }) {
   if (p.alertas.length === 0) return <>—</>
   return (
@@ -90,11 +121,18 @@ function Alertas({ p, onResolver }: { p: PagoPanel; onResolver: (a: AlertaPago) 
             <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 13, fontWeight: 700, color: 'error.main' }}>
               <WarningIcon sx={{ fontSize: 16 }} aria-hidden="true" />{tituloDeAlerta(a, p)}
             </Box>
-            <Button variant="text" size="small" onClick={() => onResolver(a)} aria-label={`Resolver la alerta ${tituloDeAlerta(a, p)} del pago de ${p.titularNombre}`} sx={{ py: 0, px: 1, minWidth: 0, minHeight: { xs: 44, md: 24 } }}>
-              Resolver
-            </Button>
+            {!esDevolucionManual(a) && (
+              <Button variant="text" size="small" onClick={() => onResolver(a)} aria-label={`Resolver la alerta ${tituloDeAlerta(a, p)} del pago de ${p.titularNombre}`} sx={{ py: 0, px: 1, minWidth: 0, minHeight: { xs: 44, md: 24 } }}>
+                Resolver
+              </Button>
+            )}
           </Box>
           <Box component="span" sx={{ ...SEGUNDA, mt: 0, color: 'text.primary', lineHeight: 1.35 }}>{queHacer(a, p)}</Box>
+          {esDevolucionManual(a) && (
+            <Button variant="contained" size="small" onClick={() => onResolver(a)} aria-label={`Registrar devolución del pago de ${p.titularNombre}`} sx={{ mt: 1, minHeight: { xs: 44, md: 32 } }}>
+              Registrar devolución
+            </Button>
+          )}
         </Box>
       ) : (
         <Box key={a.id} component="span" sx={{ ...SEGUNDA, mt: 0 }}>
@@ -109,7 +147,7 @@ function Alertas({ p, onResolver }: { p: PagoPanel; onResolver: (a: AlertaPago) 
 function ResolverAlerta({ alerta, pago, onCerrar }: { alerta: AlertaPago; pago: PagoPanel; onCerrar: () => void }) {
   const resolver = useResolverAlerta()
   const avisar = useAviso()
-  const yaNoEsta = resolver.error instanceof ErrorDeApi && [404, 409].includes(resolver.error.estado)
+  const yaNoEsta = resolver.error instanceof ErrorDeApi && [404, 409].includes(resolver.error.estado) && resolver.error.error.codigo !== 'USAR_DEVOLUCION_MANUAL'
   return (
     <DialogoMotivo
       titulo={`Resolver «${tituloDeAlerta(alerta, pago)}»`}
@@ -145,9 +183,9 @@ export function ListaDePagos({ pagos, conPrivada }: { pagos: PagoPanel[]; conPri
           {pagos.map((p) => (
             <TarjetaDeLista
               key={p.id}
-              titulo={formatoMoneda(p.totalCentavos)}
+              titulo={formatoMoneda(p.totalCentavos + p.cargoServicioCentavos)}
               indicadores={<EstadoDelPago p={p} />}
-              pares={[['Titular', titular(p)], ['Fecha', formatoFechaHora(p.creadoEn)], ['Cargo', cargo(p)], ['Ticket', <Ticket key="t" p={p} />]]}
+              pares={[['Titular', titular(p)], ['Fecha', formatoFechaHora(p.creadoEn)], ['Medio', <MedioYReferencia key="m" p={p} />], ['Importe', <Importe key="i" p={p} />], ['Ticket', <Ticket key="t" p={p} />]]}
               pie={p.alertas.length > 0 ? <Alertas p={p} onResolver={(alerta) => setResolviendo({ alerta, pago: p })} /> : undefined}
             />
           ))}
@@ -160,7 +198,8 @@ export function ListaDePagos({ pagos, conPrivada }: { pagos: PagoPanel[]; conPri
                 <TableRow>
                   <TableCell>Fecha</TableCell>
                   <TableCell>Titular</TableCell>
-                  <TableCell align="right">Monto</TableCell>
+                  <TableCell>Medio y referencia</TableCell>
+                  <TableCell align="right">Importe</TableCell>
                   <TableCell>Estado</TableCell>
                   <TableCell>Ticket</TableCell>
                   <TableCell>Alerta y qué hacer</TableCell>
@@ -169,9 +208,10 @@ export function ListaDePagos({ pagos, conPrivada }: { pagos: PagoPanel[]; conPri
               <TableBody>
                 {pagos.map((p) => (
                   <TableRow key={p.id} data-alerta={conAlerta(p) || undefined} sx={conAlerta(p) ? { '& > td:first-of-type': { boxShadow: (t) => `inset 4px 0 0 ${t.palette.error.main}` } } : undefined}>
-                    <TableCell sx={{ maxWidth: 170 }}><Box component="span" sx={{ whiteSpace: 'nowrap' }}>{formatoFechaHora(p.creadoEn)}</Box><Box component="span" sx={SEGUNDA}>{p.cargoId ? <>Cargo {cargo(p)}</> : 'Sin cargo'}</Box></TableCell>
+                    <TableCell sx={{ maxWidth: 170 }}><Box component="span" sx={{ whiteSpace: 'nowrap' }}>{formatoFechaHora(p.creadoEn)}</Box></TableCell>
                     <TableCell>{titular(p)}</TableCell>
-                    <TableCell align="right" sx={{ ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(p.totalCentavos)}</TableCell>
+                    <TableCell><MedioYReferencia p={p} /></TableCell>
+                    <TableCell align="right"><Importe p={p} /></TableCell>
                     <TableCell sx={{ maxWidth: 240 }}><EstadoDelPago p={p} /></TableCell>
                     <TableCell><Ticket p={p} /></TableCell>
                     <TableCell sx={{ maxWidth: 400 }}><Alertas p={p} onResolver={(alerta) => setResolviendo({ alerta, pago: p })} /></TableCell>
@@ -182,7 +222,9 @@ export function ListaDePagos({ pagos, conPrivada }: { pagos: PagoPanel[]; conPri
           </Box>
         </Box>
       )}
-      {resolviendo && <ResolverAlerta alerta={resolviendo.alerta} pago={resolviendo.pago} onCerrar={() => setResolviendo(null)} />}
+      {resolviendo && (esDevolucionManual(resolviendo.alerta)
+        ? <RegistrarDevolucion alerta={resolviendo.alerta} pago={resolviendo.pago} onCerrar={() => setResolviendo(null)} />
+        : <ResolverAlerta alerta={resolviendo.alerta} pago={resolviendo.pago} onCerrar={() => setResolviendo(null)} />)}
     </>
   )
 }

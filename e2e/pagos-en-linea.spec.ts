@@ -13,6 +13,7 @@ const alerta = (id: string, pagoId: string, tipo: PagoFalso['alertas'][number]['
   id, pagoId, privadaId: '11111111-1111-4111-8111-111111111111', tipo, variante: null, detalle, creadaEn: '2026-12-18T16:00:00.000Z', resolucion: null,
 })
 const pago = (id: string, titularNombre: string, creadoEn: string, totalCentavos: number, extra: Partial<PagoFalso>): PagoFalso => ({
+  medio: 'tarjeta', referencia: null, cargoServicioCentavos: 0, expiraEn: creadoEn, recibidoCentavos: null, aDevolverCentavos: null, titularCelular: null, claveRastreo: null,
   id, privadaId: '11111111-1111-4111-8111-111111111111', privadaNombre: 'Demo Norte', titularId: 'maria', titularNombre, unidadClave: null, estado: 'aplicado',
   estadoDesde: creadoEn, totalCentavos, periodo: '2026-12', cargoId: 'tr_ficticio', motivo: null, ticket: null,
   reembolso: { intentos: 0, error: null, reembolsadoEn: null }, creadoEn, actualizadoEn: creadoEn, alertas: [], devoluciones: [], ...extra,
@@ -131,7 +132,7 @@ test.describe('Spec 020 F2, T-7: corte y reporte', () => {
     const resultados = page.getByRole('table', { name: 'Resultados: ingresos, gastos y neto' })
     const fila = resultados.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'En línea' }) })
     await expect(fila.getByRole('cell')).toHaveText(['$1,500.00', '—', '$1,500.00', '$4,800.00', '—', '$4,800.00', '$4,800.00', '—', '$4,800.00'])
-    await expect(page.getByText('«En línea» (pago con tarjeta desde el portal) sale solo si hubo pagos en línea en el año y no entra al efectivo esperado en caja.')).toBeVisible()
+    await expect(page.getByText('«En línea» (pago desde el portal del residente) sale solo si hubo pagos en línea en el año y no entra al efectivo esperado en caja.')).toBeVisible()
     const recaudacion = page.getByRole('table', { name: /^Recaudación diaria MTD/ })
     await expect(recaudacion.getByRole('columnheader', { name: 'En línea' })).toBeVisible()
     await expect(recaudacion.getByRole('row').filter({ hasText: 'Total MTD' }).getByRole('cell').nth(4)).toHaveText('$4,800.00')

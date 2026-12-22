@@ -6,19 +6,26 @@ import { Mono, Tarjeta } from '../piezas'
 
 // Piezas del pago en línea (spec 020 F2, diseño 020-f2): los datos del comercio y la tarjeta de resultado del regreso.
 
-/** LFPC 76 Bis fr. III: quién cobra, domicilio y aclaraciones. Datos de ejemplo hasta que InnovAccess entregue los suyos. */
+/**
+ * LFPC 76 Bis fr. III: quién cobra, domicilio y aclaraciones (diseño 025: Cuautitlán Izcalli y atención las 24 horas). Datos de ejemplo hasta
+ * que salga el texto definitivo de los términos y condiciones (T-7).
+ */
 export function DatosDelComercio({ corto = false }: { corto?: boolean }) {
-  const aclaraciones = <>Aclaraciones: <Mono>81 0000 0000</Mono> · pagos@ejemplo.com</>
-  if (corto) return <Box sx={{ fontSize: 13, color: 'text.secondary', textAlign: 'center' }}>¿Dudas? {aclaraciones}</Box>
+  const aclaraciones = <>Aclaraciones las 24 horas: <Mono>55 0000 0000</Mono> · pagos@ejemplo.com</>
+  if (corto) return <Box sx={{ fontSize: 13, color: 'text.secondary', textAlign: 'center' }}>{aclaraciones}</Box>
   return (
     <Box sx={{ fontSize: 13, color: 'text.secondary', borderTop: 1, borderColor: 'hairline', pt: 3 }}>
-      <Box component="strong" sx={{ color: 'text.primary' }}>InnovAccess</Box> (razón social de ejemplo) · Calle Ejemplo 100, Col. Demo, Monterrey, N.L. · {aclaraciones}
+      <Box component="strong" sx={{ color: 'text.primary' }}>InnovAccess</Box> (razón social de ejemplo) · Calle Ejemplo 100, Col. Demo, Cuautitlán Izcalli, Edo. Méx. · {aclaraciones}
     </Box>
   )
 }
 
-/** El color de cada desenlace (decisión 5): azul confirmando, verde aplicado, rojo rechazado, violeta devuelto (el de la 019). */
+/**
+ * El color de cada desenlace (decisión 5): azul confirmando, verde aplicado, rojo rechazado, violeta devuelto (el de la 019). Spec 025
+ * (D-12): gris neutro para la referencia vencida o cancelada (no hubo cobro ni error).
+ */
 export const TONOS = {
+  gris: { tinta: cobranza.sinPago.ink, fondo: cobranza.sinPago.bg },
   azul: { tinta: colores.primary, fondo: alpha(colores.primary, 0.12) },
   verde: { tinta: cobranza.ok.ink, fondo: cobranza.ok.bg },
   rojo: { tinta: colores.error, fondo: alpha(colores.error, 0.12) },

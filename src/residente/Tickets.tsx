@@ -34,15 +34,25 @@ function Anulado() {
   )
 }
 
+/**
+ * Spec 025 (frame 17, D-11): en un ticket SPEI (`cargoServicioCentavos > 0`; el DTO no trae el medio) el monto es el total pagado, lo que
+ * salió de su banco, y debajo, en gris, las cuotas más el cargo por servicio.
+ */
 function MontoDelTicket({ t }: { t: Ticket }) {
   const anulado = t.estado === 'anulado'
+  const cargo = t.cargoServicioCentavos
   return (
-    <Monto sx={anulado ? { textDecoration: 'line-through', color: 'text.secondary' } : undefined}>
-      {formatoMoneda(t.totalCentavos)}
-      {anulado && <Box component="span" sx={soloLector}> (anulado, no suma)</Box>}
-    </Monto>
+    <Box component="span" sx={{ display: 'inline-grid', justifyItems: 'end' }}>
+      <Monto sx={anulado ? { textDecoration: 'line-through', color: 'text.secondary' } : undefined}>
+        {formatoMoneda(t.totalCentavos + cargo)}
+        {anulado && <Box component="span" sx={soloLector}> (anulado, no suma)</Box>}
+      </Monto>
+      {cargo > 0 && <Box component="span" sx={{ fontSize: 12.5, color: 'text.secondary' }}>{formatoMoneda(t.totalCentavos)} + {formatoMoneda(cargo)} de cargo por servicio</Box>}
+    </Box>
   )
 }
+
+const metodoDe = (t: Ticket) => (t.cargoServicioCentavos > 0 ? 'En línea · SPEI' : textoDeMetodo(t.metodo))
 
 
 function BotonPdf({ t, largo }: { t: Ticket; largo: boolean }) {
@@ -66,7 +76,7 @@ function BotonPdf({ t, largo }: { t: Ticket; largo: boolean }) {
   )
 }
 
-const encabezado = <Encabezado titulo="Mis tickets" apoyo="Los pagos que hiciste en la caja. El PDF es el mismo que te dan ahí." />
+const encabezado = <Encabezado titulo="Mis tickets" apoyo="Tus pagos en la caja y en línea. Descarga el PDF de cada uno." />
 const vacio = <Vacio icono={<ReceiptLongIcon aria-hidden="true" />} titulo="Aún no tienes tickets" texto="Aquí aparecen los pagos que hagas en la caja." />
 
 export function Tickets() {
@@ -101,7 +111,7 @@ function TicketsEnLista() {
               {items.map((t) => (
                 <Box component="li" key={t.id} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', columnGap: 3, rowGap: 0.5, alignItems: 'center', px: 4, py: 3, borderBottom: 1, borderColor: 'hairline', '&:last-of-type': { borderBottom: 0 } }}>
                   <Box sx={{ fontWeight: 600 }}>Ticket <Mono>{t.folio}</Mono>{t.estado === 'anulado' && <Anulado />}</Box>
-                  <Box sx={{ ...textoSutil, gridColumn: 1 }}>{soloFecha(t.fecha)} · {textoDeMetodo(t.metodo)}</Box>
+                  <Box sx={{ ...textoSutil, gridColumn: 1 }}>{soloFecha(t.fecha)} · {metodoDe(t)}</Box>
                   <Box sx={{ gridColumn: 2, gridRow: '1 / span 2', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1 }}>
                     <MontoDelTicket t={t} />
                     <BotonPdf t={t} largo={false} />
@@ -149,7 +159,7 @@ function TicketsEnTabla() {
                 <TableRow key={t.id}>
                   <TableCell><Mono>{t.folio}</Mono>{t.estado === 'anulado' && <Anulado />}</TableCell>
                   <TableCell>{soloFecha(t.fecha)}</TableCell>
-                  <TableCell>{textoDeMetodo(t.metodo)}</TableCell>
+                  <TableCell>{metodoDe(t)}</TableCell>
                   <TableCell align="right"><MontoDelTicket t={t} /></TableCell>
                   <TableCell align="right" sx={{ width: 1 }}><BotonPdf t={t} largo={largo} /></TableCell>
                 </TableRow>

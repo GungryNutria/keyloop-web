@@ -67,7 +67,7 @@ function privada(id: string, nombre: string, cifras: Cifras[], conteos: Privada[
     meses: meses(cifras, repartoM),
     mezcla: { fuente: 'ytd', porcentajes: [{ metodo: 'efectivo', porcentajeDecimas: 475 }, { metodo: 'tarjeta', porcentajeDecimas: 233 }, { metodo: 'transferencia', porcentajeDecimas: 292 }] },
     conteos,
-    parametros: { wapeDecimas: [180, 260, 330], pGrupoDecimas: { al_corriente: 946, atraso: 754 }, origenes: 9, avanceDecimas: 467, exposicionDecimas: 120, arranque: '2026-01' },
+    parametros: { wapeDecimas: [180, 260, 330], pGrupoDecimas: { al_corriente: 946, atraso: 754 }, origenes: 9, avanceDecimas: 467, exposicionDecimas: 120, arranque: '2026-01', pAnualEnLineaDecimas: 0, anualidades: { enLinea: 0, total: 0 } },
   }
 }
 

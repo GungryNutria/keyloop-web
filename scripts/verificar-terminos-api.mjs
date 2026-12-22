@@ -1,6 +1,6 @@
 // Paridad de los términos y la política de reembolsos del pago en línea entre repos (spec 020 F2, T-2b; mismo patrón que
 // verificar-aviso-api.mjs de la 023): la versión y el sha256 de `TERMINOS_PAGO_VIGENTES` de keyloop-api (`src/core/terminos-pago.ts`)
-// deben ser los de `TERMINOS_VIGENTES` de la web (`src/residente/pagos/legal/terminos.ts`). Si divergen, todo residente recibe 409
+// deben ser los de `TERMINOS_PAGO_VIGENTES` de la web (`src/residente/pagos/legal/terminos.ts`). Si divergen, todo residente recibe 409
 // TERMINOS_DESACTUALIZADOS al pagar en línea (o la API guarda como evidencia un hash que no es el del texto que se mostró).
 // Uso: [RAMA_API=<rama>] node scripts/verificar-terminos-api.mjs <terminos-pago.ts de la API> [terminos.ts de la web]
 //
@@ -30,7 +30,7 @@ function leer(archivo, constante) {
 }
 
 const api = leer(archivoApi, 'TERMINOS_PAGO_VIGENTES')
-const web = leer(archivoWeb, 'TERMINOS_VIGENTES')
+const web = leer(archivoWeb, 'TERMINOS_PAGO_VIGENTES')
 
 // `AAAA-MM-DD` con sufijo `-n` opcional: se compara la fecha y luego n (para que `-10` vaya después de `-2`).
 const clave = (v) => {

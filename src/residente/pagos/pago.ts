@@ -1,7 +1,7 @@
 import { ErrorDeApi } from '../../api/errores'
 import type { components } from '../../api/tipos'
 import { formatoHora } from '../../lib/formato'
-import { fechaCorta, mesesDelConcepto } from '../textos'
+import { mesesDelConcepto } from '../textos'
 
 // Lógica pura del pago en línea del portal (spec 020 F2, T-6; diseño 020-f2, frames 02 a 08): a dónde se puede navegar, cuándo se
 // vuelve a consultar el pago y qué desenlace se pinta. El estado sale siempre de `GET /residente/pagos/:id`, nunca de la URL.
@@ -129,6 +129,8 @@ export function errorDelPagar(error: unknown, ahora: Date = new Date()): ErrorDe
       return { tipo: 'bloqueo', titulo: 'El pago en línea no está disponible.', texto: mensaje }
     case 'CORREO_REQUERIDO':
       return { tipo: 'bloqueo', titulo: 'Falta tu correo.', texto: mensaje }
+    case 'ANUALIDAD_NO_DISPONIBLE':
+      return { tipo: 'bloqueo', titulo: 'La anualidad no está disponible en línea.', texto: mensaje }
     case 'NADA_QUE_PAGAR':
       return { tipo: 'nada', texto: mensaje }
     case 'TERMINOS_DESACTUALIZADOS':
@@ -155,24 +157,40 @@ export function siguienteTrasCrear(pago: Pick<PagoEnLinea, 'id' | 'url' | 'total
 }
 
 /**
- * Qué ofrece la tarjeta «Lo que debes hoy» de Inicio (frame 01) según `pagosEnLinea` de `GET /residente/inicio` y la vista previa:
- * - `boton`: «Pagar $X en línea», con el total de la API (no el de «Lo que debes hoy»: puede sumar lo por vencer);
- * - `continuar`: hay un pago abierto vigente (`pagoEnCurso`): el POST devolvería ese, con su total congelado;
+ * Qué ofrece la tarjeta «Lo que debes hoy» de Inicio (diseño 025, frames 01, 09 y 11) según `pagosEnLinea` de `GET /residente/inicio` y la
+ * vista previa:
+ * - `boton`: «Pagar en línea», sin monto (D-1: con la anualidad por TAG el total depende de lo que se elija); `anualidad`: si algún TAG la
+ *   ofrece («Mensualidad o anualidad, tú eliges»);
+ * - `siguiente`: una división pendiente (Q-3 B): el servidor ofrece el pago que sigue («Pago 2 de 2 · $6,006.00»);
+ * - `transferencia`: hay una referencia SPEI abierta (`pagoEnCurso`, frame 09): el monto y el vencimiento, y lleva a sus datos;
+ * - `continuar`: un pago abierto con tarjeta (de antes de la 025): el POST devolvería ese, con su total congelado;
  * - `caja`: el bloque de la caja de la F1 sin «muy pronto» (`texto`: el mensaje de la API, p. ej. `TOPE_EXCEDIDO` «paga en la caja»);
  * - `nada`: `NADA_QUE_PAGAR`, sin botón ni bloque (la tarjeta queda como en la F1);
  * - `esperando`: todavía no se sabe.
- * Sin pago en línea en la privada no se consulta la vista previa (`consultar: false`): el bloque de la caja con «muy pronto».
  */
 export type OfertaDeInicio =
-  | { tipo: 'boton'; totalCentavos: number }
+  | { tipo: 'boton'; anualidad: boolean }
+  | { tipo: 'siguiente'; numero: number; de: number; importeCentavos: number }
+  | { tipo: 'transferencia'; id: string; importeCentavos: number; expiraEn: string }
   | { tipo: 'continuar'; totalCentavos: number }
   | { tipo: 'caja'; texto: string | null }
   | { tipo: 'nada' }
   | { tipo: 'esperando' }
 
-export function ofertaDeInicio(aPagar: { data?: Pick<APagar, 'totalCentavos' | 'pagoEnCurso'>; error?: unknown; isPending: boolean }): OfertaDeInicio {
-  if (aPagar.data?.pagoEnCurso) return { tipo: 'continuar', totalCentavos: aPagar.data.pagoEnCurso.totalCentavos }
-  if (aPagar.data) return aPagar.data.totalCentavos > 0 ? { tipo: 'boton', totalCentavos: aPagar.data.totalCentavos } : { tipo: 'nada' }
+type VistaParaInicio = Pick<APagar, 'totalCentavos' | 'pagoEnCurso' | 'renglones' | 'division'>
+
+export function ofertaDeInicio(aPagar: { data?: VistaParaInicio; error?: unknown; isPending: boolean }): OfertaDeInicio {
+  const d = aPagar.data
+  if (d?.pagoEnCurso) {
+    const p = d.pagoEnCurso
+    return p.medio === 'spei' ? { tipo: 'transferencia', id: p.id, importeCentavos: p.importeCentavos, expiraEn: p.expiraEn } : { tipo: 'continuar', totalCentavos: p.totalCentavos }
+  }
+  if (d) {
+    if (d.totalCentavos <= 0) return { tipo: 'nada' }
+    const primero = d.division[0]
+    if (primero && primero.numero > 1) return { tipo: 'siguiente', numero: primero.numero, de: d.division.at(-1)!.numero, importeCentavos: primero.importeCentavos }
+    return { tipo: 'boton', anualidad: d.renglones.some((r) => r.opcionAnual !== null) }
+  }
   if (aPagar.error) {
     if (!(aPagar.error instanceof ErrorDeApi)) return { tipo: 'caja', texto: null }
     const { codigo, mensaje } = aPagar.error.error
@@ -183,37 +201,7 @@ export function ofertaDeInicio(aPagar: { data?: Pick<APagar, 'totalCentavos' | '
   return aPagar.isPending ? { tipo: 'esperando' } : { tipo: 'caja', texto: null }
 }
 
-/**
- * Los dos grupos del desglose de Pagar (frame 02): «Debes» y «Lo del mes · a más tardar el 25 dic». El frame dice «Por vencer», pero ese
- * texto está prohibido en el bundle (`VERIFICAR_ESTADOS`, spec 019: no es un estado); «lo del mes» es la frase de la misma pantalla.
- * Sin renglones, el grupo no sale.
- */
-export interface GrupoAPagar {
-  situacion: RenglonAPagar['situacion']
-  titulo: string
-  renglones: RenglonAPagar[]
-}
-
-export function gruposAPagar(renglones: readonly RenglonAPagar[]): GrupoAPagar[] {
-  const debe = renglones.filter((r) => r.situacion === 'debe')
-  const porVencer = renglones.filter((r) => r.situacion === 'por_vencer')
-  // Todos los por vencer comparten la fecha (el último día que cubre lo ya pagado); se toma la primera que venga.
-  const limite = porVencer.find((r) => r.fechaLimite)?.fechaLimite
-  return [
-    { situacion: 'debe' as const, titulo: 'Debes', renglones: debe },
-    { situacion: 'por_vencer' as const, titulo: limite ? `Lo del mes · a más tardar el ${fechaCorta(limite)}` : 'Lo del mes', renglones: porVencer },
-  ].filter((g) => g.renglones.length > 0)
-}
-
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
-
-/** «4 mensualidades · 2 TAGs» (un TAG que debe y además vence cuenta una vez) y «· cuota de la casa» si la incluye. */
-export function resumenAPagar(renglones: readonly Pick<RenglonAPagar, 'tipo' | 'tagId' | 'meses'>[]): string {
-  const meses = renglones.reduce((s, r) => s + r.meses, 0)
-  const tags = new Set(renglones.filter((r) => r.tipo === 'mensual').map((r) => r.tagId)).size
-  const casa = renglones.some((r) => r.tipo === 'cuota_unidad')
-  return [plural(meses, 'mensualidad', 'mensualidades'), tags > 0 ? plural(tags, 'TAG', 'TAGs') : null, casa ? 'cuota de la casa' : null].filter(Boolean).join(' · ')
-}
 
 /** Los meses que cubre un pago, de su primer mes a su último («oct, nov y dic 2026»). */
 export function mesesDelPago(conceptos: readonly Pick<ConceptoPago, 'desdeMes' | 'hastaMes'>[]): string | null {
@@ -227,7 +215,7 @@ export function mesesDelPago(conceptos: readonly Pick<ConceptoPago, 'desdeMes' |
 export function resumenDelPago(conceptos: readonly ConceptoPago[]): string | null {
   const meses = mesesDelPago(conceptos)
   if (!meses) return null
-  const tags = new Set(conceptos.filter((c) => c.tipo === 'mensual').map((c) => c.tagId)).size
+  const tags = new Set(conceptos.filter((c) => c.tipo !== 'cuota_unidad').map((c) => c.tagId)).size
   const casa = conceptos.some((c) => c.tipo === 'cuota_unidad')
   return [meses, tags > 0 ? plural(tags, 'TAG', 'TAGs') : null, casa ? 'cuota de la casa' : null].filter(Boolean).join(' · ')
 }

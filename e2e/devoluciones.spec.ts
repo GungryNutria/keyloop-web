@@ -232,8 +232,9 @@ test.describe('T-0 019 · devolver a la tarjeta lo pagado en línea', () => {
       const alerta = (id: string, pagoId: string, tipo: PagoFalso['alertas'][number]['tipo'], variante: string | null, detalle: Record<string, unknown>, creadaEn = '2026-12-19T16:00:00.000Z'): PagoFalso['alertas'][number] =>
         ({ id, pagoId, privadaId: PRIVADA, tipo, variante, detalle, creadaEn, resolucion: null })
       const dev = (id: string, montoCentavos: number, estado: 'pendiente' | 'hecha' | 'retenida', extra: object = {}): PagoFalso['devoluciones'][number] =>
-        ({ id, solicitudId: 'ss-1', ticketId: 'k', ticketFolio: 1338, montoCentavos, estado, motivo: null, intentos: 0, error: null, creadaEn: '2026-12-19T16:00:00.000Z', hechaEn: null, ...extra })
+        ({ forma: 'openpay', claveRastreo: null, id, solicitudId: 'ss-1', ticketId: 'k', ticketFolio: 1338, montoCentavos, estado, motivo: null, intentos: 0, error: null, creadaEn: '2026-12-19T16:00:00.000Z', hechaEn: null, ...extra })
       const pago = (id: string, titularNombre: string, creadoEn: string, totalCentavos: number, folio: number, devoluciones: PagoFalso['devoluciones'], alertas: PagoFalso['alertas']): PagoFalso => ({
+        medio: 'tarjeta', referencia: null, cargoServicioCentavos: 0, expiraEn: creadoEn, recibidoCentavos: null, aDevolverCentavos: null, titularCelular: null, claveRastreo: null,
         id, privadaId: PRIVADA, privadaNombre: 'Demo Norte', titularId: 'maria', titularNombre, unidadClave: null, estado: 'aplicado', estadoDesde: creadoEn, totalCentavos, periodo: '2026-12',
         cargoId: `tr${id}x8kz1m`, motivo: null, ticket: { id: `k${id}`, folio, estado: 'vigente' }, reembolso: { intentos: 0, error: null, reembolsadoEn: null }, creadoEn, actualizadoEn: creadoEn,
         alertas, devoluciones,

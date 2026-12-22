@@ -78,8 +78,30 @@ jobs:
           curl -sSfL --retry 3 --connect-timeout 10 --max-time 30 -o "$RUNNER_TEMP/aviso-api.ts" \
             "https://raw.githubusercontent.com/GungryNutria/keyloop-api/${RAMA_API}/src/core/aviso-privacidad.ts"
           node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/aviso-api.ts"
-      # Spec 020 F2 (T-2b): lo mismo para los términos y la política de reembolsos del pago en línea (el sha256 de terminos.md ‖
-      # reembolsos.md). Sin tolerancia al 404: keyloop-api ya publica `src/core/terminos-pago.ts` en develop (review de #80, R3).
+      # Spec 025 (T-8): lo mismo para los términos y condiciones del portal (registro y re-aceptación, 409 TERMINOS_DESACTUALIZADOS si
+      # divergen). Sin tolerancia al 404: keyloop-api publica `src/core/terminos.ts` desde la T-5 (#104), que se mergea antes que esta web.
+      - name: Términos y condiciones iguales a los de keyloop-api
+        env:
+          RAMA_API: ${{ github.base_ref || github.ref_name }}
+          DOCUMENTO: terminos
+        run: |
+          vigente=$(grep -oE "version: '[^']+'" src/residente/terminos/versiones.ts | tail -1 | cut -d"'" -f2)
+          g64=$(printf 'g%.0s' $(seq 64))
+          fixture() { printf "export const VERSION_X = '%s';\nexport const TERMINOS_VIGENTES: TerminosCondiciones = {\n  version: VERSION_X,\n  sha256: '%s',\n  borrador: true,\n};\n" "$1" "$2" > "$RUNNER_TEMP/$3"; }
+          fixture "$vigente" "$g64" tyc-otro-hash.ts
+          fixture 2000-01-01 "$(printf '0%.0s' $(seq 64))" tyc-web-adelante.ts
+          fixture 9999-12-31 "$(printf '0%.0s' $(seq 64))" tyc-api-adelante.ts
+          debe_fallar() { if RAMA_API="$1" node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/$2" > /dev/null 2>&1; then echo "El script debia fallar: $2 (RAMA_API=$1)"; exit 1; fi; }
+          debe_fallar develop tyc-otro-hash.ts
+          debe_fallar develop tyc-web-adelante.ts
+          debe_fallar main tyc-api-adelante.ts
+          RAMA_API=develop node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/tyc-api-adelante.ts" > /dev/null \
+            || { echo 'El script debia pasar con warning: API adelante en develop'; exit 1; }
+          curl -sSfL --retry 3 --connect-timeout 10 --max-time 30 -o "$RUNNER_TEMP/tyc-api.ts" \
+            "https://raw.githubusercontent.com/GungryNutria/keyloop-api/${RAMA_API}/src/core/terminos.ts"
+          node scripts/verificar-aviso-api.mjs "$RUNNER_TEMP/tyc-api.ts"
+      # Spec 020 F2 (T-2b): lo mismo para la versión de los términos del Pagar (`TERMINOS_PAGO_VIGENTES`; spec 025: sus textos ya se
+      # retiraron de la web, ver pagos/legal/terminos.ts). Sin tolerancia al 404: keyloop-api ya publica `src/core/terminos-pago.ts` en develop (review de #80, R3).
       - name: Términos del pago en línea iguales a los de keyloop-api
         env:
           RAMA_API: ${{ github.base_ref || github.ref_name }}
@@ -110,9 +132,9 @@ jobs:
         env:
           BASE: ${{ github.base_ref }}
         run: |
-          cambiados=$(git diff --no-renames --name-only --diff-filter=DMT HEAD^1 HEAD -- 'src/residente/aviso-privacidad/versiones/*.md')
+          cambiados=$(git diff --no-renames --name-only --diff-filter=DMT HEAD^1 HEAD -- 'src/residente/aviso-privacidad/versiones/*.md' 'src/residente/terminos/versiones/*.md')
           if [ -n "$cambiados" ]; then
-            echo "::error::Un aviso de privacidad publicado no se edita ni se borra (spec 023). Crea una versión nueva. Cambiados respecto a ${BASE}:"
+            echo "::error::Un aviso de privacidad o unos términos publicados no se editan ni se borran (specs 023 y 025). Crea una versión nueva. Cambiados respecto a ${BASE}:"
             echo "$cambiados"; exit 1
           fi
           echo "Ningún versiones/*.md de ${BASE} cambió."

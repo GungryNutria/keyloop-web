@@ -428,6 +428,8 @@ export class ApiFalsa {
   pagosActivo = true
   consultasPagos: Record<string, string>[] = []
   resoluciones: { id: string; motivo: string }[] = []
+  /** Spec 025 (T-3): cada `POST /pagos-en-linea/:id/devolucion-manual` (pago y cuerpo). */
+  devolucionesManuales: { pagoId: string; cuerpo: unknown }[] = []
   activaciones: { activo: boolean; motivo?: string }[] = []
   resolverPago: { estado: number; codigo: string; mensaje: string } | null = null
   ticketEnLinea = false
@@ -1342,9 +1344,31 @@ export class ApiFalsa {
       const alerta = this.pagosEnLinea.flatMap((p) => p.alertas).find((a) => a.id === resolver[1])
       if (!alerta) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró la alerta.' })
       if (alerta.resolucion) return this.json(ruta, 409, { codigo: 'ALERTA_RESUELTA', mensaje: 'La alerta ya se resolvió.' })
+      // Spec 025 (T-3): la alerta de devolución manual solo se cierra registrando la devolución.
+      if (alerta.tipo === 'DEVOLUCION_MANUAL') return this.json(ruta, 409, { codigo: 'USAR_DEVOLUCION_MANUAL', mensaje: 'Esta alerta se cierra registrando la devolución manual con su clave de rastreo.' })
       this.resoluciones.push({ id: alerta.id, motivo })
       alerta.resolucion = { en: '2026-12-18T17:00:00.000Z', usuarioId: this.persona!.id, usuarioNombre: this.persona!.nombre, motivo }
       return this.json(ruta, 200, alerta)
+    }
+    // Spec 025 (T-3, keyloop-api@2e58ee8): la devolución SPEI hecha a mano. Cierra la alerta (la del pago o la de su devolución) y el pago
+    // pasa a `reembolsado` (o la devolución a `hecha`).
+    const manual = /^\/api\/v1\/pagos-en-linea\/([^/]+)\/devolucion-manual$/.exec(url.pathname)
+    if (manual && metodo === 'POST') {
+      const b = cuerpo() as { claveRastreo?: string; devolucionId?: string }
+      if (!/^[A-Za-z0-9]{1,30}$/.test(b.claveRastreo ?? '')) return this.error400(ruta, 'claveRastreo', 'La clave de rastreo es de 1 a 30 letras o números, sin espacios ni signos.')
+      const p = this.pagosEnLinea.find((x) => x.id === manual[1])
+      if (!p) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró el pago.' })
+      this.devolucionesManuales.push({ pagoId: p.id, cuerpo: b })
+      const variante = b.devolucionId ? `devolucion:${b.devolucionId}` : null
+      const cerradas = p.alertas.filter((a) => a.tipo === 'DEVOLUCION_MANUAL' && a.resolucion === null && a.variante === variante)
+      for (const a of cerradas) a.resolucion = { en: '2026-12-21T19:00:00.000Z', usuarioId: this.persona!.id, usuarioNombre: this.persona!.nombre, motivo: `Devolución manual, clave de rastreo ${b.claveRastreo}` }
+      const d = b.devolucionId ? p.devoluciones.find((x) => x.id === b.devolucionId) : undefined
+      if (d) Object.assign(d, { estado: 'hecha', claveRastreo: b.claveRastreo, hechaEn: '2026-12-21T19:00:00.000Z' })
+      else Object.assign(p, { estado: 'reembolsado', claveRastreo: b.claveRastreo, titularCelular: null })
+      return this.json(ruta, 200, {
+        pagoId: p.id, devolucionId: b.devolucionId ?? null, montoCentavos: d?.montoCentavos ?? p.aDevolverCentavos, claveRastreo: b.claveRastreo,
+        registradaEn: '2026-12-21T19:00:00.000Z', usuarioId: this.persona!.id, alertasResueltas: cerradas.map((a) => a.id),
+      })
     }
     if (url.pathname === '/api/v1/pagos-en-linea/activacion' && metodo === 'PUT') {
       if (this.persona!.rol !== 'administrador') return sinPermiso()

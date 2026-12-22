@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ACEPTAR_AVISO, crearClienteResidente, descargarTicket, ELEGIR_TITULAR, eventosResidente, SESION_VENCIDA } from './api'
 import { AVISO_VIGENTE } from './aviso-privacidad/versiones'
+import { TERMINOS_CONDICIONES_VIGENTES } from './terminos/versiones'
 
 function respuesta(estado: number, cuerpo?: unknown) {
   return () =>
@@ -109,18 +110,21 @@ describe('crear contraseña: aceptaAvisos (spec 021, W3)', () => {
   }
 
   const aviso = { version: AVISO_VIGENTE.version, sha256: AVISO_VIGENTE.sha256 }
+  // Spec 025 (T-5): los términos y condiciones vigentes del manifiesto, también solo al activar.
+  const terminos = { version: TERMINOS_CONDICIONES_VIGENTES.version, sha256: TERMINOS_CONDICIONES_VIGENTES.sha256 }
 
   it('al recuperar nunca manda aceptaAvisos ni avisoPrivacidad, aunque llegue en true', async () => {
     expect(await cuerpoDe('recuperar', true)).toEqual({ celular: '5512345678', proposito: 'recuperar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9' })
   })
 
   it('al activar con la casilla marcada lo manda en true; desmarcada no lo manda', async () => {
-    expect(await cuerpoDe('activar', true)).toEqual({ celular: '5512345678', proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', aceptaAvisos: true, avisoPrivacidad: aviso })
+    expect(await cuerpoDe('activar', true)).toEqual({ celular: '5512345678', proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', aceptaAvisos: true, avisoPrivacidad: aviso, terminos })
     expect(await cuerpoDe('activar', false)).not.toHaveProperty('aceptaAvisos')
   })
 
-  it('al activar manda la versión y el sha256 vigentes del manifiesto (spec 023, AC-15)', async () => {
-    expect(await cuerpoDe('activar', false)).toEqual({ celular: '5512345678', proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', avisoPrivacidad: aviso })
+  it('al activar manda la versión y el sha256 vigentes del aviso (spec 023, AC-15) y de los T&C (spec 025, T-5)', async () => {
+    expect(await cuerpoDe('activar', false)).toEqual({ celular: '5512345678', proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', avisoPrivacidad: aviso, terminos })
+    expect(terminos).toEqual({ version: '2026-12-21', sha256: 'b866e8056fcf1a92cdcf05917ba0c7bda4b8b51bcf51c8295d060311e8e6decb' })
   })
 })
 
@@ -137,9 +141,17 @@ describe('Pagar: el POST /residente/pagos (spec 020 F2, T-2b; mutante M1 del tes
     vi.stubGlobal('Request', class extends Base { constructor(url: string, init?: RequestInit) { super(new URL(url, 'http://localhost'), init) } })
     vi.resetModules()
     const { pagos } = await import('./api')
-    const { TERMINOS_VIGENTES } = await import('./pagos/legal/terminos')
+    const { TERMINOS_PAGO_VIGENTES } = await import('./pagos/legal/terminos')
     await pagos.crear('llave-demo-1')
-    expect(pedidos).toEqual([{ metodo: 'POST', ruta: '/api/v1/residente/pagos', llave: 'llave-demo-1', cuerpo: { terminos: { version: TERMINOS_VIGENTES.version } } }])
-    expect(TERMINOS_VIGENTES.version).toBe('2026-12-19')
+    await pagos.crear('llave-demo-2', ['tag-1'])
+    await pagos.crear('llave-demo-3', [])
+    const cuerpo = (extra: object) => ({ terminos: { version: TERMINOS_PAGO_VIGENTES.version }, ...extra })
+    // `null`: la selección del servidor (Q-3 B); con anualidad, `anual`; sin ninguna, `anual: []` (no la de una división pendiente).
+    expect(pedidos).toEqual([
+      { metodo: 'POST', ruta: '/api/v1/residente/pagos', llave: 'llave-demo-1', cuerpo: cuerpo({}) },
+      { metodo: 'POST', ruta: '/api/v1/residente/pagos', llave: 'llave-demo-2', cuerpo: cuerpo({ anual: ['tag-1'] }) },
+      { metodo: 'POST', ruta: '/api/v1/residente/pagos', llave: 'llave-demo-3', cuerpo: cuerpo({ anual: [] }) },
+    ])
+    expect(TERMINOS_PAGO_VIGENTES.version).toBe('2026-12-19')
   })
 })

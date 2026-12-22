@@ -168,10 +168,11 @@ for (const m of MEDIDAS) {
       // Spec 023: sin la casilla del aviso de privacidad no se crea la cuenta.
       await expect(crear).toBeDisabled()
       await page.getByRole('checkbox', { name: /^He leído y acepto el aviso de privacidad/ }).check()
+      await page.getByRole('checkbox', { name: /^Acepto los términos y condiciones/ }).check()
       await revisarPantalla(page)
       await crear.click()
       await expect(page.getByRole('heading', { level: 1, name: 'Hola, Ana' })).toBeVisible()
-      expect(api.llamadas.find((l) => l.ruta === '/acceso/contrasena')?.cuerpo).toEqual({ celular: CELULARES.nuevo, proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', avisoPrivacidad: api.avisoVigente })
+      expect(api.llamadas.find((l) => l.ruta === '/acceso/contrasena')?.cuerpo).toEqual({ celular: CELULARES.nuevo, proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', avisoPrivacidad: api.avisoVigente, terminos: api.terminosCondiciones })
     })
 
     test('olvidé mi contraseña: código de recuperar y nueva contraseña', async ({ page }) => {
