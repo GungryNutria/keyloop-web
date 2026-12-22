@@ -76,12 +76,14 @@ export function DialogoSolicitarSuspension({ objetivo, periodoEnCurso, onCerrar,
  * UX-4 (frame 06): "Reanudar el TAG {n}" o "…la casa {clave}", directo (supervisor y administrador). Borrón y cuenta nueva: al terminar
  * va al cobro del titular con el periodo en curso propuesto. Sin titular (la unidad sin residentes cubiertos) solo cierra.
  */
-export function DialogoReanudar({ objetivo, desde, periodoEnCurso, titularId, onCerrar }: {
+export function DialogoReanudar({ objetivo, desde, periodoEnCurso, titularId, sinAcceso, onCerrar }: {
   objetivo: ObjetivoSuspension
   /** Mes desde el que está suspendido ("AAAA-MM"). */
   desde: string
   periodoEnCurso: string
   titularId: string | null
+  /** Spec 028: es de un padre de familia y el acceso está suspendido. */
+  sinAcceso?: boolean
   onCerrar: () => void
 }) {
   const navegar = useNavigate()
@@ -99,7 +101,7 @@ export function DialogoReanudar({ objetivo, desde, periodoEnCurso, titularId, on
       else onCerrar()
     },
   })
-  const t = textoReanudar(objetivo, desde, periodoEnCurso)
+  const t = textoReanudar(objetivo, desde, periodoEnCurso, sinAcceso)
   return (
     <DialogoMotivo
       titulo={t.titulo}

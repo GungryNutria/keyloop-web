@@ -68,6 +68,29 @@ describe('efectosDelCambio (SPEC 005, "Qué cambia")', () => {
   })
 })
 
+describe('hacia Escolar con el acceso de padres suspendido (spec 028)', () => {
+  const linea = (f: ReturnType<typeof ficha>, suspendido = true) => efectosDelCambio(f, 'escolar', 0, HOY, undefined, suspendido)
+  const NO_ENTRA = 'Mientras el acceso de padres siga suspendido, su TAG no entra en la carga al panel. Al reabrirlo, entra si está al corriente.'
+
+  it('padre: no promete la carga, venga de un tipo que se cobra o de uno sin cobro', () => {
+    const padre = { puesto: 'padre de familia' }
+    expect(linea(ficha('proveedor', [tag('2026-12')], padre))).toEqual(['Su TAG se sigue cobrando, ahora como Escolar. Lo pagado no cambia.', NO_ENTRA])
+    expect(linea(ficha('visita_programada', [tag(null, { sinCobro: true })], padre))).toEqual(['Su TAG empieza a cobrarse como Escolar desde este mes.', NO_ENTRA])
+  })
+
+  it('sin el dato: se trata como padre y lo dice', () => {
+    expect(linea(ficha('proveedor', [tag('2026-12'), tag('2026-12')], { puesto: null }))[1])
+      .toBe('Falta saber si es padre o personal: se trata como padre. Mientras el acceso de padres siga suspendido, sus TAGs no entran en la carga al panel. Al reabrirlo, entran si están al corriente.')
+  })
+
+  it('personal escolar, acceso abierto u otro destino: como siempre', () => {
+    const grupo = 'En la carga al panel pasa al grupo de Escolar.'
+    expect(linea(ficha('proveedor', [tag('2026-12')], { puesto: 'docente' }))[1]).toBe(grupo)
+    expect(linea(ficha('proveedor', [tag('2026-12')], { puesto: null }), false)[1]).toBe(grupo)
+    expect(efectosDelCambio(ficha('escolar', [tag('2026-12')], { puesto: null }), 'proveedor', 0, HOY, undefined, true)[1]).toBe('En la carga al panel pasa al grupo de Proveedor.')
+  })
+})
+
 describe('cobraComo y pideTelefono', () => {
   it('como sinCobroDeTipo de la API', () => {
     expect([cobraComo('residente', 0), cobraComo('visita_programada', 9000), cobraComo('personal_especial', 0), cobraComo('personal_especial', 1), cobraComo('personal_especial', null)])

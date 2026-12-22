@@ -4,13 +4,14 @@ import DoNotDisturbOnIcon from '@mui/icons-material/DoNotDisturbOn'
 import PauseCircleIcon from '@mui/icons-material/PauseCircleOutlined'
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 import ScheduleIcon from '@mui/icons-material/Schedule'
+import SchoolIcon from '@mui/icons-material/School'
 import WarningIcon from '@mui/icons-material/WarningAmber'
 import Box from '@mui/material/Box'
 import Chip from '@mui/material/Chip'
 import { useTheme } from '@mui/material/styles'
 import type { components } from '../api/tipos'
 import { etiquetaDeCobranza, type ClaveCobranza, type Suspendido, type Suspension } from '../lib/estadoCobranza'
-import { suspensionPendiente } from '../tema/tokens'
+import { colores, suspensionPendiente } from '../tema/tokens'
 
 export type { EstadoCobranzaId } from '../lib/estadoCobranza'
 export type EstadoAdminId = components['schemas']['TagVistaDto']['estadoAdmin']
@@ -54,6 +55,18 @@ export function MarcaSuspensionPendiente({ id }: { id?: string }) {
   return (
     <Box component="span" id={id} sx={{ ...MARCO, height: 22, borderRadius: 999, border: `1px dashed ${suspensionPendiente.borde}`, bgcolor: '#FFFFFF', color: suspensionPendiente.ink }}>
       <ScheduleIcon sx={{ fontSize: 16 }} aria-hidden="true" /> Suspensión pendiente
+    </Box>
+  )
+}
+
+/**
+ * Spec 028: «Acceso de padres suspendido», contorno en tinta con birrete; ni violeta (Suspendido) ni roja (Moroso). Acompaña a la
+ * píldora de cobranza, nunca la sustituye. Solo va si la API dice `accesoPadresSuspendido` (el TAG entraría con el acceso abierto).
+ */
+export function MarcaAccesoPadres() {
+  return (
+    <Box component="span" sx={{ ...MARCO, borderRadius: 999, border: 1, borderColor: colores.ink, bgcolor: colores.surface, color: colores.ink, boxSizing: 'border-box' }}>
+      <SchoolIcon sx={{ fontSize: 16 }} aria-hidden="true" /> Acceso de padres suspendido
     </Box>
   )
 }

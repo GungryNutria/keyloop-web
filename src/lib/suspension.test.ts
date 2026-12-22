@@ -57,6 +57,9 @@ describe('textos de los diálogos (UX-4)', () => {
     expect(`${t.desde}borrón y cuenta nueva${t.resto}`).toBe('Está suspendido desde oct 2026. Al reanudar es borrón y cuenta nueva: no debe los meses suspendidos ni lo que pagó antes cuenta a su favor.')
     expect(t.nota.fuerte).toBe('Se le cobra dic 2026, el periodo en curso, al reanudar.')
     expect(textoReanudar({ tipo: 'casa', clave: 'SM-12', tags: 2 }, '2026-12', H).desde).toBe('Está suspendida desde dic 2026. Al reanudar es ')
+    // Spec 028: un padre con el acceso suspendido no entra en la siguiente carga.
+    expect(t.nota.resto).toBe('Queda Al corriente y entra en la siguiente carga al panel, aunque ya haya pasado el día 25: no queda Moroso.')
+    expect(textoReanudar({ tipo: 'tag', numero: '0003 1102' }, '2026-10', H, true).nota.resto).toBe('Queda Al corriente y entra al reabrir el acceso de padres, aunque ya haya pasado el día 25: no queda Moroso.')
   })
 })
 

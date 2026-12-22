@@ -28,6 +28,17 @@ export interface AvisoDeCorte {
   ultimaCarga: string | null
 }
 
+/** Día de la última carga en la zona de la privada; `null` si no hay cargas y `undefined` si alguna fecha no se puede leer. */
+export function ultimaCargaDe(cargas: { generadaEn: string }[], zona: string): string | null | undefined {
+  let ultima: string | null = null
+  for (const c of cargas) {
+    const dia = fechaEnZona(c.generadaEn, zona)
+    if (dia === null) return undefined
+    if (ultima === null || dia > ultima) ultima = dia
+  }
+  return ultima
+}
+
 /**
  * El aviso sale si quien entra genera cargas, ya llegó el corte (hoy ≥ corte) y no hay una carga desde el corte.
  * `cargas` es `undefined` mientras carga o si GET /cargas falló: entonces no se avisa (no es crítico, UX-W4-2). Tampoco si
@@ -35,11 +46,7 @@ export interface AvisoDeCorte {
  */
 export function avisoDeCorte(e: { rol: Rol; hoy: string; corte: string; zona: string; cargas: { generadaEn: string }[] | undefined }): AvisoDeCorte | null {
   if (!generaCargas(e.rol) || e.cargas === undefined || e.hoy < e.corte) return null
-  let ultimaCarga: string | null = null
-  for (const c of e.cargas) {
-    const dia = fechaEnZona(c.generadaEn, e.zona)
-    if (dia === null) return null
-    if (ultimaCarga === null || dia > ultimaCarga) ultimaCarga = dia
-  }
-  return ultimaCarga !== null && ultimaCarga >= e.corte ? null : { corte: e.corte, ultimaCarga }
+  const ultimaCarga = ultimaCargaDe(e.cargas, e.zona)
+  if (ultimaCarga === undefined || (ultimaCarga !== null && ultimaCarga >= e.corte)) return null
+  return { corte: e.corte, ultimaCarga }
 }
