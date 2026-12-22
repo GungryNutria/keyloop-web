@@ -290,3 +290,32 @@ export function textoDeAprobacion(aprobo: string, folios: number[]): string {
 export function cuerpoDeAprobar(tipo: string, d: DecisionReembolso, s: SugeridoPartido | null | undefined) {
   return tipo === 'suspension' ? { reembolso: decisionDeReembolso(d, s) } : {}
 }
+
+// ---------- Spec 027: suspensión automática (sin pagos registrados) ----------
+
+/**
+ * Aviso de la vista previa (`tagsNacenSuspendidos`): los TAGs que da de alta el ticket sin cobrarles ningún mes nacen suspendidos.
+ * La API manda `""` por un TAG que aún no tiene número válido. `null` si ninguno, o si la API aún no manda el campo (va atrás).
+ */
+export function textoNacenSuspendidos(recibidos: readonly string[] | null | undefined): string | null {
+  const numeros = recibidos ?? []
+  if (numeros.length === 0) return null
+  const conNumero = numeros.every((n) => n !== '')
+  if (numeros.length === 1) return `El TAG ${numeros[0] || 'nuevo'} queda suspendido hasta que se le cobre el mes en curso.`
+  const lista = `${numeros.slice(0, -1).join(', ')} y ${numeros.at(-1)}`
+  return `${conNumero ? `Los TAGs ${lista}` : `Los ${numeros.length} TAGs nuevos`} quedan suspendidos hasta que se les cobre el mes en curso.`
+}
+
+/**
+ * El 422 `TAG_SUSPENDIDO` / `CASA_SUSPENDIDA` con `detalles.automatica` y `detalles.periodo` (H, P1): el cobro no incluye el mes en curso
+ * (no llega a él o se lo salta), así que no reactiva. `numeroDe` busca el número del TAG por su id. `null` en lo demás, y sale el
+ * `mensaje` de la API: la suspensión manual y la reposición de un TAG automático (trae `automatica` sin `periodo`: «cóbralo primero»).
+ */
+export function textoDeReactivacion(e: { codigo: string; detalles?: Record<string, unknown> }, numeroDe: (tagId: string) => string | undefined): string | null {
+  const d = e.detalles
+  if (d?.automatica !== true || typeof d.periodo !== 'string' || (e.codigo !== 'TAG_SUSPENDIDO' && e.codigo !== 'CASA_SUSPENDIDA')) return null
+  const mes = formatoMes(d.periodo)
+  if (e.codigo === 'CASA_SUSPENDIDA') return `La casa sigue suspendida por no tener pagos. Para reactivarla, la cuota debe incluir ${mes}.`
+  const numero = typeof d.tagId === 'string' ? numeroDe(d.tagId) : undefined
+  return `${numero ? `El TAG ${numero}` : 'El TAG'} sigue suspendido por no tener pagos. Para reactivarlo, el cobro debe incluir ${mes}.`
+}

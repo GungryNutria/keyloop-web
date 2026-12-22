@@ -229,6 +229,7 @@ export function FichaTitular() {
     onReponer: (t) => navegar(`/titular/${id}/cobrar`, { state: { reponer: t.id } }),
     onSolicitar: (t) => setSuspension({ tag: t, tipo: 'solicitar' }),
     onReanudar: (t) => setSuspension({ tag: t, tipo: 'reanudar' }),
+    onCobrarParaReactivar: () => navegar(`/titular/${id}/cobrar`),
     onCancelar: (t) => setAccion({ tag: t, tipo: 'cancelar' }),
   }
   const accionesDe = (t: TagVista, enTarjeta: boolean) => {
@@ -239,7 +240,7 @@ export function FichaTitular() {
   const estadoDe = (t: TagVista, enTabla: boolean) => (
     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', ...(enTabla ? { flexDirection: 'column', alignItems: 'flex-start' } : {}) }}>
       <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-        <EstadoCobranza estado={t.estadoCobranza} suspension={t.suspension} suspendido={suspendidoVigente(t.suspendido)} sinCobro={t.sinCobro} />
+        <EstadoCobranza estado={t.estadoCobranza} suspension={t.suspension} suspendido={suspendidoVigente(t.suspendido, true)} sinCobro={t.sinCobro} />
         <EstadoAdministrativo estado={t.estadoAdmin} />
       </Box>
       {pendientes.tags.has(t.id) && <MarcaSuspensionPendiente id={idPendiente(t.id)} />}
@@ -345,7 +346,7 @@ export function FichaTitular() {
                   titulo={t.numero}
                   nota={reemplazaA(t) ?? undefined}
                   indicadores={<>
-                    <EstadoCobranza estado={t.estadoCobranza} suspension={t.suspension} suspendido={suspendidoVigente(t.suspendido)} sinCobro={t.sinCobro} />
+                    <EstadoCobranza estado={t.estadoCobranza} suspension={t.suspension} suspendido={suspendidoVigente(t.suspendido, true)} sinCobro={t.sinCobro} />
                     <EstadoAdministrativo estado={t.estadoAdmin} />
                     {pendientes.tags.has(t.id) && <MarcaSuspensionPendiente id={idPendiente(t.id)} />}
                   </>}

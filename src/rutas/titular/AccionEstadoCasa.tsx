@@ -2,7 +2,8 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { useState } from 'react'
-import { suspendidoVigente } from '../../lib/estadoCobranza'
+import { useNavigate } from 'react-router-dom'
+import { suspendidoVigente, suspensionAutomatica } from '../../lib/estadoCobranza'
 import { useBajoMd } from '../../lib/medidas'
 import { razonNoSuspende } from '../../lib/suspension'
 import { idPendienteCasa, type CasaVista } from './CuotaDeLaCasa'
@@ -13,7 +14,8 @@ const DESHABILITADO = { color: 'text.disabled', cursor: 'default', '&:hover': { 
 /**
  * Spec 019 (UX-5, frames 09 a 12): la acción de estado de la casa en la cabecera de "Cuota de la casa". "Solicitar suspensión" para
  * todos los roles (deshabilitado con adeudo o pendiente, como en el TAG); suspendida, "Reanudar casa" para supervisor y administrador
- * y "La reanuda un supervisor" para el cajero. `tags`: los TAGs que cubre (texto del diálogo); `titularId`: a qué cobro ir al reanudar.
+ * y "La reanuda un supervisor" para el cajero. Spec 027 (P1): la suspensión automática (sin pagos) no se reanuda: "Cobrar para reactivar"
+ * lleva al cobro (todos los roles), donde la cuota del mes en curso la quita. `tags`: los TAGs que cubre (texto del diálogo); `titularId`: a qué cobro ir al reanudar.
  */
 export function AccionEstadoCasa({ casa, supervisa, pendiente, periodoEnCurso, tags, titularId }: {
   casa: CasaVista
@@ -30,8 +32,13 @@ export function AccionEstadoCasa({ casa, supervisa, pendiente, periodoEnCurso, t
   const alto = { minHeight: { xs: 44, md: 32 }, whiteSpace: 'nowrap' } as const
   const idSin = `sin-suspender-casa-${casa.unidadId}`
   const razon = razonNoSuspende(casa, periodoEnCurso, pendiente)
+  const navegar = useNavigate()
 
-  const boton = suspendido
+  const boton = suspensionAutomatica(casa.suspendido)
+    ? titularId
+      ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} aria-label={`Cobrar para reactivar la casa ${casa.clave}`} onClick={() => navegar(`/titular/${titularId}/cobrar`)} sx={alto}>Cobrar para reactivar</Button>
+      : <Typography component="span" sx={{ fontSize: 13, color: 'text.secondary', px: 2 }}>Se reactiva cobrando la cuota</Typography>
+    : suspendido
     ? supervisa
       ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} aria-label={`Reanudar casa ${casa.clave}`} onClick={() => setDialogo('reanudar')} sx={alto}>Reanudar casa</Button>
       : <Typography component="span" sx={{ fontSize: 13, color: 'text.secondary', px: 2 }}>La reanuda un supervisor</Typography>
