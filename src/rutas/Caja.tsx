@@ -9,7 +9,7 @@ import { AvisoDeCorte } from './carga/AvisoDeCorte'
 import { useShell } from './shell/Shell'
 
 // Pantalla de inicio de la caja: la búsqueda vacía con el foco puesto (FX-27, AC-UX-69).
-// Los resultados y las fichas llegan con T-24. Arriba, el aviso del día de corte al supervisor y al administrador (spec 017, W-4).
+// Los resultados y las fichas llegan con T-24. Arriba, el aviso del día de corte (spec 017, W-4) o el del acceso de padres (spec 028).
 export function Caja({ sesion }: { sesion: SesionVista }) {
   const { enfocarBusqueda } = useShell()
   const navegar = useNavigate()

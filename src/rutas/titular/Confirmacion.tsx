@@ -16,6 +16,7 @@ import { descargarArchivo } from '../../lib/descarga'
 import { formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { imprimirTicket } from '../../lib/impresion'
 import { textoDeRenglon } from '../../lib/renglones'
+import { ENTRA_AL_REABRIR } from '../../lib/accesoPadres'
 import { casaDebe, textoDeTagEnConfirmacion } from '../../lib/casa'
 import { textoDeCobranza } from '../../lib/estadoCobranza'
 import { useBajoMd } from '../../lib/medidas'
@@ -26,7 +27,7 @@ import { mensajeDe } from '../configuracion/datos'
 import { claveSolicitudes, textoDeRegreso, useSolicitudes } from '../solicitudes/datos'
 import { useAtajo } from '../shell/Shell'
 import { AutorEnLinea, AvisoAnulacionEnLinea } from './CobroEnLinea'
-import { useTicket, type TicketCreado } from './datos'
+import { useFicha, useTicket, type TicketCreado } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 type Impresion = 'inactivo' | 'enviando' | 'enviado' | 'fallo'
@@ -42,6 +43,11 @@ export function Confirmacion() {
   const nuevo = state !== null
   // Qué pasó con cada TAG sale de la respuesta del cobro: solo se conoce al llegar de cobrar (REQ-26, REQ-28).
   const creados = state?.tagsCreados ?? []
+  // Spec 028: si el TAG nuevo es de un padre con el acceso suspendido lo dice la ficha; el ticket no lo trae.
+  const idTitular = (ticket.data?.titular as { id?: string } | undefined)?.id ?? ''
+  const ficha = useFicha(idTitular, idTitular !== '' && !state?.casa && creados.some((c) => c.origen === 'nuevo'))
+  const destinoDeCarga = (tagId: string) => !ficha.isSuccess || ficha.isFetching ? ''
+    : ` · ${ficha.data.tags.find((x) => x.id === tagId)?.accesoPadresSuspendido === true ? ENTRA_AL_REABRIR : 'entra en la siguiente carga'}`
   const clientes = useQueryClient()
   const pendiente = useSolicitudes({ estado: 'pendiente' }).data?.items.find((x) => x.ticketId === id && x.tipo === 'anulacion')
   const [anulando, setAnulando] = useState(false)
@@ -136,7 +142,7 @@ export function Confirmacion() {
                     <Typography variant="body2" color="text.secondary">
                       {/* Spec 008 (P-7): plástico sin cuota; el TAG nace con el estado de su casa (en Moroso: no entra en la carga). */}
                       {c.origen === 'nuevo' && state?.casa ? textoDeTagEnConfirmacion(null, state.casa.estadoNuevo, state.casa.pagadoHastaNuevo)
-                        : `${hasta}${c.origen === 'nuevo' ? ' · entra en la siguiente carga' : ''}`}
+                        : `${hasta}${c.origen === 'nuevo' ? destinoDeCarga(c.tagId) : ''}`}
                     </Typography>
                   </Box>,
                   ...(c.reemplazaA ? [

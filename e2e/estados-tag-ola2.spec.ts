@@ -101,7 +101,7 @@ test.describe('W-2 · Ficha (frame 02)', () => {
 test.describe('W-2 · Búsqueda (frames 03 y 04)', () => {
   const resultado = (id: string, titulo: string, tipo: Resultado['tipo'], tagsEnSuspender: number, tagsMorosos: number, extra: Partial<Resultado> = {}): Resultado => ({
     tipo, id, titulo, coincide: 'nombre', exacta: false, titularId: id, titularNombre: titulo, tipoTitular: 'residente', domicilio: 'CR-114',
-    numeroDeTags: 4, tagsEnSuspender, tagsMorosos, tagsSuspendidos: 0, ...extra,
+    numeroDeTags: 4, tagsEnSuspender, tagsMorosos, tagsSuspendidos: 0, accesoPadresSuspendido: false, ...extra,
   })
   const RESULTADOS = [
     resultado('mariana', 'Mariana Robles Ibarra', 'titular', 3, 1),

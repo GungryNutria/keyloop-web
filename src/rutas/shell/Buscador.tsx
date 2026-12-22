@@ -10,7 +10,7 @@ import { useEffect, useId, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import type { components, operations } from '../../api/tipos'
-import { EstadoCobranza } from '../../componentes/Indicadores'
+import { EstadoCobranza, MarcaAccesoPadres } from '../../componentes/Indicadores'
 import { Tecla } from '../../componentes/Tecla'
 import { exigir } from '../../sesion/sesion'
 import { colores } from '../../tema/tokens'
@@ -35,15 +35,17 @@ const CON_TAGS: Record<FiltroEstado, string> = { moroso: 'con TAGs morosos', sus
 
 /**
  * "Moroso" si el resultado tiene algún TAG en SUSPENDER (`tagsEnSuspender`; `tagsMorosos` son solo los de 2 cortes o más) y
- * "Suspendido" si tiene alguno con suspensión vigente (spec 019, `tagsSuspendidos`).
+ * "Suspendido" si tiene alguno con suspensión vigente (spec 019, `tagsSuspendidos`). Spec 028: el acceso de padres lleva su etiqueta.
  */
 function Pildoras({ r }: { r: Resultado }) {
   const suspendidos = r.tagsSuspendidos ?? 0
-  if (r.tagsEnSuspender <= 0 && suspendidos <= 0) return null
+  const sinAcceso = r.accesoPadresSuspendido === true
+  if (r.tagsEnSuspender <= 0 && suspendidos <= 0 && !sinAcceso) return null
   return (
-    <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>
+    <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, flexWrap: 'wrap' }}>
       {r.tagsEnSuspender > 0 && <EstadoCobranza estado="SUSPENDER" />}
       {suspendidos > 0 && <EstadoCobranza estado="OK" suspendido={{ desde: null }} />}
+      {sinAcceso && <MarcaAccesoPadres />}
     </Box>
   )
 }
