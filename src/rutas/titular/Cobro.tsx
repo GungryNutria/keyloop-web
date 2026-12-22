@@ -164,7 +164,8 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
           </Box>
         ))}
         {efectos.map((e) => <Typography key={e} variant="body2" color="text.secondary" sx={{ mt: 2 }}>{e}</Typography>)}
-        {vista && textoNacenSuspendidos(vista.tagsNacenSuspendidos) && <AvisoNacenSuspendidos texto={textoNacenSuspendidos(vista.tagsNacenSuspendidos)!} />}
+        {/* Spec 027: `?? []` por si la API va atrás y aún no manda el campo; la caja no debe tronar. */}
+        {vista && textoNacenSuspendidos(vista.tagsNacenSuspendidos ?? []) && <AvisoNacenSuspendidos texto={textoNacenSuspendidos(vista.tagsNacenSuspendidos ?? [])!} />}
         {descuento && (
           <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
             <Linea k={descuento.etiqueta} v={`−${formatoMoneda(descuento.montoCentavos)}`} />

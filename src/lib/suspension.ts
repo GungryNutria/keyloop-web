@@ -295,14 +295,15 @@ export function cuerpoDeAprobar(tipo: string, d: DecisionReembolso, s: SugeridoP
 
 /**
  * Aviso de la vista previa (`tagsNacenSuspendidos`): los TAGs que da de alta el ticket sin cobrarles ningún mes nacen suspendidos.
- * La API manda `""` por un TAG que aún no tiene número válido. `null` si ninguno.
+ * La API manda `""` por un TAG que aún no tiene número válido. `null` si ninguno, o si la API aún no manda el campo (va atrás).
  */
-export function textoNacenSuspendidos(numeros: readonly string[]): string | null {
+export function textoNacenSuspendidos(recibidos: readonly string[] | null | undefined): string | null {
+  const numeros = recibidos ?? []
   if (numeros.length === 0) return null
   const conNumero = numeros.every((n) => n !== '')
-  if (numeros.length === 1) return `El TAG ${numeros[0] || 'nuevo'} queda suspendido hasta que se le cobre un mes.`
+  if (numeros.length === 1) return `El TAG ${numeros[0] || 'nuevo'} queda suspendido hasta que se le cobre el mes en curso.`
   const lista = `${numeros.slice(0, -1).join(', ')} y ${numeros.at(-1)}`
-  return `${conNumero ? `Los TAGs ${lista}` : `Los ${numeros.length} TAGs nuevos`} quedan suspendidos hasta que se les cobre un mes.`
+  return `${conNumero ? `Los TAGs ${lista}` : `Los ${numeros.length} TAGs nuevos`} quedan suspendidos hasta que se les cobre el mes en curso.`
 }
 
 /**

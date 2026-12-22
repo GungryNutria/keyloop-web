@@ -156,7 +156,7 @@ test.describe('Spec 027 · suspensión automática (sin pagos)', () => {
       await expect(talon).toContainText('10000005')
       await expect(talon).not.toContainText('queda suspendido')
       await page.getByRole('button', { name: 'Quitar el TAG 10000005 del ticket' }).click()
-      await expect(talon.getByRole('note')).toHaveText('El TAG 10000005 queda suspendido hasta que se le cobre un mes.')
+      await expect(talon.getByRole('note')).toHaveText('El TAG 10000005 queda suspendido hasta que se le cobre el mes en curso.')
       expect((api.borradores.at(-1) as { renglones: { tagIndiceAlta?: number }[] }).renglones.some((r) => r.tagIndiceAlta === 0)).toBe(false)
       await expect(talon).not.toContainText('Nace suspendido')
       await sinDesborde(page)

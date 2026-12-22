@@ -258,11 +258,13 @@ describe('textoDeAprobacion (Reembolsos del día)', () => {
 describe('textoNacenSuspendidos (vista previa, `tagsNacenSuspendidos`)', () => {
   it.each([
     [[], null],
-    [['10000005'], 'El TAG 10000005 queda suspendido hasta que se le cobre un mes.'],
-    [[''], 'El TAG nuevo queda suspendido hasta que se le cobre un mes.'],
-    [['10000005', '10000006'], 'Los TAGs 10000005 y 10000006 quedan suspendidos hasta que se les cobre un mes.'],
-    [['10000005', '10000006', '10000007'], 'Los TAGs 10000005, 10000006 y 10000007 quedan suspendidos hasta que se les cobre un mes.'],
-    [['10000005', ''], 'Los 2 TAGs nuevos quedan suspendidos hasta que se les cobre un mes.'],
+    [undefined, null],
+    [null, null],
+    [['10000005'], 'El TAG 10000005 queda suspendido hasta que se le cobre el mes en curso.'],
+    [[''], 'El TAG nuevo queda suspendido hasta que se le cobre el mes en curso.'],
+    [['10000005', '10000006'], 'Los TAGs 10000005 y 10000006 quedan suspendidos hasta que se les cobre el mes en curso.'],
+    [['10000005', '10000006', '10000007'], 'Los TAGs 10000005, 10000006 y 10000007 quedan suspendidos hasta que se les cobre el mes en curso.'],
+    [['10000005', ''], 'Los 2 TAGs nuevos quedan suspendidos hasta que se les cobre el mes en curso.'],
   ])('%j → %s', (numeros, texto) => expect(textoNacenSuspendidos(numeros)).toBe(texto))
 
   it('nunca dice el literal prohibido por VERIFICAR_ESTADOS', () => {
