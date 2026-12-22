@@ -17,6 +17,7 @@ import { Cargando, ErrorConReintento, SinPermiso } from '../../componentes/Estad
 import { VacioDeDato } from '../../componentes/FaltaDato'
 import { Panel } from '../../componentes/Panel'
 import { Tecla } from '../../componentes/Tecla'
+import { textoDeRelacion } from '../../lib/accesoPadres'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { exigir, useSesion } from '../../sesion/sesion'
@@ -24,6 +25,8 @@ import { mensajeDe } from '../configuracion/datos'
 import { NIVELES, TENENCIAS } from '../titular/campos'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
+import { CampoRelacion } from './CampoRelacion'
+import { ID_RELACION, MSG_RELACION } from './relacion'
 import { CrearUnidad, SelectorUnidad, type UnidadElegida } from './Unidad'
 import { CamposVehiculoNuevo, MAX_MARCA_MODELO, MAX_PLACAS, SelectorVehiculo } from './VehiculoDelTag'
 
@@ -49,7 +52,7 @@ export function Alta() {
   const restaurado = (useLocation().state as { restaurar?: BorradorAlta } | null)?.restaurar
   const [paso, setPaso] = useState(restaurado ? 4 : 1)
   const [tipo, setTipo] = useState<Tipo>((restaurado?.tipo as Tipo | undefined) ?? 'residente')
-  const [d, setD] = useState({ nombre: '', celular: '', correo: '', tenencia: '', razonSocial: '', escuela: '', alumno: '', nivel: '', dependenciaMotivo: '', ...restaurado?.d })
+  const [d, setD] = useState({ nombre: '', celular: '', correo: '', tenencia: '', razonSocial: '', puesto: '', escuela: '', alumno: '', nivel: '', dependenciaMotivo: '', ...restaurado?.d })
   const [unidad, setUnidad] = useState<UnidadElegida | null>(restaurado?.unidad ?? null)
   const [vehiculos, setVehiculos] = useState<{ marcaModelo: string; placas: string }[]>(restaurado?.vehiculos ?? [])
   const [tags, setTags] = useState<{ numero: string; vehiculo: string }[]>(restaurado?.tags ?? [])
@@ -68,7 +71,7 @@ export function Alta() {
     ...(d.correo.trim() ? { correo: normalizarCorreo(d.correo) ?? d.correo.trim() } : {}),
     ...(tipo === 'residente' ? { ...(d.tenencia ? { tenencia: d.tenencia } : {}), unidadId: unidad!.id } : {}),
     ...(tipo === 'proveedor' && d.razonSocial.trim() ? { razonSocial: d.razonSocial.trim() } : {}),
-    ...(tipo === 'escolar' ? { ...(d.escuela.trim() ? { escuela: d.escuela.trim() } : {}), ...(d.alumno.trim() ? { alumno: d.alumno.trim() } : {}), ...(d.nivel.trim() ? { nivel: d.nivel.trim() } : {}) } : {}),
+    ...(tipo === 'escolar' ? { ...(d.puesto ? { puesto: d.puesto } : {}), ...(d.escuela.trim() ? { escuela: d.escuela.trim() } : {}), ...(d.alumno.trim() ? { alumno: d.alumno.trim() } : {}), ...(d.nivel.trim() ? { nivel: d.nivel.trim() } : {}) } : {}),
     ...(SIN_COBRO.includes(tipo) && d.dependenciaMotivo.trim() ? { dependenciaMotivo: d.dependenciaMotivo.trim() } : {}),
   })
   const vehiculosLlenos = vehiculos.filter((v) => v.marcaModelo.trim() || v.placas.trim())
@@ -125,6 +128,8 @@ export function Alta() {
       // FX-6: obligatorio salvo en visita programada y personal especial; capturado, se valida siempre.
       if (d.celular.trim()) { const m = errorCelular(d.celular); if (m) nuevos['alta-celular'] = m }
       else if (!SIN_COBRO.includes(tipo)) nuevos['alta-celular'] = MSG_CELULAR
+      // Spec 028: obligatorio y sin opción marcada; va antes del correo, como en la pantalla.
+      if (tipo === 'escolar' && !d.puesto) nuevos[ID_RELACION] = MSG_RELACION
       if (d.correo.trim() && !normalizarCorreo(d.correo)) nuevos['alta-correo'] = MSG_CORREO
       if (tipo === 'residente' && !unidad) nuevos['alta-unidad'] = 'Elige la unidad o crea una.'
     }
@@ -172,6 +177,7 @@ export function Alta() {
       {fila('Correo', d.correo.trim(), { marcar: false, texto: 'Sin correo' })}
       {tipo === 'residente' && fila('Residente', TENENCIAS.find(([v]) => v === d.tenencia)?.[1] ?? '', { marcar: true, texto: '' })}
       {tipo === 'proveedor' && fila('Razón social', d.razonSocial.trim(), { marcar: true, texto: '' })}
+      {tipo === 'escolar' && fila('Relación con la escuela', textoDeRelacion(d.puesto) ?? '', { marcar: true, texto: '' })}
       {tipo === 'escolar' && fila('Escuela', d.escuela.trim(), { marcar: true, texto: '' })}
       {tipo === 'escolar' && fila('Alumno', d.alumno.trim(), { marcar: true, texto: '' })}
       {tipo === 'escolar' && fila('Nivel', NIVELES.find(([v]) => v === d.nivel)?.[1] ?? '', { marcar: true, texto: '' })}
@@ -195,6 +201,10 @@ export function Alta() {
   if (!sesion || (rol !== 'cajero' && rol !== 'supervisor' && rol !== 'administrador')) return <SinPermiso pantalla="Dar de alta" rol={rol ?? 'cajero'} />
   const aCobro = () => navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador: { tipo, d, unidad, vehiculos, tags } } } })
   const error = mensajeDe(guardar.error)
+  // En un escolar el correo va al final (frame 16): la relación queda junto a los datos de la escuela.
+  const correo = (
+    <Campo etiqueta="Correo (opcional)" id="alta-correo" value={d.correo} onChange={poner('correo')} placeholder="nombre@correo.example" error={!!errores['alta-correo']} helperText={errores['alta-correo']} />
+  )
   // En móvil y tableta, Atrás y Siguiente van en la barra fija de abajo (UX-D7); `form` liga Siguiente a su formulario.
   const botones = (
     <Box sx={bajoMd ? { display: 'flex', flexDirection: 'row-reverse', gap: 3 } : { display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
@@ -243,7 +253,7 @@ export function Alta() {
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
                   <Campo etiqueta="Nombre" id="alta-nombre" autoFocus value={d.nombre} onChange={poner('nombre')} error={!!errores['alta-nombre']} helperText={errores['alta-nombre']} />
                   <Campo etiqueta={SIN_COBRO.includes(tipo) ? 'Teléfono (opcional)' : 'Teléfono'} id="alta-celular" inputMode="numeric" value={d.celular} onChange={poner('celular')} error={!!errores['alta-celular']} helperText={errores['alta-celular']} />
-                  <Campo etiqueta="Correo (opcional)" id="alta-correo" value={d.correo} onChange={poner('correo')} placeholder="nombre@correo.example" error={!!errores['alta-correo']} helperText={errores['alta-correo']} />
+                  {tipo !== 'escolar' && correo}
                   {tipo === 'residente' && (
                     <Campo etiqueta="Tipo de residente (opcional)" select value={d.tenencia} onChange={poner('tenencia')} slotProps={{ select: { displayEmpty: true } }}>
                       <MenuItem value="">Sin indicar</MenuItem>
@@ -251,6 +261,7 @@ export function Alta() {
                     </Campo>
                   )}
                   {tipo === 'proveedor' && <Campo etiqueta="Razón social (opcional)" value={d.razonSocial} onChange={poner('razonSocial')} />}
+                  {tipo === 'escolar' && <CampoRelacion valor={d.puesto} error={d.puesto ? undefined : errores[ID_RELACION]} onElegir={(puesto) => setD({ ...d, puesto })} />}
                   {tipo === 'escolar' && <Campo etiqueta="Escuela (opcional)" value={d.escuela} onChange={poner('escuela')} />}
                   {tipo === 'escolar' && <Campo etiqueta="Alumno (opcional)" value={d.alumno} onChange={poner('alumno')} />}
                   {tipo === 'escolar' && (
@@ -259,6 +270,7 @@ export function Alta() {
                       {NIVELES.map(([v, t]) => <MenuItem key={v} value={v}>{t}</MenuItem>)}
                     </Campo>
                   )}
+                  {tipo === 'escolar' && correo}
                   {SIN_COBRO.includes(tipo) && (
                     <Box sx={{ gridColumn: '1 / -1' }}>
                       <Campo etiqueta="Dependencia o motivo (opcional)" value={d.dependenciaMotivo} onChange={poner('dependenciaMotivo')} helperText="Sin cobro: sus TAGs entran solos a la siguiente carga al panel." />
