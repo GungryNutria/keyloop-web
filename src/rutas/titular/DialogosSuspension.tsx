@@ -3,7 +3,6 @@ import Typography from '@mui/material/Typography'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../api/cliente'
-import { ErrorDeApi } from '../../api/errores'
 import { useAviso } from '../../componentes/Avisos'
 import { DialogoMotivo } from '../../componentes/DialogoMotivo'
 import { textoReanudar, textoSolicitar, type Objetivo } from '../../lib/suspension'
@@ -99,9 +98,6 @@ export function DialogoReanudar({ objetivo, desde, periodoEnCurso, titularId, on
       if (titularId) navegar(`/titular/${titularId}/cobrar`)
       else onCerrar()
     },
-    // Spec 027 (P1): la suspensión resultó automática (sin pagos; la ficha estaba vieja): sale el `mensaje` de la API y la ficha se
-    // relee para que ofrezca «Cobrar para reactivar».
-    onError: (e) => { if (e instanceof ErrorDeApi && e.error.codigo === 'REACTIVAR_COBRANDO') refrescar() },
   })
   const t = textoReanudar(objetivo, desde, periodoEnCurso)
   return (

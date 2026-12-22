@@ -5,7 +5,7 @@ import type { components } from '../../api/tipos'
 import { EstadoCobranza, MarcaSuspensionPendiente } from '../../componentes/Indicadores'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import { entraConEstado, textoDeCobertura } from '../../lib/casa'
-import { suspendidoVigente, suspensionAutomatica } from '../../lib/estadoCobranza'
+import { suspendidoVigente } from '../../lib/estadoCobranza'
 import { formatoMes } from '../../lib/formato'
 
 export type CasaVista = components['schemas']['CasaVistaDto']
@@ -44,7 +44,7 @@ export function CuotaDeLaCasa({ casa, hoy, titulares, cierre, conClave, accion, 
   const datos: [string, ReactNode][] = [
     ['Estado', (
       <Box key="e" component="span" sx={{ display: 'inline-flex', gap: 1, flexWrap: 'wrap', flexDirection: { xs: 'column', md: 'row' }, alignItems: 'flex-start' }}>
-        <EstadoCobranza estado={casa.estadoCobranza} suspension={casa.suspension} suspendido={suspendidoVigente(casa.suspendido, true)} />
+        <EstadoCobranza estado={casa.estadoCobranza} suspension={casa.suspension} suspendido={suspendido} />
         {pendiente && <MarcaSuspensionPendiente id={idPendienteCasa(casa.unidadId)} />}
       </Box>
     )],
@@ -58,9 +58,7 @@ export function CuotaDeLaCasa({ casa, hoy, titulares, cierre, conClave, accion, 
     ['Próxima carga', !suspendido && entraConEstado(casa.estadoCobranza) ? 'Sus TAGs entran en la carga' : 'Sus TAGs salen de la carga'],
   ]
   // Frames 09 y 12: suspendida, ni la cuota ni sus TAGs se cobran; con la solicitud pendiente, todo sigue igual.
-  // Spec 027 (P1): la suspendida por no tener pagos sí se cobra: la cuota del mes en curso la reactiva.
-  const pie = suspensionAutomatica(casa.suspendido) ? 'Se reactiva al cobrarle la cuota hasta el mes en curso.'
-    : suspendido ? 'Mientras esté suspendida, ni la cuota ni sus TAGs se cobran.'
+  const pie = suspendido ? 'Mientras esté suspendida, ni la cuota ni sus TAGs se cobran.'
     : pendiente ? 'La suspensión está pendiente: hasta que se apruebe, todo sigue igual.' : cierre
   return (
     <Box component="section" aria-labelledby={id} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, minWidth: 0 }}>

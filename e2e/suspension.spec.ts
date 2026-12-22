@@ -197,7 +197,7 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
 
     // Casa suspendida (por casa): en la ficha y en la Unidad.
     api.modalidad = 'por_unidad'
-    api.suspendidoCasa = { desde: '2026-12', vigente: true, adeudoPrevio: null, automatica: false }
+    api.suspendidoCasa = { desde: '2026-12', vigente: true, adeudoPrevio: null }
     await entrar(page, api, 'caja.norte')
     for (const ruta of ['/titular/maria', '/unidad/u101']) {
       await page.goto(ruta)
