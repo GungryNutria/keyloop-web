@@ -57,7 +57,7 @@ async function captura(page: Page, nombre: string, entera = false) {
 const panelAcceso = (page: Page) => page.getByRole('region', { name: 'Acceso de padres de familia' })
 const interruptor = (page: Page) => panelAcceso(page).getByRole('switch', { name: 'Acceso de padres de familia' })
 const panelCiclo = (page: Page) => page.getByRole('region', { name: 'Ciclo escolar' })
-const aviso = (page: Page) => page.getByRole('region', { name: 'Carga del periodo' })
+const aviso = (page: Page) => page.getByRole('region', { name: /^(Carga del periodo|Acceso de padres)$/ })
 const tags = (page: Page) => page.getByRole('region', { name: /^TAGs \(/ })
 
 test.describe('Configuración › Ciclos: el switch (frames 01 a 04)', () => {
@@ -118,6 +118,18 @@ test.describe('Configuración › Ciclos: el switch (frames 01 a 04)', () => {
     await expect(page).toHaveURL('/carga')
     expect(api.accesosGuardados.at(-1)).toEqual({ suspendido: false })
     await expect(aviso(page)).toContainText('Acceso de padres reabierto: falta generar la carga.')
+  })
+
+  test('la red se corta pero la API sí guardó: el error queda en el diálogo y el panel muestra el estado real', async ({ page }) => {
+    await entrar(page, 'admin.demo', (a) => { a.cortaRespuestaAcceso = true })
+    await page.goto('/configuracion/ciclos')
+    await interruptor(page).click()
+    const dialogo = page.getByRole('dialog', { name: '¿Suspender el acceso de los padres?' })
+    await dialogo.getByRole('button', { name: 'Solo suspender' }).click()
+    await expect(dialogo.getByRole('alert')).toBeVisible()
+    await expect(page.locator('input[role=switch]')).not.toBeChecked()
+    await dialogo.getByRole('button', { name: 'Cancelar' }).click()
+    await expect(panelAcceso(page)).toContainText('Lo suspendió Rosa Garza.')
   })
 
   test('con una API sin la spec 028: cada panel ofrece reintentar y el tope sigue sirviendo', async ({ page }) => {
@@ -345,6 +357,62 @@ test.describe('Ficha (frames 10 a 14)', () => {
       await captura(page, `14-ficha-personal-${ancho}`, true)
     })
   }
+
+  for (const ancho of [1366, 360]) {
+    test(`sin teléfono real a ${ancho}: cambiar la relación lo pide y manda los dos datos; no se cierra mientras guarda`, async ({ page }) => {
+      const api = await entrar(page, 'super.norte', (a) => { a.titulares.set('sofia', fichaDeSofia('padre de familia', { celular: null, telefonoProvisional: true })) }, ancho)
+      await page.goto('/titular/sofia')
+      await page.getByRole('button', { name: 'Cambiar la relación con la escuela' }).click()
+      const dialogo = page.getByRole('dialog', { name: 'Relación con la escuela' })
+      await expect(dialogo).toContainText('Este titular no tiene teléfono registrado. Para guardar cualquier cambio, escriba su teléfono.')
+      await dialogo.getByRole('radio', { name: 'Personal escolar' }).check()
+      await sinViolacionesGraves(page)
+      await sinDesborde(page)
+      await captura(page, `21-cambiar-relacion-sin-telefono-${ancho}`)
+      await dialogo.getByRole('button', { name: 'Guardar' }).click()
+      await expect(dialogo.getByRole('alert')).toHaveText('Escriba un teléfono de 10 dígitos')
+      await expect(dialogo.getByLabel('Teléfono')).toBeFocused()
+      expect(api.editados).toEqual([])
+      await captura(page, `22-cambiar-relacion-telefono-error-${ancho}`)
+
+      let soltar = () => {}
+      const espera = new Promise<void>((ok) => { soltar = ok })
+      await page.route('**/api/v1/titulares/sofia', async (r) => { if (r.request().method() === 'PATCH') await espera; await r.fallback() })
+      await dialogo.getByLabel('Teléfono').fill('810 000 0001')
+      await dialogo.getByRole('button', { name: 'Guardar' }).click()
+      await expect(dialogo.getByRole('button', { name: 'Cancelar' })).toBeDisabled()
+      await page.keyboard.press('Escape')
+      await expect(dialogo).toBeVisible()
+      soltar()
+      await expect(dialogo).toHaveCount(0)
+      expect(api.editados).toEqual([{ puesto: 'docente', celular: '8100000001' }])
+      await expect(page.getByText('Personal escolar', { exact: true })).toBeVisible()
+    })
+  }
+
+  test('sin teléfono real y sin el dato: completar no pide teléfono', async ({ page }) => {
+    const api = await entrar(page, 'caja.norte', (a) => { a.titulares.set('sofia', fichaDeSofia(null, { celular: null, telefonoProvisional: true })) })
+    await page.goto('/titular/sofia')
+    await page.getByRole('button', { name: 'Completar la relación con la escuela' }).click()
+    const dialogo = page.getByRole('dialog', { name: 'Relación con la escuela' })
+    await expect(dialogo.getByLabel('Teléfono')).toHaveCount(0)
+    await dialogo.getByRole('radio', { name: 'Personal escolar' }).check()
+    await dialogo.getByRole('button', { name: 'Guardar' }).click()
+    await expect(dialogo).toHaveCount(0)
+    expect(api.completados.at(-1)?.cuerpo).toEqual({ puesto: 'docente' })
+  })
+
+  test('cambiar tipo a Escolar con el acceso suspendido no promete la carga', async ({ page }) => {
+    await entrar(page, 'admin.demo', (a) => { a.accesoPadres = { ...SUSPENDIDO }; a.titulares.set('sofia', fichaDeSofia(null, { tipo: 'proveedor' })) })
+    await page.goto('/titular/sofia')
+    await page.getByRole('button', { name: 'Más acciones del titular' }).click()
+    await page.getByRole('menuitem', { name: 'Cambiar tipo' }).click()
+    const dialogo = page.getByRole('dialog')
+    await dialogo.getByRole('combobox', { name: 'Tipo nuevo' }).click()
+    await page.getByRole('option', { name: 'Escolar' }).click()
+    await expect(dialogo).toContainText('Falta saber si es padre o personal: se trata como padre. Mientras el acceso de padres siga suspendido, su TAG no entra en la carga al panel.')
+    await expect(dialogo).not.toContainText('pasa al grupo de Escolar')
+  })
 
   test('dos TAGs: el moroso conserva su motivo, sin la etiqueta (AC-4)', async ({ page }) => {
     await entrar(page, 'super.norte', (a) => {

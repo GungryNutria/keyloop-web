@@ -33,7 +33,7 @@ export function AvisoDeCorte({ sesion, en }: { sesion: SesionVista; en: Donde })
   return (
     <Box
       role="region"
-      aria-label="Carga del periodo"
+      aria-label={aviso.region}
       sx={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: { xs: 'wrap', sm: 'nowrap' }, columnGap: 4, rowGap: 2,
         bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderLeft: 4, borderLeftColor: 'primary.main', borderRadius: 1.5,

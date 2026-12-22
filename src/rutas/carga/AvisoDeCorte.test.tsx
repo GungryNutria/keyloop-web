@@ -67,7 +67,7 @@ it('cajero con el acceso abierto (o una API sin la spec 028): sin aviso y sin pe
 it('cajero con el acceso suspendido: «está suspendido», sin botón y sin pedir las cargas, aunque falte generarla (spec 028)', async () => {
   estado.acceso = { suspendido: true, cambiadoEn: '2026-12-21T15:10:00.000Z', cambiadoPor: { id: 'a', nombre: 'Rosa Garza' }, cargaPendiente: true, afecta: null }
   montar('cajero')
-  const region = await screen.findByRole('region', { name: 'Carga del periodo' })
+  const region = await screen.findByRole('region', { name: 'Acceso de padres' })
   expect(region.textContent).toBe('El acceso de padres de familia está suspendido.Desde el 21 dic 2026. Se les puede cobrar. Profesores y directores siguen entrando.')
   expect(screen.queryByRole('button')).toBeNull()
   expect(estado.peticiones).not.toContain('/api/v1/cargas')

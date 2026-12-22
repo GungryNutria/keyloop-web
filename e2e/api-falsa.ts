@@ -476,6 +476,8 @@ export class ApiFalsa {
   ciclo: components['schemas']['CicloDto'] | null = null
   sinApi028 = false
   fallaAcceso: { estado: number; cuerpo: Record<string, unknown> } | null = null
+  /** El PUT del acceso guarda, pero la respuesta se pierde (red cortada). */
+  cortaRespuestaAcceso = false
   /** Cuerpos de PUT /configuracion/acceso-padres y de PUT /ciclos/actual, en orden. */
   accesosGuardados: unknown[] = []
   ciclosGuardados: unknown[] = []
@@ -498,6 +500,7 @@ export class ApiFalsa {
         if (b.suspendido !== this.accesoPadres.suspendido) {
           this.accesoPadres = { ...this.accesoPadres, suspendido: b.suspendido as boolean, cambiadoEn: `${this.hoyPrivada}T15:10:00.000Z`, cambiadoPor: { id: 'u4', nombre: 'Rosa Garza' }, cargaPendiente: !this.accesoPadres.cargaPendiente }
         }
+        if (this.cortaRespuestaAcceso) return ruta.abort('failed')
       } else {
         const [inicio, fin] = [String(b.inicio), String(b.fin)]
         if (fin <= inicio) return this.error400(ruta, 'fin', 'El fin debe ser después del inicio.')

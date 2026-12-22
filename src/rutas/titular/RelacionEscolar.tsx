@@ -13,13 +13,17 @@ import { useId, useState } from 'react'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
 import { useAviso } from '../../componentes/Avisos'
+import { Campo } from '../../componentes/Campo'
 import { RELACIONES, textoDeRelacion, type Puesto } from '../../lib/accesoPadres'
+import { errorCelular, limpiarCelular, MSG_CELULAR } from '../../lib/validar'
 import { exigir } from '../../sesion/sesion'
 import { colores } from '../../tema/tokens'
 import { claveAccesoPadres, mensajeDe } from '../configuracion/datos'
+import { pideTelefono } from './cambioDeTipo'
 import type { Ficha } from './datos'
 
 const ID_BOTON = 'relacion-con-la-escuela'
+const ID_CELULAR = 'relacion-celular'
 const QUE_CAMBIA: Record<Puesto, string> = {
   'padre de familia': 'Deja de entrar cuando se suspende el acceso de padres.',
   docente: 'Profesores y directores. La suspensión de padres no le aplica.',
@@ -61,11 +65,16 @@ function DialogoRelacion({ ficha, onCerrar }: { ficha: Ficha; onCerrar: () => vo
   // Se decide al abrir: si otra persona lo captura mientras tanto, la API responde 409 y no se sobrescribe.
   const [inicial] = useState(ficha.puesto)
   const [elegido, setElegido] = useState<string | null>(ficha.puesto)
+  // Al cambiar (PATCH), la API no guarda ninguna edición sin un teléfono real (003/REQ-14); completar no lo pide.
+  const [conTelefono] = useState(ficha.puesto !== null && pideTelefono(ficha, 'escolar'))
+  const [celular, setCelular] = useState('')
+  const [errorDelCelular, setErrorDelCelular] = useState<string | null>(null)
+  const marcarCelular = (mensaje: string) => { setErrorDelCelular(mensaje); setTimeout(() => document.getElementById(ID_CELULAR)?.focus(), 0) }
   const params = { path: { id: ficha.id } }
   const guardar = useMutation({
     mutationFn: (puesto: string) => inicial === null
       ? exigir(api.POST('/api/v1/titulares/{id}/completar', { params, body: { puesto } }))
-      : exigir(api.PATCH('/api/v1/titulares/{id}', { params, body: { puesto } })),
+      : exigir(api.PATCH('/api/v1/titulares/{id}', { params, body: { puesto, ...(conTelefono ? { celular: limpiarCelular(celular) } : {}) } })),
     onSuccess: (nueva) => {
       clientes.setQueryData(['titular', ficha.id], nueva)
       // Cambia a quién alcanza la suspensión, su etiqueta en la búsqueda, la vista previa de la carga y el historial.
@@ -75,13 +84,28 @@ function DialogoRelacion({ ficha, onCerrar }: { ficha: Ficha; onCerrar: () => vo
       // «Completar» pasa a «Cambiar» o, para el cajero, desaparece: el foco va al que quede.
       setTimeout(() => (document.getElementById(ID_BOTON) ?? document.querySelector<HTMLElement>('[data-accion-principal]:not(:disabled)'))?.focus(), 0)
     },
-    onError: (e) => { if (e instanceof ErrorDeApi && e.estado === 409) void clientes.invalidateQueries({ queryKey: ['titular', ficha.id], exact: true }) },
+    onError: (e) => {
+      if (!(e instanceof ErrorDeApi)) return
+      if (e.estado === 409) void clientes.invalidateQueries({ queryKey: ['titular', ficha.id], exact: true })
+      const deCelular = conTelefono ? e.error.campos?.find((c) => c.campo === 'celular') : undefined
+      if (deCelular) marcarCelular(deCelular.mensaje)
+    },
   })
   const conflicto = guardar.error instanceof ErrorDeApi && guardar.error.estado === 409
-  const error = mensajeDe(guardar.error)
-  const enviar = () => { if (elegido === inicial) onCerrar(); else if (elegido) guardar.mutate(elegido) }
+  // El error del teléfono va en su campo, no repetido abajo.
+  const error = errorDelCelular ? null : mensajeDe(guardar.error)
+  const cerrar = () => { if (!guardar.isPending) onCerrar() }
+  const enviar = () => {
+    if (!elegido) return
+    // Sin cambios no hay nada que guardar; un teléfono escrito sí es un cambio.
+    if (elegido === inicial && !celular.trim()) { onCerrar(); return }
+    const mal = !conTelefono ? null : celular.trim() ? errorCelular(celular) : MSG_CELULAR
+    if (mal) { marcarCelular(mal); return }
+    setErrorDelCelular(null)
+    guardar.mutate(elegido)
+  }
   return (
-    <Dialog open onClose={onCerrar} maxWidth="xs" fullWidth aria-labelledby={idTitulo} slotProps={{ paper: { sx: { mx: 4, width: 'calc(100% - 32px)' } } }}>
+    <Dialog open onClose={cerrar} maxWidth="xs" fullWidth aria-labelledby={idTitulo} slotProps={{ paper: { sx: { mx: 4, width: 'calc(100% - 32px)' } } }}>
       <DialogTitle id={idTitulo} sx={{ fontWeight: 700 }}>Relación con la escuela</DialogTitle>
       <DialogContent>
         <Typography sx={{ mb: 3 }}>De esto depende si le aplica la suspensión de padres.</Typography>
@@ -103,12 +127,20 @@ function DialogoRelacion({ ficha, onCerrar }: { ficha: Ficha; onCerrar: () => vo
             )
           })}
         </RadioGroup>
+        {conTelefono && (
+          <Box sx={{ mt: 3 }}>
+            <Typography id={`${ID_CELULAR}-aviso`} sx={{ mb: 1.5 }}>Este titular no tiene teléfono registrado. Para guardar cualquier cambio, escriba su teléfono.</Typography>
+            <Campo etiqueta="Teléfono" id={ID_CELULAR} inputMode="numeric" value={celular} error={!!errorDelCelular} helperText={errorDelCelular}
+              onChange={(e) => { setCelular(e.target.value); setErrorDelCelular(null); guardar.reset() }}
+              slotProps={{ htmlInput: { 'aria-describedby': errorDelCelular ? `${ID_CELULAR}-aviso ${ID_CELULAR}-helper-text` : `${ID_CELULAR}-aviso` } }} />
+          </Box>
+        )}
         <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>El cambio cuenta desde la siguiente carga y queda registrado con tu nombre.</Typography>
         {error && <Typography role="alert" color="error" sx={{ mt: 2 }}>{error}</Typography>}
       </DialogContent>
       {/* Frame 12 a 360: los dos botones caben en fila, a la derecha. */}
       <DialogActions sx={{ p: 4, pt: 0, '@media (max-width: 599.95px)': { flexDirection: 'row', justifyContent: 'flex-end', '& .MuiButton-root': { width: 'auto' } } }}>
-        <Button variant="text" onClick={onCerrar}>Cancelar</Button>
+        <Button variant="text" disabled={guardar.isPending} onClick={cerrar}>Cancelar</Button>
         <Button variant="contained" disabled={!elegido || guardar.isPending || conflicto} onClick={enviar}>Guardar</Button>
       </DialogActions>
     </Dialog>

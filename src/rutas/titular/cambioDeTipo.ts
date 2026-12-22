@@ -1,3 +1,4 @@
+import { esPadreDeFamilia } from '../../lib/accesoPadres'
 import type { Suspension } from '../../lib/estadoCobranza'
 import { formatoMes } from '../../lib/formato'
 import { aIndice, sumarMeses } from '../../lib/meses'
@@ -25,7 +26,7 @@ export function cobraComo(tipo: TipoTitular, mensualPersonalEspecial: number | n
   return true
 }
 
-type FichaParaEfectos = Pick<Ficha, 'tipo' | 'tenencia' | 'telefonoProvisional' | 'tags'>
+type FichaParaEfectos = Pick<Ficha, 'tipo' | 'tenencia' | 'telefonoProvisional' | 'tags'> & Partial<Pick<Ficha, 'puesto'>>
 
 /** Una casa en una privada por casa (spec 008, P-15): su clave, lo pagado y su estado de cobranza. */
 /** `suspension` llega de la API, pero ya no cambia el texto: toda casa en SUSPENDER está "en Moroso" (spec 017, decisión del Chief del 2026-12-18). */
@@ -41,8 +42,11 @@ export interface CambioEnCasa {
   actual: (CasaDelCambio & { otrosResidentes: boolean }) | null
 }
 
-/** Las líneas de "Qué cambia" (spec UX de T-2): efectos en el cobro y en la carga al panel, y lo que se quita. */
-export function efectosDelCambio(f: FichaParaEfectos, destino: TipoTitular, mensualPersonalEspecial: number | null, hoy: string, casa?: CambioEnCasa): string[] {
+/**
+ * Las líneas de "Qué cambia" (spec UX de T-2): efectos en el cobro y en la carga al panel, y lo que se quita. `accesoSuspendido`
+ * (spec 028): quien pasa a Escolar como padre, o sin el dato, no entra en la carga hasta que se reabra el acceso.
+ */
+export function efectosDelCambio(f: FichaParaEfectos, destino: TipoTitular, mensualPersonalEspecial: number | null, hoy: string, casa?: CambioEnCasa, accesoSuspendido = false): string[] {
   const vigentes = f.tags.filter((t) => t.estadoAdmin !== 'cancelado')
   const n = vigentes.length
   const T = TIPO_TITULAR[destino]
@@ -57,10 +61,14 @@ export function efectosDelCambio(f: FichaParaEfectos, destino: TipoTitular, mens
   if (sale) {
     lineas.push(`${sus} ${v('deja', 'dejan')} de estar ${v('cubierto', 'cubiertos')} por la casa ${sale.clave} y ${sale.pagadoHasta ? `${v('conserva', 'conservan')} su pagado hasta: ${formatoMes(sale.pagadoHasta)}` : `${v('queda', 'quedan')} sin pagos`}.`)
   }
+  const grupo = `En la carga al panel ${v('pasa', 'pasan')} al grupo de ${T}.`
+  const sinAcceso = accesoSuspendido && esPadreDeFamilia({ tipo: destino, puesto: f.puesto })
+    ? `${f.puesto ? '' : 'Falta saber si es padre o personal: se trata como padre. '}Mientras el acceso de padres siga suspendido, ${v('su TAG no entra', 'sus TAGs no entran')} en la carga al panel. Al reabrirlo, ${v('entra si está', 'entran si están')} al corriente.`
+    : null
   if (sale && despues) {
     lineas.push(`Desde este mes ${v('su TAG', 'cada TAG')} se cobra como ${T}, con su propia mensualidad.`)
     if (sale.otrosResidentes) lineas.push(`La cuota de la casa sigue cubriendo a los demás residentes de ${sale.clave}.`)
-    lineas.push(`En la carga al panel ${v('pasa', 'pasan')} al grupo de ${T}.`)
+    lineas.push(sinAcceso ?? grupo)
   } else if (n === 0) {
     lineas.push('No tiene TAGs: solo cambia su tipo.')
   } else if (despues === null) {
@@ -81,12 +89,12 @@ export function efectosDelCambio(f: FichaParaEfectos, destino: TipoTitular, mens
       lineas.push(`Se cobra solo lo que debía antes de ser ${A}: el adeudo anterior de cada TAG. Los meses como ${A} no se cobran.`)
     }
     const carga = `En la carga ${v('pasa', 'pasan')} al grupo de ${T}.`
-    lineas.push(vigentes.some((t) => t.pagadoHasta === null)
+    lineas.push(sinAcceso ?? (vigentes.some((t) => t.pagadoHasta === null)
       ? `Como nunca ha pagado, ${v('sale', 'salen')} de la siguiente carga al panel hasta que pague. ${carga}`
-      : `Con atraso, ${v('su TAG sale', 'sus TAGs salen')} de la siguiente carga al panel hasta que pague. ${carga}`)
+      : `Con atraso, ${v('su TAG sale', 'sus TAGs salen')} de la siguiente carga al panel hasta que pague. ${carga}`))
   } else if (antes && despues) {
     lineas.push(`${sus} se ${v('sigue', 'siguen')} cobrando, ahora como ${T}. Lo pagado no cambia.`)
-    lineas.push(`En la carga al panel ${v('pasa', 'pasan')} al grupo de ${T}.`)
+    lineas.push(sinAcceso ?? grupo)
   } else {
     lineas.push(`${sus} ${v('sigue', 'siguen')} sin cobro.`)
     lineas.push(`En la carga al panel ${v('pasa', 'pasan')} al grupo de ${T}.`)

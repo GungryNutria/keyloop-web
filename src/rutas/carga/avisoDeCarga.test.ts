@@ -12,6 +12,7 @@ const base: EntradaDelAviso = {
 describe('avisoDeCarga', () => {
   it('suspendido y falta la carga', () => {
     expect(avisoDeCarga(base)).toEqual({
+      region: 'Acceso de padres',
       titulo: 'Acceso de padres suspendido: falta generar la carga.',
       detalle: 'Rosa Garza lo suspendió el 21 dic 2026 y la última carga es del 28 nov 2026. Los padres siguen entrando hasta que subas la nueva.',
       pideCarga: true,
@@ -30,8 +31,8 @@ describe('avisoDeCarga', () => {
 
   it('suspendido y ya con carga: gana el corte si está pendiente; si no, «está suspendido» sin pedir carga', () => {
     const acceso = { ...suspendido, cargaPendiente: false }
-    expect(avisoDeCarga({ ...base, hoy: '2026-12-27', acceso })?.titulo).toBe('Ya puedes descargar la carga del periodo.')
-    expect(avisoDeCarga({ ...base, acceso })).toMatchObject({ titulo: 'El acceso de padres de familia está suspendido.', pideCarga: false })
+    expect(avisoDeCarga({ ...base, hoy: '2026-12-27', acceso })).toMatchObject({ region: 'Carga del periodo', titulo: 'Ya puedes descargar la carga del periodo.' })
+    expect(avisoDeCarga({ ...base, acceso })).toMatchObject({ region: 'Acceso de padres', titulo: 'El acceso de padres de familia está suspendido.', pideCarga: false })
   })
 
   it('`cargaPendiente` manda: sin él no hay aviso aunque el cambio sea posterior a la última carga (suspender y reabrir)', () => {
@@ -44,7 +45,7 @@ describe('avisoDeCarga', () => {
   })
 
   it('sin cargas, sin autor o con GET /cargas caído: se avisa con lo que haya', () => {
-    expect(avisoDeCarga({ ...base, cargas: [] })?.detalle).toContain('y todavía no hay cargas. Los padres')
+    expect(avisoDeCarga({ ...base, cargas: [] })?.detalle).toBe('Rosa Garza lo suspendió el 21 dic 2026 y todavía no hay cargas. Los padres siguen entrando hasta que generes la primera y la subas al panel.')
     expect(avisoDeCarga({ ...base, cargas: undefined, acceso: { ...suspendido, cambiadoPor: null } })?.detalle).toBe('Se suspendió el 21 dic 2026. Los padres siguen entrando hasta que subas la nueva.')
   })
 

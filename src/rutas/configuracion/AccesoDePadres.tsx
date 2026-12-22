@@ -99,6 +99,8 @@ function ConfirmarAcceso({ suspender, afecta, onCerrar }: { suspender: boolean; 
       onCerrar()
       if (irACarga) navegar('/carga')
     },
+    // La API pudo haber guardado aunque se cortara la respuesta: el panel vuelve a leer el estado real.
+    onError: () => void clientes.invalidateQueries({ queryKey: claveAccesoPadres }),
   })
   const textos = afecta && textosAfecta(afecta)
   const puntos: ReactNode[] = suspender
