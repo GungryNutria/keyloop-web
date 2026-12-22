@@ -10,7 +10,7 @@ import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import { alpha } from '@mui/material/styles'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState, type ReactNode } from 'react'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { EstadoCobranza } from '../../componentes/Indicadores'
 import { suspendidoVigente } from '../../lib/estadoCobranza'
@@ -118,6 +118,12 @@ function EligeQuePagas({ a, base, tags, seleccion, onCambio }: { a: APagar; base
 }
 
 /** Frame 05: sin anualidad que elegir (privada por casa o TAGs sin `opcionAnual`): lo que pagas, fijo. */
+/** El grupo de un renglón fijo: «Debes» o «Lo del mes · a más tardar el 25 dic» (sin fecha límite, «Lo del mes»). */
+function tituloDeGrupo(r: APagar['renglones'][number]): string {
+  if (r.situacion === 'debe') return 'Debes'
+  return r.fechaLimite ? `Lo del mes · a más tardar el ${fechaCorta(r.fechaLimite)}` : 'Lo del mes'
+}
+
 function LoQuePagas({ a, tags }: { a: APagar; tags: TagResidente[] }) {
   const porCasa = a.renglones.some((r) => r.tipo === 'cuota_unidad')
   const meses = a.renglones.reduce((n, r) => n + r.meses, 0)
@@ -125,16 +131,24 @@ function LoQuePagas({ a, tags }: { a: APagar; tags: TagResidente[] }) {
     <Tarjeta titulo="Lo que pagas" accion={<Box component="span" sx={textoSutil}>{meses} {meses === 1 ? 'mensualidad' : 'mensualidades'}</Box>} etiqueta="Lo que pagas">
       <Box sx={{ px: 4, pb: 4 }}>
         <Box component="ul" sx={lista}>
-          {a.renglones.map((r) => {
+          {a.renglones.map((r, i) => {
+            const grupo = tituloDeGrupo(r)
+            const encabezado = grupo !== null && (i === 0 || tituloDeGrupo(a.renglones[i - 1]!) !== grupo)
             const marca = tags.find((t) => t.id === r.tagId)?.vehiculo?.marcaModelo
             return (
-              <Box component="li" key={`${r.tipo}-${r.tagId ?? r.unidad}-${r.desdeMes}`} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', columnGap: 3, rowGap: 0.5, py: 2.5, borderBottom: 1, borderColor: 'hairline' }}>
+              <Fragment key={`${r.tipo}-${r.tagId ?? r.unidad}-${r.desdeMes}`}>
+              {encabezado && (
+                // Frame 05: el grupo del renglón («Lo del mes · a más tardar el 25 dic» o «Debes»), como en el Pagar de la 020.
+                <Box component="li" sx={{ fontSize: 13, fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '.04em', pt: 3, pb: 0.5 }}>{grupo}</Box>
+              )}
+              <Box component="li" sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', columnGap: 3, rowGap: 0.5, py: 2.5, borderBottom: 1, borderColor: 'hairline' }}>
                 <span>{r.tipo === 'cuota_unidad' ? <>Cuota de la casa · Casa {r.unidad}</> : <>TAG <Mono>{numeroDeTag(r.numero ?? '')}</Mono>{marca ? ` · ${marca}` : ''}</>}</span>
                 <Box component="span" sx={{ ...textoSutil, gridColumn: 1 }}>
                   Mensualidad {mesesDelConcepto(r)}{r.meses > 1 ? ` · ${r.meses} × ${formatoMoneda(r.precioUnitarioCentavos)}` : ''}
                 </Box>
                 <Monto sx={{ gridRow: '1 / span 2', gridColumn: 2, alignSelf: 'center' }}>{formatoMoneda(r.importeCentavos)}</Monto>
               </Box>
+              </Fragment>
             )
           })}
         </Box>

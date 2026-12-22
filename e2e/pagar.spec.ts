@@ -162,6 +162,7 @@ for (const m of MEDIDAS) {
       await page.goto('/residente/pagar')
       await expect(page.getByText('Revisa lo que pagas. Después te damos los datos para transferir desde tu banco.')).toBeVisible()
       await expect(page.getByRole('region', { name: 'Lo que pagas' })).toContainText('Cuota de la casa · Casa CN-031')
+      await expect(page.getByRole('region', { name: 'Lo que pagas' })).toContainText('Lo del mes · a más tardar el 25 dic')
       await expect(page.getByText('En tu privada la cuota es por casa y se paga mes a mes.')).toBeVisible()
       await expect(page.getByRole('radiogroup')).toHaveCount(0)
       await expect(resumen(page)).toContainText('Total a transferir$606.00')

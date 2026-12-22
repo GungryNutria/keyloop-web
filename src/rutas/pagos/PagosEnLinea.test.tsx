@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -77,7 +77,8 @@ describe('«Pagos en línea» (render, API simulada)', () => {
     await screen.findByText('Mariana Ejemplo')
     await u.click(screen.getByRole('button', { name: 'Resolver la alerta Contracargo del pago de Mariana Ejemplo' }))
     const dialogo = screen.getByRole('dialog', { name: 'Resolver «Contracargo»' })
-    await u.type(within(dialogo).getByLabelText('Qué se hizo (obligatorio)'), '  Se mandó la evidencia a Openpay  ')
+    // `fireEvent.change` y no `user.type`: tecla por tecla, con la máquina cargada, pasaba del tiempo del test (tester, #87).
+    fireEvent.change(within(dialogo).getByLabelText('Qué se hizo (obligatorio)'), { target: { value: '  Se mandó la evidencia a Openpay  ' } })
     await u.click(within(dialogo).getByRole('button', { name: 'Resolver' }))
     await waitFor(() => expect(peticiones.filter((p) => p.metodo === 'POST')).toEqual([
       { metodo: 'POST', ruta: '/api/v1/pagos-en-linea/alertas/a2/resolver', cuerpo: { motivo: 'Se mandó la evidencia a Openpay' } },
@@ -98,7 +99,7 @@ describe('«Pagos en línea» (render, API simulada)', () => {
     expect((interruptor as HTMLInputElement).checked).toBe(true)
     await u.click(interruptor)
     const dialogo = screen.getByRole('dialog', { name: 'Apagar el pago en línea en Demo Norte' })
-    await u.type(within(dialogo).getByLabelText('Motivo (obligatorio)'), 'Pausa del piloto')
+    fireEvent.change(within(dialogo).getByLabelText('Motivo (obligatorio)'), { target: { value: 'Pausa del piloto' } })
     await u.click(within(dialogo).getByRole('button', { name: 'Apagar' }))
     await waitFor(() => expect(peticiones.filter((p) => p.metodo === 'PUT')).toEqual([
       { metodo: 'PUT', ruta: '/api/v1/pagos-en-linea/activacion', cuerpo: { activo: false, motivo: 'Pausa del piloto' } },

@@ -212,8 +212,9 @@ function DescargarTicket({ ticketId, folio, principal = false }: { ticketId: str
 function DetalleAplicado({ pago, tags }: { pago: PagoEnLinea; tags: TagResidente[] }) {
   const fila = (etiqueta: ReactNode, valor: ReactNode) => (
     <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 3, py: 1, minHeight: 36, alignItems: 'center', borderBottom: 1, borderColor: 'hairline', '&:last-of-type': { borderBottom: 0 } }}>
-      <Box component="dt" sx={{ color: 'text.secondary' }}>{etiqueta}</Box>
-      <Box component="dd" sx={{ m: 0, textAlign: 'right' }}>{valor}</Box>
+      {/* Frame 10 a 360: la etiqueta no se encoge ni se parte («Pagast / e»); el valor es el que se acomoda en varias líneas. */}
+      <Box component="dt" sx={{ color: 'text.secondary', flexShrink: 0, whiteSpace: 'nowrap' }}>{etiqueta}</Box>
+      <Box component="dd" sx={{ m: 0, textAlign: 'right', minWidth: 0 }}>{valor}</Box>
     </Box>
   )
   const hasta = pagadosHasta(pago.conceptos)
