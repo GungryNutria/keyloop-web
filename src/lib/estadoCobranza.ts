@@ -9,8 +9,11 @@ import { formatoMes } from './formato'
 export type EstadoCobranzaId = components['schemas']['TagVistaDto']['estadoCobranza']
 export type Suspension = NonNullable<components['schemas']['TagVistaDto']['suspension']>
 export type ClaveCobranza = keyof typeof cobranza
-/** La suspensión vigente (spec 019). `desde` nulo cuando el dato no trae el mes (búsqueda y carga): entonces se dice solo "Suspendido". */
-export interface Suspendido { desde: string | null }
+/**
+ * La suspensión vigente (spec 019). `desde` nulo cuando el dato no trae el mes (búsqueda y carga): entonces se dice solo "Suspendido".
+ * `automatica` (spec 027): suspendido por no tener ningún pago registrado; solo lo pide la ficha del panel.
+ */
+export interface Suspendido { desde: string | null; automatica?: boolean }
 
 export interface EtiquetaDeCobranza {
   clave: ClaveCobranza
@@ -27,8 +30,17 @@ const POR_ESTADO: Record<Exclude<EstadoCobranzaId, 'SUSPENDER'>, EtiquetaDeCobra
 
 const MOROSO: EtiquetaDeCobranza = { clave: 'suspenderMoroso', texto: 'Moroso' }
 
-/** La suspensión que se ve: solo la vigente (`suspendido.vigente`); una que todavía no empieza no cambia el estado. */
-export const suspendidoVigente = (s: { desde: string; vigente: boolean } | null | undefined): Suspendido | null => (s?.vigente ? { desde: s.desde } : null)
+/**
+ * La suspensión que se ve: solo la vigente (`suspendido.vigente`); una que todavía no empieza no cambia el estado. `conAutomatica`
+ * (spec 027, ficha del panel): la automática se nombra como tal; el portal del residente y las demás vistas siguen con "Suspendido desde".
+ */
+export const suspendidoVigente = (s: { desde: string; vigente: boolean; automatica?: boolean } | null | undefined, conAutomatica = false): Suspendido | null =>
+  !s?.vigente ? null : conAutomatica && s.automatica ? { desde: s.desde, automatica: true } : { desde: s.desde }
+
+/** Spec 027: la suspensión vigente es automática (sin pagos): no se reanuda, se reactiva cobrando el mes en curso en la caja. */
+export const suspensionAutomatica = (s: { vigente: boolean; automatica?: boolean } | null | undefined): boolean => !!s?.vigente && !!s.automatica
+
+export const SUSPENDIDO_AUTOMATICO = 'Suspendido automáticamente (sin pagos)'
 
 /**
  * Etiqueta de un estado de cobranza. Suspendido manda sobre el enum (no genera cobro). Todo SUSPENDER es "Moroso" (cualquier corte,
@@ -38,6 +50,7 @@ export const suspendidoVigente = (s: { desde: string; vigente: boolean } | null 
  */
 // `_suspension` se queda en la firma (los componentes la pasan); la etiqueta ya no la usa.
 export function etiquetaDeCobranza(estado: string, _suspension?: Suspension | null, suspendido?: Suspendido | null): EtiquetaDeCobranza {
+  if (suspendido?.automatica) return { clave: 'suspendido', texto: SUSPENDIDO_AUTOMATICO }
   if (suspendido) return { clave: 'suspendido', texto: suspendido.desde ? `Suspendido desde ${formatoMes(suspendido.desde)}` : 'Suspendido' }
   if (estado === 'SUSPENDER') return MOROSO
   return POR_ESTADO[estado as keyof typeof POR_ESTADO] ?? POR_ESTADO.SIN_PAGO

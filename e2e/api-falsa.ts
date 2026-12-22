@@ -311,6 +311,14 @@ export class ApiFalsa {
   errorEstadoTag: { status: number; codigo: string; mensaje: string } | null = null
   /** `avisos` de la propuesta de cobro (TAGs que no se cobran, p. ej. un cancelado). */
   avisosDePropuesta: components['schemas']['AvisoPropuestaDto'][] = []
+  /** Spec 027 (P1): ids de los TAGs de la propuesta suspendidos por no tener pagos (`reactivaSuspension: true`). */
+  reactivaEnPropuesta: string[] = []
+  /** Spec 027 (P1): la cuota de la casa de la propuesta (por casa) reactiva la casa suspendida por no tener pagos. */
+  casaReactiva = false
+  /** Spec 027: 422 `HAY_TAGS_SUSPENDIDOS` (con `detalles.automaticos`) con que responde PATCH /configuracion al pasar a por casa. */
+  errorModalidad: { codigo: string; mensaje: string; detalles: Record<string, unknown> } | null = null
+  /** Spec 027 (P1): 422 con `detalles.automatica` con que responde la vista previa de la caja (el ticket no llega al mes en curso). */
+  errorReactivacion: { codigo: 'TAG_SUSPENDIDO' | 'CASA_SUSPENDIDA'; mensaje: string; detalles: Record<string, unknown> } | null = null
   /** Cuerpos recibidos por POST /privadas (alta por el administrador, spec 003 T-13). */
   altasPrivada: unknown[] = []
   private privadasNuevas: { id: string; nombre: string }[] = []
@@ -1385,6 +1393,7 @@ export class ApiFalsa {
       if ('telefonoEmergencia' in b) this.ticketConfig.telefonoEmergencia = (b.telefonoEmergencia as string) || null
       if (b.modalidadCobro === 'por_tag' || b.modalidadCobro === 'por_unidad') {
         const activa = b.modalidadCobro === 'por_unidad' && this.modalidad === 'por_tag'
+        if (activa && this.errorModalidad) return this.json(ruta, 422, this.errorModalidad)
         this.modalidad = b.modalidadCobro
         if (activa) return this.json(ruta, 200, { ...this.configuracion(), inicializacionCasas: this.impacto ?? { casas: 0, casasDisparejas: 0 } })
       }
@@ -1531,6 +1540,7 @@ export class ApiFalsa {
         cuotaCasa: {
           unidadId: 'u101', clave: c.clave, pagadoHasta: p, estadoActual: c.estadoCobranza, suspensionActual: c.suspension, desdeMes: p ? deIndice(aIndice(p) + 1) : this.periodo(),
           meses: p ? Math.max(1, aIndice(this.periodo()) - aIndice(p)) : 1, precioUnitarioCentavos: this.cuotaCasa, tagsCubiertos: this.tagsCubiertos(),
+          ...(this.casaReactiva ? { reactivaSuspension: true } : {}),
         },
       })
     }
@@ -1539,6 +1549,7 @@ export class ApiFalsa {
         tagId, numero, estadoActual, suspensionActual: suspensionDe(estadoActual, meses), esquema: 'mensual', desdeMes, meses, vigenteHastaSugerida: null, rango: { min: desdeMes, max: '2027-11' },
         // Hoy es nov 2026: la anualidad arranca este mes y, si hay atraso, lo vencido va antes (REQ-59).
         anualidad: this.sinAnualidad ? null : { vencidas: desdeMes < '2026-11' ? { desde: desdeMes, meses: 2 } : null, desde: '2026-11', hasta: '2027-10' },
+        ...(this.reactivaEnPropuesta.includes(tagId) ? { reactivaSuspension: true } : {}),
       })
       const renglones = this.estadosDePropuesta
         ? this.estadosDePropuesta.map((e, i) => renglon(`tm${i + 1}`, `1000000${i + 1}`, e, e === 'OK' ? '2026-12' : '2026-11', 1))
@@ -1552,6 +1563,7 @@ export class ApiFalsa {
       if (errorVehiculos) return this.json(ruta, 400, errorVehiculos)
       const errorCasa = this.errorDeCasa(cuerpo)
       if (errorCasa) return this.json(ruta, 422, errorCasa)
+      if (this.errorReactivacion) return this.json(ruta, 422, this.errorReactivacion)
       const errorDescuento = this.errorDeDescuento(cuerpo)
       return errorDescuento ? this.json(ruta, 422, errorDescuento) : this.json(ruta, 200, this.vistaPrevia(cuerpo))
     }
@@ -1610,6 +1622,9 @@ export class ApiFalsa {
     const d = b.descuento
     const descuento = !d ? 0 : d.alcance === 'total' ? d.montoCentavos ?? 0 : (d.tags ?? []).reduce((a, t) => a + t.montoCentavos, 0)
     return {
+      // Spec 027 (R2), como `nacenSuspendidos` de keyloop-api: el TAG del alta sin ningún renglón de meses (p. ej. se quitó su tarjeta y
+      // solo se vende el plástico) nace suspendido; el cubierto por la casa, no. Su número, o "" si aún no es válido.
+      tagsNacenSuspendidos: enCasa ? [] : (b.alta?.tags ?? []).flatMap((t, i) => ((b.renglones ?? []).some((r) => r.tagIndiceAlta === i) ? [] : [/^\d{8}$/.test(t.numero) ? t.numero : ''])),
       renglones,
       ...(casa ? { casa } : {}),
       tags: mensuales.filter((r) => r.numero && mensuales.findLast((x) => x.numero === r.numero) === r).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', suspensionActual: null, suspensionNueva: null, pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' ? r.hastaMes : '2026-11' })),

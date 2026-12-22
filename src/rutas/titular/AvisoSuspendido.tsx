@@ -38,3 +38,31 @@ export const tituloTagSuspendido = (numero: string, vehiculo: string | null | un
   `El TAG ${numero}${vehiculo ? ` (${vehiculo})` : ''} está suspendido${desde ? ` desde ${formatoMes(desde)}` : ''}`
 
 export const tituloCasaSuspendida = (clave: string, desde: string) => `La casa ${clave} está suspendida desde ${formatoMes(desde)}`
+
+/**
+ * Spec 027 (P1): el TAG o la casa suspendidos por no tener pagos sí se cobran en la caja (`reactivaSuspension` de la propuesta). El
+ * ticket que incluye el mes en curso quita la suspensión; si no lo incluye, la API responde 422 con `detalles.automatica`.
+ */
+export function MarcaReactiva({ objetivo, periodoEnCurso }: { objetivo: 'tag' | 'casa'; periodoEnCurso: string }) {
+  const v = cobranza.suspendido
+  return (
+    <Typography role="note" variant="body2" sx={{ mt: 1, display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+      <PauseCircleIcon aria-hidden="true" sx={{ fontSize: 18, color: v.ink, mt: '1px' }} />
+      <span>
+        <Box component="strong" sx={{ color: v.ink }}>{objetivo === 'tag' ? 'Reactiva el TAG' : 'Reactiva la casa'}</Box>
+        {` · Está suspendid${objetivo === 'tag' ? 'o' : 'a'} por no tener pagos: se reactiva si el cobro incluye ${formatoMes(periodoEnCurso)}.`}
+      </span>
+    </Typography>
+  )
+}
+
+/** Spec 027 (R2): aviso del talón antes de cobrar: los TAGs del alta sin ningún mes nacen suspendidos. */
+export function AvisoNacenSuspendidos({ texto }: { texto: string }) {
+  const v = cobranza.suspendido
+  return (
+    <Typography role="note" variant="body2" sx={{ mt: 2, display: 'flex', alignItems: 'flex-start', gap: 1, color: v.ink, fontWeight: 600 }}>
+      <PauseCircleIcon aria-hidden="true" sx={{ fontSize: 18, mt: '1px' }} />
+      <span>{texto}</span>
+    </Typography>
+  )
+}

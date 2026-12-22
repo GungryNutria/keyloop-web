@@ -1920,6 +1920,7 @@ export interface components {
             desde: string;
             vigente: boolean;
             adeudoPrevio: components["schemas"]["AdeudoPrevioDto"] | null;
+            automatica: boolean;
         };
         TagVistaDto: {
             id: string;
@@ -2219,6 +2220,7 @@ export interface components {
                 desde: string;
                 hasta: string;
             };
+            reactivaSuspension?: boolean;
         };
         AvisoPropuestaDto: {
             tagId: string;
@@ -2249,6 +2251,7 @@ export interface components {
             meses: number;
             precioUnitarioCentavos: number;
             tagsCubiertos: components["schemas"]["TagCubiertoDto"][];
+            reactivaSuspension?: boolean;
         };
         PropuestaDto: {
             titularId: string;
@@ -2366,6 +2369,7 @@ export interface components {
             tagsCubiertos: components["schemas"]["TagCubiertoDto"][];
         };
         VistaPreviaDto: {
+            tagsNacenSuspendidos: string[];
             renglones: components["schemas"]["RenglonVistaDto"][];
             tags: components["schemas"]["TagResultadoDto"][];
             casa?: components["schemas"]["CasaResultadoDto"];
