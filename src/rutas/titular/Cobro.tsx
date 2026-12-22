@@ -29,8 +29,7 @@ import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { exigir, useSesion } from '../../sesion/sesion'
-import { AvisoNacenSuspendidos, AvisoSuspendido, MarcaReactiva, tituloCasaSuspendida, tituloTagSuspendido } from './AvisoSuspendido'
-import { textoDeReactivacion, textoNacenSuspendidos } from '../../lib/suspension'
+import { AvisoSuspendido, tituloCasaSuspendida, tituloTagSuspendido } from './AvisoSuspendido'
 import { esSinTarifa, mensajeDe, useConfiguracion, useTarifa, type MetodoPago } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
@@ -68,8 +67,6 @@ interface Fila {
   /** Solo en la tarjeta de un TAG nuevo de un titular existente (FX-4): el número se escribe en la tarjeta. El vehículo es
    * vacío, el id de uno del titular o `VEHICULO_NUEVO` con su marca y placas (SPEC 004): se crea con el ticket. */
   nuevo?: Omit<TagConVehiculo, 'numero'> & { porta: boolean }
-  /** Spec 027 (P1): suspendido por no tener pagos; el ticket que cobre el mes en curso lo reactiva (`reactivaSuspension`). */
-  reactiva?: boolean
 }
 
 // `tipos.ts` la declara no nula porque el openapi.json pierde el `| null` del objeto inline, pero la API la manda nula
@@ -92,7 +89,6 @@ const filaDe = (r: Propuesta['renglones'][number]): Fila => {
     vigenteHasta: r.vigenteHastaSugerida ?? '',
     anualidad: a ? { desde: a.desde, hasta: a.hasta } : null,
     vencidas: a?.vencidas?.desde && a.vencidas.meses ? { desde: a.vencidas.desde, meses: a.vencidas.meses } : null,
-    reactiva: r.reactivaSuspension === true,
   }
 }
 
@@ -111,11 +107,9 @@ const filasDe = (renglones: Propuesta['renglones'], reponer?: string): Fila[] =>
     })
 
 // Talón del cobro (DESIGN.md): banda con guilloché solo en pantalla, renglones por TAG y el total como la cifra más grande.
-function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar, textoErrorConfirmar, compacto, numeroNuevoTag, numerosReposicion, ayudaNumero, efectos, puedeIntentar, descuento, sinTotal, enCasa }: {
+function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar, compacto, numeroNuevoTag, numerosReposicion, ayudaNumero, efectos, puedeIntentar, descuento, sinTotal, enCasa }: {
   vista: VistaPrevia | undefined; cargando: boolean; error: string | null; metodo: string; onConfirmar: () => void
   confirmando: boolean; onCancelar: () => void; errorConfirmar: ErrorDeApi | null
-  /** El texto del error al confirmar (spec 027: la reactivación que no llega al mes en curso se explica). */
-  textoErrorConfirmar: string
   /** Número del TAG nuevo que se cobra (el alta), cuando el renglón no lo trae. */
   numeroNuevoTag?: string
   /** Falta el número del TAG nuevo de una reposición: no hay total todavía. */
@@ -164,8 +158,6 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
           </Box>
         ))}
         {efectos.map((e) => <Typography key={e} variant="body2" color="text.secondary" sx={{ mt: 2 }}>{e}</Typography>)}
-        {/* Spec 027: `?? []` por si la API va atrás y aún no manda el campo; la caja no debe tronar. */}
-        {vista && textoNacenSuspendidos(vista.tagsNacenSuspendidos ?? []) && <AvisoNacenSuspendidos texto={textoNacenSuspendidos(vista.tagsNacenSuspendidos ?? [])!} />}
         {descuento && (
           <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
             <Linea k={descuento.etiqueta} v={`−${formatoMoneda(descuento.montoCentavos)}`} />
@@ -195,7 +187,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
           <Box role="alert" sx={{ border: 1, borderColor: 'error.main', borderRadius: 1.5, p: 3, mb: 3 }}>
             <Typography variant="subtitle2" color="error">Error</Typography>
             <Typography>
-              {errorConfirmar.estado === 0 ? 'No se registró el ticket. Falló la conexión y no se creó folio. Tus TAGs, meses y extras siguen en pantalla.' : textoErrorConfirmar}
+              {errorConfirmar.estado === 0 ? 'No se registró el ticket. Falló la conexión y no se creó folio. Tus TAGs, meses y extras siguen en pantalla.' : errorConfirmar.message}
             </Typography>
           </Box>
         )}
@@ -275,8 +267,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const contenedor = useRef<HTMLDivElement>(null)
   const rol = useSesion().data?.usuario.rol
   const supervisa = rol === 'supervisor' || rol === 'administrador'
-  // Spec 027 (P1): la casa suspendida por no tener pagos sí se cobra (la propuesta trae su cuota con `reactivaSuspension`).
-  const casaSuspendida = ficha?.casa?.suspendido?.vigente && !ficha.casa.suspendido.automatica ? ficha.casa.suspendido : null
+  const casaSuspendida = ficha?.casa?.suspendido?.vigente ? ficha.casa.suspendido : null
 
   const metodos = config.data?.metodosPago.activos ?? []
   const metodo: MetodoPago = metodoElegido && metodos.includes(metodoElegido) ? metodoElegido : config.data?.metodosPago.porOmision ?? 'efectivo'
@@ -438,10 +429,6 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     },
   })
   const errorConfirmar = confirmar.error instanceof ErrorDeApi ? confirmar.error : null
-  // Spec 027: un 422 de suspensión automática dice cómo reactivar; los demás errores salen con el `mensaje` de la API.
-  const numeroPorId = (tagId: string) => filas.find((f) => f.tagId === tagId)?.numero
-  const textoErrorConfirmar = errorConfirmar ? textoDeReactivacion(errorConfirmar.error, numeroPorId) ?? errorConfirmar.message : ''
-  const errorVistaPrevia = vistaPrevia.error instanceof ErrorDeApi ? textoDeReactivacion(vistaPrevia.error.error, numeroPorId) : null
 
   const total = vista?.totalCentavos
   // FX-4 paso 7: salir sin confirmar dice que el TAG nuevo no se registrará.
@@ -657,7 +644,6 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                   </Box>
                   <span style={{ ...MONO, whiteSpace: 'nowrap', gridRow: 1, gridColumn: -2 }}>{importe != null ? formatoMoneda(importe) : '—'}</span>
                 </Box>
-                {f.reactiva && <MarcaReactiva objetivo="tag" periodoEnCurso={hoy} />}
                 {f.nuevo && (
                   <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr) auto' }, gap: 2, alignItems: 'start', mt: 2 }}>
                     {campoNumero}
@@ -768,13 +754,12 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         sinTotal={!vista}
         ayudaNumero={incompleto}
         cargando={calculando}
-        error={vistaPrevia.isError ? (cuerpoDescuento ? avisoDeExceso(vistaPrevia.error) : null) ?? errorVistaPrevia ?? mensajeDe(vistaPrevia.error) : null}
+        error={vistaPrevia.isError ? (cuerpoDescuento ? avisoDeExceso(vistaPrevia.error) : null) ?? mensajeDe(vistaPrevia.error) : null}
         metodo={metodo}
         onConfirmar={intentarConfirmar}
         confirmando={confirmar.isPending}
         onCancelar={cancelar}
         errorConfirmar={errorConfirmar}
-        textoErrorConfirmar={textoErrorConfirmar}
         compacto={bajoMd}
         numeroNuevoTag={alta ? alta.tags.map((t) => t.numero).join(', ') : nuevos.map((f) => f.numero).join(', ')}
         numerosReposicion={Object.keys(reponiendo).map(numeroDeTag)}
@@ -799,7 +784,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       <BarraDeAccion aria-label="Total y confirmar">
         {errorConfirmar && (
           <Typography role="alert" color="error" variant="body2" sx={{ mb: 2 }}>
-            {errorDeRed ? 'No se registró el ticket. Falló la conexión y no se creó folio. Tus TAGs, meses y extras siguen en pantalla.' : textoErrorConfirmar}
+            {errorDeRed ? 'No se registró el ticket. Falló la conexión y no se creó folio. Tus TAGs, meses y extras siguen en pantalla.' : errorConfirmar.message}
           </Typography>
         )}
         {incompleto && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{AYUDA_NUMERO}</Typography>}

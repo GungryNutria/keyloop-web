@@ -28,7 +28,7 @@ export const TAGS: S['TagResidenteDto'][] = [
   tag('a1111111-0000-4000-8000-000000000001', '00027781', 'SUSPENDER', { suspension: 'SUSPENDIDO', pagadoHasta: '2026-09', vehiculo: { id: 'v1', marcaModelo: 'Honda Fit', placas: 'HFT-005' } }),
   tag('a1111111-0000-4000-8000-000000000002', '00042210', 'MOROSO', { pagadoHasta: '2026-11', suspendeEl: '2026-12-26', vehiculo: { id: 'v2', marcaModelo: 'Chevrolet Aveo', placas: 'XYZ-456' } }),
   tag('a1111111-0000-4000-8000-000000000003', '00051290', 'OK', { pagadoHasta: '2027-04', vehiculo: { id: 'v3', marcaModelo: 'Nissan Versa', placas: 'ABC-123' } }),
-  tag('a1111111-0000-4000-8000-000000000004', '00031102', 'SUSPENDER', { pagadoHasta: '2026-09', suspendido: { desde: '2026-10', vigente: true, adeudoPrevio: null, automatica: false }, vehiculo: { id: 'v4', marcaModelo: 'Mazda 3', placas: 'MZD-221' } }),
+  tag('a1111111-0000-4000-8000-000000000004', '00031102', 'SUSPENDER', { pagadoHasta: '2026-09', suspendido: { desde: '2026-10', vigente: true, adeudoPrevio: null }, vehiculo: { id: 'v4', marcaModelo: 'Mazda 3', placas: 'MZD-221' } }),
 ]
 
 const concepto = (t: S['TagResidenteDto'], desdeMes: string, hastaMes: string, meses: number, estadoCobranza: S['ConceptoAdeudoDto']['estadoCobranza'], ultimoDiaPago: string | null): S['ConceptoAdeudoDto'] => ({

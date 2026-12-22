@@ -12,7 +12,6 @@ export function casaDePropuesta(c: NonNullable<Propuesta['cuotaCasa']>, soloSiDe
   return {
     clave: c.clave, pagadoHasta: c.pagadoHasta, estadoActual: c.estadoActual, suspensionActual: c.suspensionActual, desdeMes: c.desdeMes,
     meses: soloSiDebe && !casaDebe(c.estadoActual) ? 0 : c.meses, precioUnitarioCentavos: c.precioUnitarioCentavos, tagsCubiertos: c.tagsCubiertos,
-    reactiva: c.reactivaSuspension === true,
   }
 }
 

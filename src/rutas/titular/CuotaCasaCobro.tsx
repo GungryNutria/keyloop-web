@@ -9,7 +9,6 @@ import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import type { Suspension } from '../../lib/estadoCobranza'
 import { formatoMes, formatoMoneda } from '../../lib/formato'
 import { sumarMeses } from '../../lib/meses'
-import { MarcaReactiva } from './AvisoSuspendido'
 import { SelectorMeses, TOPE_MESES } from './SelectorMeses'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
@@ -30,8 +29,6 @@ export interface CasaDelCobro {
   meses: number
   precioUnitarioCentavos: number
   tagsCubiertos: TagCubierto[]
-  /** Spec 027 (P1): la casa está suspendida por no tener pagos; la cuota que cubra el mes en curso la reactiva. */
-  reactiva?: boolean
 }
 
 const vehiculoDe = (t: TagCubierto) => [t.vehiculo?.descripcion, t.vehiculo?.placas].filter(Boolean).join(' · ')
@@ -86,7 +83,6 @@ export function CuotaCasaCobro({ casa, meses, hoy, despues, importe, exigeCuota,
         </Box>
         <span style={{ ...MONO, whiteSpace: 'nowrap', gridRow: 1, gridColumn: -2 }}>{conCuota && importe != null ? formatoMoneda(importe) : '—'}</span>
       </Box>
-      {casa.reactiva && <MarcaReactiva objetivo="casa" periodoEnCurso={hoy} />}
       {conCuota ? (
         <>
           <SelectorMeses
