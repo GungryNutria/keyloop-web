@@ -47,7 +47,7 @@ function MontoDelTicket({ t }: { t: Ticket }) {
         {formatoMoneda(t.totalCentavos + cargo)}
         {anulado && <Box component="span" sx={soloLector}> (anulado, no suma)</Box>}
       </Monto>
-      {cargo > 0 && <Box component="span" sx={{ fontSize: 12.5, color: 'text.secondary' }}>{formatoMoneda(t.totalCentavos)} + {formatoMoneda(cargo)} de cargo por servicio</Box>}
+      {cargo > 0 && <Box component="span" sx={{ fontSize: 12.5, color: 'text.secondary', textAlign: 'right', maxWidth: { xs: 170, md: 'none' }, whiteSpace: { md: 'nowrap' } }}>{formatoMoneda(t.totalCentavos)} + {formatoMoneda(cargo)} de cargo por servicio</Box>}
     </Box>
   )
 }
@@ -158,9 +158,10 @@ function TicketsEnTabla() {
               {d.items.map((t) => (
                 <TableRow key={t.id}>
                   <TableCell><Mono>{t.folio}</Mono>{t.estado === 'anulado' && <Anulado />}</TableCell>
-                  <TableCell>{soloFecha(t.fecha)}</TableCell>
-                  <TableCell>{metodoDe(t)}</TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{soloFecha(t.fecha)}</TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{metodoDe(t)}</TableCell>
                   <TableCell align="right"><MontoDelTicket t={t} /></TableCell>
+                  {/* `width: 1` es 100 %: el PDF se queda con el sobrante. Fecha, método y monto van sin partir (antes de la 025 se partían). */}
                   <TableCell align="right" sx={{ width: 1 }}><BotonPdf t={t} largo={largo} /></TableCell>
                 </TableRow>
               ))}

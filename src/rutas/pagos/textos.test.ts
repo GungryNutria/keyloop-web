@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { consultaDePagos } from './datos'
 import {
-  aDevolverDe, CLAVE_RASTREO, esDevolucionManual, lineaSpei, referenciaEnGrupos,
+  aDevolverDe, celularEnGrupos, CLAVE_RASTREO, esDevolucionManual, lineaSpei, referenciaEnGrupos,
   alertaAbierta, avisoDeAnulacionEnLinea, consultaDelFiltro, devolucionDeAlerta, dialogoDeActivacion, ESTADO_PAGO, estadoDelBarrido, FILTRO_INICIAL, FILTROS, motivoDelPago, puedeVerPagosEnLinea, queHacer,
   textoDeActivacion, textoDelPie, textoDeResolucion, textoSinPagos, tituloDeAlerta, TITULO_ALERTA, type AlertaPago, type PagoPanel, type TipoAlerta,
 } from './textos'
@@ -219,8 +219,9 @@ describe('SPEI en el panel (spec 025, T-8; diseño 025, frames 18 y 19)', () => 
   const spei = (extra: Partial<PagoPanel> = {}) => pago({
     medio: 'spei', referencia: '00001234567890123402', cargoServicioCentavos: 600, cargoId: null, expiraEn: '2026-12-23T00:55:00.000Z', ...extra,
   })
-  it('la referencia en grupos de 4, como la dicta el residente', () => {
+  it('la referencia en grupos de 4, como la dicta el residente; el celular, para marcar', () => {
     expect(referenciaEnGrupos('00001234567890123402')).toBe('0000 1234 5678 9012 3402')
+    expect(celularEnGrupos('8100000047')).toBe('81 0000 0047')
   })
   it('la línea bajo el estado: esperando con su vencimiento, cancelada por el titular (Q-1), devolución a mano; la tarjeta no cambia', () => {
     expect(lineaSpei(spei({ estado: 'pendiente' }), 'America/Monterrey')).toBe('Esperando la transferencia · vence 22 dic, 18:55')

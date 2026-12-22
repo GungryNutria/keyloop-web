@@ -266,7 +266,7 @@ function SiguientePago({ pago }: { pago: PagoEnLinea & { division: NonNullable<P
   const sig = a?.division[0]
   // Solo si la API sigue la misma división (lo que falta pudo pagarse en la caja o cambiar): no se inventa el siguiente pago.
   if (!a || !sig || sig.numero !== pago.division.numero + 1) return null
-  const grupo = pagosDeLaDivision(a)[0]!
+  const grupo = pagosDeLaDivision(a, { conPeriodo: true })[0]!
   const error = crear.isError ? errorDelPagar(crear.error) : null
   return (
     <Box component="section" aria-labelledby="siguiente-pago" sx={{ width: '100%', textAlign: 'left', border: '2px solid', borderColor: 'primary.main', borderRadius: 1.5, p: 3, display: 'grid', gap: 1.5, bgcolor: 'paper' }}>
@@ -276,7 +276,7 @@ function SiguientePago({ pago }: { pago: PagoEnLinea & { division: NonNullable<P
         Cuotas {formatoMoneda(grupo.cuotasCentavos)} + cargo por servicio en línea {formatoMoneda(grupo.cargoCentavos)} = <Monto>{formatoMoneda(grupo.importeCentavos)}</Monto>
       </Box>
       {error && <Box role="alert" sx={{ fontSize: 14, color: error.tipo === 'error' ? 'error.main' : 'text.primary' }}>{error.tipo === 'bloqueo' ? `${error.titulo} ${error.texto}` : error.texto}</Box>}
-      <Button variant="contained" size="large" startIcon={<AccountBalanceIcon />} loading={crear.isPending} onClick={() => crear.mutate()} sx={{ minHeight: 48 }}>
+      <Button variant="contained" size="large" startIcon={<AccountBalanceIcon />} loading={crear.isPending} onClick={() => crear.mutate()} sx={{ minHeight: 48, height: 'auto', py: 1.25, lineHeight: 1.3 }}>
         Generar referencia del pago {grupo.numero}
       </Button>
     </Box>

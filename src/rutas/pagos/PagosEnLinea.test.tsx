@@ -70,9 +70,12 @@ afterEach(() => {
 
 describe('«Pagos en línea» (render, API simulada)', () => {
   it('resolver manda el motivo escrito (recortado) a la alerta correcta', async () => {
-    const u = userEvent.setup()
+    const u = userEvent.setup({ delay: null })
     montar('supervisor')
-    await u.click(await screen.findByRole('button', { name: 'Resolver la alerta Contracargo del pago de Mariana Ejemplo' }, { timeout: 5000 }))
+    // Primero una señal barata de que llegó la lista; `findByRole` con nombre recorre toda la tabla en cada intento y con la máquina
+    // cargada pasaba de su segundo de espera (flaky). Ya con la lista, una sola consulta por rol, sin reloj.
+    await screen.findByText('Mariana Ejemplo')
+    await u.click(screen.getByRole('button', { name: 'Resolver la alerta Contracargo del pago de Mariana Ejemplo' }))
     const dialogo = screen.getByRole('dialog', { name: 'Resolver «Contracargo»' })
     await u.type(within(dialogo).getByLabelText('Qué se hizo (obligatorio)'), '  Se mandó la evidencia a Openpay  ')
     await u.click(within(dialogo).getByRole('button', { name: 'Resolver' }))
@@ -88,9 +91,10 @@ describe('«Pagos en línea» (render, API simulada)', () => {
     expect(screen.queryByText(/Pago en línea en el portal/)).toBeNull()
     cleanup()
 
-    const u = userEvent.setup()
+    const u = userEvent.setup({ delay: null })
     montar('administrador')
-    const interruptor = await screen.findByRole('switch', { name: 'Pago en línea en el portal' }, { timeout: 5000 })
+    await screen.findByText('Mariana Ejemplo')
+    const interruptor = screen.getByRole('switch', { name: 'Pago en línea en el portal' })
     expect((interruptor as HTMLInputElement).checked).toBe(true)
     await u.click(interruptor)
     const dialogo = screen.getByRole('dialog', { name: 'Apagar el pago en línea en Demo Norte' })
@@ -103,7 +107,8 @@ describe('«Pagos en línea» (render, API simulada)', () => {
 
   it('muestra el cargo de Openpay completo (o «Sin cargo») y nunca datos de la tarjeta', async () => {
     montar('supervisor')
-    const tabla = await screen.findByRole('table', { name: 'Pagos en línea' }, { timeout: 5000 })
+    await screen.findByText('Mariana Ejemplo')
+    const tabla = screen.getByRole('table', { name: 'Pagos en línea' })
     const mariana = within(tabla).getAllByRole('row').find((f) => f.textContent?.includes('Mariana Ejemplo'))!
     expect(within(mariana).getByText(CARGO).textContent).toBe(CARGO)
     const jorge = within(tabla).getAllByRole('row').find((f) => f.textContent?.includes('Jorge Muestra'))!

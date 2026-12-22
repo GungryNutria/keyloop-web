@@ -90,7 +90,7 @@ function MedioYReferencia({ p }: { p: PagoPanel }) {
         {spei ? 'SPEI' : 'Tarjeta'}
       </Box>
       {spei
-        ? p.referencia && <Box component="span" sx={{ ...SEGUNDA, ...MONO, whiteSpace: 'nowrap' }}>Ref. {referenciaEnGrupos(p.referencia)}</Box>
+        ? p.referencia && <Box component="span" sx={{ ...SEGUNDA, ...MONO, fontSize: 12.5 }}>Ref. {referenciaEnGrupos(p.referencia)}</Box>
         // El cargo completo (review de #81: se busca tal cual en Openpay), no truncado como en el frame 18.
         : <Box component="span" sx={SEGUNDA}>{p.cargoId ? <>Cargo <Box component="span" sx={{ ...MONO, wordBreak: 'break-all' }}>{p.cargoId}</Box></> : 'Sin cargo'}</Box>}
     </>
@@ -102,7 +102,7 @@ function Importe({ p }: { p: PagoPanel }) {
   return (
     <>
       <Box component="span" sx={{ ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(p.totalCentavos + p.cargoServicioCentavos)}</Box>
-      {p.cargoServicioCentavos > 0 && <Box component="span" sx={{ ...SEGUNDA, ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(p.totalCentavos)} + {formatoMoneda(p.cargoServicioCentavos)} cargo</Box>}
+      {p.cargoServicioCentavos > 0 && <Box component="span" sx={{ ...SEGUNDA, ...MONO }}>{formatoMoneda(p.totalCentavos)} + {formatoMoneda(p.cargoServicioCentavos)} cargo</Box>}
     </>
   )
 }
@@ -129,7 +129,7 @@ function Alertas({ p, onResolver }: { p: PagoPanel; onResolver: (a: AlertaPago) 
           </Box>
           <Box component="span" sx={{ ...SEGUNDA, mt: 0, color: 'text.primary', lineHeight: 1.35 }}>{queHacer(a, p)}</Box>
           {esDevolucionManual(a) && (
-            <Button variant="contained" size="small" onClick={() => onResolver(a)} aria-label={`Registrar devolución del pago de ${p.titularNombre}`} sx={{ mt: 1, minHeight: { xs: 44, md: 32 } }}>
+            <Button variant="outlined" size="small" onClick={() => onResolver(a)} aria-label={`Registrar devolución del pago de ${p.titularNombre}`} sx={{ mt: 1, minHeight: { xs: 44, md: 32 }, height: 'auto', whiteSpace: 'nowrap' }}>
               Registrar devolución
             </Button>
           )}
@@ -170,7 +170,7 @@ export function ListaDePagos({ pagos, conPrivada }: { pagos: PagoPanel[]; conPri
   const [resolviendo, setResolviendo] = useState<{ alerta: AlertaPago; pago: PagoPanel } | null>(null)
   const titular = (p: PagoPanel) => (
     <>
-      <Link component={EnlaceRuta} to={`/titular/${p.titularId}`} sx={{ fontWeight: 600 }}>{p.titularNombre}</Link>
+      <Link component={EnlaceRuta} to={`/titular/${p.titularId}`} sx={{ fontWeight: 600, whiteSpace: { sm: 'nowrap' } }}>{p.titularNombre}</Link>
       {conPrivada && <Box component="span" sx={SEGUNDA}>{p.privadaNombre}</Box>}
     </>
   )
@@ -210,8 +210,9 @@ export function ListaDePagos({ pagos, conPrivada }: { pagos: PagoPanel[]; conPri
                   <TableRow key={p.id} data-alerta={conAlerta(p) || undefined} sx={conAlerta(p) ? { '& > td:first-of-type': { boxShadow: (t) => `inset 4px 0 0 ${t.palette.error.main}` } } : undefined}>
                     <TableCell sx={{ maxWidth: 170 }}><Box component="span" sx={{ whiteSpace: 'nowrap' }}>{formatoFechaHora(p.creadoEn)}</Box></TableCell>
                     <TableCell>{titular(p)}</TableCell>
-                    <TableCell><MedioYReferencia p={p} /></TableCell>
-                    <TableCell align="right"><Importe p={p} /></TableCell>
+                    {/* Frame 18: la referencia y el desglose se parten (como en el mockup) para que quepan a 1366 sin partir nombre ni botón. */}
+                    <TableCell sx={{ maxWidth: 170 }}><MedioYReferencia p={p} /></TableCell>
+                    <TableCell align="right" sx={{ maxWidth: 140 }}><Importe p={p} /></TableCell>
                     <TableCell sx={{ maxWidth: 240 }}><EstadoDelPago p={p} /></TableCell>
                     <TableCell><Ticket p={p} /></TableCell>
                     <TableCell sx={{ maxWidth: 400 }}><Alertas p={p} onResolver={(alerta) => setResolviendo({ alerta, pago: p })} /></TableCell>

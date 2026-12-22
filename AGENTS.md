@@ -18,6 +18,7 @@ Panel web SPA (Vite + React 19 + MUI 9) para cobro y control de accesos por TAG 
 - Build: `npm run build` (`tsc -b && vite build`)
 - Typecheck: `npm run typecheck` · Lint: `npm run lint`
 - Test (targeted): `npx vitest run <ruta>` · Test (full): `npm test`
+- Cobertura (local, informativa; `@vitest/coverage-v8`): `npx vitest run --coverage` (o de una ruta: `npx vitest run <ruta> --coverage --coverage.include='<glob>'`); deja el reporte en `coverage/`
 - E2E (targeted): `npx playwright test e2e/<spec>.spec.ts` (la primera vez: `npx playwright install chromium`)
 - Tipos de la API: `npm run api:tipos -- <url o archivo openapi.json>`
 

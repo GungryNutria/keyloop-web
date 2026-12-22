@@ -110,6 +110,8 @@ describe('pagosDeLaDivision (frame 06, Q1-A y Q-3 B)', () => {
     expect(pagosDeLaDivision(resto).map((p) => [p.numero, p.de])).toEqual([[2, 2]])
     expect(esPagoDeVarios(resto)).toBe(true)
     expect(esPagoDeVarios({ division: [grande.division[0]!] })).toBe(false)
+    // Frame 11: el pago que falta dice el periodo de la anualidad.
+    expect(pagosDeLaDivision(resto, { conPeriodo: true })[0]!.lineas).toEqual(['TAG 0004 2210 y 0005 1290 · anualidad dic 2026 – nov 2027'])
   })
 })
 

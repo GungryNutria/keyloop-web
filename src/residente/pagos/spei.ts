@@ -138,21 +138,24 @@ export interface PagoDeLaDivision {
 
 const lista = (xs: readonly string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`)
 
-function queLleva(renglones: readonly RenglonAPagar[]): string {
+function queLleva(renglones: readonly RenglonAPagar[], conPeriodo: boolean): string {
   const mensuales = renglones.filter((r) => r.tipo === 'mensual')
-  const anual = renglones.some((r) => r.tipo === 'anual')
+  const anualidad = renglones.find((r) => r.tipo === 'anual')
+  const anual = anualidad !== undefined
   const meses = mensuales.length > 0
     ? mesesDelConcepto({ desdeMes: mensuales.map((r) => r.desdeMes).sort()[0]!, hastaMes: mensuales.map((r) => r.hastaMes).sort().at(-1)! })
     : null
-  if (meses && anual) return `${meses} + anualidad`
-  return anual ? 'anualidad' : meses ?? ''
+  // Frame 11: el pago que falta dice qué cubre su anualidad; en la división (frame 06) basta «anualidad».
+  const queAnual = anualidad && conPeriodo ? `anualidad ${cubre(anualidad.desdeMes, anualidad.hastaMes)}` : 'anualidad'
+  if (meses && anual) return `${meses} + ${queAnual}`
+  return anual ? queAnual : meses ?? ''
 }
 
 /**
  * Los pagos en que la API dividió la selección (`division`, Q1-A). Cada uno con sus TAGs (los que llevan lo mismo, juntos) y, si va, la
  * cuota de la casa. El «de» es el número del último: la API numera siguiendo los pagos ya hechos de una división pendiente (Q-3 B).
  */
-export function pagosDeLaDivision(a: Pick<APagar, 'renglones' | 'division'>): PagoDeLaDivision[] {
+export function pagosDeLaDivision(a: Pick<APagar, 'renglones' | 'division'>, { conPeriodo = false } = {}): PagoDeLaDivision[] {
   const de = a.division.at(-1)?.numero ?? 1
   return a.division.map((g) => {
     const enEste = a.renglones.filter((r) => r.pago === g.numero)
@@ -160,7 +163,7 @@ export function pagosDeLaDivision(a: Pick<APagar, 'renglones' | 'division'>): Pa
     for (const tagId of g.tagIds) {
       const rs = deTag(enEste, tagId)
       if (rs.length === 0) continue
-      const texto = queLleva(rs)
+      const texto = queLleva(rs, conPeriodo)
       porTexto.set(texto, [...(porTexto.get(texto) ?? []), numeroDeTag(rs[0]!.numero ?? '')])
     }
     const lineas = [...porTexto].map(([texto, numeros]) => `TAG ${lista(numeros)} · ${texto}`)

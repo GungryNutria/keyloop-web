@@ -128,6 +128,9 @@ export function motivoDelPago(p: Pick<PagoPanel, 'estado' | 'motivo'>): string |
 /** La regla de la API (`CLAVE_RASTREO`): de 1 a 30 letras o números, sin espacios ni signos. */
 export const CLAVE_RASTREO = /^[A-Za-z0-9]{1,30}$/
 
+/** «8100000047» → «81 0000 0047» (frame 19: el celular completo, para marcar). Otro formato, tal cual. */
+export const celularEnGrupos = (c: string): string => (/^\d{10}$/.test(c) ? `${c.slice(0, 2)} ${c.slice(2, 6)} ${c.slice(6)}` : c)
+
 /** «0000 1234 5678 9012 3456»: la referencia en grupos de 4, como la dicta el residente al llamar. */
 export const referenciaEnGrupos = (r: string): string => r.replace(/\s+/g, '').replace(/(.{4})(?=.)/g, '$1 ')
 

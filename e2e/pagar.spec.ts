@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { CELULARES, CLABE, CONTRASENA_R, PAGO_ID, ResidenteFalso, TAGS, vistaDividida, vistaDivididaSinAnual } from './residente-falsa'
+import { CELULARES, CLABE, CONTRASENA_R, PAGO_ID, ResidenteFalso, TAGS, vistaAdelanto, vistaDividida, vistaDivididaSinAnual, vistaPorCasa } from './residente-falsa'
 
 // E2E del pago por SPEI del portal (spec 025, T-8; diseño 025, frames 01 a 14 y 17) con la API simulada (contrato de keyloop-api@2e58ee8
 // + #104), a 360 y 1366: Inicio, Pagar (mensualidad o anualidad por TAG, el cargo por servicio, la división), la referencia (CLABE, monto
@@ -145,18 +145,42 @@ for (const m of MEDIDAS) {
       expect(api.cuerposDePago.at(-1)).toEqual({ terminos: { version: '2026-12-19' }, anual: [] })
     })
 
+    test('adelantar (frame 04): al corriente, «adelanto» o la anualidad del año', async ({ page }) => {
+      api.vistaPor = vistaAdelanto
+      await page.goto('/residente/pagar')
+      await expect(page.getByRole('heading', { level: 1, name: 'Adelantar tu pago' })).toBeVisible()
+      await expect(page.getByText('Estás al corriente. Si quieres, adelanta el mes o paga el año.')).toBeVisible()
+      await expect(opcionDe(page, '0004 2210', 'Mensualidad')).toHaveAccessibleName(/dic 2026 · adelanto/)
+      await opcionDe(page, '0004 2210', 'Anualidad').check()
+      await expect(resumen(page)).toContainText('Total a transferir$3,606.00')
+      await expect(resumen(page)).toContainText('Anualidad$3,600.00TAG 0004 2210 · dic 2026 – nov 2027')
+      await revisarPantalla(page, `04-pagar-adelantar-${m.nombre}`)
+    })
+
+    test('cuota por casa (frame 05): lo que pagas fijo, sin anualidad ni promociones', async ({ page }) => {
+      api.aPagar = vistaPorCasa()
+      await page.goto('/residente/pagar')
+      await expect(page.getByText('Revisa lo que pagas. Después te damos los datos para transferir desde tu banco.')).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Lo que pagas' })).toContainText('Cuota de la casa · Casa CN-031')
+      await expect(page.getByText('En tu privada la cuota es por casa y se paga mes a mes.')).toBeVisible()
+      await expect(page.getByRole('radiogroup')).toHaveCount(0)
+      await expect(resumen(page)).toContainText('Total a transferir$606.00')
+      await expect(resumen(page)).not.toContainText('Las promociones aplican solo en caja.')
+      await revisarPantalla(page, `05-pagar-por-casa-${m.nombre}`)
+    })
+
     test('pago dividido (frames 06 y 11): «Pago 1 de 2», sin prometer cuántos serán, y después el 2 de 2 que guardó el servidor', async ({ page }) => {
       api.aPagar = vistaDividida(1)
       api.aPagarSinAnual = vistaDivididaSinAnual()
       await page.goto('/residente/pagar')
       await expect(opcionDe(page, '0002 7781', 'Mensualidad')).toHaveAccessibleName(/\$1,800\.00 dic 2026/)
-      await expect(resumen(page)).toContainText('Tu pago se divide.')
-      await expect(resumen(page)).toContainText('Cuando se aplique este pago, te damos la referencia del siguiente.')
+      await expect(resumen(page)).toContainText('Tu pago se divide en 2.')
+      await expect(resumen(page)).toContainText('Los 2 suman $46,812.00.')
+      await expect(resumen(page)).toContainText('Cuando se aplique el pago 1, te damos la referencia del 2.')
       const pagos = resumen(page).getByRole('list', { name: 'Pagos' })
       await expect(pagos).toContainText('Pago 1 de 2')
       await expect(pagos).toContainText('TAG 0002 7781 · oct y nov 2026 + anualidad')
       await expect(pagos).toContainText('Pago 2 de 2')
-      await expect(resumen(page)).not.toContainText(/\b(dos|tres) pagos\b/)
       await revisarPantalla(page, `06-pagar-dividido-${m.nombre}`)
       await casilla(page).check()
       await expect(generar(page)).toHaveText('Generar referencia del pago 1 · $25,206.00')
@@ -170,7 +194,10 @@ for (const m of MEDIDAS) {
       await page.reload()
       await expect(page.getByRole('heading', { level: 1, name: 'Pago 1 de 2 aplicado' })).toBeVisible()
       const falta = page.getByRole('region', { name: 'Falta el pago 2 de 2' })
-      await expect(falta).toContainText('TAG 0004 2210 · anualidad')
+      await expect(falta).toContainText('TAG 0004 2210 · anualidad dic 2026 – nov 2027')
+      // El TAG que se acaba de pagar ya no sale «Moroso».
+      await expect(page.locator('dl')).toContainText('Al corriente')
+      await expect(page.locator('dl')).not.toContainText('Moroso')
       await expect(falta).toContainText('$21,606.00')
       await revisarPantalla(page, `11-aplicado-pago-1-de-2-${m.nombre}`)
       await falta.getByRole('button', { name: 'Generar referencia del pago 2' }).click()

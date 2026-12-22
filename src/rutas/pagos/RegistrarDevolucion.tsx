@@ -11,7 +11,7 @@ import { Campo } from '../../componentes/Campo'
 import { formatoMoneda } from '../../lib/formato'
 import { mensajeDe } from '../configuracion/datos'
 import { useDevolucionManual } from './datos'
-import { aDevolverDe, CLAVE_RASTREO, devolucionDeAlerta, referenciaEnGrupos, type AlertaPago, type PagoPanel } from './textos'
+import { aDevolverDe, celularEnGrupos, CLAVE_RASTREO, devolucionDeAlerta, referenciaEnGrupos, type AlertaPago, type PagoPanel } from './textos'
 
 // Spec 025 (T-3; diseño 025, frame 19): «Registrar devolución» de una alerta `DEVOLUCION_MANUAL`. Da lo necesario para llamar (titular y
 // celular completo: solo supervisor y admin lo reciben) y el monto de la API; el único campo es la clave de rastreo (Q-4).
@@ -48,8 +48,8 @@ export function RegistrarDevolucion({ alerta, pago, onCerrar }: { alerta: Alerta
       <DialogTitle id="devolucion-titulo" sx={{ fontWeight: 700 }}>Registrar devolución manual</DialogTitle>
       <DialogContent sx={{ display: 'grid', gap: 3 }}>
         <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 4, rowGap: 1, fontSize: 15 }}>
-          {fila('Titular', pago.titularNombre)}
-          {fila('Celular', pago.titularCelular ? <Box component="span" sx={MONO}>{pago.titularCelular}</Box> : 'Sin celular registrado')}
+          {fila('Titular', <strong>{pago.titularNombre}</strong>)}
+          {fila('Celular', pago.titularCelular ? <Box component="span" sx={MONO}>{celularEnGrupos(pago.titularCelular)}</Box> : 'Sin celular registrado')}
           {pago.referencia && fila('Referencia', <Box component="span" sx={MONO}>{referenciaEnGrupos(pago.referencia)}</Box>)}
           {!dev && pago.recibidoCentavos !== null && fila('Llegaron', <Box component="span" sx={MONO}>{formatoMoneda(pago.recibidoCentavos)}</Box>)}
           {fila('A devolver', <Box component="strong" sx={MONO}>{cuanto}</Box>)}

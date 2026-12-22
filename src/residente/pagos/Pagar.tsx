@@ -180,16 +180,20 @@ export function ResumenDelPago({ lineas, ivaCentavos, cargoCentavos, totalCentav
   )
 }
 
-/** D-6 (frame 06): la selección pasa del tope por transferencia; qué lleva cada pago. M6: los textos no prometen cuántos pagos serán. */
+/**
+ * D-6 (frame 06): la selección pasa del tope por transferencia; qué lleva cada pago. Cuántos pagos son sale de la API (el número del último
+ * de `division`, M6): la web no lo calcula.
+ */
 function Division({ a, calculando }: { a: APagar; calculando: boolean }) {
   const pagosDe = pagosDeLaDivision(a)
   const suma = pagosDe.reduce((n, p) => n + p.importeCentavos, 0)
+  const de = a.division.at(-1)?.numero ?? pagosDe.length
   return (
     <Box sx={{ display: 'grid', gap: 2, color: calculando ? 'text.secondary' : 'text.primary' }}>
       <Box component="p" sx={{ m: 0, fontSize: 14 }}>
-        <strong>Tu pago se divide.</strong> Cada transferencia puede ser de hasta {formatoMoneda(TOPE_SPEI_POR_PAGO_CENTAVOS)} y lleva su cargo de{' '}
-        {formatoMoneda(pagosDe[0]?.cargoCentavos ?? CARGO_SERVICIO_CENTAVOS)}. Cuando se aplique este pago, te damos la referencia del siguiente.
-        {' '}Hoy suman <Monto>{formatoMoneda(suma)}</Monto>.
+        <strong>Tu pago se divide en {de}.</strong> Cada transferencia puede ser de hasta {formatoMoneda(TOPE_SPEI_POR_PAGO_CENTAVOS)} y lleva su cargo de{' '}
+        {formatoMoneda(pagosDe[0]?.cargoCentavos ?? CARGO_SERVICIO_CENTAVOS)}. Cuando se aplique el pago {pagosDe[0]?.numero ?? 1}, te damos la referencia del {(pagosDe[0]?.numero ?? 1) + 1}.
+        {' '}Los {de} suman <Monto>{formatoMoneda(suma)}</Monto>.
       </Box>
       <Box component="ul" aria-label="Pagos" sx={{ ...lista, display: 'grid', gap: 2 }}>
         {pagosDe.map((p, i) => (
@@ -309,7 +313,8 @@ function ResumenYPago({ a, seleccion, calculando, rechazada }: { a: APagar; sele
           enVuelo.current = true
           crear.mutate()
         }}
-        sx={{ minHeight: 48 }}
+        // El texto con «pago N · $X» es largo: alto libre (el tema fija la altura) para que, si se parte en xs, el ícono quede centrado.
+        sx={{ minHeight: 48, height: 'auto', py: 1.25, lineHeight: 1.3, whiteSpace: { md: 'nowrap' }, fontSize: esPagoDeVarios(a) ? 14 : undefined }}
       >
         {esPagoDeVarios(a) ? `Generar referencia del pago ${numero} · ${formatoMoneda(a.importeCentavos)}` : 'Generar referencia de pago'}
       </Button>

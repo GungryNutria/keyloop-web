@@ -338,7 +338,7 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
                   <Box sx={{ fontWeight: 600 }}>He leído y acepto el <EnlaceAvisoPrivacidad /></Box>
                   {/* Aviso simplificado (Q6): responsable, finalidad principal y la liga al integral (en la etiqueta). */}
                   <Box id="ayuda-aviso" sx={{ fontSize: 13, color: 'text.secondary', borderLeft: 3, borderColor: 'hairline', pl: 2.5, py: 0.5, mt: 1.5 }}>
-                    InnovAccess usa tu nombre, celular y pagos para darte acceso al portal y mostrarte lo que debes. El aviso completo explica tus derechos y cómo ejercerlos.
+                    InnovAccess usa tu nombre, celular y pagos para darte acceso al portal y mostrarte lo que debes.
                   </Box>
                 </Box>
               }

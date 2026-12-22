@@ -97,7 +97,7 @@ test.describe('Spec 025, T-8: SPEI en el panel', () => {
 
     const dialogo = page.getByRole('dialog', { name: 'Registrar devolución manual' })
     await expect(dialogo).toContainText('Mariana Robles Ibarra')
-    await expect(dialogo).toContainText('8100000047')
+    await expect(dialogo).toContainText('81 0000 0047')
     await expect(dialogo).toContainText('0000 1234 5678 9012 3402')
     await expect(dialogo).toContainText('A devolver$500.00')
     const clave = dialogo.getByLabel('Clave de rastreo (obligatoria)')
@@ -141,7 +141,16 @@ test.describe('Spec 025, T-8: SPEI en el panel', () => {
     await entrar(page, (api) => {
       const r = reporteF1()
       const CARGO = { dia: 1800, mtd: 6600, ytd: 6600 } as const
-      for (const p of ['dia', 'mtd', 'ytd'] as const) r.resultados[p].cargoServicio = { centavos: CARGO[p] }
+      // La fila «En línea» (solo las cuotas, frame 20) y el cargo aparte.
+      const EN = { dia: 900000, mtd: 1480000, ytd: 1480000 } as const
+      r.metodos = [...r.metodos, 'en_linea']
+      for (const p of ['dia', 'mtd', 'ytd'] as const) {
+        const t = r.resultados[p]
+        t.filas.push({ etiqueta: 'en_linea', valores: [EN[p], 0], total: EN[p] })
+        t.totalesColumna[0] = (t.totalesColumna[0] ?? 0) + EN[p]
+        t.granTotal += EN[p]
+        t.cargoServicio = { centavos: CARGO[p] }
+      }
       api.reporteCierre = r
     })
     await page.goto(`/corte/reporte?fecha=${HOY}`)
@@ -149,6 +158,8 @@ test.describe('Spec 025, T-8: SPEI en el panel', () => {
     const fila = resultados.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /Cargo por servicio en línea/ }) })
     await expect(fila.getByRole('rowheader')).toContainText('informativo · fuera del total')
     await expect(fila.getByRole('cell')).toHaveText(['—', '—', '$18.00', '—', '—', '$66.00', '—', '—', '$66.00'])
+    const enLinea = resultados.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'En línea', exact: true }) })
+    await expect(enLinea.getByRole('cell')).toHaveText(['$9,000.00', '—', '$9,000.00', '$14,800.00', '—', '$14,800.00', '$14,800.00', '—', '$14,800.00'])
     await expect(page.getByText('El cargo por servicio en línea (por cada pago SPEI) lo cobra InnovAccess: no es ingreso de la privada, no entra al total ni al corte.')).toBeVisible()
     await captura(page, '20-panel-reporte-012-1366')
   })

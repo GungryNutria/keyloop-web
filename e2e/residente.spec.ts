@@ -68,7 +68,7 @@ for (const m of MEDIDAS) {
       const tags = page.getByRole('list', { name: 'Tus TAGs' })
       await expect(tags.getByRole('listitem')).toHaveCount(4)
       await expect(tags.getByRole('listitem').nth(0)).toContainText('Moroso')
-      await expect(tags.getByRole('listitem').nth(0)).toContainText('No abre la pluma. Paga en la caja para reactivarlo.')
+      await expect(tags.getByRole('listitem').nth(0)).toContainText('No abre la pluma. Paga para reactivarlo.')
       // MOROSO dentro de plazo: "Al corriente" y "a más tardar el 25 dic" (nunca "antes del").
       await expect(tags.getByRole('listitem').nth(1)).toContainText('Al corriente')
       await expect(tags.getByRole('listitem').nth(1)).toContainText('Paga dic 2026 a más tardar el 25 dic.')

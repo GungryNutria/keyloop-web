@@ -126,6 +126,34 @@ export function vistaDivididaSinAnual(): S['APagarDto'] {
   return { ...v, renglones, subtotalCentavos: total, totalCentavos: total, importeCentavos: total + 600, division: [{ ...v.division[0]!, totalCentavos: total, importeCentavos: total + 600 }] }
 }
 
+/** Frame 04 (Q3-A): al corriente, adelanta el mes o paga el año del 0004 2210 (variante `al_corriente`, sin vencidas). */
+export function vistaAdelanto(anual: readonly string[]): S['APagarDto'] {
+  const t = TAGS[1]!
+  const enAnual = anual.includes(t.id)
+  const r = enAnual
+    ? renglon(t, 'por_vencer', '2026-12', '2027-11', 12, 'OK', null, { tipo: 'anual', opcionAnual: oferta(true, null) })
+    : renglon(t, 'por_vencer', '2026-12', '2026-12', 1, 'OK', null, { opcionAnual: oferta(false, null) })
+  const total = r.importeCentavos
+  return {
+    variante: 'al_corriente', medio: 'spei', periodo: '2026-12', renglones: [r], subtotalCentavos: total, ivaCentavos: 0, totalCentavos: total, cargoServicioCentavos: CARGO,
+    importeCentavos: total + CARGO, pagoEnCurso: null,
+    division: [{ numero: 1, tagIds: [t.id], anual: [...anual], cuotaCasa: false, totalCentavos: total, cargoServicioCentavos: CARGO, importeCentavos: total + CARGO }],
+  }
+}
+
+/** Frame 05: privada que cobra por casa. Un renglón `cuota_unidad`, sin oferta de anualidad. */
+export function vistaPorCasa(): S['APagarDto'] {
+  const r: Renglon = {
+    tipo: 'cuota_unidad', situacion: 'por_vencer', estadoCobranza: 'OK', tagId: null, numero: null, unidad: 'CN-031', desdeMes: '2026-12', hastaMes: '2026-12', meses: 1,
+    precioUnitarioCentavos: 60000, importeCentavos: 60000, fechaLimite: '2026-12-25', pago: 1, opcionAnual: null,
+  }
+  return {
+    variante: 'por_vencer', medio: 'spei', periodo: '2026-12', renglones: [r], subtotalCentavos: 60000, ivaCentavos: 0, totalCentavos: 60000, cargoServicioCentavos: CARGO,
+    importeCentavos: 60600, pagoEnCurso: null,
+    division: [{ numero: 1, tagIds: [], anual: [], cuotaCasa: true, totalCentavos: 60000, cargoServicioCentavos: CARGO, importeCentavos: 60600 }],
+  }
+}
+
 export const A_PAGAR: S['APagarDto'] = vistaPara([])
 
 /** Spec 025: el pago SPEI de la API simulada (CLABE de InnovAccess, referencia y convenio de BBVA de ejemplo). */
@@ -174,6 +202,8 @@ export class ResidenteFalso {
   aPagar: S['APagarDto'] | [number, string, string] | null = null
   /** Si se pide con alguna anualidad, la vista previa responde este error (p. ej. 422 `ANUALIDAD_NO_DISPONIBLE`). */
   rechazarAnual: [number, string, string] | null = null
+  /** Otra vista por selección en lugar de `vistaPara` (p. ej. `vistaAdelanto`). */
+  vistaPor: ((anual: readonly string[]) => S['APagarDto']) | null = null
   /** La respuesta a `?sinAnual=true` cuando `aPagar` es fija (por omisión, `vistaPara([])`). */
   aPagarSinAnual: S['APagarDto'] | null = null
   /** Si hay una referencia abierta (tras el POST, hasta cancelarla o que cambie de estado). */
@@ -182,6 +212,8 @@ export class ResidenteFalso {
   selecciones: (string[] | null)[] = []
   /** El cuerpo de cada `POST /residente/pagos`. */
   cuerposDePago: unknown[] = []
+  /** Los TAGs de un pago que ya se vio `aplicado`: Inicio los da al corriente, como la API tras aplicarlo. */
+  pagados = new Set<string>()
   /** Lo que creó el último POST: importe, división y conceptos. */
   private creado: { vista: S['APagarDto']; anual: string[] } | null = null
   /**
@@ -331,7 +363,10 @@ export class ResidenteFalso {
     if (!this.titularActivo) return error(409, 'ELEGIR_TITULAR', 'Elige qué titular quieres ver.')
     const t = this.titularesDe(this.sesion).find((x) => x.id === this.titularActivo)!
 
-    if (metodo === 'GET' && ruta === '/inicio') return json(200, { nombre: t.nombre, privada: { nombre: t.privada.nombre, tieneLogo: false, pagosEnLinea: this.pagosEnLinea }, faltantes: [], tags: TAGS } satisfies S['InicioDto'])
+    if (metodo === 'GET' && ruta === '/inicio') {
+      const tags = TAGS.map((x) => (this.pagados.has(x.id) ? { ...x, estadoCobranza: 'OK' as const, suspension: null, suspendeEl: null } : x))
+      return json(200, { nombre: t.nombre, privada: { nombre: t.privada.nombre, tieneLogo: false, pagosEnLinea: this.pagosEnLinea }, faltantes: [], tags } satisfies S['InicioDto'])
+    }
     if (metodo === 'GET' && ruta === '/adeudo') {
       if (this.fallarAdeudo) {
         this.fallarAdeudo = false
@@ -413,7 +448,7 @@ export class ResidenteFalso {
           pagoEnCurso: { id: p.id, medio: p.medio, totalCentavos: p.totalCentavos, cargoServicioCentavos: p.cargoServicioCentavos, importeCentavos: p.importeCentavos, expiraEn: p.expiraEn } })
       }
       if (anual !== null && anual.length === 0 && !url.searchParams.has('anual') && this.aPagarSinAnual) return json(200, this.aPagarSinAnual)
-      return json(200, (anual !== null && anual.length === 0 && this.aPagar ? null : this.aPagar) ?? vistaPara(anual ?? []))
+      return json(200, (anual !== null && anual.length === 0 && this.aPagar ? null : this.aPagar) ?? (this.vistaPor ?? vistaPara)(anual ?? []))
     }
     if (metodo === 'POST' && ruta === '/pagos') {
       this.llavesDePago.push(req.headers()['idempotency-key'])
@@ -445,7 +480,9 @@ export class ResidenteFalso {
       if (pagoId !== PAGO_ID) return error(404, 'NO_ENCONTRADO', 'No se encontró lo que buscas.')
       const estado = this.estadosDelPago.length > 1 ? this.estadosDelPago.shift()! : this.estadosDelPago[0]!
       if (estado !== 'pendiente' && estado !== 'creando') this.enCurso = false
-      return json(200, pago(estado))
+      const p = pago(estado)
+      if (estado === 'aplicado') for (const c of p.conceptos) if (c.tagId) this.pagados.add(c.tagId)
+      return json(200, p)
     }
     return error(404, 'NO_ENCONTRADO', `Ruta simulada sin respuesta: ${metodo} ${ruta}`)
   }
