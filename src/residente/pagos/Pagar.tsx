@@ -216,7 +216,11 @@ function Division({ a, calculando }: { a: APagar; calculando: boolean }) {
 }
 
 /** «Resumen y pago» (D-3, D-6 y D-16): el resumen o la división, promociones, cómo pagas, la casilla de T&C y «Generar referencia». */
-function ResumenYPago({ a, seleccion, calculando }: { a: APagar; seleccion: readonly string[] | null; calculando: boolean }) {
+/**
+ * `rechazada`: la vista previa de la selección actual falló (p. ej. 422 de la anualidad) y a la vista queda la última que sí calculó. El
+ * POST mandaría la selección nueva por un total que nunca se mostró (LFPC 7 Bis), así que no se puede generar la referencia.
+ */
+function ResumenYPago({ a, seleccion, calculando, rechazada }: { a: APagar; seleccion: readonly string[] | null; calculando: boolean; rechazada: boolean }) {
   const navegar = useNavigate()
   const clientes = useQueryClient()
   // La casilla llega desmarcada y no se recuerda entre intentos (023 Q7).
@@ -296,7 +300,7 @@ function ResumenYPago({ a, seleccion, calculando }: { a: APagar; seleccion: read
         variant="contained"
         size="large"
         fullWidth
-        disabled={!acepta || bloqueado || calculando}
+        disabled={!acepta || bloqueado || calculando || rechazada}
         loading={crear.isPending}
         loadingPosition="start"
         startIcon={<AccountBalanceIcon />}
@@ -379,7 +383,7 @@ export function Pagar() {
   return conMarco(
     <>
       {rechazo && <Alerta tipo="info" titulo={rechazo.tipo === 'bloqueo' ? rechazo.titulo : rechazo.texto}>{rechazo.tipo === 'bloqueo' ? rechazo.texto : 'Revisa tu elección y reintenta.'}</Alerta>}
-      {dosColumnas(bajoMd, izquierda, <ResumenYPago a={a} seleccion={seleccion} calculando={calculando} />)}
+      {dosColumnas(bajoMd, izquierda, <ResumenYPago a={a} seleccion={seleccion} calculando={calculando} rechazada={rechazo !== null} />)}
     </>,
   )
 }

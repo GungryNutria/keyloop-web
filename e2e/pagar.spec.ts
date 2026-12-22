@@ -239,6 +239,23 @@ for (const m of MEDIDAS) {
       await expect(page.getByText(/clave de rastreo MBAN01002612230012345678/)).toBeVisible()
     })
 
+    test('M1: si falla la vista previa de la selección actual, no se puede generar la referencia (la vista ya no corresponde al POST)', async ({ page }) => {
+      api.rechazarAnual = [422, 'ANUALIDAD_NO_DISPONIBLE', 'La anualidad en línea no está disponible para este TAG.']
+      await page.goto('/residente/pagar')
+      await expect(resumen(page)).toContainText('Total a transferir$1,206.00')
+      await casilla(page).check()
+      await expect(generar(page)).toBeEnabled()
+      await opcionDe(page, '0004 2210', 'Anualidad').check()
+      // Se queda a la vista la última que sí calculó, con el porqué, y el botón deshabilitado: nunca se manda la selección rechazada.
+      await expect(page.getByText('La anualidad en línea no está disponible para este TAG.').first()).toBeVisible({ timeout: 15_000 })
+      await expect(resumen(page)).toContainText('Total a transferir$1,206.00')
+      await expect(generar(page)).toBeDisabled()
+      expect(api.cuerposDePago).toEqual([])
+      // Al volver a una selección válida, se puede otra vez.
+      await opcionDe(page, '0004 2210', 'Mensualidad').check()
+      await expect(generar(page)).toBeEnabled()
+    })
+
     test('409 TERMINOS_DESACTUALIZADOS al generar: lo dice, ofrece recargar y no crea la referencia', async ({ page }) => {
       api.terminosVigentes = '2027-01-01'
       await page.goto('/residente/pagar')

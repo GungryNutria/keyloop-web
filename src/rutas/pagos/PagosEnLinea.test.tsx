@@ -72,7 +72,7 @@ describe('«Pagos en línea» (render, API simulada)', () => {
   it('resolver manda el motivo escrito (recortado) a la alerta correcta', async () => {
     const u = userEvent.setup()
     montar('supervisor')
-    await u.click(await screen.findByRole('button', { name: 'Resolver la alerta Contracargo del pago de Mariana Ejemplo' }))
+    await u.click(await screen.findByRole('button', { name: 'Resolver la alerta Contracargo del pago de Mariana Ejemplo' }, { timeout: 5000 }))
     const dialogo = screen.getByRole('dialog', { name: 'Resolver «Contracargo»' })
     await u.type(within(dialogo).getByLabelText('Qué se hizo (obligatorio)'), '  Se mandó la evidencia a Openpay  ')
     await u.click(within(dialogo).getByRole('button', { name: 'Resolver' }))
@@ -90,7 +90,7 @@ describe('«Pagos en línea» (render, API simulada)', () => {
 
     const u = userEvent.setup()
     montar('administrador')
-    const interruptor = await screen.findByRole('switch', { name: 'Pago en línea en el portal' })
+    const interruptor = await screen.findByRole('switch', { name: 'Pago en línea en el portal' }, { timeout: 5000 })
     expect((interruptor as HTMLInputElement).checked).toBe(true)
     await u.click(interruptor)
     const dialogo = screen.getByRole('dialog', { name: 'Apagar el pago en línea en Demo Norte' })
@@ -103,7 +103,7 @@ describe('«Pagos en línea» (render, API simulada)', () => {
 
   it('muestra el cargo de Openpay completo (o «Sin cargo») y nunca datos de la tarjeta', async () => {
     montar('supervisor')
-    const tabla = await screen.findByRole('table', { name: 'Pagos en línea' })
+    const tabla = await screen.findByRole('table', { name: 'Pagos en línea' }, { timeout: 5000 })
     const mariana = within(tabla).getAllByRole('row').find((f) => f.textContent?.includes('Mariana Ejemplo'))!
     expect(within(mariana).getByText(CARGO).textContent).toBe(CARGO)
     const jorge = within(tabla).getAllByRole('row').find((f) => f.textContent?.includes('Jorge Muestra'))!

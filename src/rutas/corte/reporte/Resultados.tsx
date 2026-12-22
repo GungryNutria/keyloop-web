@@ -126,7 +126,7 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
           </tbody>
         </Box>
       </Desplazable>
-      {conCargo && <Nota>El cargo por servicio en línea ($6.00 por pago SPEI) lo cobra InnovAccess: no es ingreso de la privada, no entra al total ni al corte.</Nota>}
+      {conCargo && <Nota>El cargo por servicio en línea (por cada pago SPEI) lo cobra InnovAccess: no es ingreso de la privada, no entra al total ni al corte.</Nota>}
       <Nota>{notaDeResultados(conReembolsos, reporte.metodos.includes('en_linea'), PERIODOS.some((p) => reporte.resultados[p].reembolsos?.porMetodo.some((x) => x.metodo === 'en_linea')))}</Nota>
     </Panel>
   )

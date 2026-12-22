@@ -172,6 +172,8 @@ export class ResidenteFalso {
    * sus 422. Con un pago abierto (`enCurso`) la API manda `pagoEnCurso` y nada que elegir.
    */
   aPagar: S['APagarDto'] | [number, string, string] | null = null
+  /** Si se pide con alguna anualidad, la vista previa responde este error (p. ej. 422 `ANUALIDAD_NO_DISPONIBLE`). */
+  rechazarAnual: [number, string, string] | null = null
   /** La respuesta a `?sinAnual=true` cuando `aPagar` es fija (por omisión, `vistaPara([])`). */
   aPagarSinAnual: S['APagarDto'] | null = null
   /** Si hay una referencia abierta (tras el POST, hasta cancelarla o que cambie de estado). */
@@ -403,6 +405,7 @@ export class ResidenteFalso {
       const anual = url.searchParams.get('sinAnual') === 'true' ? [] : url.searchParams.has('anual') ? lista(url.searchParams.getAll('anual')) : null
       this.selecciones.push(anual)
       if (Array.isArray(this.aPagar)) return error(...this.aPagar)
+      if (this.rechazarAnual && anual && anual.length > 0) return error(...this.rechazarAnual)
       if (this.enCurso) {
         const p = pago('pendiente')
         const v = vistaPara([])

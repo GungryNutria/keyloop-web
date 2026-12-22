@@ -178,8 +178,9 @@ describe('el aplicado y la devolución (frames 10, 11 y 14)', () => {
       { tipo: 'mensual', tagId: 't2', numero: '00042210', hastaMes: '2026-12' },
     ])).toEqual([['nov 2027', ['0002 7781']], ['dic 2026', ['0004 2210']]])
   })
-  it('el celular enmascarado (frame 14); otro formato, tal cual', () => {
+  it('el celular enmascarado (frame 14); otro formato, enmascarado entero (falla cerrado)', () => {
     expect(celularEnmascarado('8100000031')).toBe('81 •••• ••31')
-    expect(celularEnmascarado('+52 81')).toBe('+52 81')
+    expect(celularEnmascarado('+52 8100000031')).toBe('+•• ••••••••••')
+    expect(celularEnmascarado('810000003')).not.toMatch(/\d/)
   })
 })

@@ -195,9 +195,12 @@ export const vencimientoCorto = (instante: string): string => vencimiento(instan
 /** El bloque «¿Tu banco es BBVA?» (Q-2): solo si la API manda el convenio. */
 export const esBbva = (spei: Pick<NonNullable<PagoEnLinea['spei']>, 'convenio'>): spei is { convenio: string } => Boolean(spei.convenio)
 
-/** «8100000031» → «81 •••• ••31» (frame 14): el celular al que llamará la oficina, sin mostrarlo completo. */
+/**
+ * «8100000031» → «81 •••• ••31» (frame 14): el celular al que llamará la oficina, sin mostrarlo completo. Falla cerrado: otro formato se
+ * enmascara entero (nunca se devuelve tal cual).
+ */
 export function celularEnmascarado(celular: string): string {
-  return /^\d{10}$/.test(celular) ? `${celular.slice(0, 2)} •••• ••${celular.slice(8)}` : celular
+  return /^\d{10}$/.test(celular) ? `${celular.slice(0, 2)} •••• ••${celular.slice(8)}` : celular.replace(/[0-9A-Za-z]/g, '•')
 }
 
 /** Qué paga, en el resumen de la referencia (frame 07): las cuotas sin desglose de montos (el pago trae el total congelado). */

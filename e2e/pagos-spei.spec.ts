@@ -149,7 +149,7 @@ test.describe('Spec 025, T-8: SPEI en el panel', () => {
     const fila = resultados.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /Cargo por servicio en línea/ }) })
     await expect(fila.getByRole('rowheader')).toContainText('informativo · fuera del total')
     await expect(fila.getByRole('cell')).toHaveText(['—', '—', '$18.00', '—', '—', '$66.00', '—', '—', '$66.00'])
-    await expect(page.getByText('El cargo por servicio en línea ($6.00 por pago SPEI) lo cobra InnovAccess: no es ingreso de la privada, no entra al total ni al corte.')).toBeVisible()
+    await expect(page.getByText('El cargo por servicio en línea (por cada pago SPEI) lo cobra InnovAccess: no es ingreso de la privada, no entra al total ni al corte.')).toBeVisible()
     await captura(page, '20-panel-reporte-012-1366')
   })
 })
