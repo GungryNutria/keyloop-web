@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   avisoDeResolucion, ayudaDeMetodo, cobrosQueReciben, cobrosRetenidos, cuerpoDeAprobar, decisionDeReembolso, decisionInicial, errorDeParte, erroresDeDecision, hayErrores, mesesNoUsados,
   metodoPorOmision, montosDeDecision, MOTIVO_RETENIDO, razonNoSuspende, rangoSinConteo, resumenDeReembolso, textoDeAprobacion, textoDeAprobar, textoDeReembolsosDelDia, textoReanudar,
-  textoSolicitar, tituloDeRetenido, topeExacto, ultimoMesEnLinea, type MetodoDePago, type RenglonSugerido, type SugeridoPartido, type Trozo,
+  textoDeReactivacion, textoNacenSuspendidos, textoSolicitar, tituloDeRetenido, topeExacto, ultimoMesEnLinea, type MetodoDePago, type RenglonSugerido, type SugeridoPartido, type Trozo,
 } from './suspension'
 
 // Spec 019 (diseño rev. 2, UX-2, UX-4, UX-6 y UX-7). Hoy, 20 dic 2026; periodo en curso dic 2026.
@@ -252,4 +252,43 @@ describe('textoDeAprobacion (Reembolsos del día)', () => {
     expect(textoDeAprobacion('Luis Medina', [1, 2, 3])).toBe('Aprobó Luis Medina · tickets 1, 2 y 3')
     expect(textoDeAprobacion('Luis Medina', [])).toBe('Aprobó Luis Medina')
   })
+})
+
+// Spec 027: la suspensión automática (sin pagos registrados).
+describe('textoNacenSuspendidos (vista previa, `tagsNacenSuspendidos`)', () => {
+  it.each([
+    [[], null],
+    [['10000005'], 'El TAG 10000005 queda suspendido hasta que se le cobre un mes.'],
+    [[''], 'El TAG nuevo queda suspendido hasta que se le cobre un mes.'],
+    [['10000005', '10000006'], 'Los TAGs 10000005 y 10000006 quedan suspendidos hasta que se les cobre un mes.'],
+    [['10000005', '10000006', '10000007'], 'Los TAGs 10000005, 10000006 y 10000007 quedan suspendidos hasta que se les cobre un mes.'],
+    [['10000005', ''], 'Los 2 TAGs nuevos quedan suspendidos hasta que se les cobre un mes.'],
+  ])('%j → %s', (numeros, texto) => expect(textoNacenSuspendidos(numeros)).toBe(texto))
+
+  it('nunca dice el literal prohibido por VERIFICAR_ESTADOS', () => {
+    for (const n of [['1'], [''], ['1', '2']]) expect(textoNacenSuspendidos(n)).not.toMatch(/Nace suspendido/)
+  })
+})
+
+describe('textoDeReactivacion (422 con `detalles.automatica`, P1)', () => {
+  const numeroDe = (id: string) => ({ tm1: '10000001' } as Record<string, string>)[id]
+  it('TAG (no llega a H o se lo salta): el cobro debe incluir el mes en curso', () => {
+    expect(textoDeReactivacion({ codigo: 'TAG_SUSPENDIDO', detalles: { tagId: 'tm1', automatica: true, periodo: H } }, numeroDe))
+      .toBe('El TAG 10000001 sigue suspendido por no tener pagos. Para reactivarlo, el cobro debe incluir dic 2026.')
+  })
+  it('casa: la cuota debe incluir el mes en curso', () => {
+    expect(textoDeReactivacion({ codigo: 'CASA_SUSPENDIDA', detalles: { unidadId: 'u1', automatica: true, periodo: H } }, numeroDe))
+      .toBe('La casa sigue suspendida por no tener pagos. Para reactivarla, la cuota debe incluir dic 2026.')
+  })
+  it('sin el número del TAG, igual se entiende', () => {
+    expect(textoDeReactivacion({ codigo: 'TAG_SUSPENDIDO', detalles: { tagId: 'otro', automatica: true, periodo: H } }, numeroDe))
+      .toBe('El TAG sigue suspendido por no tener pagos. Para reactivarlo, el cobro debe incluir dic 2026.')
+  })
+  it.each([
+    // Reponer un TAG automático (09de170): `automatica` sin `periodo`; su mensaje de la API ya dice «cóbralo primero».
+    [{ codigo: 'TAG_SUSPENDIDO', detalles: { tagId: 'tm1', automatica: true } }],
+    [{ codigo: 'TAG_SUSPENDIDO', detalles: { tagId: 'tm1' } }],
+    [{ codigo: 'CASA_SUSPENDIDA' }],
+    [{ codigo: 'TOTAL_CAMBIO', detalles: { automatica: true } }],
+  ])('la suspensión manual y los demás errores salen con el mensaje de la API: %j', (e) => expect(textoDeReactivacion(e, numeroDe)).toBeNull())
 })

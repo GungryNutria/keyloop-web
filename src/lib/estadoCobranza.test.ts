@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { etiquetaDeCobranza, suspendidoVigente, textoDeCobranza } from './estadoCobranza'
+import { etiquetaDeCobranza, SUSPENDIDO_AUTOMATICO, suspendidoVigente, suspensionAutomatica, textoDeCobranza } from './estadoCobranza'
 
 describe('etiquetaDeCobranza (spec 017, UX-W2-1; spec 019, UX-1)', () => {
   it.each([
@@ -40,5 +40,25 @@ describe('etiquetaDeCobranza (spec 017, UX-W2-1; spec 019, UX-1)', () => {
   it('ningún texto es un código de la API', () => {
     const textos = (['OK', 'AVISAR', 'MOROSO', 'SUSPENDER', 'SIN_PAGO'] as const).flatMap((e) => [null, 'SUSPENDIDO', 'MOROSO'].map((s) => textoDeCobranza(e, s as never)))
     for (const t of textos) expect(t).not.toMatch(/^(OK|AVISAR|MOROSO|SUSPENDER|SIN[ _]PAGO)$/)
+  })
+})
+
+describe('suspensión automática (spec 027)', () => {
+  const auto = { desde: '2026-12', vigente: true, adeudoPrevio: null, automatica: true }
+  it('la ficha del panel la nombra; las demás vistas siguen con "Suspendido desde"', () => {
+    expect(suspendidoVigente(auto, true)).toEqual({ desde: '2026-12', automatica: true })
+    expect(suspendidoVigente(auto)).toEqual({ desde: '2026-12' })
+    expect(textoDeCobranza('SIN_PAGO', null, suspendidoVigente(auto, true))).toBe(SUSPENDIDO_AUTOMATICO)
+    expect(textoDeCobranza('SIN_PAGO', null, suspendidoVigente(auto))).toBe('Suspendido desde dic 2026')
+    expect(etiquetaDeCobranza('SIN_PAGO', null, suspendidoVigente(auto, true)).clave).toBe('suspendido')
+  })
+  it('la manual no cambia con `conAutomatica`', () => {
+    expect(textoDeCobranza('OK', null, suspendidoVigente({ ...auto, automatica: false }, true))).toBe('Suspendido desde dic 2026')
+  })
+  it('solo cuenta la vigente', () => {
+    expect(suspensionAutomatica(auto)).toBe(true)
+    expect(suspensionAutomatica({ ...auto, vigente: false })).toBe(false)
+    expect(suspensionAutomatica({ ...auto, automatica: false })).toBe(false)
+    expect(suspensionAutomatica(null)).toBe(false)
   })
 })
