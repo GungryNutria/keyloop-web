@@ -65,9 +65,9 @@ describe('frase del TAG por estado', () => {
     expect(fraseDelTag({ ...tag, estadoCobranza: 'AVISAR', pagadoHasta: null })).toBe('Abre la pluma.')
   })
   it('suspendido vigente manda sobre el enum; uno futuro no', () => {
-    expect(fraseDelTag({ ...tag, estadoCobranza: 'SUSPENDER', suspendido: { desde: '2026-10', vigente: true, adeudoPrevio: null, automatica: false } }))
+    expect(fraseDelTag({ ...tag, estadoCobranza: 'SUSPENDER', suspendido: { desde: '2026-10', vigente: true, adeudoPrevio: null } }))
       .toBe('No abre la pluma ni genera cobro mientras esté suspendido.')
-    expect(fraseDelTag({ ...tag, suspendido: { desde: '2027-01', vigente: false, adeudoPrevio: null, automatica: false } })).toBe('Abre la pluma. Pagado hasta abr 2027.')
+    expect(fraseDelTag({ ...tag, suspendido: { desde: '2027-01', vigente: false, adeudoPrevio: null } })).toBe('Abre la pluma. Pagado hasta abr 2027.')
   })
   it('pendiente de activar no abre, aunque esté al corriente', () => {
     expect(fraseDelTag({ ...tag, estadoAdmin: 'pendiente_activar' })).toBe('Aún no abre la pluma. Acércate a la caja.')

@@ -6,7 +6,7 @@ import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import Typography from '@mui/material/Typography'
 import { useState } from 'react'
-import { suspendidoVigente, suspensionAutomatica } from '../../lib/estadoCobranza'
+import { suspendidoVigente } from '../../lib/estadoCobranza'
 import { razonNoSuspende } from '../../lib/suspension'
 import type { TagVista } from './datos'
 import { atributoSolicitar } from './DialogosSuspension'
@@ -22,8 +22,6 @@ export interface Manejadores {
   onReponer: (t: TagVista) => void
   onSolicitar: (t: TagVista) => void
   onReanudar: (t: TagVista) => void
-  /** Spec 027 (P1): la suspensión automática se quita cobrando el mes en curso; lleva al cobro del titular (cualquier rol). */
-  onCobrarParaReactivar: (t: TagVista) => void
   onCancelar: (t: TagVista) => void
 }
 
@@ -33,7 +31,6 @@ function ranuras(t: TagVista, supervisa: boolean, pendiente: boolean, periodoEnC
   const suspendido = !!suspendidoVigente(t.suspendido)
   const segunda = !activo || t.sinCobro ? null
     : t.cubiertoPorCasa ? { tipo: 'texto' as const, texto: 'Con la casa' }
-    : suspensionAutomatica(t.suspendido) ? { tipo: 'reactivar' as const }
     : suspendido ? (supervisa ? { tipo: 'reanudar' as const } : { tipo: 'texto' as const, texto: 'Lo reanuda un supervisor' })
     : { tipo: 'solicitar' as const, razon: razonNoSuspende(t, periodoEnCurso, pendiente) }
   return { reponer: activo && !t.sinCobro && !suspendido, segunda, menu: supervisa && activo }
@@ -71,8 +68,7 @@ function Solicitar({ t, razon, tarjeta, onSolicitar }: { t: TagVista; razon: Ret
 
 /**
  * Acciones de un TAG en la tabla (UX-2): 3 ranuras fijas de 78 · 164 · 30 px, para que las columnas no bailen entre filas. 1: Reponer;
- * 2: Solicitar suspensión, Reanudar (supervisor), "Lo reanuda un supervisor" (cajero), "Cobrar para reactivar" (suspensión automática,
- * spec 027, todos los roles) o "Con la casa"; 3: ⋮ con "Cancelar TAG".
+ * 2: Solicitar suspensión, Reanudar (supervisor), "Lo reanuda un supervisor" (cajero) o "Con la casa"; 3: ⋮ con "Cancelar TAG".
  */
 export function AccionesDelTagEnTabla({ t, supervisa, pendiente, periodoEnCurso, m }: { t: TagVista; supervisa: boolean; pendiente: boolean; periodoEnCurso: string; m: Manejadores }) {
   const r = ranuras(t, supervisa, pendiente, periodoEnCurso)
@@ -83,7 +79,6 @@ export function AccionesDelTagEnTabla({ t, supervisa, pendiente, periodoEnCurso,
       <Box sx={{ minWidth: 0 }}>
         {s?.tipo === 'texto' && <Typography component="span" sx={{ ...NOTA, fontSize: 13, px: 1 }}>{s.texto}</Typography>}
         {s?.tipo === 'reanudar' && <Button variant="text" size="small" aria-label={`Reanudar el TAG ${t.numero}`} onClick={() => m.onReanudar(t)} sx={{ px: 1 }}>Reanudar</Button>}
-        {s?.tipo === 'reactivar' && <Button variant="text" size="small" aria-label={`Cobrar para reactivar el TAG ${t.numero}`} onClick={() => m.onCobrarParaReactivar(t)} sx={{ px: 1, whiteSpace: 'nowrap' }}>Cobrar para reactivar</Button>}
         {s?.tipo === 'solicitar' && <Solicitar t={t} razon={s.razon} tarjeta={false} onSolicitar={() => m.onSolicitar(t)} />}
       </Box>
       <Box>{r.menu && <MenuDelTag t={t} tarjeta={false} onCancelar={() => m.onCancelar(t)} />}</Box>
@@ -98,7 +93,6 @@ export function AccionesDelTagEnTarjeta({ t, supervisa, pendiente, periodoEnCurs
   const principal = r.reponer
     ? <Button variant="outlined" fullWidth aria-label={`Reponer el TAG ${t.numero}`} onClick={() => m.onReponer(t)} sx={{ minHeight: 44 }}>Reponer</Button>
     : s?.tipo === 'reanudar' ? <Button variant="outlined" fullWidth aria-label={`Reanudar el TAG ${t.numero}`} onClick={() => m.onReanudar(t)} sx={{ minHeight: 44 }}>Reanudar</Button>
-    : s?.tipo === 'reactivar' ? <Button variant="outlined" fullWidth aria-label={`Cobrar para reactivar el TAG ${t.numero}`} onClick={() => m.onCobrarParaReactivar(t)} sx={{ minHeight: 44 }}>Cobrar para reactivar</Button>
     : null
   if (!principal && !r.menu && !s) return null
   return (
