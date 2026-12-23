@@ -30,7 +30,7 @@ vi.mock('../../api/cliente', async (original) => {
   return { ...m, api: m.crearCliente('http://localhost', falsa as typeof fetch) }
 })
 
-async function abrir() {
+async function montar() {
   const clientes = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={clientes}>
@@ -41,7 +41,13 @@ async function abrir() {
       </ThemeProvider>
     </QueryClientProvider>,
   )
-  await userEvent.click(await screen.findByRole('button', { name: 'Restablecer contraseña de caja.norte' }))
+  const restablecer = await screen.findByRole('button', { name: 'Restablecer contraseña de caja.norte' })
+  return { clientes, restablecer }
+}
+
+async function abrir() {
+  const { clientes, restablecer } = await montar()
+  await userEvent.click(restablecer)
   return { clientes, dialogo: within(screen.getByRole('dialog', { name: 'Restablecer contraseña' })) }
 }
 type Dialogo = Awaited<ReturnType<typeof abrir>>['dialogo']
@@ -104,7 +110,7 @@ describe('Restablecer contraseña de otro usuario', () => {
   })
 
   it.each([
-    ['9 caracteres', '123456789', '123456789', 'Faltan caracteres: mínimo 10.', 'Contraseña nueva'],
+    ['11 caracteres', '12345678901', '12345678901', 'Faltan caracteres: mínimo 12.', 'Contraseña nueva'],
     ['más de 200', 'a'.repeat(201), 'a'.repeat(201), 'Usa 200 caracteres o menos.', 'Contraseña nueva'],
     ['no coinciden', NUEVA, `${NUEVA}x`, 'Las contraseñas no coinciden.', 'Confirmar contraseña nueva'],
   ])('%s: no llama a la API y enfoca el campo', async (_, nueva, confirmar, mensaje, campo) => {
@@ -116,10 +122,10 @@ describe('Restablecer contraseña de otro usuario', () => {
     expect(cambios).toEqual([])
   })
 
-  it('acepta justo 10 caracteres', async () => {
+  it('acepta justo 12 caracteres', async () => {
     responder = () => json(200, CAJERA)
     const { dialogo } = await abrir()
-    llenar(dialogo, '1234567890')
+    llenar(dialogo, '123456789012')
     await guardar(dialogo)
     await cerrado()
     expect(cambios).toHaveLength(1)
@@ -157,7 +163,7 @@ describe('Restablecer contraseña de otro usuario', () => {
     llenar(dialogo, 'corta')
     await guardar(dialogo)
     await waitFor(() => expect(dialogo.queryByText('No se encontró lo que buscas.')).toBeNull())
-    expect(dialogo.getByText('Faltan caracteres: mínimo 10.')).toBeTruthy()
+    expect(dialogo.getByText('Faltan caracteres: mínimo 12.')).toBeTruthy()
     expect(cambios).toHaveLength(1)
   })
 
@@ -182,5 +188,26 @@ describe('Restablecer contraseña de otro usuario', () => {
     await userEvent.click(dialogo.getByRole('button', { name: 'Cancelar' }))
     await cerrado()
     expect(cambios).toEqual([])
+  })
+})
+
+describe('Alta de usuario', () => {
+  it('la contraseña inicial lleva 12 caracteres: con 11 avisa y no deja crear; con 12 la manda', async () => {
+    responder = () => json(201, CAJERA)
+    await montar()
+    fireEvent.change(screen.getByLabelText('Usuario'), { target: { value: 'caja.nueva' } })
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Caja Nueva' } })
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Demo Norte' }))
+    const campo = screen.getByLabelText('Contraseña inicial (mínimo 12 caracteres)')
+    const crear = screen.getByRole<HTMLButtonElement>('button', { name: 'Crear usuario' })
+
+    fireEvent.change(campo, { target: { value: 'x'.repeat(11) } })
+    expect(screen.getByText('Faltan caracteres: mínimo 12.')).toBeTruthy()
+    expect(crear.disabled).toBe(true)
+
+    fireEvent.change(campo, { target: { value: 'x'.repeat(12) } })
+    expect(screen.queryByText('Faltan caracteres: mínimo 12.')).toBeNull()
+    await userEvent.click(crear)
+    await waitFor(() => expect(cambios).toEqual([{ ruta: 'POST /api/v1/usuarios', cuerpo: { usuario: 'caja.nueva', nombre: 'Caja Nueva', rol: 'cajero', contrasena: 'x'.repeat(12), privadaIds: [PRIVADA.id] } }]))
   })
 })
