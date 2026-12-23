@@ -46,8 +46,11 @@ export const TICKETS: S['TicketResidenteDto'][] = Array.from({ length: 23 }, (_,
   folio: 1342 - i * 7,
   estado: i === 3 ? 'anulado' : 'vigente',
   fecha: new Date(Date.UTC(2026, 10, 15 - (i % 15), 17, 30) - Math.floor(i / 15) * 30 * 86_400_000).toISOString(),
-  metodo: METODOS[i % 3]!,
+  // Spec 025 (frame 17): el primero es un pago SPEI, con su cargo por servicio aparte.
+  metodo: i === 0 ? 'en_linea' : METODOS[i % 3]!,
+  medio: i === 0 ? 'spei' : null,
   totalCentavos: i === 1 ? 330000 : 30000,
+  cargoServicioCentavos: i === 0 ? 600 : 0,
 }))
 
 const VEHICULOS: S['VehiculoResidenteDto'][] = [
@@ -59,26 +62,108 @@ const VEHICULOS: S['VehiculoResidenteDto'][] = [
 const PDF = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF'
 
 /**
- * Spec 020 F2 (T-2b): la vista previa del Pagar, como el frame 02. El 0002 7781 debe oct y nov y además le vence dic; el 0004 2210 solo
- * vence dic (a más tardar el 25 dic). Mismo total que `ADEUDO` a propósito: el desglose cambia, el monto no.
+ * Spec 025 (T-2, como keyloop-api@2e58ee8): la vista previa del Pagar por SPEI. El 0002 7781 debe oct y nov y le toca dic; el 0004 2210
+ * solo dic. Cada TAG trae en su último renglón la oferta de anualidad (`opcionAnual`, 12 meses sin promo; con las vencidas, «vencidas +
+ * anualidad»). Los totales son del primer pago de `division`; el cargo por servicio es de $6.00 por pago.
  */
-const renglon = (t: S['TagResidenteDto'], situacion: 'debe' | 'por_vencer', desdeMes: string, hastaMes: string, meses: number, estadoCobranza: S['RenglonAPagarDto']['estadoCobranza'], fechaLimite: string | null): S['RenglonAPagarDto'] => ({
-  tipo: 'mensual', situacion, estadoCobranza, tagId: t.id, numero: t.numero, unidad: null, desdeMes, hastaMes, meses, precioUnitarioCentavos: 30000, importeCentavos: 30000 * meses, fechaLimite,
+type Renglon = S['RenglonAPagarDto']
+const PRECIO = 30000
+const CARGO = 600
+const renglon = (t: S['TagResidenteDto'], situacion: 'debe' | 'por_vencer', desdeMes: string, hastaMes: string, meses: number, estadoCobranza: Renglon['estadoCobranza'], fechaLimite: string | null, extra: Partial<Renglon> = {}): Renglon => ({
+  tipo: 'mensual', situacion, estadoCobranza, tagId: t.id, numero: t.numero, unidad: null, desdeMes, hastaMes, meses, precioUnitarioCentavos: PRECIO, importeCentavos: PRECIO * meses, fechaLimite,
+  tagsIncluidos: null, pago: 1, opcionAnual: null, ...extra,
 })
-export const A_PAGAR: S['APagarDto'] = {
-  variante: 'debe', periodo: '2026-12',
-  renglones: [
-    renglon(TAGS[0]!, 'debe', '2026-10', '2026-11', 2, 'SUSPENDER', null),
-    renglon(TAGS[0]!, 'por_vencer', '2026-12', '2026-12', 1, 'SUSPENDER', '2026-12-25'),
-    renglon(TAGS[1]!, 'por_vencer', '2026-12', '2026-12', 1, 'MOROSO', '2026-12-25'),
-  ],
-  subtotalCentavos: 120000, ivaCentavos: 0, totalCentavos: 120000, pagoEnCurso: null,
+const oferta = (elegida: boolean, vencidas: { desde: string; meses: number } | null): NonNullable<Renglon['opcionAnual']> => ({
+  elegida, vencidas, desde: '2026-12', hasta: '2027-11', importeCentavos: 12 * PRECIO + (vencidas ? vencidas.meses * PRECIO : 0), vencidasCentavos: vencidas ? vencidas.meses * PRECIO : 0,
+})
+const VENCIDAS_1 = { desde: '2026-10', meses: 2 }
+
+/** Los renglones de un TAG según vaya en mensualidad o en anualidad. */
+function renglonesDe(t: S['TagResidenteDto'], anual: boolean): Renglon[] {
+  const debe = t === TAGS[0]
+  const estado = debe ? 'SUSPENDER' : 'MOROSO'
+  const vencidas = debe ? [renglon(t, 'debe', '2026-10', '2026-11', 2, estado, null)] : []
+  if (!anual) return [...vencidas, renglon(t, 'por_vencer', '2026-12', '2026-12', 1, estado, '2026-12-25', { opcionAnual: oferta(false, debe ? VENCIDAS_1 : null) })]
+  return [...vencidas, renglon(t, 'por_vencer', '2026-12', '2027-11', 12, estado, null, { tipo: 'anual', opcionAnual: oferta(true, debe ? VENCIDAS_1 : null) })]
 }
 
-/** Spec 020 F2: el pago en línea de la API simulada y el formulario de Openpay del sandbox (lo intercepta el e2e). */
+/** La vista previa para una selección de anualidades (sin tope: todo va en un pago). */
+export function vistaPara(anual: readonly string[]): S['APagarDto'] {
+  const renglones = [TAGS[0]!, TAGS[1]!].flatMap((t) => renglonesDe(t, anual.includes(t.id)))
+  const total = renglones.reduce((n, r) => n + r.importeCentavos, 0)
+  return {
+    variante: 'debe', medio: 'spei', periodo: '2026-12', renglones, subtotalCentavos: total, ivaCentavos: 0, totalCentavos: total, cargoServicioCentavos: CARGO,
+    importeCentavos: total + CARGO, pagoEnCurso: null,
+    division: [{ numero: 1, tagIds: [TAGS[0]!.id, TAGS[1]!.id], anual: [...anual], cuotaCasa: false, totalCentavos: total, cargoServicioCentavos: CARGO, importeCentavos: total + CARGO }],
+  }
+}
+
+/**
+ * Pago dividido (frame 06, Q1-A): con los dos TAGs en anualidad y precio alto la selección pasa de $30,000. El pago 1 lleva al 0002 7781
+ * (vencidas + anualidad) y el 2 al 0004 2210; `numeroInicial` 2 es la división ya empezada (Q-3 B: el servidor guarda la elección).
+ */
+export function vistaDividida(numeroInicial: 1 | 2 = 1): S['APagarDto'] {
+  const caro = (r: Renglon, pago: number): Renglon => ({ ...r, precioUnitarioCentavos: r.precioUnitarioCentavos * 6, importeCentavos: r.importeCentavos * 6, pago,
+    opcionAnual: r.opcionAnual && { ...r.opcionAnual, importeCentavos: r.opcionAnual.importeCentavos * 6, vencidasCentavos: r.opcionAnual.vencidasCentavos * 6 } })
+  const uno = renglonesDe(TAGS[0]!, true).map((r) => caro(r, 1))
+  const dos = renglonesDe(TAGS[1]!, true).map((r) => caro(r, 2))
+  const suma = (rs: Renglon[]) => rs.reduce((n, r) => n + r.importeCentavos, 0)
+  const grupo = (numero: number, t: S['TagResidenteDto'], rs: Renglon[]) => ({ numero, tagIds: [t.id], anual: [t.id], cuotaCasa: false, totalCentavos: suma(rs), cargoServicioCentavos: CARGO, importeCentavos: suma(rs) + CARGO })
+  const division = numeroInicial === 1 ? [grupo(1, TAGS[0]!, uno), grupo(2, TAGS[1]!, dos)] : [grupo(2, TAGS[1]!, dos)]
+  const renglones = numeroInicial === 1 ? [...uno, ...dos] : dos
+  const primero = division[0]!
+  return {
+    variante: 'debe', medio: 'spei', periodo: '2026-12', renglones, subtotalCentavos: primero.totalCentavos, ivaCentavos: 0, totalCentavos: primero.totalCentavos,
+    cargoServicioCentavos: CARGO, importeCentavos: primero.importeCentavos, pagoEnCurso: null, division,
+  }
+}
+
+/** La vista sin anualidad de la dividida (`?sinAnual=true`): los mismos TAGs, en mensualidad y con el precio alto. */
+export function vistaDivididaSinAnual(): S['APagarDto'] {
+  const v = vistaPara([])
+  const renglones = v.renglones.map((r) => ({ ...r, precioUnitarioCentavos: r.precioUnitarioCentavos * 6, importeCentavos: r.importeCentavos * 6,
+    opcionAnual: r.opcionAnual && { ...r.opcionAnual, importeCentavos: r.opcionAnual.importeCentavos * 6, vencidasCentavos: r.opcionAnual.vencidasCentavos * 6 } }))
+  const total = renglones.reduce((n, r) => n + r.importeCentavos, 0)
+  return { ...v, renglones, subtotalCentavos: total, totalCentavos: total, importeCentavos: total + 600, division: [{ ...v.division[0]!, totalCentavos: total, importeCentavos: total + 600 }] }
+}
+
+/** Frame 04 (Q3-A): al corriente, adelanta el mes o paga el año del 0004 2210 (variante `al_corriente`, sin vencidas). */
+export function vistaAdelanto(anual: readonly string[]): S['APagarDto'] {
+  const t = TAGS[1]!
+  const enAnual = anual.includes(t.id)
+  const r = enAnual
+    ? renglon(t, 'por_vencer', '2026-12', '2027-11', 12, 'OK', null, { tipo: 'anual', opcionAnual: oferta(true, null) })
+    : renglon(t, 'por_vencer', '2026-12', '2026-12', 1, 'OK', null, { opcionAnual: oferta(false, null) })
+  const total = r.importeCentavos
+  return {
+    variante: 'al_corriente', medio: 'spei', periodo: '2026-12', renglones: [r], subtotalCentavos: total, ivaCentavos: 0, totalCentavos: total, cargoServicioCentavos: CARGO,
+    importeCentavos: total + CARGO, pagoEnCurso: null,
+    division: [{ numero: 1, tagIds: [t.id], anual: [...anual], cuotaCasa: false, totalCentavos: total, cargoServicioCentavos: CARGO, importeCentavos: total + CARGO }],
+  }
+}
+
+/** Frame 05: privada que cobra por casa. Un renglón `cuota_unidad`, sin oferta de anualidad. */
+export function vistaPorCasa(): S['APagarDto'] {
+  const r: Renglon = {
+    tipo: 'cuota_unidad', situacion: 'por_vencer', estadoCobranza: 'OK', tagId: null, numero: null, unidad: 'CN-031', desdeMes: '2026-12', hastaMes: '2026-12', meses: 1,
+    precioUnitarioCentavos: 60000, importeCentavos: 60000, fechaLimite: '2026-12-25', tagsIncluidos: 2, pago: 1, opcionAnual: null,
+  }
+  return {
+    variante: 'por_vencer', medio: 'spei', periodo: '2026-12', renglones: [r], subtotalCentavos: 60000, ivaCentavos: 0, totalCentavos: 60000, cargoServicioCentavos: CARGO,
+    importeCentavos: 60600, pagoEnCurso: null,
+    division: [{ numero: 1, tagIds: [], anual: [], cuotaCasa: true, totalCentavos: 60000, cargoServicioCentavos: CARGO, importeCentavos: 60600 }],
+  }
+}
+
+export const A_PAGAR: S['APagarDto'] = vistaPara([])
+
+/** Spec 025: el pago SPEI de la API simulada (CLABE de InnovAccess, referencia y convenio de BBVA de ejemplo). */
 export const PAGO_ID = 'e4444444-0000-4000-8000-000000000001'
-export const URL_OPENPAY = 'https://sandbox-api.openpay.mx/v1/mdemo/charges/trdemo/card_capture'
+export const CLABE = '012180001234567897'
+export const REFERENCIA = '00001234567890123456'
+export const CONVENIO = '1234567'
 type EstadoPago = S['PagoEnLineaDto']['estado']
+const ABIERTOS: readonly EstadoPago[] = ['creando', 'pendiente']
 
 export class ResidenteFalso {
   /** Celular con sesión abierta (la cookie HttpOnly del residente), o null. */
@@ -111,22 +196,49 @@ export class ResidenteFalso {
    */
   avisoVigente = { version: '2026-12-20', sha256: '8b05a679e9c484a43130d79422af9e58e3f42bc2a24d808f9836e7070b9d6e55' }
   avisoAceptado = new Set<string>([CELULARES.ana, CELULARES.dos])
+  /**
+   * Spec 025 (T-5, como keyloop-api #104): los términos y condiciones vigentes (copia de `TERMINOS_VIGENTES` de keyloop-api, igual a la
+   * última línea de src/residente/terminos/versiones.ts) y quién los aceptó.
+   */
+  terminosCondiciones = { version: '2026-12-21', sha256: 'b866e8056fcf1a92cdcf05917ba0c7bda4b8b51bcf51c8295d060311e8e6decb' }
+  terminosAceptados = new Set<string>([CELULARES.ana, CELULARES.dos])
   /** Lo que pidió cada llamada, para revisar el contrato (credenciales y cuerpos). */
   llamadas: { metodo: string; ruta: string; cuerpo: unknown }[] = []
   /** Spec 020 F2 (T-2b): `privada.pagosEnLinea` de `GET /inicio` (apagado por omisión, como la F1). */
   pagosEnLinea = false
-  /** `GET /pagos/a-pagar`: la vista previa, o [estado, código, mensaje] para sus 422. */
-  aPagar: S['APagarDto'] | [number, string, string] = structuredClone(A_PAGAR)
   /**
-   * Versión vigente de los términos y reembolsos en la API (copia de `TERMINOS_PAGO_VIGENTES` de keyloop-api, igual a
-   * src/residente/pagos/legal/terminos.ts): otra en el POST es 409 `TERMINOS_DESACTUALIZADOS`; sin ella, 400.
+   * `GET /pagos/a-pagar`: la vista previa por selección (`vistaPara`), una fija (p. ej. la dividida) o [estado, código, mensaje] para
+   * sus 422. Con un pago abierto (`enCurso`) la API manda `pagoEnCurso` y nada que elegir.
    */
-  terminosVigentes = '2026-12-19'
+  aPagar: S['APagarDto'] | [number, string, string] | null = null
+  /** Si se pide con alguna anualidad, la vista previa responde este error (p. ej. 422 `ANUALIDAD_NO_DISPONIBLE`). */
+  rechazarAnual: [number, string, string] | null = null
+  /** Otra vista por selección en lugar de `vistaPara` (p. ej. `vistaAdelanto`). */
+  vistaPor: ((anual: readonly string[]) => S['APagarDto']) | null = null
+  /** La respuesta a `?sinAnual=true` cuando `aPagar` es fija (por omisión, `vistaPara([])`). */
+  aPagarSinAnual: S['APagarDto'] | null = null
+  /** Si hay una referencia abierta (tras el POST, hasta cancelarla o que cambie de estado). */
+  enCurso = false
+  /** Cada `anual` de `GET a-pagar` (null: sin `anual` ni `sinAnual`; []: `sinAnual`). */
+  selecciones: (string[] | null)[] = []
+  /** El cuerpo de cada `POST /residente/pagos`. */
+  cuerposDePago: unknown[] = []
+  /** Los TAGs de un pago que ya se vio `aplicado`: Inicio los da al corriente, como la API tras aplicarlo. */
+  pagados = new Set<string>()
+  /**
+   * Como la API, cada POST tras una referencia cerrada crea otro pago, con otro id y pendiente; los cerrados conservan el suyo. `pagoId`
+   * es el del último pago y `ultimoVisto`, lo último que se respondió de él.
+   */
+  pagoId: string = PAGO_ID
+  private cerrados = new Map<string, S['PagoEnLineaDto']>()
+  private ultimoVisto: S['PagoEnLineaDto'] | null = null
+  /** Lo que creó el último POST: importe, división y conceptos. */
+  private creado: { vista: S['APagarDto']; anual: string[] } | null = null
   /**
    * Spec 020 F2 (como keyloop-api@4ba31bc): cómo responde `POST /residente/pagos`. Por omisión crea el pago por el total de la vista
    * previa y con la URL de Openpay del sandbox; `error` = [estado, código, mensaje]; `motivo`: el de `GET /pagos/:id` al devolverlo.
    */
-  pagar: { error?: [number, string, string]; totalCentavos?: number; url?: string | null; motivo?: string | null } = {}
+  pagar: { error?: [number, string, string]; motivo?: string | null; recibidoCentavos?: number; recibidoEn?: string; aDevolverCentavos?: number; claveRastreo?: string | null; convenio?: string | null; medio?: 'spei' | 'tarjeta' } = {}
   /** Los estados que va devolviendo `GET /residente/pagos/:id`, uno por consulta; el último se queda. */
   estadosDelPago: EstadoPago[] = ['pendiente']
   /** Cuántos `POST /residente/pagos` se cortan por la red (sin respuesta) antes de responder: R2, la llave se reutiliza. */
@@ -146,6 +258,7 @@ export class ResidenteFalso {
     return {
       celular: this.sesion!, titulares: this.titularesDe(this.sesion!), titularActivoId: this.titularActivo,
       avisoPrivacidad: { vigente: this.avisoVigente.version, aceptado: this.avisoAceptado.has(this.sesion!) },
+      terminos: { vigente: this.terminosCondiciones.version, aceptado: this.terminosAceptados.has(this.sesion!) },
     }
   }
 
@@ -204,32 +317,42 @@ export class ResidenteFalso {
       return error(422, 'CODIGO_INCORRECTO', `El código no coincide. Te quedan ${this.intentos} ${this.intentos === 1 ? 'intento' : 'intentos'}.`, { detalles: { intentosRestantes: this.intentos } })
     }
     if (metodo === 'POST' && ruta === '/acceso/crear') {
-      // Spec 031 (como keyloop-api PR #125): contraseña y aviso → celular sin titulares o con cuenta → crea y entra.
-      const { celular, contrasena, avisoPrivacidad: aviso, aceptaAvisos, ...sobra } = cuerpo as unknown as S['CrearCuentaDto']
+      // Spec 031 (como keyloop-api PR #125; términos obligatorios desde #104): contraseña, aviso y términos → celular sin titulares o con cuenta → crea y entra.
+      const { celular, contrasena, avisoPrivacidad: aviso, terminos, aceptaAvisos, ...sobra } = cuerpo as unknown as S['CrearCuentaDto']
       if (Object.keys(sobra).length > 0) {
         this.cuerposDeMas.push(`${ruta}: ${Object.keys(sobra).join(', ')}`)
         return error(400, 'VALIDACION', 'Campos no permitidos.')
       }
       if (contrasena.length < 8 || !/\d/.test(contrasena)) return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.', { campos: [{ campo: 'contrasena', codigo: 'corta', mensaje: 'Usa 8 caracteres o más.' }] })
       if (!aviso) return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.', { campos: [{ campo: 'avisoPrivacidad', codigo: 'requerido', mensaje: 'Acepta el aviso de privacidad.' }] })
+      if (!terminos) return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.', { campos: [{ campo: 'terminos', codigo: 'requerido', mensaje: 'Acepta los términos y condiciones.' }] })
       if (aviso.version !== this.avisoVigente.version || aviso.sha256 !== this.avisoVigente.sha256) return error(409, 'AVISO_DESACTUALIZADO', 'Actualizamos el aviso de privacidad. Recarga la página.')
+      if (terminos.version !== this.terminosCondiciones.version || terminos.sha256 !== this.terminosCondiciones.sha256) return error(409, 'TERMINOS_DESACTUALIZADOS', 'Actualizamos los términos y condiciones. Recarga la página.')
       if (celular === CELULARES.ajeno) return error(401, 'SIN_TITULARES', 'Este celular no está registrado. Acércate a la caja para darlo de alta.')
       if (this.conContrasena.has(celular)) return error(409, 'CUENTA_YA_EXISTE', 'Este celular ya tiene contraseña. Entra con ella; si la olvidaste, pide en la caja que la restablezcan.')
       this.conContrasena.add(celular)
       this.contrasenas.set(celular, contrasena)
       this.avisoAceptado.add(celular)
+      this.terminosAceptados.add(celular)
       this.aceptaAvisos = aceptaAvisos === true
       return json(200, this.abrir(celular))
     }
     if (metodo === 'POST' && ruta === '/acceso/contrasena') {
       // Spec 023 (como keyloop-api PR #87): al activar, el aviso es obligatorio y debe ser el vigente; se valida antes de la verificación.
       const aviso = (cuerpo as unknown as { avisoPrivacidad?: { version: string; sha256: string } }).avisoPrivacidad
+      // Spec 025 (T-5, keyloop-api #104): también los términos y condiciones vigentes, obligatorios al activar.
+      const terminos = (cuerpo as unknown as { terminos?: { version: string; sha256: string } }).terminos
       if (cuerpo.proposito === 'activar') {
         if (!aviso) return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.', { campos: [{ campo: 'avisoPrivacidad', codigo: 'requerido', mensaje: 'Acepta el aviso de privacidad.' }] })
+        if (!terminos) return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.', { campos: [{ campo: 'terminos', codigo: 'requerido', mensaje: 'Acepta los términos y condiciones.' }] })
         if (aviso.version !== this.avisoVigente.version || aviso.sha256 !== this.avisoVigente.sha256) return error(409, 'AVISO_DESACTUALIZADO', 'Actualizamos el aviso de privacidad. Recarga la página.')
+        if (terminos.version !== this.terminosCondiciones.version || terminos.sha256 !== this.terminosCondiciones.sha256) return error(409, 'TERMINOS_DESACTUALIZADOS', 'Actualizamos los términos y condiciones. Recarga la página.')
       }
       if (cuerpo.verificacion !== 'verif-demo') return error(422, 'VERIFICACION_INVALIDA', 'La verificación venció. Pide un código nuevo.')
-      if (cuerpo.proposito === 'activar') this.avisoAceptado.add(cuerpo.celular!)
+      if (cuerpo.proposito === 'activar') {
+        this.avisoAceptado.add(cuerpo.celular!)
+        this.terminosAceptados.add(cuerpo.celular!)
+      }
       this.conContrasena.add(cuerpo.celular!)
       // Spec 021 (cambio del Chief, 2026-12-19): la casilla al activar guarda el consentimiento con origen portal.
       if (cuerpo.proposito === 'activar') this.aceptaAvisos = (cuerpo as unknown as { aceptaAvisos?: boolean }).aceptaAvisos === true
@@ -246,7 +369,7 @@ export class ResidenteFalso {
 
     // Solo los campos que acepta cada DTO de la API (el celular nunca se completa: H4).
     // El Pagar (spec 020 F2) solo manda los términos aceptados: el monto lo decide la API.
-    const permitidos = ruta === '/completar' ? ['tenencia'] : /^\/vehiculos\/[^/]+\/completar$/.test(ruta) ? ['marcaModelo', 'placas'] : metodo === 'POST' && ruta === '/pagos' ? ['terminos'] : ruta === '/cuenta/contrasena' ? ['actual', 'nueva'] : null
+    const permitidos = ruta === '/completar' ? ['tenencia'] : /^\/vehiculos\/[^/]+\/completar$/.test(ruta) ? ['marcaModelo', 'placas'] : metodo === 'POST' && ruta === '/pagos' ? ['terminos', 'anual'] : ruta === '/cuenta/contrasena' ? ['actual', 'nueva'] : null
     const deMas = permitidos ? Object.keys(cuerpo).filter((k) => !permitidos.includes(k)) : []
     if (deMas.length > 0) {
       this.cuerposDeMas.push(`${ruta}: ${deMas.join(', ')}`)
@@ -264,6 +387,15 @@ export class ResidenteFalso {
     }
     if (!this.avisoAceptado.has(this.sesion) && !(metodo === 'POST' && ruta === '/cuenta/eliminar')) {
       return error(409, 'ACEPTAR_AVISO', 'Acepta el aviso de privacidad para seguir.')
+    }
+    if (metodo === 'POST' && ruta === '/terminos') {
+      const a = cuerpo as unknown as { version: string; sha256: string }
+      if (a.version !== this.terminosCondiciones.version || a.sha256 !== this.terminosCondiciones.sha256) return error(409, 'TERMINOS_DESACTUALIZADOS', 'Actualizamos los términos y condiciones. Recarga la página.')
+      this.terminosAceptados.add(this.sesion)
+      return json(200, this.yo())
+    }
+    if (!this.terminosAceptados.has(this.sesion) && !(metodo === 'POST' && ruta === '/cuenta/eliminar')) {
+      return error(409, 'ACEPTAR_TERMINOS', 'Acepta los términos y condiciones para seguir.')
     }
     if (metodo === 'PUT' && ruta === '/sesion/titular') {
       this.titularActivo = cuerpo.titularId!
@@ -285,7 +417,10 @@ export class ResidenteFalso {
     if (!this.titularActivo) return error(409, 'ELEGIR_TITULAR', 'Elige qué titular quieres ver.')
     const t = this.titularesDe(this.sesion).find((x) => x.id === this.titularActivo)!
 
-    if (metodo === 'GET' && ruta === '/inicio') return json(200, { nombre: t.nombre, privada: { nombre: t.privada.nombre, tieneLogo: false, pagosEnLinea: this.pagosEnLinea }, faltantes: [], tags: TAGS } satisfies S['InicioDto'])
+    if (metodo === 'GET' && ruta === '/inicio') {
+      const tags = TAGS.map((x) => (this.pagados.has(x.id) ? { ...x, estadoCobranza: 'OK' as const, suspension: null, suspendeEl: null } : x))
+      return json(200, { nombre: t.nombre, privada: { nombre: t.privada.nombre, tieneLogo: false, pagosEnLinea: this.pagosEnLinea }, faltantes: [], tags } satisfies S['InicioDto'])
+    }
     if (metodo === 'GET' && ruta === '/adeudo') {
       if (this.fallarAdeudo) {
         this.fallarAdeudo = false
@@ -327,41 +462,93 @@ export class ResidenteFalso {
       this.aceptaAvisos = (cuerpo as unknown as { acepta: boolean }).acepta
       return json(200, avisos())
     }
-    // Spec 020 F2: Pagar y el regreso (`url` solo en `pendiente`; ticket y folio en `aplicado`; motivo y reembolso al devolverlo).
-    const vista = Array.isArray(this.aPagar) ? null : this.aPagar
-    const pago = (estado: EstadoPago): S['PagoEnLineaDto'] => ({
-      id: PAGO_ID, estado, totalCentavos: this.pagar.totalCentavos ?? vista?.totalCentavos ?? ADEUDO.totalCentavos,
-      url: estado === 'pendiente' ? ('url' in this.pagar ? this.pagar.url! : URL_OPENPAY) : null,
-      expiraEn: new Date(Date.now() + 30 * 60_000).toISOString(),
-      ticketId: estado === 'aplicado' ? TICKETS[0]!.id : null, folio: estado === 'aplicado' ? TICKETS[0]!.folio : null,
-      periodo: '2026-12',
-      conceptos: [
-        { tipo: 'mensual', tagId: TAGS[0]!.id, numero: TAGS[0]!.numero, unidad: null, desdeMes: '2026-10', hastaMes: '2026-12', meses: 3 },
-        { tipo: 'mensual', tagId: TAGS[1]!.id, numero: TAGS[1]!.numero, unidad: null, desdeMes: '2026-12', hastaMes: '2026-12', meses: 1 },
-      ],
-      motivo: ['por_reembolsar', 'reembolsado', 'rechazado'].includes(estado) ? (this.pagar.motivo ?? null) : null,
-      creadoEn: '2026-12-19T00:40:00.000Z',
-      aplicadoEn: estado === 'aplicado' ? '2026-12-19T00:42:00.000Z' : null,
-      reembolsadoEn: estado === 'reembolsado' ? '2026-12-19T00:42:00.000Z' : null,
-    })
-    if (metodo === 'GET' && ruta === '/pagos/a-pagar') return Array.isArray(this.aPagar) ? error(...this.aPagar) : json(200, this.aPagar)
+    // Spec 025: Pagar por SPEI y la página del pago (`spei` solo mientras está pendiente; ticket y folio en `aplicado`).
+    const pago = (estado: EstadoPago): S['PagoEnLineaDto'] => {
+      const v = this.creado?.vista ?? vistaPara([])
+      const primero = v.division[0]!
+      const de = v.division.at(-1)!.numero
+      const venceEn = new Date(Date.UTC(2026, 11, 23, 0, 40)).toISOString()
+      const spei = this.pagar.medio !== 'tarjeta'
+      return {
+        id: this.pagoId, medio: spei ? 'spei' : 'tarjeta', estado, totalCentavos: primero.totalCentavos, cargoServicioCentavos: spei ? CARGO : 0,
+        importeCentavos: spei ? primero.importeCentavos : primero.totalCentavos,
+        url: null, expiraEn: venceEn,
+        spei: spei && estado === 'pendiente'
+          ? { clabe: CLABE, banco: 'BBVA', referencia: REFERENCIA, venceEn, importeCentavos: primero.importeCentavos, convenio: 'convenio' in this.pagar ? this.pagar.convenio! : CONVENIO }
+          : null,
+        division: de > 1 || primero.numero > 1 ? { numero: primero.numero, de } : null,
+        ticketId: estado === 'aplicado' ? TICKETS[0]!.id : null, folio: estado === 'aplicado' ? TICKETS[0]!.folio : null,
+        periodo: '2026-12',
+        conceptos: v.renglones.filter((r) => r.pago === primero.numero).map((r) => ({ tipo: r.tipo, tagId: r.tagId, numero: r.numero, unidad: r.unidad, desdeMes: r.desdeMes, hastaMes: r.hastaMes, meses: r.meses })),
+        motivo: ['por_reembolsar', 'reembolsado', 'rechazado', 'expirado'].includes(estado) ? (this.pagar.motivo ?? null) : null,
+        recibidoCentavos: this.pagar.recibidoCentavos ?? null,
+        recibidoEn: this.pagar.recibidoEn ?? null,
+        aDevolverCentavos: ['por_reembolsar', 'reembolsado'].includes(estado) ? (this.pagar.aDevolverCentavos ?? this.pagar.recibidoCentavos ?? null) : null,
+        claveRastreo: estado === 'reembolsado' ? (this.pagar.claveRastreo ?? null) : null,
+        creadoEn: '2026-12-22T00:40:00.000Z',
+        aplicadoEn: estado === 'aplicado' ? '2026-12-22T01:20:00.000Z' : null,
+        reembolsadoEn: estado === 'reembolsado' ? '2026-12-23T17:05:00.000Z' : null,
+      }
+    }
+    const lista = (v: string[]) => v.flatMap((x) => x.split(',')).filter(Boolean).sort()
+    if (metodo === 'GET' && ruta === '/pagos/a-pagar') {
+      const anual = url.searchParams.get('sinAnual') === 'true' ? [] : url.searchParams.has('anual') ? lista(url.searchParams.getAll('anual')) : null
+      this.selecciones.push(anual)
+      if (Array.isArray(this.aPagar)) return error(...this.aPagar)
+      if (this.rechazarAnual && anual && anual.length > 0) return error(...this.rechazarAnual)
+      // `vigente` de la API: el pago sigue abierto. Sin variante ni medio, y todo en 0.
+      if (this.enCurso && ABIERTOS.includes(this.estadosDelPago[0]!)) {
+        const p = pago('pendiente')
+        return json(200, { variante: null, periodo: p.periodo, renglones: [], division: [], medio: null, subtotalCentavos: 0, ivaCentavos: 0, totalCentavos: 0, cargoServicioCentavos: 0, importeCentavos: 0,
+          pagoEnCurso: { id: p.id, medio: p.medio, totalCentavos: p.totalCentavos, cargoServicioCentavos: p.cargoServicioCentavos, importeCentavos: p.importeCentavos, expiraEn: p.expiraEn } } satisfies S['APagarDto'])
+      }
+      if (anual !== null && anual.length === 0 && !url.searchParams.has('anual') && this.aPagarSinAnual) return json(200, this.aPagarSinAnual)
+      return json(200, (anual !== null && anual.length === 0 && this.aPagar ? null : this.aPagar) ?? (this.vistaPor ?? vistaPara)(anual ?? []))
+    }
     if (metodo === 'POST' && ruta === '/pagos') {
       this.llavesDePago.push(req.headers()['idempotency-key'])
+      this.cuerposDePago.push(cuerpo)
       if (this.cortarPagos > 0) {
         this.cortarPagos -= 1
         return route.abort('connectionreset')
       }
       const version = (cuerpo as unknown as { terminos?: { version?: unknown } }).terminos?.version
       if (typeof version !== 'string') return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.')
-      if (version !== this.terminosVigentes) return error(409, 'TERMINOS_DESACTUALIZADOS', 'Actualizamos los términos y condiciones del pago en línea. Recarga la página.')
+      if (version !== this.terminosCondiciones.version) return error(409, 'TERMINOS_DESACTUALIZADOS', 'Actualizamos los términos y condiciones del pago en línea. Recarga la página.')
       if (this.pagar.error) return error(...this.pagar.error)
+      const anual = (cuerpo as unknown as { anual?: string[] }).anual
+      if (this.ultimoVisto && !ABIERTOS.includes(this.ultimoVisto.estado)) {
+        this.cerrados.set(this.ultimoVisto.id, this.ultimoVisto)
+        this.pagoId = PAGO_ID.replace(/.$/, String(this.cerrados.size + 1))
+        this.ultimoVisto = null
+        this.estadosDelPago = ['pendiente']
+        this.pagar = {}
+      }
+      this.creado = { vista: this.aPagar && !Array.isArray(this.aPagar) ? this.aPagar : vistaPara(anual ?? []), anual: anual ?? [] }
+      this.enCurso = true
       return json(201, pago('pendiente'))
+    }
+    const cancelarId = /^\/pagos\/([^/]+)\/cancelar$/.exec(ruta)?.[1]
+    if (metodo === 'POST' && cancelarId) {
+      if (cancelarId !== this.pagoId) return error(404, 'NO_ENCONTRADO', 'No se encontró lo que buscas.')
+      if (this.estadosDelPago[0] !== 'pendiente') return error(409, 'PAGO_NO_CANCELABLE', 'Este pago ya no se puede cancelar.')
+      this.estadosDelPago = ['expirado']
+      this.pagar.motivo = 'CANCELADO'
+      this.enCurso = false
+      this.ultimoVisto = pago('expirado')
+      return json(200, this.ultimoVisto)
     }
     const pagoId = /^\/pagos\/([^/]+)$/.exec(ruta)?.[1]
     if (metodo === 'GET' && pagoId) {
-      if (pagoId !== PAGO_ID) return error(404, 'NO_ENCONTRADO', 'No se encontró lo que buscas.')
+      const cerrado = this.cerrados.get(pagoId)
+      if (cerrado) return json(200, cerrado)
+      if (pagoId !== this.pagoId) return error(404, 'NO_ENCONTRADO', 'No se encontró lo que buscas.')
       const estado = this.estadosDelPago.length > 1 ? this.estadosDelPago.shift()! : this.estadosDelPago[0]!
-      return json(200, pago(estado))
+      if (estado !== 'pendiente' && estado !== 'creando') this.enCurso = false
+      const p = pago(estado)
+      this.ultimoVisto = p
+      if (estado === 'aplicado') for (const c of p.conceptos) if (c.tagId) this.pagados.add(c.tagId)
+      return json(200, p)
     }
     return error(404, 'NO_ENCONTRADO', `Ruta simulada sin respuesta: ${metodo} ${ruta}`)
   }

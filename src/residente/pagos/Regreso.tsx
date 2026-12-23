@@ -15,17 +15,21 @@ import { ErrorDeApi } from '../../api/errores'
 import { EstadoCobranza } from '../../componentes/Indicadores'
 import { suspendidoVigente } from '../../lib/estadoCobranza'
 import { formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
-import { claves, descargarTicket, pagos } from '../api'
+import { claves, descargarTicket, pagos, useYo } from '../api'
 import { useInicio } from '../inicio/Inicio'
 import { Dato, Datos, ErrorDeBloque, Esqueleto, Hueso, Monto, Mono, Tarjeta } from '../piezas'
 import { RUTA_BASE, RUTA_PAGAR } from '../Shell'
 import { numeroDeTag, type TagResidente } from '../textos'
 import { CONSULTA_HASTA_MS, DEVOLUCION_POR_ANULACION, desenlace, esAbierto, esDevolucionPorAnulacion, motivoDeDevolucion, resumenDelPago, siguienteConsulta, type ConceptoPago, type Desenlace, type PagoEnLinea } from './pago'
+import { ReferenciaSpei, ResultadoSpei } from './PagoSpei'
 import { DatosDelComercio, TarjetaResultado, TONOS } from './piezasPago'
+import { desenlaceSpei, siguienteConsultaSpei } from './spei'
 
 // Regreso de Openpay (spec 020 F2, T-6; diseño 020-f2, frames 04 a 07): `/residente/pagos/:id` es la `redirect_url`. El estado sale
 // siempre de `GET /residente/pagos/:id` (cada 3 s hasta 60 s), nunca de la URL (`?id=` de Openpay se ignora). Sin redirección
 // automática: «Ir a Inicio» es un botón (decisión del Chief; WCAG 2.2.1).
+// Spec 025 (T-8): un pago por SPEI se pinta con `PagoSpei` (la referencia y sus desenlaces) y se consulta cada 30 s mientras la página
+// está visible, sin el tope de 60 s. Lo de tarjeta se queda para los pagos de antes de la 025.
 
 const DESENLACES_QUE_MUEVEN_LA_CUENTA: readonly Desenlace[] = ['aplicado', 'devolviendo', 'devuelto']
 
@@ -164,7 +168,7 @@ function Resultado({ pago, d, onRevisar, tags }: { pago: PagoEnLinea; d: Desenla
             ? <><strong>{DEVOLUCION_POR_ANULACION.texto}</strong> a la misma tarjeta.</>
             : motivo
               ? <>Openpay cobró tu pago, pero ya no aplicaba: <strong>{motivo}</strong>. Te lo devolvemos completo a la misma tarjeta.</>
-              : 'Openpay cobró tu pago, pero ya no aplicaba (por ejemplo, esos meses ya se pagaron en la caja). Te lo devolvemos completo a la misma tarjeta.')}
+              : 'Openpay cobró tu pago, pero ya no aplicaba (por ejemplo, ya había otro pago de esos meses). Te lo devolvemos completo a la misma tarjeta.')}
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 2, justifySelf: 'stretch' }}>
             <Paso icono={<CheckCircleIcon sx={{ color: TONOS.verde.tinta }} />} texto="Pago cobrado por Openpay" detalle={anulado ? DEVOLUCION_POR_ANULACION.detalle : 'Ya no aplicaba a tu cuenta.'} />
             <Paso
@@ -187,12 +191,16 @@ export function RegresoDelPago() {
   const { id = '' } = useParams()
   const clientes = useQueryClient()
   const tags = useInicio().data?.tags ?? []
+  const celular = useYo().data?.celular ?? null
   const [desde, setDesde] = useState(() => Date.now())
   const [agotado, setAgotado] = useState(false)
   const pago = useQuery({
     queryKey: claves.pago(id),
     queryFn: () => pagos.ver(id),
-    refetchInterval: (q) => siguienteConsulta(q.state.data?.estado, Date.now() - desde),
+    refetchInterval: (q) => {
+      const p = q.state.data
+      return p?.medio === 'spei' ? siguienteConsultaSpei(desenlaceSpei(p)) : siguienteConsulta(p?.estado, Date.now() - desde)
+    },
     // Un 404 (pago ajeno o inexistente) no se reintenta.
     retry: (n, e) => !(e instanceof ErrorDeApi && e.estado === 404) && n < 2,
   })
@@ -202,7 +210,8 @@ export function RegresoDelPago() {
     return () => clearTimeout(t)
   }, [desde])
 
-  const d = pago.data ? desenlace(pago.data.estado, agotado && esAbierto(pago.data.estado)) : null
+  const spei = pago.data?.medio === 'spei' ? desenlaceSpei(pago.data) : null
+  const d = pago.data ? desenlace(pago.data.estado, spei === null && agotado && esAbierto(pago.data.estado)) : null
   useEffect(() => {
     // Lo que debe, los TAGs y los tickets cambian con el desenlace: Inicio y Tickets se releen.
     if (d && DESENLACES_QUE_MUEVEN_LA_CUENTA.includes(d)) {
@@ -234,9 +243,14 @@ export function RegresoDelPago() {
         <ErrorDeBloque error={pago.error} texto="No pudimos consultar tu pago. Reintenta; no pagues otra vez." onReintentar={revisar} />
       </Box>
     )
+  } else if (pago.data && spei) {
+    const p = pago.data
+    contenido = spei === 'esperando' && p.spei ? <ReferenciaSpei pago={{ ...p, spei: p.spei }} /> : <ResultadoSpei pago={p} d={spei} tags={tags} celular={celular} />
   } else if (pago.data && d) {
     contenido = <Resultado pago={pago.data} d={d} onRevisar={revisar} tags={tags} />
   }
 
+  // La referencia es una pantalla con encabezado (como Pagar); los desenlaces, una tarjeta centrada.
+  if (spei === 'esperando') return <>{contenido}</>
   return <Box sx={{ pt: { xs: 0, md: 4 } }}>{contenido}</Box>
 }

@@ -123,7 +123,7 @@ describe('Efectivo en caja y Reembolsos del día', () => {
   })
   it.each([['supervisor', true], ['administrador', true], ['cajero', false]] as const)('T-0 019 (frame 08): la nota dice dónde está la devolución; con %s, enlace = %s', (rol, enlace) => {
     pintar(<ReembolsosDelDia reembolsos={reporte(true).reembolsosDelDia} rol={rol} />)
-    expect(screen.getByText(/^Solo lo que salió de la caja/).textContent).toBe('Solo lo que salió de la caja; la devolución a la tarjeta está en Pagos en línea.')
+    expect(screen.getByText(/^Solo lo que salió de la caja/).textContent).toBe('Solo lo que salió de la caja; la devolución de lo pagado en línea está en Pagos en línea.')
     const link = screen.queryByRole('link', { name: 'Pagos en línea' })
     expect(link?.getAttribute('href') ?? null).toBe(enlace ? '/pagos-en-linea' : null)
   })

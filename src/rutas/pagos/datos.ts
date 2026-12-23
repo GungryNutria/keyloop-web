@@ -59,6 +59,19 @@ export function useResolverAlerta() {
   })
 }
 
+/**
+ * Spec 025 (T-3, frame 19): registra la devolución SPEI hecha a mano con su clave de rastreo; con `devolucionId`, la de una suspensión.
+ * La API cierra sola las alertas que atiende (`alertasResueltas`).
+ */
+export function useDevolucionManual() {
+  const clientes = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, claveRastreo, devolucionId }: { id: string; claveRastreo: string; devolucionId?: string }) =>
+      exigir(api.POST('/api/v1/pagos-en-linea/{id}/devolucion-manual', { params: { path: { id } }, body: { claveRastreo, ...(devolucionId ? { devolucionId } : {}) } })),
+    onSettled: () => clientes.invalidateQueries({ queryKey: clavePagos }),
+  })
+}
+
 export function useActivarPagos() {
   const clientes = useQueryClient()
   return useMutation({

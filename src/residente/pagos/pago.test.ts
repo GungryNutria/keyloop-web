@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import {
   debePedirAPagar, ofertaSegunPrivada, renovarLlaveTras,
-  CONSULTA_CADA_MS, CONSULTA_HASTA_MS, desenlace, errorDelPagar, esDevolucionPorAnulacion, esUrlDeOpenpay, gruposAPagar, mesesDelPago, motivoDeDevolucion, ofertaDeInicio, resumenAPagar,
-  resumenDelPago, siguienteConsulta, siguienteTrasCrear, type ConceptoPago, type EstadoPago, type RenglonAPagar,
+  CONSULTA_CADA_MS, CONSULTA_HASTA_MS, desenlace, errorDelPagar, esDevolucionPorAnulacion, esUrlDeOpenpay, mesesDelPago, motivoDeDevolucion, ofertaDeInicio,
+  resumenDelPago, siguienteConsulta, siguienteTrasCrear, type ConceptoPago, type EstadoPago,
 } from './pago'
 
 const error = (estado: number, codigo: string, mensaje = 'Mensaje de la API.', detalles?: Record<string, unknown>) => new ErrorDeApi(estado, { codigo, mensaje, detalles })
@@ -118,15 +118,29 @@ describe('siguienteTrasCrear', () => {
   })
 })
 
-describe('ofertaDeInicio (frame 01)', () => {
-  it('con la vista previa, el botón con el total de la API; en cero, nada', () => {
-    expect(ofertaDeInicio({ data: { totalCentavos: 120000, pagoEnCurso: null }, isPending: false })).toEqual({ tipo: 'boton', totalCentavos: 120000 })
-    expect(ofertaDeInicio({ data: { totalCentavos: 0, pagoEnCurso: null }, isPending: false })).toEqual({ tipo: 'nada' })
+const vista = (totalCentavos: number, extra: Partial<Parameters<typeof ofertaDeInicio>[0]['data'] & object> = {}) =>
+  ({ totalCentavos, pagoEnCurso: null, renglones: [], division: [], ...extra })
+const grupo = (numero: number, importeCentavos: number) => ({ numero, tagIds: [], anual: [], cuotaCasa: false, totalCentavos: importeCentavos - 600, cargoServicioCentavos: 600, importeCentavos })
+
+describe('ofertaDeInicio (diseño 025, frames 01, 09 y 11)', () => {
+  it('con la vista previa, el botón (dice si hay anualidad que elegir); en cero, nada', () => {
+    expect(ofertaDeInicio({ data: vista(120000), isPending: false })).toEqual({ tipo: 'boton', anualidad: false })
+    const conAnual = vista(120000, { renglones: [{ opcionAnual: { elegida: false } } as never] })
+    expect(ofertaDeInicio({ data: conAnual, isPending: false })).toEqual({ tipo: 'boton', anualidad: true })
+    expect(ofertaDeInicio({ data: vista(0), isPending: false })).toEqual({ tipo: 'nada' })
   })
 
-  it('con un pago en curso, «continuar» con SU total congelado (la vista previa trae 0), no el botón ni «nada»', () => {
-    const pagoEnCurso = { id: 'p1', totalCentavos: 90000, expiraEn: '2026-12-20T07:00:00.000Z' }
-    expect(ofertaDeInicio({ data: { totalCentavos: 0, pagoEnCurso }, isPending: false })).toEqual({ tipo: 'continuar', totalCentavos: 90000 })
+  it('Q-3 B: una división ya empezada (el primer grupo no es el 1) ofrece «Pago N de M» con el importe de la API', () => {
+    expect(ofertaDeInicio({ data: vista(2950000, { division: [grupo(2, 2950600), grupo(3, 100600)] }), isPending: false }))
+      .toEqual({ tipo: 'siguiente', numero: 2, de: 3, importeCentavos: 2950600 })
+    expect(ofertaDeInicio({ data: vista(2950000, { division: [grupo(1, 2950600), grupo(2, 100600)] }), isPending: false })).toEqual({ tipo: 'boton', anualidad: false })
+  })
+
+  it('SPEI en curso: «transferencia» con su importe y vencimiento; tarjeta en curso (antes de la 025): «continuar»', () => {
+    const base = { id: 'p1', totalCentavos: 90000, cargoServicioCentavos: 600, importeCentavos: 90600, expiraEn: '2026-12-22T07:00:00.000Z' }
+    expect(ofertaDeInicio({ data: vista(0, { pagoEnCurso: { ...base, medio: 'spei' } }), isPending: false }))
+      .toEqual({ tipo: 'transferencia', id: 'p1', importeCentavos: 90600, expiraEn: '2026-12-22T07:00:00.000Z' })
+    expect(ofertaDeInicio({ data: vista(0, { pagoEnCurso: { ...base, medio: 'tarjeta' } }), isPending: false })).toEqual({ tipo: 'continuar', totalCentavos: 90000 })
   })
 
   it('NADA_QUE_PAGAR: sin botón ni bloque; TOPE_EXCEDIDO y no disponible: la caja con el mensaje de la API', () => {
@@ -139,25 +153,6 @@ describe('ofertaDeInicio (frame 01)', () => {
     expect(ofertaDeInicio({ error: error(500, 'ERROR', 'Falló.'), isPending: false })).toEqual({ tipo: 'caja', texto: null })
     expect(ofertaDeInicio({ error: new Error('x'), isPending: false })).toEqual({ tipo: 'caja', texto: null })
     expect(ofertaDeInicio({ isPending: true })).toEqual({ tipo: 'esperando' })
-  })
-})
-
-const renglon = (situacion: RenglonAPagar['situacion'], tagId: string, meses: number, fechaLimite: string | null): RenglonAPagar => ({
-  tipo: 'mensual', situacion, estadoCobranza: 'MOROSO', tagId, numero: '00027781', unidad: null, desdeMes: '2026-12', hastaMes: '2026-12', meses,
-  precioUnitarioCentavos: 30000, importeCentavos: 30000 * meses, fechaLimite,
-})
-
-describe('gruposAPagar y resumenAPagar (frame 02)', () => {
-  it('«Debes» primero y «Lo del mes» (lo por vencer) con su fecha límite; un grupo vacío no sale', () => {
-    const g = gruposAPagar([renglon('por_vencer', 't1', 1, '2026-12-25'), renglon('debe', 't1', 2, null), renglon('por_vencer', 't2', 1, '2026-12-25')])
-    expect(g.map((x) => [x.titulo, x.renglones.length])).toEqual([['Debes', 1], ['Lo del mes · a más tardar el 25 dic', 2]])
-    expect(gruposAPagar([renglon('por_vencer', 't1', 1, null)]).map((x) => x.titulo)).toEqual(['Lo del mes'])
-    expect(gruposAPagar([renglon('debe', 't1', 1, '2026-12-20')]).map((x) => x.titulo)).toEqual(['Debes'])
-  })
-
-  it('cuenta mensualidades y TAGs distintos (el que debe y además vence cuenta una vez) y la cuota de la casa', () => {
-    expect(resumenAPagar([renglon('debe', 't1', 2, null), renglon('por_vencer', 't1', 1, null), renglon('por_vencer', 't2', 1, null)])).toBe('4 mensualidades · 2 TAGs')
-    expect(resumenAPagar([{ tipo: 'cuota_unidad', tagId: null, meses: 1 }])).toBe('1 mensualidad · cuota de la casa')
   })
 })
 
@@ -175,8 +170,8 @@ describe('el regreso: lo que pagaste y por qué se devolvió (frames 05 y 07)', 
 
   it('cada código de motivoLegible de keyloop-api tiene su frase en español; el desconocido no se inventa', () => {
     const c = [concepto('2026-10', '2026-12')]
-    expect(motivoDeDevolucion('MES_YA_PAGADO', c)).toBe('oct, nov y dic 2026 ya se pagaron en la caja')
-    expect(motivoDeDevolucion('MES_YA_PAGADO', [])).toBe('esos meses ya se pagaron en la caja')
+    expect(motivoDeDevolucion('MES_YA_PAGADO', c)).toBe('ya había otro pago de oct, nov y dic 2026')
+    expect(motivoDeDevolucion('MES_YA_PAGADO', [])).toBe('ya había otro pago de esos meses')
     expect(motivoDeDevolucion('TOTAL_CAMBIO', c)).toBe('cambió el precio mientras pagabas')
     expect(motivoDeDevolucion('TAG_SUSPENDIDO', c)).toBe('un TAG se suspendió')
     expect(motivoDeDevolucion('CASA_SUSPENDIDA', c)).toBe('un TAG se suspendió')
@@ -190,12 +185,12 @@ describe('el regreso: lo que pagaste y por qué se devolvió (frames 05 y 07)', 
 })
 
 describe('ofertaSegunPrivada (frame 01; mutante M4 del tester)', () => {
-  const conMonto = { data: { totalCentavos: 120000, pagoEnCurso: null }, isPending: false }
+  const conMonto = { data: vista(120000), isPending: false }
   it('sin pagosEnLinea no hay botón aunque la vista previa traiga monto: el bloque de la caja', () => {
     expect(ofertaSegunPrivada({ data: { privada: { pagosEnLinea: false } }, isPending: false }, conMonto)).toBeNull()
   })
   it('con pagosEnLinea, el botón con el total de la API', () => {
-    expect(ofertaSegunPrivada({ data: { privada: { pagosEnLinea: true } }, isPending: false }, conMonto)).toEqual({ tipo: 'boton', totalCentavos: 120000 })
+    expect(ofertaSegunPrivada({ data: { privada: { pagosEnLinea: true } }, isPending: false }, conMonto)).toEqual({ tipo: 'boton', anualidad: false })
   })
   it('Inicio cargando: esperando; Inicio con error: el bloque de la caja', () => {
     expect(ofertaSegunPrivada({ isPending: true }, conMonto)).toEqual({ tipo: 'esperando' })

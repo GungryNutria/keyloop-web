@@ -80,7 +80,7 @@ async function captura(page: Page, nombre: string) {
   await page.setViewportSize(antes)
 }
 
-test.describe('T-0 019 · devolver a la tarjeta lo pagado en línea', () => {
+test.describe('T-0 019 · devolver lo pagado en línea', () => {
   for (const ancho of [1366, 360]) {
     test(`bandeja a ${ancho}: sugerido partido, dos montos con su tope, método según la caja y el cobro retenido`, async ({ page }) => {
       test.setTimeout(90_000)
@@ -98,13 +98,13 @@ test.describe('T-0 019 · devolver a la tarjeta lo pagado en línea', () => {
       await expect(desglose).toContainText('En línea')
       // A 360 los subtotales van bajo la lista del desglose, no dentro.
       await expect(detalle).toContainText(/En caja\s*\$300\.00/)
-      await expect(detalle).toContainText(/A la tarjeta \(Openpay\)\s*\$900\.00/)
+      await expect(detalle).toContainText(/En línea\s*\$900\.00/)
       await expect(detalle).toContainText(/Sugerido\s*\$1,200\.00/)
       await expect(detalle.getByRole('textbox', { name: 'Monto en caja (hasta $300.00)' })).toHaveValue('$300.00')
-      await expect(detalle.getByRole('textbox', { name: 'Monto a la tarjeta (hasta $900.00)' })).toHaveValue('$900.00')
+      await expect(detalle.getByRole('textbox', { name: 'Monto en línea (hasta $900.00)' })).toHaveValue('$900.00')
       await expect(detalle.getByText(/se devuelve empezando por el último mes \(abr 2027\) hacia atrás/)).toBeVisible()
       await expect(detalle.getByRole('radio', { name: 'Efectivo' })).toHaveAttribute('aria-checked', 'true')
-      await expect(detalle.getByRole('status')).toHaveText('$300.00 sale hoy de la caja en efectivo · $900.00 vuelve a la tarjeta (2 cobros en línea; el sistema la pide a Openpay en los siguientes minutos).')
+      await expect(detalle.getByRole('status')).toHaveText('$300.00 sale hoy de la caja en efectivo · $900.00 se devuelve aparte (2 cobros en línea; se sigue en Pagos en línea).')
       await expect(detalle.getByRole('button', { name: /^Aprobar y reembolsar \$1,200\.00/ })).toBeVisible()
       await sinDesborde(page)
       await sinViolacionesGraves(page)
@@ -114,10 +114,10 @@ test.describe('T-0 019 · devolver a la tarjeta lo pagado en línea', () => {
       await page.getByRole('option', { name: /Suspensión del TAG 10000002/ }).click()
       await expect(detalle.getByRole('heading', { name: 'Suspensión del TAG 10000002' })).toBeVisible()
       await expect(detalle.getByLabel('Desglose por ticket')).toContainText('Retenido: se resuelve fuera')
-      await expect(detalle).toContainText('A la tarjeta (Openpay) · $300.00 retenido')
+      await expect(detalle).toContainText('En línea · $300.00 retenido')
       await expect(detalle.getByRole('radio', { name: 'Transferencia' })).toHaveAttribute('aria-checked', 'true')
       await expect(detalle.getByText('Se pagó en la caja por transferencia o con tarjeta de terminal.', { exact: false })).toBeVisible()
-      const retenido = detalle.getByRole('textbox', { name: 'Monto a la tarjeta', exact: true })
+      const retenido = detalle.getByRole('textbox', { name: 'Monto en línea', exact: true })
       await expect(retenido).toHaveAttribute('aria-disabled', 'true')
       await expect(retenido).toHaveAttribute('readonly', '')
       await expect(retenido).toHaveValue('$0.00')
@@ -127,7 +127,7 @@ test.describe('T-0 019 · devolver a la tarjeta lo pagado en línea', () => {
       const aviso = detalle.getByRole('note').filter({ hasText: 'está retenido' })
       await expect(aviso).toContainText('El cobro en línea del ticket 1360 ($300.00) está retenido')
       await expect(aviso).toContainText('Tiene un contracargo del banco, así que el sistema no lo devuelve. Se resuelve fuera del sistema: revísalo en Pagos en línea. No lo devuelvas en efectivo.')
-      await expect(detalle.getByRole('status')).toHaveText('$900.00 se devuelve por transferencia. A la tarjeta: $0.00 (retenido, se resuelve fuera).')
+      await expect(detalle.getByRole('status')).toHaveText('$900.00 se devuelve por transferencia. En línea: $0.00 (retenido, se resuelve fuera).')
       await sinDesborde(page)
       await sinViolacionesGraves(page)
       await captura(page, `02-aprobar-retenido-${ancho}`)
@@ -155,15 +155,15 @@ test.describe('T-0 019 · devolver a la tarjeta lo pagado en línea', () => {
     await expect(detalle.getByRole('radio', { name: 'Efectivo' })).toHaveAttribute('aria-checked', 'false')
     await expect(detalle.getByRole('radio', { name: 'Transferencia' })).toHaveAttribute('aria-checked', 'false')
     await expect(detalle.getByText('Elige cómo se devuelve: se pagó en la caja de varias formas.')).toBeVisible()
-    await expect(detalle.getByRole('status')).toHaveText('$600.00 se devuelve desde la caja · $300.00 vuelve a la tarjeta (1 cobro en línea; el sistema la pide a Openpay en los siguientes minutos).')
+    await expect(detalle.getByRole('status')).toHaveText('$600.00 se devuelve desde la caja · $300.00 se devuelve aparte (1 cobro en línea; se sigue en Pagos en línea).')
     await detalle.getByRole('button', { name: /^Aprobar y reembolsar \$900\.00/ }).click()
     await expect(detalle.getByText('Elige cómo se devuelve: efectivo o transferencia.')).toBeVisible()
     await captura(page, '01b-aprobar-mezcla-1366')
     expect(api.aprobacionesSuspension).toEqual([])
     await detalle.getByRole('radio', { name: 'Transferencia' }).click()
-    await detalle.getByRole('textbox', { name: 'Monto a la tarjeta (hasta $300.00)' }).fill('100')
+    await detalle.getByRole('textbox', { name: 'Monto en línea (hasta $300.00)' }).fill('100')
     await detalle.getByRole('button', { name: /^Aprobar y reembolsar \$700\.00/ }).click()
-    await expect(page.getByText('Suspensión aprobada · reembolso $600.00 en transferencia y $100.00 a la tarjeta.')).toBeVisible()
+    await expect(page.getByText('Suspensión aprobada · reembolso $600.00 en transferencia y $100.00 de lo pagado en línea.')).toBeVisible()
     expect(api.aprobacionesSuspension.at(-1)).toEqual({ id: 'ss-3', cuerpo: { reembolso: { montoCentavos: 60000, metodo: 'transferencia', sugeridoCentavos: 90000, enLineaCentavos: 10000 } } })
 
     // «Sin reembolso» en el frame 01: las dos partes en 0, sin método.
@@ -213,7 +213,7 @@ test.describe('T-0 019 · devolver a la tarjeta lo pagado en línea', () => {
       await expect(primero).toContainText('Ticket 1342 · cobro en línea')
       await expect(primero).toContainText('Devuelta')
       await expect(primero).toContainText('Pendiente')
-      await expect(primero).toContainText('El sistema la pide a Openpay; se reintenta sola.')
+      await expect(primero).toContainText('Falta que se haga. Un supervisor la sigue en Pagos en línea.')
       const segundo = lista.getByRole('region', { name: 'Reembolso aprobado' }).nth(1)
       await expect(segundo).toContainText('Ticket — · cobro en línea')
       await expect(segundo).toContainText('Retenida')
@@ -232,8 +232,9 @@ test.describe('T-0 019 · devolver a la tarjeta lo pagado en línea', () => {
       const alerta = (id: string, pagoId: string, tipo: PagoFalso['alertas'][number]['tipo'], variante: string | null, detalle: Record<string, unknown>, creadaEn = '2026-12-19T16:00:00.000Z'): PagoFalso['alertas'][number] =>
         ({ id, pagoId, privadaId: PRIVADA, tipo, variante, detalle, creadaEn, resolucion: null })
       const dev = (id: string, montoCentavos: number, estado: 'pendiente' | 'hecha' | 'retenida', extra: object = {}): PagoFalso['devoluciones'][number] =>
-        ({ id, solicitudId: 'ss-1', ticketId: 'k', ticketFolio: 1338, montoCentavos, estado, motivo: null, intentos: 0, error: null, creadaEn: '2026-12-19T16:00:00.000Z', hechaEn: null, ...extra })
+        ({ forma: 'openpay', claveRastreo: null, id, solicitudId: 'ss-1', ticketId: 'k', ticketFolio: 1338, montoCentavos, estado, motivo: null, intentos: 0, error: null, creadaEn: '2026-12-19T16:00:00.000Z', hechaEn: null, ...extra })
       const pago = (id: string, titularNombre: string, creadoEn: string, totalCentavos: number, folio: number, devoluciones: PagoFalso['devoluciones'], alertas: PagoFalso['alertas']): PagoFalso => ({
+        medio: 'tarjeta', referencia: null, cargoServicioCentavos: 0, expiraEn: creadoEn, recibidoCentavos: null, aDevolverCentavos: null, titularCelular: null, claveRastreo: null,
         id, privadaId: PRIVADA, privadaNombre: 'Demo Norte', titularId: 'maria', titularNombre, unidadClave: null, estado: 'aplicado', estadoDesde: creadoEn, totalCentavos, periodo: '2026-12',
         cargoId: `tr${id}x8kz1m`, motivo: null, ticket: { id: `k${id}`, folio, estado: 'vigente' }, reembolso: { intentos: 0, error: null, reembolsadoEn: null }, creadoEn, actualizadoEn: creadoEn,
         alertas, devoluciones,
@@ -296,7 +297,7 @@ test.describe('T-0 019 · devolver a la tarjeta lo pagado en línea', () => {
       expect(celdas[2]).toBe('−$900.00Efectivo −$300.00Transferencia $0.00En línea −$600.00')
       expect(celdas[5]).toContain('En línea −$1,500.00')
       expect(celdas[8]).toContain('En línea −$1,500.00')
-      await expect(page.getByText(/«En línea» en reembolsos son las devoluciones a la tarjeta por Openpay/)).toBeVisible()
+      await expect(page.getByText(/«En línea» en reembolsos son las devoluciones de lo pagado en línea/)).toBeVisible()
       // Seguimiento de la T-0 019: a 1366 la tabla cabe entera (YTD con su Neto), sin desplazarse; a 360 se desplaza.
       const region = page.getByRole('region', { name: 'Resultados, desplazable' })
       const sobra = await region.evaluate((e) => e.scrollWidth - e.clientWidth)

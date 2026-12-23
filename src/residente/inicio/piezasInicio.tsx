@@ -1,5 +1,6 @@
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
-import CreditCardIcon from '@mui/icons-material/CreditCard'
+import AccountBalanceIcon from '@mui/icons-material/AccountBalance'
+import ScheduleIcon from '@mui/icons-material/Schedule'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import type { ReactNode } from 'react'
@@ -8,12 +9,13 @@ import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { EstadoAdministrativo, EstadoCobranza } from '../../componentes/Indicadores'
 import { suspendidoVigente } from '../../lib/estadoCobranza'
 import { formatoFechaConDia, formatoMoneda } from '../../lib/formato'
-import { cobranza } from '../../tema/tokens'
-import { RUTA_BASE, RUTA_PAGAR } from '../Shell'
+import { cobranza, pagoEnLinea } from '../../tema/tokens'
+import { RUTA_BASE, RUTA_PAGAR, rutaDelPago } from '../Shell'
 import { AvisoCaja, Esqueleto, Hueso, Monto, Mono, soloLector, Subtitulo, Tarjeta, textoSutil } from '../piezas'
 import { avisoDePago, fraseDelTag, mesesDelConcepto, numeroDeTag, type ConceptoAdeudo, type TagResidente } from '../textos'
 import type { components } from '../../api/tipos'
 import type { OfertaDeInicio } from '../pagos/pago'
+import { CARGO_SERVICIO_CENTAVOS, vencimientoCorto } from '../pagos/spei'
 
 export type Adeudo = components['schemas']['AdeudoResidenteDto']
 
@@ -95,25 +97,51 @@ export function LoQueDebes({ adeudo, tags, variante, pagar }: { adeudo: Adeudo; 
 }
 
 /**
- * Cómo pagar, en «Lo que debes hoy» (020-f2, frame 01). `oferta` nula: la privada no tiene el pago en línea (el bloque de la caja, si
- * debe). Con el botón, el monto es el de la API y lleva a Pagar (la API y Openpay se tocan solo con «Ir a pagar»).
+ * Cómo pagar, en «Lo que debes hoy» (diseño 025, frames 01, 09 y 11). `oferta` nula: la privada no tiene el pago en línea (el bloque de la
+ * caja, si debe). El botón ya no lleva monto (D-1) y lleva a Pagar; debajo, el medio y el cargo antes de entrar (LFPC art. 7 Bis).
  */
 export function ComoPagar({ oferta, debe }: { oferta: OfertaDeInicio | null; debe: boolean }) {
   if (oferta === null) return debe ? <AvisoCaja /> : null
+  const cargo = formatoMoneda(CARGO_SERVICIO_CENTAVOS)
   switch (oferta.tipo) {
     case 'boton':
       return (
         <Box sx={{ display: 'grid', gap: 1.5 }}>
-          <Button component={Link} to={RUTA_PAGAR} variant="contained" size="large" fullWidth startIcon={<CreditCardIcon />} sx={{ minHeight: 48 }}>
-            Pagar {formatoMoneda(oferta.totalCentavos)} en línea
+          <Button component={Link} to={RUTA_PAGAR} variant="contained" size="large" fullWidth startIcon={<AccountBalanceIcon />} sx={{ minHeight: 48 }}>
+            Pagar en línea
           </Button>
-          <Box sx={{ ...textoSutil, textAlign: 'center' }}>Con tarjeta, sin comisión. También puedes pagar en la caja.</Box>
+          <Box sx={{ ...textoSutil, textAlign: 'center' }}>
+            Por transferencia SPEI desde tu banco.{oferta.anualidad ? ' Mensualidad o anualidad, tú eliges.' : ''}
+            <br />Cargo por servicio en línea: {cargo} por pago. En la caja no se cobra.
+          </Box>
+        </Box>
+      )
+    case 'siguiente':
+      // Q-3 B (frame 11): el servidor guardó la elección; Pagar ofrece directo el pago que sigue.
+      return (
+        <Box sx={{ display: 'grid', gap: 1.5 }}>
+          <Button component={Link} to={RUTA_PAGAR} variant="contained" size="large" fullWidth startIcon={<AccountBalanceIcon />} sx={{ minHeight: 48 }}>
+            Pago {oferta.numero} de {oferta.de} · {formatoMoneda(oferta.importeCentavos)}
+          </Button>
+          <Box sx={{ ...textoSutil, textAlign: 'center' }}>Por transferencia SPEI. Incluye el cargo por servicio en línea de {cargo}.</Box>
+        </Box>
+      )
+    case 'transferencia':
+      // Frame 09: con SPEI la espera dura horas; el monto, el vencimiento y los datos para transferir.
+      return (
+        <Box role="status" sx={{ display: 'flex', gap: 2.5, alignItems: 'flex-start', bgcolor: pagoEnLinea.enProceso.bg, borderRadius: 1.5, px: 3, py: 2.5, fontSize: 14 }}>
+          <ScheduleIcon aria-hidden="true" sx={{ fontSize: 20, color: pagoEnLinea.enProceso.ink, mt: '1px' }} />
+          <Box sx={{ display: 'grid', gap: 1 }}>
+            <Box component="strong" sx={{ fontSize: 15 }}>Esperando tu transferencia de {formatoMoneda(oferta.importeCentavos)}</Box>
+            <span>Vence el {vencimientoCorto(oferta.expiraEn)}. Cuando llegue, lo aplicamos y te damos tu ticket.</span>
+            <Button component={Link} to={rutaDelPago(oferta.id)} variant="contained" sx={{ justifySelf: 'start', minHeight: 44, mt: 1 }}>Ver datos para transferir</Button>
+          </Box>
         </Box>
       )
     case 'continuar':
       return (
         <Box sx={{ display: 'grid', gap: 1.5 }}>
-          <Button component={Link} to={RUTA_PAGAR} variant="contained" size="large" fullWidth startIcon={<CreditCardIcon />} sx={{ minHeight: 48 }}>
+          <Button component={Link} to={RUTA_PAGAR} variant="contained" size="large" fullWidth sx={{ minHeight: 48 }}>
             Continuar con tu pago de {formatoMoneda(oferta.totalCentavos)}
           </Button>
           <Box sx={{ ...textoSutil, textAlign: 'center' }}>Ya empezaste este pago en línea. No se cobra dos veces.</Box>

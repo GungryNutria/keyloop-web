@@ -12,7 +12,7 @@ import { Campo } from '../../componentes/Campo'
 import { colores, fuentes } from '../../tema/tokens'
 import { acceso, celularRecordado, claves, sesionAbierta, type SesionResidente } from '../api'
 import { destinoDe } from '../Shell'
-import { AvisoDesactualizado, esAvisoDesactualizado } from '../aviso-privacidad/AvisoDesactualizado'
+import { DocumentoDesactualizado, esDocumentoDesactualizado } from '../aviso-privacidad/AvisoDesactualizado'
 import { CampoContrasena, ReglasDeContrasena } from '../contrasena'
 import { Alerta, ErrorEnLinea } from '../piezas'
 import { cuentaRegresiva, errorDeCampo, estadoDelCodigo, mensajeDe, normalizarCelular, reglasDeContrasena, type EstadoDelCodigo } from '../textos'
@@ -65,7 +65,7 @@ export function EntrarResidente() {
   const alEntrar = (s: SesionResidente) => {
     sesionAbierta(celular)
     clientes.removeQueries({ queryKey: claves.todo })
-    clientes.setQueryData(claves.yo, { celular: s.celular, titulares: s.titulares, titularActivoId: s.titularActivoId, avisoPrivacidad: s.avisoPrivacidad })
+    clientes.setQueryData(claves.yo, { celular: s.celular, titulares: s.titulares, titularActivoId: s.titularActivoId, avisoPrivacidad: s.avisoPrivacidad, terminos: s.terminos })
     navegar(destinoDe(s), { replace: true })
   }
 
@@ -246,7 +246,7 @@ export function EntrarResidente() {
 
   const reglas = reglasDeContrasena(contrasena)
   const recuperar = paso.proposito === 'recuperar'
-  const desactualizado = esAvisoDesactualizado(crear.error)
+  const desactualizado = esDocumentoDesactualizado(crear.error)
   const listo = reglas.largo && reglas.numero && (recuperar || obligatoriasMarcadas(casillas))
   const errCrear = crear.isError && !desactualizado ? errorDeCampo(crear.error, 'contrasena') ?? mensajeDe(crear.error) : undefined
   return (
@@ -265,9 +265,9 @@ export function EntrarResidente() {
         </Titulo>
         <CampoContrasena valor={contrasena} onCambio={setContrasena} autoComplete="new-password" autoFocus error={errCrear} />
         <ReglasDeContrasena contrasena={contrasena} />
-        {!recuperar && <CasillasDeLaCuenta valor={casillas} onCambio={setCasillas} ayudaWhatsapp="Te escribimos antes de que venza tu pago. Lo quitas cuando quieras en Perfil." />}
+        {!recuperar && <CasillasDeLaCuenta valor={casillas} onCambio={setCasillas} />}
         {desactualizado ? (
-          <AvisoDesactualizado />
+          <DocumentoDesactualizado error={crear.error} />
         ) : (
           <Button type="submit" variant="contained" size="large" fullWidth loading={crear.isPending} disabled={!listo}>
             {recuperar ? 'Guardar contraseña y entrar' : 'Crear contraseña y entrar'}

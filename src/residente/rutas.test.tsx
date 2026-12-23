@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tema } from '../tema/tema'
@@ -16,11 +16,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const yo = (aceptado: boolean): Yo => ({
+const yo = (aceptado: boolean, terminos = true): Yo => ({
   celular: '5512345678',
   titulares: [{ id: 't1', nombre: 'Ana López Ruiz', privada: { id: 'p1', nombre: 'Demo Norte' }, unidad: 'CN-031' }],
   titularActivoId: 't1',
   avisoPrivacidad: { vigente: '2026-12-20', aceptado },
+  terminos: { vigente: '2026-12-21', aceptado: terminos },
 })
 
 function abrir(ruta: string, datos: Yo) {
@@ -56,5 +57,20 @@ describe('ConSesion: compuerta del aviso de privacidad (spec 023)', () => {
     const publica = abrir('/residente/aviso-privacidad', yo(false))
     await new Promise((r) => setTimeout(r, 50))
     expect(publica.state.location.pathname).toBe('/residente/aviso-privacidad')
+  })
+})
+
+describe('ConSesion: compuerta de los términos y condiciones (spec 025, T-5)', () => {
+  it('con el aviso aceptado pero sin los T&C, también lleva a la aceptación (pantalla combinada)', async () => {
+    const router = abrir('/residente/tickets', yo(true, false))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/residente/aviso-privacidad/aceptar'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Actualizamos nuestros documentos' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: /términos y condiciones/i })).toBeTruthy()
+  })
+
+  it('la página pública de los T&C no pide sesión ni aceptación', async () => {
+    const router = abrir('/residente/terminos', yo(false, false))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(router.state.location.pathname).toBe('/residente/terminos')
   })
 })

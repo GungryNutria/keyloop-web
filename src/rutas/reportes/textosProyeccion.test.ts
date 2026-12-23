@@ -16,7 +16,7 @@ function privada(nombre: string, cambios: Partial<PrivadaProyectada> = {}): Priv
     meses: [mes('2026-12', 1, 100, 50), mes('2027-01', 2, 200, null), mes('2027-02', 3, 300, null)],
     mezcla: { fuente: 'ytd', porcentajes: [{ metodo: 'efectivo', porcentajeDecimas: 475 }, { metodo: 'tarjeta', porcentajeDecimas: 233 }, { metodo: 'transferencia', porcentajeDecimas: 292 }] },
     conteos: { alCorriente: 398, atraso: 14, outliers: 9, porcentajeAlCorrienteDecimas: 966, porcentajeAtrasoDecimas: 34, porcentajeOutliersDecimas: 22, excluidos: { sacado: 31, cancelado: 4, pendiente_activar: 6, sin_cobro: 3, sin_pago: 12, atraso_2_o_mas: 9, suspendido: 2 } },
-    parametros: { wapeDecimas: [], pGrupoDecimas: { al_corriente: 946, atraso: 754 }, origenes: 9, avanceDecimas: 0, exposicionDecimas: 0, arranque: null },
+    parametros: { wapeDecimas: [], pGrupoDecimas: { al_corriente: 946, atraso: 754 }, origenes: 9, avanceDecimas: 0, exposicionDecimas: 0, arranque: null, pAnualEnLineaDecimas: 0, anualidades: { enLinea: 0, total: 0 } },
     ...cambios,
   }
 }

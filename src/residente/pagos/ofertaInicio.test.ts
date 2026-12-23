@@ -8,7 +8,7 @@ import { useOfertaDeInicio } from './ofertaInicio'
 const useAPagar = vi.hoisted(() => vi.fn())
 vi.mock('../api', () => ({ useAPagar }))
 
-const conMonto = { data: { totalCentavos: 120000, pagoEnCurso: null }, isPending: false }
+const conMonto = { data: { totalCentavos: 120000, pagoEnCurso: null, renglones: [], division: [] }, isPending: false }
 
 describe('useOfertaDeInicio: compuerta de GET /residente/pagos/a-pagar', () => {
   beforeEach(() => {
@@ -28,9 +28,9 @@ describe('useOfertaDeInicio: compuerta de GET /residente/pagos/a-pagar', () => {
     expect(useAPagar).toHaveBeenCalledWith(false)
   })
 
-  it('con pagosEnLinea la pide y ofrece el botón con su total', () => {
+  it('con pagosEnLinea la pide y ofrece el botón (sin monto desde la 025, D-1)', () => {
     const { result } = renderHook(() => useOfertaDeInicio({ data: { privada: { pagosEnLinea: true } }, isPending: false }))
     expect(useAPagar).toHaveBeenCalledWith(true)
-    expect(result.current).toEqual({ tipo: 'boton', totalCentavos: 120000 })
+    expect(result.current).toEqual({ tipo: 'boton', anualidad: false })
   })
 })

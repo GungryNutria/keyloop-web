@@ -62,7 +62,7 @@ export const montoNegativo = (centavos: number): string => (centavos === 0 ? for
 
 /**
  * La nota de Resultados: con reembolsos, el Total los descuenta y restan en el periodo en que se aprobaron. T-0 019 (frame 08): con
- * devoluciones a la tarjeta, dice que «En línea» cuenta el día en que Openpay la hizo y no sale de la caja.
+ * devoluciones de lo pagado en línea, dice que «En línea» cuenta el día en que se hizo y no sale de la caja.
  */
 export const notaDeResultados = (conReembolsos: boolean, conEnLinea = false, conDevoluciones = false): string => (conDevoluciones
   ? `Neto = ingresos − gastos; el Total descuenta además los reembolsos (efectivo, transferencia y en línea). Todos los gastos son en efectivo. ${NOTA_DEVOLUCIONES}`
@@ -71,7 +71,7 @@ export const notaDeResultados = (conReembolsos: boolean, conEnLinea = false, con
     : 'Neto = ingresos − gastos. Todos los gastos son en efectivo.') + (conEnLinea ? ` ${NOTA_EN_LINEA}` : '')
 
 /** T-0 019 (frame 08): el renglón «En línea» de «− Reembolsos». */
-export const NOTA_DEVOLUCIONES = '«En línea» en reembolsos son las devoluciones a la tarjeta por Openpay: cuentan el día en que Openpay las hizo, no el día en que se aprobó la suspensión, y no salen de la caja.'
+export const NOTA_DEVOLUCIONES = '«En línea» en reembolsos son las devoluciones de lo pagado en línea (por SPEI, con una transferencia de la oficina; con tarjeta, por Openpay): cuentan el día en que se hicieron, no el día en que se aprobó la suspensión, y no salen de la caja.'
 
-/** Spec 020 F2 (frame 11): «En línea» es el pago con tarjeta desde el portal; no pasa por la caja. */
-export const NOTA_EN_LINEA = '«En línea» (pago con tarjeta desde el portal) sale solo si hubo pagos en línea en el año y no entra al efectivo esperado en caja.'
+/** Spec 020 F2 (frame 11): «En línea» es el pago desde el portal (spec 025: por SPEI; antes, con tarjeta); no pasa por la caja. */
+export const NOTA_EN_LINEA = '«En línea» (pago desde el portal del residente) sale solo si hubo pagos en línea en el año y no entra al efectivo esperado en caja.'

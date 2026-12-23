@@ -75,11 +75,12 @@ export function textoDelPie(f: Filtro, total: number, alertasAbiertas: number): 
 }
 
 /**
- * Frame 10: qué pasa al anular un ticket en línea. La API pide la devolución a Openpay, salvo que el pago esté retenido por un
+ * Frame 10: qué pasa al anular un ticket en línea. El ticket no trae el medio: por SPEI la devuelve la oficina a mano (spec 025); con
+ * tarjeta, la API pide la devolución a Openpay, salvo que el pago esté retenido por un
  * contracargo o por una devolución hecha desde Openpay (B1 de la T-4). Quien no ve «Pagos en línea» (el cajero) no puede revisarlo.
  */
-export const avisoDeAnulacionEnLinea = (total: string, veLosPagos: boolean): string =>
-  `Al autorizarse la anulación, el sistema pide la devolución de ${total} a Openpay, salvo que el banco ya lo haya devuelto por un contracargo o se haya devuelto desde Openpay; ${veLosPagos ? 'míralo en Pagos en línea' : 'un supervisor lo ve en Pagos en línea'}. No sale efectivo de la caja.`
+export const avisoDeAnulacionEnLinea = (veLosPagos: boolean): string =>
+  `Si pagó por SPEI, la oficina le hace una transferencia y registra la clave de rastreo. Si pagó con tarjeta, el sistema pide la devolución a Openpay, salvo que el banco ya la haya hecho por un contracargo o se haya devuelto desde Openpay. ${veLosPagos ? 'Míralo en Pagos en línea' : 'Un supervisor lo ve en Pagos en línea'}. No sale efectivo de la caja.`
 
 // ---------- Estado de cada pago ----------
 
@@ -96,7 +97,7 @@ export const ESTADO_PAGO: Record<EstadoPago, { texto: string; tono: Tono }> = {
 }
 
 const YA_NO_APLICA: Record<string, string> = {
-  MES_YA_PAGADO: 'esos meses ya se cobraron en la caja',
+  MES_YA_PAGADO: 'ya había otro pago de esos meses',
   TOTAL_CAMBIO: 'cambió el precio mientras pagaba',
   TAG_SUSPENDIDO: 'se suspendió un TAG',
   CASA_SUSPENDIDA: 'se suspendió la casa',
@@ -121,6 +122,61 @@ export function motivoDelPago(p: Pick<PagoPanel, 'estado' | 'motivo'>): string |
   }
   if (p.motivo.startsWith('PASARELA:')) return 'El banco u Openpay no autorizaron el cargo.'
   return null
+}
+
+// ---------- SPEI (spec 025, T-8; diseño 025, frames 18 a 20) ----------
+
+/** La regla de la API (`CLAVE_RASTREO`): de 1 a 30 letras o números, sin espacios ni signos. */
+export const CLAVE_RASTREO = /^[A-Za-z0-9]{1,30}$/
+
+/** «8100000047» → «81 0000 0047» (frame 19: el celular completo, para marcar). Otro formato, tal cual. */
+export const celularEnGrupos = (c: string): string => (/^\d{10}$/.test(c) ? `${c.slice(0, 2)} ${c.slice(2, 6)} ${c.slice(6)}` : c)
+
+/** «0000 1234 5678 9012 3456»: la referencia en grupos de 4, como la dicta el residente al llamar. */
+export const referenciaEnGrupos = (r: string): string => r.replace(/\s+/g, '').replace(/(.{4})(?=.)/g, '$1 ')
+
+
+/** «22 dic, 18:55» (sin año), en la zona de la privada. */
+const fechaCortaHora = (iso: string, zona?: string): string => formatoFechaHora(iso, zona).replace(/ \d{4},/, ',')
+
+/**
+ * La línea bajo el estado de un pago SPEI (frame 18): «Esperando la transferencia · vence …», «Cancelada por el titular · …» (Q-1) o
+ * «Devolución a mano» (T-3: SPEI se devuelve por transferencia hecha a mano). `null` en lo demás (el motivo de siempre).
+ */
+export function lineaSpei(p: Pick<PagoPanel, 'medio' | 'estado' | 'motivo' | 'expiraEn' | 'estadoDesde'>, zona?: string): string | null {
+  if (p.medio !== 'spei') return null
+  if (p.estado === 'pendiente' || p.estado === 'creando') return `Esperando la transferencia · vence ${fechaCortaHora(p.expiraEn, zona)}`
+  if (p.estado === 'expirado') return p.motivo === 'CANCELADO' ? `Cancelada por el titular · ${fechaCortaHora(p.estadoDesde, zona)}` : 'Venció sin transferencia'
+  if (p.estado === 'por_reembolsar') return 'Devolución a mano'
+  return null
+}
+
+/** Lo que hay que devolver a mano: lo de la devolución por suspensión, o `aDevolverCentavos` del pago (con los $6.00 si no fue culpa del residente). */
+export function aDevolverDe(a: AlertaPago, p: PagoPanel): number | null {
+  const dev = devolucionDeAlerta(a, p)
+  if (dev) return dev.montoCentavos
+  return p.aDevolverCentavos ?? p.recibidoCentavos
+}
+
+/** Si la alerta se cierra con «Registrar devolución» (T-3) en lugar de «Resolver»: la API responde 409 `USAR_DEVOLUCION_MANUAL`. */
+export const esDevolucionManual = (a: AlertaPago): boolean => a.tipo === 'DEVOLUCION_MANUAL'
+
+/** Lo que tenía que llegar por SPEI: las cuotas más el cargo por servicio, el monto que vio el residente. */
+const importeDeLaReferencia = (p: PagoPanel): number => p.totalCentavos + p.cargoServicioCentavos
+
+/** Openpay no devuelve SPEI: las demás alertas del mismo pago mandan a la de «Devolver a mano», que trae el monto y los pasos. */
+const SPEI_A_MANO = 'No se devuelve por Openpay: sigue la alerta «Devolver a mano» de este pago.'
+
+function queHacerManual(a: AlertaPago, p: PagoPanel): string {
+  const monto = aDevolverDe(a, p)
+  const cuanto = monto !== null ? formatoMoneda(monto) : 'lo que llegó'
+  const dev = devolucionDeAlerta(a, p)
+  const porque = dev
+    ? `Hay que devolver ${cuanto} por la suspensión${dev.devolucion ? ` del ${formatoFechaCorta(dev.devolucion.creadaEn)}` : ''}.`
+    : p.motivo === 'MONTO_DISTINTO' && p.recibidoCentavos !== null
+      ? `Llegaron ${formatoMoneda(p.recibidoCentavos)} y la referencia era por ${formatoMoneda(importeDeLaReferencia(p))}.`
+      : 'Llegó la transferencia, pero ya no se podía aplicar.'
+  return `${porque} Llama al titular, pide su CLABE (no la anotes) y transfiere ${cuanto}. Luego registra la clave de rastreo.`
 }
 
 // ---------- Alertas ----------
@@ -165,7 +221,7 @@ export function devolucionDeAlerta(a: AlertaPago, p: PagoPanel): { id: string; m
 /** Título de la alerta; el reembolso parcial se dice aparte del reembolsado fuera del sistema, y las de una devolución, como tales. */
 export function tituloDeAlerta(a: AlertaPago, p?: PagoPanel): string {
   const dev = p ? devolucionDeAlerta(a, p) : null
-  if (dev) {
+  if (dev && a.tipo !== 'DEVOLUCION_MANUAL') {
     if (a.tipo === 'SIN_CONCILIAR') return 'Devolución sin conciliar'
     if (a.tipo === 'REEMBOLSO_FALLIDO' && dev.devolucion?.estado !== 'retenida') return 'Devolución fallida'
     if (a.tipo === 'REEMBOLSO_FALLIDO' || a.tipo === 'REEMBOLSADO_FUERA') return 'Devolución retenida'
@@ -216,23 +272,32 @@ export const TITULO_ALERTA: Record<TipoAlerta, string> = {
   SIN_CONCILIAR: 'Sin conciliar',
   ATORADO: 'Atorado',
   TICKET_ANULADO: 'Ticket anulado',
+  DEVOLUCION_MANUAL: 'Devolver a mano',
 }
 
 /** Qué pasó y qué hacer con cada tipo de alerta (frame 12: «Cada alerta dice qué hacer»). */
 export function queHacer(a: AlertaPago, p: PagoPanel): string {
+  if (esDevolucionManual(a)) return queHacerManual(a, p)
   const deDevolucion = queHacerConDevolucion(a, p)
   if (deDevolucion) return deDevolucion
   switch (a.tipo) {
+    case 'DEVOLUCION_MANUAL':
+      return queHacerManual(a, p)
     case 'MONTO_DISTINTO': {
       const cobrado = numero(a.detalle, 'cobradoCentavos')
+      if (p.medio === 'spei') {
+        const llego = cobrado ?? p.recibidoCentavos
+        return `${llego !== null ? `Llegaron ${formatoMoneda(llego)}` : 'Llegó otro monto'} y la referencia era por ${formatoMoneda(importeDeLaReferencia(p))}. No se hizo ticket. ${SPEI_A_MANO}`
+      }
       const cuanto = cobrado !== null ? `Openpay cobró ${formatoMoneda(cobrado)} y el pago era de ${formatoMoneda(p.totalCentavos)}` : 'Openpay cobró otro monto'
       return `${cuanto}. No se hizo ticket y el sistema lo devuelve solo; revisa en Openpay que la devolución salga.`
     }
     case 'CARGO_DISTINTO':
       // Variante `id`: al consultar, Openpay devolvió otro cargo (N2) y la API no toca nada. Sin variante: lo cobrado no corresponde
       // al pago (moneda, orden o método; S22) y, como MONTO_DISTINTO, no hay ticket y el barrido lo devuelve.
-      return a.variante === 'id'
-        ? 'Openpay respondió con un cargo que no es el de este pago. No se tocó nada: revísalo en Openpay y avisa a soporte técnico.'
+      if (a.variante === 'id') return 'Openpay respondió con un cargo que no es el de este pago. No se tocó nada: revísalo en Openpay y avisa a soporte técnico.'
+      return p.medio === 'spei'
+        ? `Lo que llegó no corresponde a este pago. No se hizo ticket. ${SPEI_A_MANO}`
         : 'Lo que cobró Openpay no corresponde a este pago. No se hizo ticket y el sistema lo devuelve solo; revisa en Openpay que la devolución salga.'
     case 'REEMBOLSO_FALLIDO':
       return `${intentosDeReembolso(a, p)}. Se reintenta solo, cada vez más espaciado (hasta cada 4 horas); si sigue, revisa el saldo en Openpay.`
@@ -263,6 +328,8 @@ export function queHacer(a: AlertaPago, p: PagoPanel): string {
       return `El banco abrió un contracargo el ${fecha}. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, pide la anulación del ticket.`
     }
     case 'SIN_CONCILIAR':
+      // Un SPEI `por_reembolsar` no espera a Openpay: espera a que la oficina lo devuelva.
+      if (p.medio === 'spei' && p.estado === 'por_reembolsar') return `Lleva más de 48 horas sin devolverse. ${SPEI_A_MANO}`
       return 'Lleva más de 48 horas sin confirmarse ni devolverse. Búscalo en Openpay y avisa a soporte técnico.'
     case 'ATORADO':
       return 'El sistema no pudo terminar de procesarlo: el cobro puede estar hecho sin ticket ni devolución. Avisa hoy a soporte técnico.'
@@ -270,6 +337,7 @@ export function queHacer(a: AlertaPago, p: PagoPanel): string {
       // Con un contracargo o una devolución desde Openpay (abierta o resuelta) la API retiene el pago y no lo devuelve otra vez.
       return p.alertas.some((x) => x.tipo === 'CONTRACARGO' || x.tipo === 'REEMBOLSADO_FUERA')
         ? `Se anuló ${folioDe(p)}, pero no se devuelve otra vez: ya hubo un contracargo o una devolución desde Openpay. Revisa la otra alerta.`
+        : p.medio === 'spei' ? `Se anuló ${folioDe(p)}. ${SPEI_A_MANO}`
         : `Se anuló ${folioDe(p)}; el sistema devuelve el dinero a la tarjeta solo. Revisa que el pago llegue a «Reembolsado».`
   }
 }
@@ -306,6 +374,6 @@ export const AVISO_SIN_PAGAR = 'El pago en línea está apagado en el servidor; 
 
 export function dialogoDeActivacion(activar: boolean, privada: string): { titulo: string; texto: string; accion: string } {
   return activar
-    ? { titulo: `Encender el pago en línea en ${privada}`, texto: 'Los residentes verán «Pagar» en su portal y podrán pagar con tarjeta.', accion: 'Encender' }
+    ? { titulo: `Encender el pago en línea en ${privada}`, texto: 'Los residentes verán «Pagar» en su portal y podrán pagar por transferencia SPEI.', accion: 'Encender' }
     : { titulo: `Apagar el pago en línea en ${privada}`, texto: 'Los residentes dejan de ver «Pagar». Los pagos que ya están en curso se terminan de confirmar o devolver.', accion: 'Apagar' }
 }

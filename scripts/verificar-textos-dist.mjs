@@ -13,6 +13,7 @@
 //                             trae de vuelta "Suspendido" (suspensión aprobada por un supervisor) y "TAGs suspendidos" (filtro
 //                             del Buscador): ya no se buscan. "Por vencer" (spec 019: AVISAR se dice "Al corriente") sí;
 //                             "Por pagar" no, porque es el nombre del reporte en pausa.
+//   VERIFICAR_EJEMPLO=true    datos de contacto de ejemplo que vería el residente: "ejemplo.com" y "0000 0000" (spec 025).
 // Ignora nombres internos que no cambian: paquete "keyloop-web", dominio keyloop[-dev].mejsoftware.com,
 // clave de localStorage "keyloop.ultimaPrivada", campos de contrato "estadoKeyloop" y "totales.keyloop" y rutas "/api".
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -24,6 +25,7 @@ const comprobaciones = [
   { variable: 'VERIFICAR_KEYLOOP', patron: /keyloop/i },
   { variable: 'VERIFICAR_PENDIENTE', patron: /0000000000|Pendiente de activar/ },
   { variable: 'VERIFICAR_ESTADOS', patron: /Salen por (SUSPENDER|SACADO|CANCELADO)|(queda|quedan|está) en (AVISAR|MOROSO|SUSPENDER)|SIN PAGO|\(MOROSO\)|está CANCELADO|está SACADO|pasa a SACADO| SACADO"|(Sacar|Reintegrar) el TAG|Fuera del panel|Nace suspendido|Por vencer/ },
+  { variable: 'VERIFICAR_EJEMPLO', patron: /ejemplo\.com|0000 0000/ },
 ].filter((c) => activa(c.variable))
 
 const raiz = process.argv[2] ?? 'dist'
@@ -37,7 +39,7 @@ function* archivos(carpeta) {
 }
 
 if (comprobaciones.length === 0) {
-  console.log('verificar-textos-dist: sin comprobaciones activas (VERIFICAR_KEYLOOP / VERIFICAR_PENDIENTE / VERIFICAR_ESTADOS).')
+  console.log('verificar-textos-dist: sin comprobaciones activas (VERIFICAR_KEYLOOP / VERIFICAR_PENDIENTE / VERIFICAR_ESTADOS / VERIFICAR_EJEMPLO).')
   process.exit(0)
 }
 

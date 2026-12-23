@@ -68,7 +68,7 @@ for (const m of MEDIDAS) {
       const tags = page.getByRole('list', { name: 'Tus TAGs' })
       await expect(tags.getByRole('listitem')).toHaveCount(4)
       await expect(tags.getByRole('listitem').nth(0)).toContainText('Moroso')
-      await expect(tags.getByRole('listitem').nth(0)).toContainText('No abre la pluma. Paga en la caja para reactivarlo.')
+      await expect(tags.getByRole('listitem').nth(0)).toContainText('No abre la pluma. Paga para reactivarlo.')
       // MOROSO dentro de plazo: "Al corriente" y "a más tardar el 25 dic" (nunca "antes del").
       await expect(tags.getByRole('listitem').nth(1)).toContainText('Al corriente')
       await expect(tags.getByRole('listitem').nth(1)).toContainText('Paga dic 2026 a más tardar el 25 dic.')
@@ -168,10 +168,11 @@ for (const m of MEDIDAS) {
       // Spec 023: sin la casilla del aviso de privacidad no se crea la cuenta.
       await expect(crear).toBeDisabled()
       await page.getByRole('checkbox', { name: /^He leído y acepto el aviso de privacidad/ }).check()
+      await page.getByRole('checkbox', { name: /^Acepto los términos y condiciones/ }).check()
       await revisarPantalla(page)
       await crear.click()
       await expect(page.getByRole('heading', { level: 1, name: 'Hola, Ana' })).toBeVisible()
-      expect(api.llamadas.find((l) => l.ruta === '/acceso/contrasena')?.cuerpo).toEqual({ celular: CELULARES.nuevo, proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', avisoPrivacidad: api.avisoVigente })
+      expect(api.llamadas.find((l) => l.ruta === '/acceso/contrasena')?.cuerpo).toEqual({ celular: CELULARES.nuevo, proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', avisoPrivacidad: api.avisoVigente, terminos: api.terminosCondiciones })
     })
 
     test('olvidé mi contraseña: código de recuperar y nueva contraseña', async ({ page }) => {

@@ -9,7 +9,7 @@ import type { Solicitud } from './datos'
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const AYUDA = { display: 'block', fontSize: 13, color: 'text.secondary', mt: 0.5 } as const
 
-/** Un renglón: dónde (caja o tarjeta) · qué · monto · estado; a 360 se apila. */
+/** Un renglón: dónde (caja o en línea) · qué · monto · estado; a 360 se apila. */
 function Renglon({ donde, que, monto, estado }: { donde: string; que: ReactNode; monto: number; estado: ReactNode }) {
   return (
     <Box component="li" sx={{
@@ -25,7 +25,7 @@ function Renglon({ donde, que, monto, estado }: { donde: string; que: ReactNode;
 }
 
 /**
- * T-0 019 (frames 04 y 05): bajo una suspensión aprobada, lo que salió de la caja y cada devolución a la tarjeta con su estado. El cajero
+ * T-0 019 (frames 04 y 05): bajo una suspensión aprobada, lo que salió de la caja y cada devolución de lo pagado en línea con su estado. El cajero
  * no ve Pagos en línea: este bloque contesta «¿ya le devolvieron?».
  */
 export function ReembolsoAprobado({ s }: { s: Solicitud }) {
@@ -44,7 +44,7 @@ export function ReembolsoAprobado({ s }: { s: Solicitud }) {
         {devoluciones.map((d) => {
           const nota = notaDeDevolucion(d)
           return (
-            <Renglon key={d.id} donde="A la tarjeta (Openpay)" monto={d.montoCentavos}
+            <Renglon key={d.id} donde="En línea" monto={d.montoCentavos}
               que={<>{ticketDeDevolucion(d.ticketFolio)} · cobro en línea</>}
               estado={<><EstadoDevolucion estado={d.estado} />{nota && <Box component="span" sx={AYUDA}>{nota}</Box>}</>} />
           )

@@ -46,9 +46,9 @@ export function ReembolsosDelDia({ reembolsos, rol }: { reembolsos: ReembolsoDel
         </Box>
       </Desplazable>
       <Nota>Solo el efectivo resta del esperado en caja. Se registran al aprobar la solicitud; no se capturan aquí.</Nota>
-      {/* T-0 019 (frame 08): la devolución a la tarjeta no sale de la caja. El enlace, solo para quien ve Pagos en línea (`ROLES_PAGO_VER`). */}
+      {/* T-0 019 (frame 08): la devolución de lo pagado en línea no sale de la caja. El enlace, solo para quien ve Pagos en línea (`ROLES_PAGO_VER`). */}
       <Nota>
-        Solo lo que salió de la caja; la devolución a la tarjeta está en{' '}
+        Solo lo que salió de la caja; la devolución de lo pagado en línea está en{' '}
         {veLosPagos ? <Link component={EnlaceRuta} to={RUTA_PAGOS_EN_LINEA}>Pagos en línea</Link> : 'Pagos en línea'}.
       </Nota>
     </Panel>

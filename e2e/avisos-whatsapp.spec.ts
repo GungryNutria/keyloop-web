@@ -257,6 +257,7 @@ test.describe('Portal del residente: casilla al activar la cuenta (cambio del Ch
       await page.getByLabel('Contraseña', { exact: true }).fill('Nueva-clave-9')
       // Spec 023: la del aviso de privacidad es la obligatoria; la de WhatsApp no bloquea.
       await page.getByRole('checkbox', { name: /^He leído y acepto el aviso de privacidad/ }).check()
+      await page.getByRole('checkbox', { name: /^Acepto los términos y condiciones/ }).check()
       await expect(page.getByRole('button', { name: 'Crear contraseña y entrar' })).toBeEnabled()
       await casilla.check()
       await sinScrollHorizontal(page)
@@ -265,7 +266,7 @@ test.describe('Portal del residente: casilla al activar la cuenta (cambio del Ch
       await page.getByRole('button', { name: 'Crear contraseña y entrar' }).click()
       await expect(page.getByRole('heading', { level: 1, name: 'Hola, Ana' })).toBeVisible()
       expect(api.llamadas.find((l) => l.ruta === '/acceso/contrasena')?.cuerpo).toEqual({
-        celular: CELULARES.nuevo, proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', aceptaAvisos: true, avisoPrivacidad: api.avisoVigente,
+        celular: CELULARES.nuevo, proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', aceptaAvisos: true, avisoPrivacidad: api.avisoVigente, terminos: api.terminosCondiciones,
       })
     })
   }
