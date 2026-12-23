@@ -81,15 +81,15 @@ test.describe('Spec 020 F2, T-7: tickets «En línea»', () => {
     await sinViolacionesGraves(page)
   })
 
-  test('AC-25: el detalle dice «sin cajero», la pasarela y que anular devuelve a la tarjeta (frame 10)', async ({ page }) => {
+  test('AC-25: el detalle dice «sin cajero», la pasarela y cómo se devuelve al anular (frame 10)', async ({ page }) => {
     await entrar(page, 'super.norte')
     await page.goto('/ticket/tl')
     await expect(page.getByRole('heading', { level: 1, name: 'Folio 102' })).toBeVisible()
     const autor = page.getByRole('definition').filter({ hasText: 'sin cajero' })
     await expect(autor).toHaveText('En línea · sin cajero (lo aplicó el sistema al confirmarse el pago)')
-    await expect(page.getByText('Openpay · tarjeta')).toBeVisible()
+    await expect(page.getByText('Openpay', { exact: true })).toBeVisible()
     await expect(page.getByText('En línea · sin factura')).toBeVisible()
-    await expect(page.getByRole('note').filter({ hasText: 'Si se anula, se devuelve a la tarjeta.' })).toContainText('pide la devolución de $90.00 a Openpay, salvo que el banco ya lo haya devuelto por un contracargo o se haya devuelto desde Openpay; míralo en Pagos en línea. No sale efectivo de la caja.')
+    await expect(page.getByRole('note').filter({ hasText: 'Si se anula, se devuelve lo que pagó en línea.' })).toContainText('Si pagó por SPEI, la oficina le hace una transferencia y registra la clave de rastreo. Si pagó con tarjeta, el sistema pide la devolución a Openpay')
     await expect(page.getByRole('link', { name: 'Ver los pagos en línea ›' })).toBeVisible()
     await captura(page, '10-ticket-detalle')
     await sinViolacionesGraves(page)
@@ -98,13 +98,13 @@ test.describe('Spec 020 F2, T-7: tickets «En línea»', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Folio 100' })).toBeVisible()
     await expect(page.getByText('Efectivo · sin factura')).toBeVisible()
     await expect(page.getByText('sin cajero')).toHaveCount(0)
-    await expect(page.getByText('Si se anula, se devuelve a la tarjeta.')).toHaveCount(0)
+    await expect(page.getByText('Si se anula, se devuelve lo que pagó en línea.')).toHaveCount(0)
   })
 
   test('el cajero ve el ticket en línea pero no el enlace a «Pagos en línea»', async ({ page }) => {
     await entrar(page, 'caja.norte')
     await page.goto('/ticket/tl')
-    await expect(page.getByText('Openpay · tarjeta')).toBeVisible()
+    await expect(page.getByText('Openpay', { exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Ver los pagos en línea ›' })).toHaveCount(0)
   })
 })

@@ -67,12 +67,12 @@ const RETENIDO_FUERA = <Box component="span" sx={{ display: 'block', fontSize: 1
 /** «Pagó»: el método de la caja como texto, o la marca «En línea» (T-0 019). */
 const Pago = ({ metodo }: { metodo: string }) => (metodo === 'en_linea' ? <MarcaEnLinea /> : <>{etiquetaDeMetodo(metodo)}</>)
 
-/** Las cifras bajo el desglose: En caja, A la tarjeta (Openpay) con lo retenido, y Sugerido. */
+/** Las cifras bajo el desglose: En caja, En línea con lo retenido, y Sugerido. El desglose no trae el medio (SPEI o tarjeta) de cada cobro. */
 function subtotales(s: SugeridoPartido): [string, number, boolean][] {
   const retenido = cobrosRetenidos(s.desglose).reduce((t, r) => t + r.centavos, 0)
   return [
     ['En caja', s.cajaCentavos, false],
-    [`A la tarjeta (Openpay)${retenido > 0 ? ` · ${formatoMoneda(retenido)} retenido` : ''}`, s.enLineaCentavos, false],
+    [`En línea${retenido > 0 ? ` · ${formatoMoneda(retenido)} retenido` : ''}`, s.enLineaCentavos, false],
     ['Sugerido', s.centavos, true],
   ]
 }
@@ -167,7 +167,7 @@ export function DatosDeSuspension({ s }: { s: Solicitud }) {
       </Box>
       <Typography sx={{ fontWeight: 700, mb: 1 }}>Desglose por ticket</Typography>
       <Desglose x={x} />
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Lo pagado en la caja (efectivo, tarjeta o transferencia) se devuelve desde la caja; lo pagado en línea vuelve a la tarjeta por Openpay, nunca en efectivo.</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Lo pagado en la caja (efectivo, tarjeta o transferencia) se devuelve desde la caja; lo pagado en línea se devuelve aparte, nunca en efectivo: si fue por SPEI, la oficina hace una transferencia; si fue con tarjeta, vuelve a la misma tarjeta por Openpay.</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ my: 2 }}>
         {x.objetivo === 'tag'
           ? `Al aprobar: el TAG se suspende hoy (desde ${formatoMes(x.periodoEnCurso)}) y sale de la siguiente carga. Al rechazar: no cambia nada.`
@@ -246,7 +246,7 @@ function AvisoDeRetenido({ r }: { r: ReturnType<typeof cobrosRetenidos>[number] 
   )
 }
 
-/** El resumen gris: qué sale de la caja y qué vuelve a la tarjeta. */
+/** El resumen gris: qué sale de la caja y qué se devuelve de lo pagado en línea. */
 function Resumen({ trozos }: { trozos: ReturnType<typeof resumenDeReembolso> }) {
   if (!trozos) return null
   return (
@@ -292,21 +292,21 @@ export function AlAprobar({ s, d, onCambio, errores }: { s: Solicitud; d: Decisi
                   </>
                 ) : NADA}
               </Parte>
-              <Parte titulo="A la tarjeta (Openpay)" sub="lo que se pagó en línea" separada>
+              <Parte titulo="En línea" sub="lo que se pagó en el portal" separada>
                 {sug.enLineaCentavos > 0 ? (
                   <>
                     <Box sx={CAMPO_ANGOSTO}>
-                      <CampoMonto key={sug.enLineaCentavos} id="monto-en-linea" etiqueta={`Monto a la tarjeta (hasta ${formatoMoneda(sug.enLineaCentavos)})`} valor={d.enLinea} onCambio={(enLinea) => onCambio({ ...d, enLinea })}
+                      <CampoMonto key={sug.enLineaCentavos} id="monto-en-linea" etiqueta={`Monto en línea (hasta ${formatoMoneda(sug.enLineaCentavos)})`} valor={d.enLinea} onCambio={(enLinea) => onCambio({ ...d, enLinea })}
                         error={!!errores.enLinea} helperText={errores.enLinea ?? `Puedes bajarlo hasta $0.00; no subirlo.${ultimo ? ` Si lo bajas, se devuelve empezando por el último mes (${formatoMes(ultimo)}) hacia atrás.` : ''}`} />
                     </Box>
                     <Typography variant="body2" color="text.secondary" sx={AYUDA}>
-                      Openpay lo devuelve a la <b>misma tarjeta con la que se pagó</b> cada cobro; no se pide ningún dato de la tarjeta. No sale de la caja ni entra al corte: se sigue en Pagos en línea y en el reporte de cierre.
+                      Lo pagado por <b>SPEI</b> lo devuelve la oficina con una transferencia y registra la clave de rastreo; lo pagado con <b>tarjeta</b> vuelve a la misma tarjeta por Openpay. No sale de la caja ni entra al corte: se sigue en Pagos en línea y en el reporte de cierre.
                     </Typography>
                   </>
                 ) : retenidos.length > 0 ? (
                   <Box sx={CAMPO_ANGOSTO}>
                     {/* N3 (frame 02): deshabilitado pero enfocable (`aria-disabled` + solo lectura), para que el aviso de abajo se lea con el foco. */}
-                    <Campo id="monto-en-linea" etiqueta="Monto a la tarjeta" value={formatoMoneda(0)}
+                    <Campo id="monto-en-linea" etiqueta="Monto en línea" value={formatoMoneda(0)}
                       slotProps={{ htmlInput: { readOnly: true, 'aria-disabled': true, 'aria-describedby': retenidos.map((r) => `retenido-${r.ticketId}`).join(' '), style: { textAlign: 'right', fontFamily: "'Atkinson Hyperlegible Mono', monospace" } } }}
                       sx={{ '& .MuiInputBase-root': { bgcolor: 'action.hover', color: 'text.secondary' }, '& .MuiOutlinedInput-notchedOutline': { borderStyle: 'dashed' } }} />
                   </Box>

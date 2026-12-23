@@ -222,7 +222,7 @@ export function Confirmacion() {
         {t.estado === 'vigente' && !pendiente && !anulando && (
           <Button variant="outlined" onClick={() => setAnulando(true)}>Solicitar anulación</Button>
         )}
-        {enLinea && t.estado === 'vigente' && <AvisoAnulacionEnLinea totalCentavos={t.totalCentavos} />}
+        {enLinea && t.estado === 'vigente' && <AvisoAnulacionEnLinea />}
         {anulando && (
           <Box component="section" aria-label={`Solicitar anulación del ticket ${t.folio}`} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, boxShadow: 8 }}>
             <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 1 }}>Solicitar anulación del ticket {t.folio}</Typography>

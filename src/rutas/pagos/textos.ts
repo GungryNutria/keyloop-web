@@ -75,11 +75,12 @@ export function textoDelPie(f: Filtro, total: number, alertasAbiertas: number): 
 }
 
 /**
- * Frame 10: qué pasa al anular un ticket en línea. La API pide la devolución a Openpay, salvo que el pago esté retenido por un
+ * Frame 10: qué pasa al anular un ticket en línea. El ticket no trae el medio: por SPEI la devuelve la oficina a mano (spec 025); con
+ * tarjeta, la API pide la devolución a Openpay, salvo que el pago esté retenido por un
  * contracargo o por una devolución hecha desde Openpay (B1 de la T-4). Quien no ve «Pagos en línea» (el cajero) no puede revisarlo.
  */
-export const avisoDeAnulacionEnLinea = (total: string, veLosPagos: boolean): string =>
-  `Al autorizarse la anulación, el sistema pide la devolución de ${total} a Openpay, salvo que el banco ya lo haya devuelto por un contracargo o se haya devuelto desde Openpay; ${veLosPagos ? 'míralo en Pagos en línea' : 'un supervisor lo ve en Pagos en línea'}. No sale efectivo de la caja.`
+export const avisoDeAnulacionEnLinea = (veLosPagos: boolean): string =>
+  `Si pagó por SPEI, la oficina le hace una transferencia y registra la clave de rastreo. Si pagó con tarjeta, el sistema pide la devolución a Openpay, salvo que el banco ya la haya hecho por un contracargo o se haya devuelto desde Openpay. ${veLosPagos ? 'Míralo en Pagos en línea' : 'Un supervisor lo ve en Pagos en línea'}. No sale efectivo de la caja.`
 
 // ---------- Estado de cada pago ----------
 
@@ -327,6 +328,8 @@ export function queHacer(a: AlertaPago, p: PagoPanel): string {
       return `El banco abrió un contracargo el ${fecha}. Manda la evidencia a Openpay; si el banco da la razón al tarjetahabiente, pide la anulación del ticket.`
     }
     case 'SIN_CONCILIAR':
+      // Un SPEI `por_reembolsar` no espera a Openpay: espera a que la oficina lo devuelva.
+      if (p.medio === 'spei' && p.estado === 'por_reembolsar') return `Lleva más de 48 horas sin devolverse. ${SPEI_A_MANO}`
       return 'Lleva más de 48 horas sin confirmarse ni devolverse. Búscalo en Openpay y avisa a soporte técnico.'
     case 'ATORADO':
       return 'El sistema no pudo terminar de procesarlo: el cobro puede estar hecho sin ticket ni devolución. Avisa hoy a soporte técnico.'
@@ -371,6 +374,6 @@ export const AVISO_SIN_PAGAR = 'El pago en línea está apagado en el servidor; 
 
 export function dialogoDeActivacion(activar: boolean, privada: string): { titulo: string; texto: string; accion: string } {
   return activar
-    ? { titulo: `Encender el pago en línea en ${privada}`, texto: 'Los residentes verán «Pagar» en su portal y podrán pagar con tarjeta.', accion: 'Encender' }
+    ? { titulo: `Encender el pago en línea en ${privada}`, texto: 'Los residentes verán «Pagar» en su portal y podrán pagar por transferencia SPEI.', accion: 'Encender' }
     : { titulo: `Apagar el pago en línea en ${privada}`, texto: 'Los residentes dejan de ver «Pagar». Los pagos que ya están en curso se terminan de confirmar o devolver.', accion: 'Apagar' }
 }

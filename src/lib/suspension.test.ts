@@ -63,7 +63,7 @@ describe('textos de los diálogos (UX-4)', () => {
   })
 })
 
-// T-0 019 (diseño 019-devoluciones, frames 01 a 03): el sugerido partido en caja y a la tarjeta.
+// T-0 019 (diseño 019-devoluciones, frames 01 a 03): el sugerido partido en caja y en línea.
 const renglon = (ticketId: string, folio: number | null, metodo: MetodoDePago, hasta: string, subtotalCentavos: number, retenido: RenglonSugerido['motivoRetenido'] = null): RenglonSugerido =>
   ({ ticketId, folio, metodo, hasta, subtotalCentavos, retenido: retenido !== null, motivoRetenido: retenido })
 const partido = (desglose: RenglonSugerido[]): SugeridoPartido => {
@@ -205,18 +205,18 @@ describe('textos de «Al aprobar»', () => {
     expect(ayudaDeMetodo(null, null)).toBe('Elige cómo se devuelve: se pagó en la caja de varias formas.')
   })
   it('resumen gris del frame 01 y del 02', () => {
-    expect(texto(resumenDeReembolso(decisionInicial(A), A))).toBe('<b>$300.00</b> sale hoy de la caja en efectivo · <b>$900.00</b> vuelve a la tarjeta (2 cobros en línea; el sistema la pide a Openpay en los siguientes minutos).')
-    expect(texto(resumenDeReembolso(decisionInicial(B), B))).toBe('<b>$900.00</b> se devuelve por transferencia. A la tarjeta: <b>$0.00</b> (retenido, se resuelve fuera).')
+    expect(texto(resumenDeReembolso(decisionInicial(A), A))).toBe('<b>$300.00</b> sale hoy de la caja en efectivo · <b>$900.00</b> se devuelve aparte (2 cobros en línea; se sigue en Pagos en línea).')
+    expect(texto(resumenDeReembolso(decisionInicial(B), B))).toBe('<b>$900.00</b> se devuelve por transferencia. En línea: <b>$0.00</b> (retenido, se resuelve fuera).')
   })
   it('resumen con una parte en 0, sin método, todo en 0 y «Sin reembolso»', () => {
-    expect(texto(resumenDeReembolso({ reembolsar: true, caja: 0, metodo: 'efectivo', enLinea: 30000 }, A))).toBe('<b>$300.00</b> vuelve a la tarjeta (1 cobro en línea; el sistema la pide a Openpay en los siguientes minutos).')
+    expect(texto(resumenDeReembolso({ reembolsar: true, caja: 0, metodo: 'efectivo', enLinea: 30000 }, A))).toBe('<b>$300.00</b> se devuelve aparte (1 cobro en línea; se sigue en Pagos en línea).')
     expect(texto(resumenDeReembolso({ reembolsar: true, caja: 30000, metodo: null, enLinea: 0 }, A))).toBe('<b>$300.00</b> se devuelve desde la caja.')
     expect(texto(resumenDeReembolso({ reembolsar: true, caja: 0, metodo: null, enLinea: 0 }, A))).toBe('No se devuelve nada.')
-    expect(texto(resumenDeReembolso({ reembolsar: true, caja: 0, metodo: null, enLinea: 0 }, B))).toBe('A la tarjeta: <b>$0.00</b> (retenido, se resuelve fuera).')
+    expect(texto(resumenDeReembolso({ reembolsar: true, caja: 0, metodo: null, enLinea: 0 }, B))).toBe('En línea: <b>$0.00</b> (retenido, se resuelve fuera).')
     expect(resumenDeReembolso({ ...decisionInicial(A), reembolsar: false }, A)).toBeNull()
-    // Un cobro retenido y otro que sí vuelve a la tarjeta: el resumen no dice «$0.00 (retenido…)».
+    // Un cobro retenido y otro que sí se devuelve: el resumen no dice «$0.00 (retenido…)».
     const mixto = partido([...A.desglose, renglon('t1360', 1360, 'en_linea', '2027-05', 30000, 'contracargo')])
-    expect(texto(resumenDeReembolso(decisionInicial(mixto), mixto))).toBe('<b>$300.00</b> sale hoy de la caja en efectivo · <b>$900.00</b> vuelve a la tarjeta (2 cobros en línea; el sistema la pide a Openpay en los siguientes minutos).')
+    expect(texto(resumenDeReembolso(decisionInicial(mixto), mixto))).toBe('<b>$300.00</b> sale hoy de la caja en efectivo · <b>$900.00</b> se devuelve aparte (2 cobros en línea; se sigue en Pagos en línea).')
   })
   it('N1: con un cargo topado (ya se le devolvió algo), el resumen no promete cuántos cobros', () => {
     expect(topeExacto(A)).toBe(true)
@@ -224,7 +224,7 @@ describe('textos de «Al aprobar»', () => {
     // 1342 ya tenía $200.00 devueltos: la API sugiere $700.00 en línea, no los $900.00 de los renglones.
     const topado = { ...A, enLineaCentavos: 70000, centavos: 100000 }
     expect(topeExacto(topado)).toBe(false)
-    expect(texto(resumenDeReembolso(decisionInicial(topado), topado))).toBe('<b>$300.00</b> sale hoy de la caja en efectivo · <b>$700.00</b> vuelve a la tarjeta (de los cobros en línea; el sistema la pide a Openpay en los siguientes minutos).')
+    expect(texto(resumenDeReembolso(decisionInicial(topado), topado))).toBe('<b>$300.00</b> sale hoy de la caja en efectivo · <b>$700.00</b> se devuelve aparte (de los cobros en línea; se sigue en Pagos en línea).')
   })
   it('el botón dice el total', () => {
     expect(textoDeAprobar(120000)).toBe('Aprobar y reembolsar $1,200.00')
@@ -232,8 +232,8 @@ describe('textos de «Al aprobar»', () => {
   })
   it('avisos al resolver', () => {
     expect(avisoDeResolucion({ aprobada: true, montoCentavos: 120000, metodo: 'efectivo' })).toBe('Suspensión aprobada · reembolso $1,200.00 en efectivo.')
-    expect(avisoDeResolucion({ aprobada: true, montoCentavos: 30000, metodo: 'efectivo', enLineaCentavos: 90000 })).toBe('Suspensión aprobada · reembolso $300.00 en efectivo y $900.00 a la tarjeta.')
-    expect(avisoDeResolucion({ aprobada: true, montoCentavos: 0, metodo: 'efectivo', enLineaCentavos: 90000 })).toBe('Suspensión aprobada · $900.00 a la tarjeta por Openpay.')
+    expect(avisoDeResolucion({ aprobada: true, montoCentavos: 30000, metodo: 'efectivo', enLineaCentavos: 90000 })).toBe('Suspensión aprobada · reembolso $300.00 en efectivo y $900.00 de lo pagado en línea.')
+    expect(avisoDeResolucion({ aprobada: true, montoCentavos: 0, metodo: 'efectivo', enLineaCentavos: 90000 })).toBe('Suspensión aprobada · reembolso $900.00 de lo pagado en línea.')
     expect(avisoDeResolucion({ aprobada: true, montoCentavos: 0 })).toBe('Suspensión aprobada sin reembolso.')
     expect(avisoDeResolucion({ aprobada: true, montoCentavos: 5000, metodo: null })).toBe('Suspensión aprobada sin reembolso.')
     expect(avisoDeResolucion({ aprobada: false, montoCentavos: 0 })).toBe('Solicitud rechazada.')

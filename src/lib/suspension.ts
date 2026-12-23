@@ -63,7 +63,7 @@ export function textoReanudar(o: Objetivo, desde: string, periodoEnCurso: string
 export type MetodoReembolso = 'efectivo' | 'transferencia'
 export const METODO_REEMBOLSO: Record<MetodoReembolso, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia' }
 
-// ---------- T-0 019: el sugerido partido en caja y a la tarjeta (keyloop-api `core/reembolso.ts`, diseño 019-devoluciones) ----------
+// ---------- T-0 019: el sugerido partido en caja y en línea (keyloop-api `core/reembolso.ts`, diseño 019-devoluciones) ----------
 
 export type MetodoDePago = 'efectivo' | 'tarjeta' | 'transferencia' | 'en_linea'
 export type MotivoRetenido = 'contracargo' | 'reembolsado_fuera' | 'devolucion_retenida' | 'pago_no_aplicado'
@@ -99,7 +99,7 @@ export function metodoPorOmision(desglose: readonly Pick<RenglonSugerido, 'metod
   return pagos.size === 1 ? 'efectivo' : null
 }
 
-/** Lo que decide quien aprueba: `caja` + `metodo` (la parte en caja) y `enLinea` (lo que vuelve a la tarjeta), en centavos. */
+/** Lo que decide quien aprueba: `caja` + `metodo` (la parte en caja) y `enLinea` (de lo pagado en línea), en centavos. */
 export interface DecisionReembolso {
   reembolsar: boolean
   caja: number | null
@@ -144,7 +144,7 @@ export function montosDeDecision(d: DecisionReembolso, s: SugeridoPartido | null
 
 /**
  * El `reembolso` de `POST /solicitudes/:id/aprobar`: aprobar SIEMPRE manda la decisión. `montoCentavos` + `metodo` son la parte en caja
- * (el método solo si es mayor que 0), `enLineaCentavos` la que vuelve a la tarjeta y `sugeridoCentavos` el total que se vio, para que la
+ * (el método solo si es mayor que 0), `enLineaCentavos` la de lo pagado en línea y `sugeridoCentavos` el total que se vio, para que la
  * API detecte si cambió (409 `SUGERIDO_CAMBIO`).
  */
 export function decisionDeReembolso(d: DecisionReembolso, s: SugeridoPartido | null | undefined) {
@@ -231,8 +231,8 @@ const EN_RESUMEN: Record<MetodoReembolso | 'ninguno', string> = {
 export type Trozo = string | { fuerte: string }
 
 /**
- * El resumen gris bajo «Al aprobar»: qué sale de la caja y qué vuelve a la tarjeta. Con el cobro en línea retenido y nada que devolver a
- * la tarjeta: «A la tarjeta: $0.00 (retenido, se resuelve fuera).». `null` con «Sin reembolso».
+ * El resumen gris bajo «Al aprobar»: qué sale de la caja y qué se devuelve de lo pagado en línea. Con el cobro en línea retenido y nada más que
+ * devolver: «En línea: $0.00 (retenido, se resuelve fuera).». `null` con «Sin reembolso».
  */
 export function resumenDeReembolso(d: DecisionReembolso, s: SugeridoPartido | null | undefined): Trozo[] | null {
   if (!d.reembolsar || !s) return null
@@ -243,11 +243,11 @@ export function resumenDeReembolso(d: DecisionReembolso, s: SugeridoPartido | nu
     const n = topeExacto(s) ? cobrosQueReciben(s.desglose, enLinea) : null
     const cobros = n === null ? 'de los cobros en línea' : `${n} ${n === 1 ? 'cobro' : 'cobros'} en línea`
     if (t.length > 0) t.push(' · ')
-    t.push({ fuerte: formatoMoneda(enLinea) }, ` vuelve a la tarjeta (${cobros}; el sistema la pide a Openpay en los siguientes minutos)`)
+    t.push({ fuerte: formatoMoneda(enLinea) }, ` se devuelve aparte (${cobros}; se sigue en Pagos en línea)`)
   }
   if (s.enLineaCentavos === 0 && cobrosRetenidos(s.desglose).length > 0) {
     if (t.length > 0) t.push('. ')
-    t.push('A la tarjeta: ', { fuerte: formatoMoneda(0) }, ' (retenido, se resuelve fuera).')
+    t.push('En línea: ', { fuerte: formatoMoneda(0) }, ' (retenido, se resuelve fuera).')
     return t
   }
   if (t.length === 0) return ['No se devuelve nada.']
@@ -258,14 +258,13 @@ export function resumenDeReembolso(d: DecisionReembolso, s: SugeridoPartido | nu
 /** El texto del botón: «Aprobar y reembolsar $1,200.00» (el total de las dos partes) o «Aprobar sin reembolso». */
 export const textoDeAprobar = (total: number): string => (total > 0 ? `Aprobar y reembolsar ${formatoMoneda(total)}` : 'Aprobar sin reembolso')
 
-/** El aviso al aprobar o rechazar una suspensión (UX-6), con la parte en caja y la que vuelve a la tarjeta. */
+/** El aviso al aprobar o rechazar una suspensión (UX-6), con la parte en caja y la de lo pagado en línea. */
 export function avisoDeResolucion(r: { aprobada: boolean; montoCentavos: number; metodo?: MetodoReembolso | null; enLineaCentavos?: number }): string {
   if (!r.aprobada) return 'Solicitud rechazada.'
   const caja = r.montoCentavos > 0 && r.metodo ? `${formatoMoneda(r.montoCentavos)} en ${METODO_REEMBOLSO[r.metodo].toLowerCase()}` : null
-  const tarjeta = (r.enLineaCentavos ?? 0) > 0 ? `${formatoMoneda(r.enLineaCentavos!)} a la tarjeta` : null
-  if (caja && tarjeta) return `Suspensión aprobada · reembolso ${caja} y ${tarjeta}.`
-  if (caja) return `Suspensión aprobada · reembolso ${caja}.`
-  if (tarjeta) return `Suspensión aprobada · ${tarjeta} por Openpay.`
+  const enLinea = (r.enLineaCentavos ?? 0) > 0 ? `${formatoMoneda(r.enLineaCentavos!)} de lo pagado en línea` : null
+  const partes = [caja, enLinea].filter(Boolean).join(' y ')
+  if (partes) return `Suspensión aprobada · reembolso ${partes}.`
   return 'Suspensión aprobada sin reembolso.'
 }
 
