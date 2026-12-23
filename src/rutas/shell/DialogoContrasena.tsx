@@ -1,18 +1,14 @@
-import Visibility from '@mui/icons-material/Visibility'
-import VisibilityOff from '@mui/icons-material/VisibilityOff'
 import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
-import IconButton from '@mui/material/IconButton'
-import InputAdornment from '@mui/material/InputAdornment'
 import Typography from '@mui/material/Typography'
 import { useMutation } from '@tanstack/react-query'
-import { useState, type ComponentProps, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { ErrorDeApi } from '../../api/errores'
 import { useAviso } from '../../componentes/Avisos'
-import { Campo } from '../../componentes/Campo'
+import { CampoClave } from '../../componentes/CampoClave'
 import { cambiarContrasena } from '../../sesion/sesion'
 
 export const LARGO_MINIMO = 12
@@ -38,32 +34,6 @@ export function errorDeContrasena(e: unknown): { campo: Nombre | null; texto: st
   const deNueva = e.error.campos?.find((c) => c.campo === 'nueva')
   if (e.estado === 400 && deNueva) return { campo: 'nueva', texto: deNueva.mensaje }
   return { campo: null, texto: e.error.mensaje }
-}
-
-type PropsClave = { etiqueta: string; error?: string } & Omit<ComponentProps<typeof Campo>, 'etiqueta' | 'error' | 'type'>
-
-function CampoClave({ etiqueta, error, helperText, ...resto }: PropsClave) {
-  const [visible, setVisible] = useState(false)
-  return (
-    <Campo
-      etiqueta={etiqueta}
-      type={visible ? 'text' : 'password'}
-      error={!!error}
-      helperText={error ?? helperText}
-      slotProps={{
-        input: {
-          endAdornment: (
-            <InputAdornment position="end">
-              <IconButton edge="end" aria-label={`${visible ? 'Ocultar' : 'Mostrar'} ${etiqueta.toLowerCase()}`} aria-pressed={visible} onClick={() => setVisible((v) => !v)}>
-                {visible ? <VisibilityOff aria-hidden="true" /> : <Visibility aria-hidden="true" />}
-              </IconButton>
-            </InputAdornment>
-          ),
-        },
-      }}
-      {...resto}
-    />
-  )
 }
 
 const enfocar = (n: Nombre) => document.querySelector<HTMLInputElement>(`#dialogo-contrasena input[name="${n}"]`)?.focus()

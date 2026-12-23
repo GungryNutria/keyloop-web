@@ -19,6 +19,7 @@ import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Panel } from '../../componentes/Panel'
 import { ROL_ETIQUETA, exigir, type SesionVista } from '../../sesion/sesion'
 import { mensajeDe, useUsuarios, type Usuario } from './datos'
+import { DialogoRestablecer, FALTAN_CARACTERES, LARGO_MINIMO } from './DialogoRestablecer'
 
 type RolEmpresa = Usuario['rol']
 const ROLES: RolEmpresa[] = ['administrador', 'supervisor', 'cajero']
@@ -35,9 +36,10 @@ export function Usuarios({ sesion }: { sesion: SesionVista }) {
   const [contrasena, setContrasena] = useState('')
   const [rol, setRol] = useState<RolEmpresa>('cajero')
   const [asignadas, setAsignadas] = useState<string[]>([])
+  const [restableciendo, setRestableciendo] = useState<Usuario | null>(null)
 
   const sinPrivadas = rol !== 'administrador' && asignadas.length === 0
-  const completo = usuario.trim() !== '' && nombre.trim() !== '' && contrasena.length >= 10 && !sinPrivadas
+  const completo = usuario.trim() !== '' && nombre.trim() !== '' && contrasena.length >= LARGO_MINIMO && !sinPrivadas
   const refrescar = () => void clientes.invalidateQueries({ queryKey: ['usuarios'] })
 
   const crear = useMutation({
@@ -82,10 +84,20 @@ export function Usuarios({ sesion }: { sesion: SesionVista }) {
                 <TableCell>{ROL_ETIQUETA[u.rol]}</TableCell>
                 <TableCell>{u.rol === 'administrador' ? 'Todas' : u.privadaIds.map(nombreDe).join(', ')}</TableCell>
                 <TableCell>
-                  {u.activo ? 'Activo' : 'Desactivado'}
-                  <Button variant="text" size="small" sx={{ ml: 2, height: 28 }} disabled={alternar.isPending} onClick={() => alternar.mutate(u)} aria-label={`${u.activo ? 'Desactivar' : 'Activar'} ${u.usuario}`}>
-                    {u.activo ? 'Desactivar' : 'Activar'}
-                  </Button>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                    <Box component="span" sx={{ whiteSpace: 'nowrap' }}>{u.activo ? 'Activo' : 'Desactivado'}</Box>
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2 }}>
+                      <Button variant="text" size="small" sx={{ height: 28 }} disabled={alternar.isPending} onClick={() => alternar.mutate(u)} aria-label={`${u.activo ? 'Desactivar' : 'Activar'} ${u.usuario}`}>
+                        {u.activo ? 'Desactivar' : 'Activar'}
+                      </Button>
+                      {/* La propia se cambia en «Cambiar contraseña», que pide la actual. */}
+                      {u.id !== sesion.usuario.id && (
+                        <Button variant="text" size="small" sx={{ height: 28, whiteSpace: 'nowrap' }} onClick={() => setRestableciendo(u)} aria-label={`Restablecer contraseña de ${u.usuario}`}>
+                          Restablecer contraseña
+                        </Button>
+                      )}
+                    </Box>
+                  </Box>
                 </TableCell>
               </TableRow>
             ))}
@@ -101,8 +113,8 @@ export function Usuarios({ sesion }: { sesion: SesionVista }) {
         <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); if (completo) crear.mutate() }} sx={{ display: 'grid', gap: 3 }}>
           <Campo etiqueta="Usuario" value={usuario} onChange={(e) => setUsuario(e.target.value)} autoComplete="off" />
           <Campo etiqueta="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} />
-          <Campo etiqueta="Contraseña inicial (mínimo 10 caracteres)" type="password" value={contrasena} onChange={(e) => setContrasena(e.target.value)} autoComplete="new-password"
-            error={contrasena !== '' && contrasena.length < 10} helperText={contrasena !== '' && contrasena.length < 10 ? 'Faltan caracteres: mínimo 10.' : undefined} />
+          <Campo etiqueta={`Contraseña inicial (mínimo ${LARGO_MINIMO} caracteres)`} type="password" value={contrasena} onChange={(e) => setContrasena(e.target.value)} autoComplete="new-password"
+            error={contrasena !== '' && contrasena.length < LARGO_MINIMO} helperText={contrasena !== '' && contrasena.length < LARGO_MINIMO ? FALTAN_CARACTERES : undefined} />
           <Box>
             <Typography variant="subtitle2" id="rol-usuario" sx={{ mb: 1 }}>Rol</Typography>
             <ToggleButtonGroup exclusive color="primary" size="small" value={rol} aria-labelledby="rol-usuario" onChange={(_, v: RolEmpresa | null) => v && setRol(v)}>
@@ -125,6 +137,7 @@ export function Usuarios({ sesion }: { sesion: SesionVista }) {
           <Button type="submit" variant="contained" disabled={!completo || crear.isPending}>Crear usuario</Button>
         </Box>
       </Panel>
+      {restableciendo && <DialogoRestablecer usuario={restableciendo} onCerrar={() => setRestableciendo(null)} />}
     </Box>
   )
 }
