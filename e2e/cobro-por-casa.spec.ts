@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { elegirMetodo } from './metodo'
 
 // Spec 008 (AC-12): cobro por casa. Contrato: keyloop-api@cff8a1e. En la privada por casa, la casa UNO-A-101 (María Ejemplo y
 // Jorge Muestra) paga una cuota que cubre sus TAGs. Con CAPTURAS_008=<carpeta> guarda capturas con los nombres de las maquetas
@@ -39,6 +40,7 @@ const confirmar = (page: Page) => page.getByRole('button', { name: /^Confirmar/ 
 /** El talón ya calculó (sin "Calculando total"): axe no ve Confirmar deshabilitado a medio cálculo (napkin). */
 const calculado = async (page: Page) => {
   await expect(talon(page).locator('[aria-busy="false"]')).toHaveCount(1)
+  await elegirMetodo(page)
   await expect(confirmar(page)).toBeEnabled()
 }
 
@@ -163,6 +165,7 @@ test.describe('Cobro, Confirmación y fichas (spec 008, pantallas 4 a 6)', () =>
     await sinViolacionesGraves(page)
     await captura(page, '12-cobro-casa-tag-nuevo-1366')
 
+    await elegirMetodo(page)
     await confirmar(page).click()
     await expect(page).toHaveURL(/\/ticket\/t1/)
     expect(api.tickets).toEqual([{
@@ -231,6 +234,7 @@ test.describe('Cobro, Confirmación y fichas (spec 008, pantallas 4 a 6)', () =>
     await cuota(page).getByRole('button', { name: 'Quitar la cuota de la casa del ticket' }).click()
     await calculado(page)
     expect(api.borradores.at(-1)).not.toHaveProperty('cuotaCasa')
+    await elegirMetodo(page)
     await confirmar(page).click()
     await expect(page).toHaveURL(/\/ticket\//)
     const tags = page.getByRole('region', { name: 'Qué pasó con cada TAG' })

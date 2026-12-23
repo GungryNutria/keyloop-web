@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeRosa } from './api-falsa'
+import { elegirMetodo } from './metodo'
 
 // E2E del responsivo (T-59, DT-1, UX-D7): AC-UX-80 a AC-UX-91 contra la API simulada.
 // Proyectos: `movil` (360 x 740), `tableta` (768 x 1024) y `chromium` (1366 x 768). Cada prueba dice dónde corre.
@@ -288,17 +289,20 @@ test.describe('Diálogos (AC-UX-85)', () => {
 })
 
 test.describe('Cobro (AC-UX-86)', () => {
-  test('barra fija con total y Confirmar, un solo aria-live, motivo sin tapar, 4 toques y error de red dentro de la barra', async ({ page }) => {
+  test('barra fija con total y Confirmar, un solo aria-live, motivo sin tapar, 5 toques y error de red dentro de la barra', async ({ page }) => {
     soloEn('movil', 'tableta')
     const api = await arrancar(page)
     await entrarComo(page, 'super.norte')
-    // (5) el cobro típico: resultado, Cobrar, Confirmar y Siguiente.
+    // (5) el cobro típico: resultado, Cobrar, método (spec 034), Confirmar y Siguiente.
     await page.getByRole('combobox', { name: 'Buscar' }).fill('ejemplo')
     await page.getByRole('option', { name: /Titular María Ejemplo/ }).click() // toque 1
     await page.getByRole('button', { name: 'Cobrar' }).click() // toque 2
     const barra = barraDeAccion(page, 'Total y confirmar')
     await expect(barra).toBeVisible()
     await expect(barra).toContainText('$')
+    await expect(barra.getByRole('button', { name: 'Confirmar' })).toBeDisabled()
+    await expect(barra).toContainText('Elige el método de pago para confirmar')
+    await elegirMetodo(page) // toque 3
     await expect(barra.getByRole('button', { name: 'Confirmar' })).toBeEnabled()
     // (1) la barra se ve al cargar y después de desplazarse hasta el final.
     const dentro = async () => {
@@ -329,15 +333,16 @@ test.describe('Cobro (AC-UX-86)', () => {
     expect(m.y + m.height).toBeLessThanOrEqual(b.y + 1)
     // (6) con la red caída, el error se ve dentro de la barra y el botón dice Reintentar.
     api.redCaida = true
+    await elegirMetodo(page)
     await barra.getByRole('button', { name: 'Confirmar' }).click()
     await expect(barra.getByRole('alert')).toContainText('Falló la conexión')
     await expect(barra.getByRole('button', { name: 'Reintentar' })).toBeVisible()
-    // el reintento con red funciona: toque 3 y 4.
+    // el reintento con red funciona: toque 4 y 5.
     api.redCaida = false
     await barra.getByRole('button', { name: 'Reintentar' }).click()
     await expect(page).toHaveURL(/\/ticket\/t1$/)
     await expect(page.getByRole('heading', { name: /Folio 101/ })).toBeVisible()
-    await page.getByRole('button', { name: 'Siguiente' }).click() // toque 4
+    await page.getByRole('button', { name: 'Siguiente' }).click() // toque 5
     await expect(page).toHaveURL('/')
     expect(api.tickets).toHaveLength(1)
   })
@@ -406,6 +411,7 @@ test.describe('Cobro (AC-UX-86)', () => {
     // Sin el número nuevo: el total se ve igual (AC-UX-8) y la ayuda dice qué falta. Confirmar sigue activo, pero no guarda: lleva el foco al campo.
     await expect(barra).toContainText('Escribe el número del TAG nuevo para confirmar')
     await expect(barra.getByRole('status')).toHaveText(/^[$]/)
+    await elegirMetodo(page)
     await barra.getByRole('button', { name: 'Confirmar' }).click()
     await expect(tarjeta.getByLabel(/Número del TAG nuevo/)).toBeFocused()
     await tarjeta.getByLabel(/Número del TAG nuevo/).fill('24060085')
@@ -425,6 +431,7 @@ test.describe('Cobro (AC-UX-86)', () => {
     const api = await arrancar(page)
     await entrarComo(page, 'caja.norte')
     await page.goto('/titular/maria/cobrar')
+    await elegirMetodo(page)
     await barraDeAccion(page, 'Total y confirmar').getByRole('button', { name: 'Confirmar' }).click()
     await expect(page).toHaveURL(/\/ticket\/t1$/)
     const bar = barraDeAccion(page, 'Acciones del ticket')
@@ -448,6 +455,7 @@ test.describe('Cobro (AC-UX-86)', () => {
     await arrancar(page)
     await entrarComo(page, 'caja.norte')
     await page.goto('/titular/maria/cobrar')
+    await elegirMetodo(page)
     await page.getByRole('button', { name: 'Confirmar' }).click()
     await expect(page).toHaveURL(/\/ticket\/t1$/)
     const reimprimir = page.getByRole('button', { name: /Reimprimir/ })
@@ -649,6 +657,7 @@ test.describe('Cobro por casa a 360 px (spec 008)', () => {
 
     await page.goto('/titular/maria/cobrar')
     const confirmar = page.getByRole('button', { name: /^Confirmar/ })
+    await elegirMetodo(page)
     await expect(confirmar).toBeEnabled()
     await confirmar.click()
     await expect(page).toHaveURL(/\/ticket\//)
