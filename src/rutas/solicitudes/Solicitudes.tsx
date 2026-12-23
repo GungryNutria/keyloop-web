@@ -6,6 +6,7 @@ import Tabs from '@mui/material/Tabs'
 import Typography from '@mui/material/Typography'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { useAviso } from '../../componentes/Avisos'
 import { Campo } from '../../componentes/Campo'
@@ -18,6 +19,7 @@ import { mensajeDe } from '../configuracion/datos'
 import type { TicketDetalle } from '../titular/datos'
 import { ErrorDeApi } from '../../api/errores'
 import { avisoDeResolucion, CAMBIO_DEL_SUGERIDO, cuerpoDeAprobar, erroresDeDecision, hayErrores, montosDeDecision, SIN_ERRORES, textoDeAprobar } from '../../lib/suspension'
+import { HistorialDeSolicitudes, MarcaAutomatica } from './HistorialDeSolicitudes'
 import { ReembolsoAprobado } from './ReembolsoAprobado'
 import { AlAprobar, DatosDeSuspension, enfocarErrorDeReembolso, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
 import { hace, refrescarTrasAplicar, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
@@ -51,23 +53,34 @@ const ESQUEMA: Record<string, string> = { mensual: 'Mensualidad', anual: 'Anuali
 
 const nombreDe = (t?: TicketDetalle) => (t?.titular as { nombre?: string } | undefined)?.nombre
 
+type Vista = 'autorizar' | 'mias' | 'historial'
+const VISTA: Record<Vista, string> = { autorizar: 'Por autorizar', mias: 'Mis solicitudes', historial: 'Historial' }
+
 // Captura 11 (T-21) y FX-11: la bandeja del supervisor y del administrador, y "Mis solicitudes" de todos.
 export function Solicitudes({ sesion }: { sesion: SesionVista }) {
   const supervisa = sesion.usuario.rol !== 'cajero'
-  const [vista, setVista] = useState<'autorizar' | 'mias'>(supervisa ? 'autorizar' : 'mias')
+  // Spec 035 (R6): el Historial va en la URL con sus filtros y su página; es de supervisor y administrador (la API da 403 al cajero).
+  const [params, setParams] = useSearchParams()
+  const [lista, setLista] = useState<'autorizar' | 'mias'>(supervisa ? 'autorizar' : 'mias')
+  const vista: Vista = supervisa && params.get('vista') === 'historial' ? 'historial' : lista
+  const irA = (v: Vista) => {
+    if (v !== 'historial') setLista(v)
+    setParams(v === 'historial' ? { vista: v } : {})
+  }
   const privada = sesion.privadaActiva?.nombre ?? ''
   return (
     <>
       <Ruta tramos={[{ etiqueta: 'Solicitudes' }]} />
       <Typography variant="h1" component="h1">Solicitudes</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{vista === 'autorizar' ? 'Por autorizar' : 'Mis solicitudes'} · {privada}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{VISTA[vista]} · {privada}</Typography>
       {supervisa && (
-        <Tabs value={vista} onChange={(_, v: 'autorizar' | 'mias') => setVista(v)} aria-label="Solicitudes" sx={{ mb: 3, minHeight: 36, '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, textTransform: 'none', fontSize: 15 } }}>
-          <Tab value="autorizar" label="Por autorizar" />
-          <Tab value="mias" label="Mis solicitudes" />
+        <Tabs value={vista} onChange={(_, v: Vista) => irA(v)} aria-label="Solicitudes" sx={{ mb: 3, minHeight: 36, '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, px: { xs: 2, sm: 4 }, textTransform: 'none', fontSize: 15 } }}>
+          <Tab value="autorizar" label={VISTA.autorizar} />
+          <Tab value="mias" label={VISTA.mias} />
+          <Tab value="historial" label={VISTA.historial} />
         </Tabs>
       )}
-      {vista === 'autorizar' ? <Bandeja sesion={sesion} /> : <Mias sesion={sesion} />}
+      {vista === 'historial' ? <HistorialDeSolicitudes /> : vista === 'autorizar' ? <Bandeja sesion={sesion} /> : <Mias sesion={sesion} />}
     </>
   )
 }
@@ -314,11 +327,16 @@ function Mias({ sesion }: { sesion: SesionVista }) {
               <Typography sx={{ fontWeight: 700 }}>{titulo(s)}</Typography>
               <Typography variant="body2" color="text.secondary">
                 {hace(s.creadaEn)} · Motivo: {s.motivo}
-                {s.resueltaPor && <> · {s.estado === 'aprobada' ? 'La aprobó' : 'La rechazó'} {s.resueltaPor.nombre}</>}
+                {s.resueltaPor && !s.autoaprobada && <> · {s.estado === 'aprobada' ? 'La aprobó' : 'La rechazó'} {s.resueltaPor.nombre}</>}
                 {s.motivoRechazo && <> · Motivo del rechazo: {s.motivoRechazo}</>}
               </Typography>
             </Box>
-            <Box component="span" sx={marco}>{ESTADO[s.estado]}</Box>
+            {s.autoaprobada ? (
+              <Box sx={{ display: 'grid', gap: 1.5, justifyItems: { xs: 'start', sm: 'end' }, alignContent: 'start', flexShrink: 0 }}>
+                <Box component="span" sx={marco}>{ESTADO[s.estado]}</Box>
+                <MarcaAutomatica />
+              </Box>
+            ) : <Box component="span" sx={marco}>{ESTADO[s.estado]}</Box>}
           </Box>
           {s.tipo === 'suspension' && <ReembolsoAprobado s={s} />}
         </Box>
