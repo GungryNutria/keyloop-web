@@ -43,6 +43,8 @@ export function DialogoRestablecer({ usuario, onCerrar }: { usuario: Usuario; on
     mutationFn: () => exigir(api.PATCH('/api/v1/usuarios/{id}', { params: { path: { id: usuario.id } }, body: { contrasena: nueva } })),
     // La mutación retiene la contraseña en su función: fuera de la caché en cuanto se cierra el diálogo.
     gcTime: 0,
+    // Sin red, que falle y se vea el error; por omisión TanStack la pausa y la manda al volver la conexión.
+    networkMode: 'always',
     onSuccess: () => {
       onCerrar()
       avisar(`Contraseña de ${usuario.usuario} cambiada. Se cerraron sus sesiones.`)
@@ -57,6 +59,7 @@ export function DialogoRestablecer({ usuario, onCerrar }: { usuario: Usuario; on
   function enviar(ev: FormEvent) {
     ev.preventDefault()
     if (enviando.current) return
+    guardando.reset() // quita el error anterior de la API, aunque falle la validación
     const e = validar(nueva, confirmar)
     setErrores(e)
     if (e.nueva) campoNueva.current?.focus()
@@ -78,8 +81,8 @@ export function DialogoRestablecer({ usuario, onCerrar }: { usuario: Usuario; on
             Vas a cambiar la contraseña de <strong>{usuario.nombre}</strong> ({usuario.usuario}).
           </Typography>
           <Typography>Al guardar se cierran sus sesiones abiertas y tendrá que entrar con la contraseña nueva.</Typography>
-          <CampoClave etiqueta="Contraseña nueva" autoFocus autoComplete="new-password" value={nueva} error={errores.nueva} helperText={`Mínimo ${LARGO_MINIMO} caracteres.`} inputRef={campoNueva} onChange={(e) => setNueva(e.target.value)} />
-          <CampoClave etiqueta="Confirmar contraseña nueva" autoComplete="new-password" value={confirmar} error={errores.confirmar} inputRef={campoConfirmar} onChange={(e) => setConfirmar(e.target.value)} />
+          <CampoClave etiqueta="Contraseña nueva" autoFocus autoComplete="new-password" value={nueva} error={errores.nueva} helperText={`Mínimo ${LARGO_MINIMO} caracteres.`} readOnly={guardando.isPending} inputRef={campoNueva} onChange={(e) => setNueva(e.target.value)} />
+          <CampoClave etiqueta="Confirmar contraseña nueva" autoComplete="new-password" value={confirmar} error={errores.confirmar} readOnly={guardando.isPending} inputRef={campoConfirmar} onChange={(e) => setConfirmar(e.target.value)} />
           {errorDeLaApi && <Typography role="alert" color="error">{errorDeLaApi}</Typography>}
         </DialogContent>
         <DialogActions sx={pieDeFormulario}>

@@ -5,10 +5,10 @@ import InputAdornment from '@mui/material/InputAdornment'
 import { useState, type ComponentProps } from 'react'
 import { Campo } from './Campo'
 
-type Props = { etiqueta: string; error?: string } & Omit<ComponentProps<typeof Campo>, 'etiqueta' | 'error' | 'type'>
+type Props = { etiqueta: string; error?: string; readOnly?: boolean } & Omit<ComponentProps<typeof Campo>, 'etiqueta' | 'error' | 'type'>
 
 /** Campo de contraseña con el botón de ojo para mostrarla u ocultarla. */
-export function CampoClave({ etiqueta, error, helperText, ...resto }: Props) {
+export function CampoClave({ etiqueta, error, helperText, readOnly, ...resto }: Props) {
   const [visible, setVisible] = useState(false)
   return (
     <Campo
@@ -17,6 +17,7 @@ export function CampoClave({ etiqueta, error, helperText, ...resto }: Props) {
       error={!!error}
       helperText={error ?? helperText}
       slotProps={{
+        htmlInput: { readOnly },
         input: {
           endAdornment: (
             <InputAdornment position="end">

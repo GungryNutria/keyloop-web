@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -55,6 +55,7 @@ const cerrado = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNul
 
 afterEach(() => {
   cleanup()
+  onlineManager.setOnline(true)
   cambios.length = 0
 })
 
@@ -136,11 +137,42 @@ describe('Restablecer contraseña de otro usuario', () => {
     envio()
     expect((await dialogo.findByRole<HTMLButtonElement>('button', { name: 'Guardando…' })).disabled).toBe(true)
     expect(dialogo.getByRole<HTMLButtonElement>('button', { name: 'Cancelar' }).disabled).toBe(true)
+    // Lo que se está mandando no se puede editar.
+    await userEvent.type(dialogo.getByLabelText('Contraseña nueva'), 'x')
+    expect(dialogo.getByLabelText<HTMLInputElement>('Contraseña nueva').value).toBe(NUEVA)
     await userEvent.keyboard('{Escape}')
     expect(screen.getByRole('dialog')).toBeTruthy()
     await waitFor(() => expect(cambios).toHaveLength(1))
     terminar(json(200, CAJERA))
     await cerrado()
+    expect(cambios).toHaveLength(1)
+  })
+
+  it('al volver a enviar quita el error anterior de la API, aunque falle la validación', async () => {
+    responder = () => json(404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
+    const { dialogo } = await abrir()
+    llenar(dialogo, NUEVA)
+    await guardar(dialogo)
+    await dialogo.findByText('No se encontró lo que buscas.')
+    llenar(dialogo, 'corta')
+    await guardar(dialogo)
+    await waitFor(() => expect(dialogo.queryByText('No se encontró lo que buscas.')).toBeNull())
+    expect(dialogo.getByText('Faltan caracteres: mínimo 10.')).toBeTruthy()
+    expect(cambios).toHaveLength(1)
+  })
+
+  it('sin red muestra el error, se puede cerrar y no manda nada al volver la conexión', async () => {
+    responder = () => Promise.reject(new TypeError('Failed to fetch'))
+    const { clientes, dialogo } = await abrir()
+    onlineManager.setOnline(false)
+    llenar(dialogo, NUEVA)
+    await guardar(dialogo)
+    expect((await dialogo.findByRole('alert')).textContent).toMatch(/conexión/i)
+    expect(cambios).toHaveLength(1)
+    await userEvent.click(dialogo.getByRole('button', { name: 'Cancelar' }))
+    await cerrado()
+    onlineManager.setOnline(true)
+    await clientes.resumePausedMutations()
     expect(cambios).toHaveLength(1)
   })
 

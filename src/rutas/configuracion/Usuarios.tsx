@@ -18,6 +18,7 @@ import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Panel } from '../../componentes/Panel'
 import { ROL_ETIQUETA, exigir, type SesionVista } from '../../sesion/sesion'
+import { Desplazable } from '../corte/reporte/piezas'
 import { mensajeDe, useUsuarios, type Usuario } from './datos'
 import { DialogoRestablecer, FALTAN_CARACTERES, LARGO_MINIMO } from './DialogoRestablecer'
 
@@ -67,42 +68,43 @@ export function Usuarios({ sesion }: { sesion: SesionVista }) {
             {privadas.map((p) => <MenuItem key={p.id} value={p.id}>{p.nombre}</MenuItem>)}
           </Campo>
         </Box>
-        <Table aria-label="Usuarios">
-          <TableHead>
-            <TableRow>
-              <TableCell>Usuario</TableCell>
-              <TableCell>Rol</TableCell>
-              <TableCell>Privadas</TableCell>
-              <TableCell>Estado</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {visibles.length === 0 && <TableRow><TableCell colSpan={4}>Nadie tiene asignada esta privada.</TableCell></TableRow>}
-            {visibles.map((u) => (
-              <TableRow key={u.id}>
-                <TableCell>{u.usuario}</TableCell>
-                <TableCell>{ROL_ETIQUETA[u.rol]}</TableCell>
-                <TableCell>{u.rol === 'administrador' ? 'Todas' : u.privadaIds.map(nombreDe).join(', ')}</TableCell>
-                <TableCell>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                    <Box component="span" sx={{ whiteSpace: 'nowrap' }}>{u.activo ? 'Activo' : 'Desactivado'}</Box>
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2 }}>
+        <Desplazable nombre="Usuarios">
+          <Table aria-label="Usuarios">
+            <TableHead>
+              <TableRow>
+                <TableCell>Usuario</TableCell>
+                <TableCell>Rol</TableCell>
+                <TableCell>Privadas</TableCell>
+                <TableCell>Estado</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {visibles.length === 0 && <TableRow><TableCell colSpan={4}>Nadie tiene asignada esta privada.</TableCell></TableRow>}
+              {visibles.map((u) => (
+                <TableRow key={u.id}>
+                  <TableCell>{u.usuario}</TableCell>
+                  <TableCell>{ROL_ETIQUETA[u.rol]}</TableCell>
+                  <TableCell>{u.rol === 'administrador' ? 'Todas' : u.privadaIds.map(nombreDe).join(', ')}</TableCell>
+                  <TableCell>
+                    {u.activo ? 'Activo' : 'Desactivado'}
+                    {/* El margen negativo compensa el relleno del botón: su texto queda alineado con el estado. */}
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', ml: -4 }}>
                       <Button variant="text" size="small" sx={{ height: 28 }} disabled={alternar.isPending} onClick={() => alternar.mutate(u)} aria-label={`${u.activo ? 'Desactivar' : 'Activar'} ${u.usuario}`}>
                         {u.activo ? 'Desactivar' : 'Activar'}
                       </Button>
                       {/* La propia se cambia en «Cambiar contraseña», que pide la actual. */}
                       {u.id !== sesion.usuario.id && (
-                        <Button variant="text" size="small" sx={{ height: 28, whiteSpace: 'nowrap' }} onClick={() => setRestableciendo(u)} aria-label={`Restablecer contraseña de ${u.usuario}`}>
+                        <Button variant="text" size="small" sx={{ height: 'auto', minHeight: 28, py: 1, lineHeight: 1.35, textAlign: 'left' }} onClick={() => setRestableciendo(u)} aria-label={`Restablecer contraseña de ${u.usuario}`}>
                           Restablecer contraseña
                         </Button>
                       )}
                     </Box>
-                  </Box>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Desplazable>
         {mensajeDe(alternar.error) && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(alternar.error)}</Typography>}
         <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
           El filtro muestra a quienes tienen asignada la privada. Desactivar a alguien cierra sus sesiones.
