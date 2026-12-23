@@ -82,8 +82,8 @@ for (const m of MEDIDAS) {
       await expect(generar(page)).toHaveText('Generar referencia de pago')
       await generar(page).click()
       await expect(page).toHaveURL(new RegExp(`/residente/pagos/${PAGO_ID}$`))
-      // Sin elegir nada, el POST no manda `anual` (la API sigue su selección) y lleva la versión de los términos del Pagar.
-      expect(api.cuerposDePago).toEqual([{ terminos: { version: '2026-12-19' } }])
+      // Sin elegir nada, el POST no manda `anual` (la API sigue su selección) y lleva la versión de los T&C del portal.
+      expect(api.cuerposDePago).toEqual([{ terminos: { version: '2026-12-21' } }])
       expect(api.llavesDePago[0]).toMatch(/^[0-9a-f-]{36}$/)
       expect(api.cuerposDeMas).toEqual([])
 
@@ -130,7 +130,7 @@ for (const m of MEDIDAS) {
       await casilla(page).check()
       await generar(page).click()
       await expect(page.getByRole('heading', { level: 1, name: 'Transfiere $4,506.00' })).toBeVisible()
-      expect(api.cuerposDePago).toEqual([{ terminos: { version: '2026-12-19' }, anual: [TAGS[1]!.id] }])
+      expect(api.cuerposDePago).toEqual([{ terminos: { version: '2026-12-21' }, anual: [TAGS[1]!.id] }])
 
       // Volver a mensualidad manda `anual: []` (no la selección de una división pendiente).
       api.enCurso = false
@@ -142,7 +142,7 @@ for (const m of MEDIDAS) {
       await casilla(page).check()
       await generar(page).click()
       await expect(page).toHaveURL(new RegExp(`/residente/pagos/${PAGO_ID}$`))
-      expect(api.cuerposDePago.at(-1)).toEqual({ terminos: { version: '2026-12-19' }, anual: [] })
+      expect(api.cuerposDePago.at(-1)).toEqual({ terminos: { version: '2026-12-21' }, anual: [] })
     })
 
     test('adelantar (frame 04): al corriente, «adelanto» o la anualidad del año', async ({ page }) => {
@@ -203,7 +203,7 @@ for (const m of MEDIDAS) {
       await revisarPantalla(page, `11-aplicado-pago-1-de-2-${m.nombre}`)
       await falta.getByRole('button', { name: 'Generar referencia del pago 2' }).click()
       await expect.poll(() => api.cuerposDePago.length).toBe(2)
-      expect(api.cuerposDePago[1]).toEqual({ terminos: { version: '2026-12-19' } })
+      expect(api.cuerposDePago[1]).toEqual({ terminos: { version: '2026-12-21' } })
 
       // Inicio con la división pendiente: «Pago 2 de 2 · $X».
       api.enCurso = false
