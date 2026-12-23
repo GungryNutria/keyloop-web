@@ -41,11 +41,19 @@ jobs:
           if VERIFICAR_ESTADOS=true node scripts/verificar-textos-dist.mjs "$RUNNER_TEMP/dist-estados"; then
             echo 'El script debia fallar con un estado de antes de la spec 017'; exit 1
           fi
+          mkdir -p "$RUNNER_TEMP/dist-correo" "$RUNNER_TEMP/dist-telefono"
+          echo 'pagos@ejemplo.com' > "$RUNNER_TEMP/dist-correo/a.js"
+          echo '55 0000 0000' > "$RUNNER_TEMP/dist-telefono/a.js"
+          for d in dist-correo dist-telefono; do
+            if VERIFICAR_EJEMPLO=true node scripts/verificar-textos-dist.mjs "$RUNNER_TEMP/$d"; then
+              echo "El script debia fallar con un dato de ejemplo ($d)"; exit 1
+            fi
+          done
           echo 'InnovAccess' > "$RUNNER_TEMP/dist-limpio/a.js"
           if VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true node scripts/verificar-textos-dist.mjs "$RUNNER_TEMP/dist-malo"; then
             echo 'El script debia fallar con texto prohibido'; exit 1
           fi
-          VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true VERIFICAR_ESTADOS=true node scripts/verificar-textos-dist.mjs "$RUNNER_TEMP/dist-limpio"
+          VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true VERIFICAR_ESTADOS=true VERIFICAR_EJEMPLO=true node scripts/verificar-textos-dist.mjs "$RUNNER_TEMP/dist-limpio"
       # Se activan con variables del repo (Settings > Variables > Actions) = true,
       # una vez mergeadas T-25 (Keyloop) y T-23 (0000000000 / Pendiente de activar).
       - name: Textos prohibidos en dist/
@@ -54,6 +62,8 @@ jobs:
           VERIFICAR_PENDIENTE: ${{ vars.VERIFICAR_PENDIENTE }}
           # Spec 017 (W-2): siempre activa; no depende de una variable del repo.
           VERIFICAR_ESTADOS: 'true'
+          # Spec 025: siempre activa; el residente no debe ver datos de contacto de ejemplo.
+          VERIFICAR_EJEMPLO: 'true'
         run: node scripts/verificar-textos-dist.mjs dist
       # Spec 023: la vigente del manifiesto debe ser la de keyloop-api en la misma rama base (develop o main); si divergen, 409
       # para todos al aceptar el aviso. El repo de la API es público: raw URL sin secretos. Regla del release en AGENTS.md.

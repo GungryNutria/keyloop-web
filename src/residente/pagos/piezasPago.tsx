@@ -3,19 +3,17 @@ import { alpha } from '@mui/material/styles'
 import type { ReactNode } from 'react'
 import { cobranza, colores } from '../../tema/tokens'
 import { Mono, Tarjeta } from '../piezas'
+import { COMERCIO } from './comercio'
 
 // Piezas del pago en línea (spec 020 F2, diseño 020-f2): los datos del comercio y la tarjeta de resultado del regreso.
 
-/**
- * LFPC 76 Bis fr. III: quién cobra, domicilio y aclaraciones (diseño 025: Cuautitlán Izcalli y atención las 24 horas). Datos de ejemplo hasta
- * que salga el texto definitivo de los términos y condiciones (T-7).
- */
+/** LFPC 76 Bis fr. III: quién cobra, domicilio y aclaraciones (diseño 025: atención las 24 horas). */
 export function DatosDelComercio({ corto = false }: { corto?: boolean }) {
-  const aclaraciones = <>Aclaraciones las 24 horas: <Mono>55 0000 0000</Mono> · pagos@ejemplo.com</>
+  const aclaraciones = <>Aclaraciones las 24 horas: <Mono>{COMERCIO.telefono}</Mono> · {COMERCIO.correo}</>
   if (corto) return <Box sx={{ fontSize: 13, color: 'text.secondary', textAlign: 'center' }}>{aclaraciones}</Box>
   return (
     <Box sx={{ fontSize: 13, color: 'text.secondary', borderTop: 1, borderColor: 'hairline', pt: 3 }}>
-      <Box component="strong" sx={{ color: 'text.primary' }}>InnovAccess</Box> (razón social de ejemplo) · Calle Ejemplo 100, Col. Demo, Cuautitlán Izcalli, Edo. Méx. · {aclaraciones}
+      <Box component="strong" sx={{ color: 'text.primary' }}>{COMERCIO.nombre}</Box> ({COMERCIO.razonSocial}) · {COMERCIO.domicilio} {aclaraciones}
     </Box>
   )
 }

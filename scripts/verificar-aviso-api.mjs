@@ -12,6 +12,8 @@
 //   - API más nueva que la vigente web .......... con RAMA_API=main falla (producción: todos reciben 409 al aceptar); en otra
 //                                                 rama pasa con warning (release en curso, la web todavía no agrega esa versión).
 //   - API más vieja que la vigente web .......... falla: la web publicaría un aviso que la API rechaza; mergea antes la API.
+//   - misma versión, distinto `borrador` ........ falla (la web lo mostraría como definitivo y la API no, o al revés).
+//   - vigente en borrador (API o web) ........... con RAMA_API=main falla: un borrador no se publica en producción.
 import { readFileSync } from 'node:fs'
 
 const DOC = process.env.DOCUMENTO === 'terminos'
@@ -37,12 +39,15 @@ const api = {
   version: /version:\s*'([^']+)'/.exec(bloque)?.[1] ??
     (constanteDeVersion ? new RegExp(`const ${constanteDeVersion}[^=]*=\\s*'([^']+)'`).exec(fuenteApi)?.[1] : undefined),
   sha256: /sha256:\s*'([^']+)'/.exec(bloque)?.[1],
+  borrador: /borrador:\s*(true|false)/.exec(bloque)?.[1],
 }
-if (!api.version || !api.sha256) fallar(`no se encontró la versión y el sha256 de ${DOC.constante} en ${archivoApi} (¿cambió su forma?).`)
+if (!api.version || !api.sha256 || !api.borrador) fallar(`no se encontró la versión, el sha256 y \`borrador\` de ${DOC.constante} en ${archivoApi} (¿cambió su forma?).`)
 
-const web = [...readFileSync(archivoWeb, 'utf8').matchAll(/\{\s*version:\s*'([^']+)'[^}]*sha256:\s*'([^']+)'/g)].map(([, version, sha256]) => ({ version, sha256 }))
+const web = [...readFileSync(archivoWeb, 'utf8').matchAll(/\{\s*version:\s*'([^']+)'[^}]*sha256:\s*'([^']+)'[^}]*/g)]
+  .map(([entrada, version, sha256]) => ({ version, sha256, borrador: /borrador:\s*(true|false)/.exec(entrada)?.[1] }))
 if (web.length === 0) fallar(`no se encontraron versiones en ${archivoWeb}.`)
 const vigente = web[web.length - 1]
+if (!vigente.borrador) fallar(`la versión ${vigente.version} de ${archivoWeb} no dice si es \`borrador\`.`)
 
 // `AAAA-MM-DD` con sufijo `-n` opcional: se compara la fecha y luego n (para que `-10` vaya después de `-2`).
 const clave = (v) => {
@@ -56,13 +61,22 @@ const comparar = (a, b) => {
   return fa === fb ? na - nb : fa < fb ? -1 : 1
 }
 
+if (process.env.RAMA_API === 'main') {
+  for (const [donde, d] of [['keyloop-api', api], ['la web', vigente]]) {
+    if (d.borrador === 'true') fallar(`la ${d.version} de ${donde} es un borrador y main es producción. Publica el texto definitivo como versión nueva (\`borrador: false\`) en ambos repos.`)
+  }
+}
+
 const orden = comparar(api.version, vigente.version)
 if (orden === 0) {
   if (api.sha256 !== vigente.sha256) {
     fallar(`la versión ${api.version} tiene otro sha256 en keyloop-api (${api.sha256}) que en versiones.ts (${vigente.sha256}). ` +
       'Un documento publicado no se edita: si el texto cambió, es una versión nueva en ambos repos.')
   }
-  console.log(`${DOC.nombre}: keyloop-api y la web publican la ${api.version} con el mismo sha256.`)
+  if (api.borrador !== vigente.borrador) {
+    fallar(`la versión ${api.version} tiene \`borrador\` ${api.borrador} en keyloop-api y ${vigente.borrador} en versiones.ts: deben ser iguales.`)
+  }
+  console.log(`${DOC.nombre}: keyloop-api y la web publican la ${api.version} con el mismo sha256${api.borrador === 'true' ? ' (borrador)' : ''}.`)
 } else if (orden > 0) {
   const detalle = `keyloop-api ya publica la ${api.version} y la web todavía la ${vigente.version}: agrega versiones/${api.version}.md ` +
     'y su línea en versiones.ts'
