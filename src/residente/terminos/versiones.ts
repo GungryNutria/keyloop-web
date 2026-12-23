@@ -4,7 +4,7 @@
 // `?raw` de texto.ts y la constante `TERMINOS_VIGENTES` de keyloop-api (`src/core/terminos.ts`), en el mismo release (la api primero).
 // La identidad de la aceptación es la versión: un texto distinto nunca reemplaza el hash de una versión publicada.
 // `sha256` es el del archivo tal cual está en git (LF por `.gitattributes`); versiones.test.ts lo recalcula.
-// No son los términos del Pagar (`pagos/legal/terminos.ts`, spec 020 F2): esos se aceptan en cada pago.
+// Son también los del Pagar: cada pago manda esta versión y keyloop-api guarda su evidencia por pago.
 // Sin imports: el e2e (Playwright) lo usa para la API simulada.
 
 export interface VersionTerminos {

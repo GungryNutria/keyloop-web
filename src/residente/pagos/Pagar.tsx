@@ -145,6 +145,7 @@ function LoQuePagas({ a, tags }: { a: APagar; tags: TagResidente[] }) {
                 <span>{r.tipo === 'cuota_unidad' ? <>Cuota de la casa · Casa {r.unidad}</> : <>TAG <Mono>{numeroDeTag(r.numero ?? '')}</Mono>{marca ? ` · ${marca}` : ''}</>}</span>
                 <Box component="span" sx={{ ...textoSutil, gridColumn: 1 }}>
                   Mensualidad {mesesDelConcepto(r)}{r.meses > 1 ? ` · ${r.meses} × ${formatoMoneda(r.precioUnitarioCentavos)}` : ''}
+                  {r.tagsIncluidos ? ` · ${r.tagsIncluidos} ${r.tagsIncluidos === 1 ? 'TAG incluido' : 'TAGs incluidos'}` : ''}
                 </Box>
                 <Monto sx={{ gridRow: '1 / span 2', gridColumn: 2, alignSelf: 'center' }}>{formatoMoneda(r.importeCentavos)}</Monto>
               </Box>

@@ -35,8 +35,8 @@ function Anulado() {
 }
 
 /**
- * Spec 025 (frame 17, D-11): en un ticket SPEI (`cargoServicioCentavos > 0`; el DTO no trae el medio) el monto es el total pagado, lo que
- * salió de su banco, y debajo, en gris, las cuotas más el cargo por servicio.
+ * Spec 025 (frame 17, D-11): con cargo por servicio (pago por SPEI) el monto es el total pagado, lo que salió de su banco, y debajo, en
+ * gris, las cuotas más el cargo.
  */
 function MontoDelTicket({ t }: { t: Ticket }) {
   const anulado = t.estado === 'anulado'
@@ -52,7 +52,8 @@ function MontoDelTicket({ t }: { t: Ticket }) {
   )
 }
 
-const metodoDe = (t: Ticket) => (t.cargoServicioCentavos > 0 ? 'En línea · SPEI' : textoDeMetodo(t.metodo))
+/** `medio` solo viene en los tickets cobrados en línea; en los de la caja es nulo. */
+const metodoDe = (t: Ticket) => (t.medio === 'spei' ? 'En línea · SPEI' : textoDeMetodo(t.metodo))
 
 
 function BotonPdf({ t, largo }: { t: Ticket; largo: boolean }) {

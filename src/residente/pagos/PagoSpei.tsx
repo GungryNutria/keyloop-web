@@ -301,11 +301,11 @@ const SI_LLEGA = (
   </Box>
 )
 
-function Paso({ icono, texto, detalle }: { icono: ReactNode; texto: ReactNode; detalle: string }) {
+function Paso({ icono, texto, detalle }: { icono: ReactNode; texto: ReactNode; detalle: string | null }) {
   return (
     <Box component="li" sx={{ display: 'flex', gap: 2, alignItems: 'flex-start', textAlign: 'left' }}>
       <Box aria-hidden="true" sx={{ '& svg': { fontSize: 20, mt: '2px' } }}>{icono}</Box>
-      <Box><Box>{texto}</Box><Box sx={{ fontSize: 13, color: 'text.secondary' }}>{detalle}</Box></Box>
+      <Box><Box>{texto}</Box>{detalle && <Box sx={{ fontSize: 13, color: 'text.secondary' }}>{detalle}</Box>}</Box>
     </Box>
   )
 }
@@ -367,7 +367,7 @@ export function ResultadoSpei({ pago, d, tags, celular }: { pago: PagoEnLinea; d
               ? <>Llegó tu transferencia, pero ya no aplicaba: <strong>{motivo}</strong>.</>
               : 'Llegó tu transferencia, pero ya no se podía aplicar (por ejemplo, esos meses ya se pagaron en la caja).')}
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 2, justifySelf: 'stretch' }}>
-            <Paso icono={<CheckCircleIcon sx={{ color: TONOS.verde.tinta }} />} texto="Recibimos tu transferencia" detalle="" />
+            <Paso icono={<CheckCircleIcon sx={{ color: TONOS.verde.tinta }} />} texto="Recibimos tu transferencia" detalle={pago.recibidoEn ? fechaDeLinea(pago.recibidoEn) : null} />
             <Paso
               icono={devuelta ? <CheckCircleIcon sx={{ color: TONOS.verde.tinta }} /> : <PhoneIcon sx={{ color: TONOS.violeta.tinta }} />}
               texto={<>Te llamamos{celular ? <> al <Mono>{celularEnmascarado(celular)}</Mono></> : ''} para pedirte la CLABE de tu cuenta</>}

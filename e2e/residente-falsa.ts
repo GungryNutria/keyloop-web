@@ -46,9 +46,10 @@ export const TICKETS: S['TicketResidenteDto'][] = Array.from({ length: 23 }, (_,
   folio: 1342 - i * 7,
   estado: i === 3 ? 'anulado' : 'vigente',
   fecha: new Date(Date.UTC(2026, 10, 15 - (i % 15), 17, 30) - Math.floor(i / 15) * 30 * 86_400_000).toISOString(),
-  metodo: METODOS[i % 3]!,
-  totalCentavos: i === 1 ? 330000 : 30000,
   // Spec 025 (frame 17): el primero es un pago SPEI, con su cargo por servicio aparte.
+  metodo: i === 0 ? 'en_linea' : METODOS[i % 3]!,
+  medio: i === 0 ? 'spei' : null,
+  totalCentavos: i === 1 ? 330000 : 30000,
   cargoServicioCentavos: i === 0 ? 600 : 0,
 }))
 
@@ -70,7 +71,7 @@ const PRECIO = 30000
 const CARGO = 600
 const renglon = (t: S['TagResidenteDto'], situacion: 'debe' | 'por_vencer', desdeMes: string, hastaMes: string, meses: number, estadoCobranza: Renglon['estadoCobranza'], fechaLimite: string | null, extra: Partial<Renglon> = {}): Renglon => ({
   tipo: 'mensual', situacion, estadoCobranza, tagId: t.id, numero: t.numero, unidad: null, desdeMes, hastaMes, meses, precioUnitarioCentavos: PRECIO, importeCentavos: PRECIO * meses, fechaLimite,
-  pago: 1, opcionAnual: null, ...extra,
+  tagsIncluidos: null, pago: 1, opcionAnual: null, ...extra,
 })
 const oferta = (elegida: boolean, vencidas: { desde: string; meses: number } | null): NonNullable<Renglon['opcionAnual']> => ({
   elegida, vencidas, desde: '2026-12', hasta: '2027-11', importeCentavos: 12 * PRECIO + (vencidas ? vencidas.meses * PRECIO : 0), vencidasCentavos: vencidas ? vencidas.meses * PRECIO : 0,
@@ -145,7 +146,7 @@ export function vistaAdelanto(anual: readonly string[]): S['APagarDto'] {
 export function vistaPorCasa(): S['APagarDto'] {
   const r: Renglon = {
     tipo: 'cuota_unidad', situacion: 'por_vencer', estadoCobranza: 'OK', tagId: null, numero: null, unidad: 'CN-031', desdeMes: '2026-12', hastaMes: '2026-12', meses: 1,
-    precioUnitarioCentavos: 60000, importeCentavos: 60000, fechaLimite: '2026-12-25', pago: 1, opcionAnual: null,
+    precioUnitarioCentavos: 60000, importeCentavos: 60000, fechaLimite: '2026-12-25', tagsIncluidos: 2, pago: 1, opcionAnual: null,
   }
   return {
     variante: 'por_vencer', medio: 'spei', periodo: '2026-12', renglones: [r], subtotalCentavos: 60000, ivaCentavos: 0, totalCentavos: 60000, cargoServicioCentavos: CARGO,
@@ -217,15 +218,10 @@ export class ResidenteFalso {
   /** Lo que creó el último POST: importe, división y conceptos. */
   private creado: { vista: S['APagarDto']; anual: string[] } | null = null
   /**
-   * Versión vigente de los términos y reembolsos en la API (copia de `TERMINOS_PAGO_VIGENTES` de keyloop-api, igual a
-   * src/residente/pagos/legal/terminos.ts): otra en el POST es 409 `TERMINOS_DESACTUALIZADOS`; sin ella, 400.
-   */
-  terminosVigentes = '2026-12-19'
-  /**
    * Spec 020 F2 (como keyloop-api@4ba31bc): cómo responde `POST /residente/pagos`. Por omisión crea el pago por el total de la vista
    * previa y con la URL de Openpay del sandbox; `error` = [estado, código, mensaje]; `motivo`: el de `GET /pagos/:id` al devolverlo.
    */
-  pagar: { error?: [number, string, string]; motivo?: string | null; recibidoCentavos?: number; aDevolverCentavos?: number; claveRastreo?: string | null; convenio?: string | null; medio?: 'spei' | 'tarjeta' } = {}
+  pagar: { error?: [number, string, string]; motivo?: string | null; recibidoCentavos?: number; recibidoEn?: string; aDevolverCentavos?: number; claveRastreo?: string | null; convenio?: string | null; medio?: 'spei' | 'tarjeta' } = {}
   /** Los estados que va devolviendo `GET /residente/pagos/:id`, uno por consulta; el último se queda. */
   estadosDelPago: EstadoPago[] = ['pendiente']
   /** Cuántos `POST /residente/pagos` se cortan por la red (sin respuesta) antes de responder: R2, la llave se reutiliza. */
@@ -428,6 +424,7 @@ export class ResidenteFalso {
         conceptos: v.renglones.filter((r) => r.pago === primero.numero).map((r) => ({ tipo: r.tipo, tagId: r.tagId, numero: r.numero, unidad: r.unidad, desdeMes: r.desdeMes, hastaMes: r.hastaMes, meses: r.meses })),
         motivo: ['por_reembolsar', 'reembolsado', 'rechazado', 'expirado'].includes(estado) ? (this.pagar.motivo ?? null) : null,
         recibidoCentavos: this.pagar.recibidoCentavos ?? null,
+        recibidoEn: this.pagar.recibidoEn ?? null,
         aDevolverCentavos: ['por_reembolsar', 'reembolsado'].includes(estado) ? (this.pagar.aDevolverCentavos ?? this.pagar.recibidoCentavos ?? null) : null,
         claveRastreo: estado === 'reembolsado' ? (this.pagar.claveRastreo ?? null) : null,
         creadoEn: '2026-12-22T00:40:00.000Z',
@@ -459,7 +456,7 @@ export class ResidenteFalso {
       }
       const version = (cuerpo as unknown as { terminos?: { version?: unknown } }).terminos?.version
       if (typeof version !== 'string') return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.')
-      if (version !== this.terminosVigentes) return error(409, 'TERMINOS_DESACTUALIZADOS', 'Actualizamos los términos y condiciones del pago en línea. Recarga la página.')
+      if (version !== this.terminosCondiciones.version) return error(409, 'TERMINOS_DESACTUALIZADOS', 'Actualizamos los términos y condiciones del pago en línea. Recarga la página.')
       if (this.pagar.error) return error(...this.pagar.error)
       const anual = (cuerpo as unknown as { anual?: string[] }).anual
       this.creado = { vista: this.aPagar && !Array.isArray(this.aPagar) ? this.aPagar : vistaPara(anual ?? []), anual: anual ?? [] }

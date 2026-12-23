@@ -5,7 +5,6 @@ import type { components, paths } from '../api/tipos'
 import { descargarArchivo } from '../lib/descarga'
 import { exigir } from '../sesion/sesion'
 import { AVISO_VIGENTE } from './aviso-privacidad/versiones'
-import { TERMINOS_PAGO_VIGENTES } from './pagos/legal/terminos'
 import { TERMINOS_CONDICIONES_VIGENTES } from './terminos/versiones'
 
 // Cliente del portal del residente (spec 020). Va aparte del cliente del panel: su sesión es la cookie HttpOnly
@@ -140,8 +139,8 @@ export const consultas = {
 }
 
 /**
- * Pago en línea (spec 020 F2; spec 025: solo SPEI). `crear`: el monto lo decide la API; viaja la versión de los términos del Pagar que se
- * mostró (409 `TERMINOS_DESACTUALIZADOS` si ya no es la vigente), la `Idempotency-Key` del intento y, desde la 025, `anual`: los TAGs con
+ * Pago en línea (spec 020 F2; spec 025: solo SPEI). `crear`: el monto lo decide la API; viaja la versión de los términos y condiciones
+ * del portal, los que liga la casilla del Pagar (409 `TERMINOS_DESACTUALIZADOS` si ya no es la vigente), la `Idempotency-Key` del intento y, desde la 025, `anual`: los TAGs con
  * anualidad (sin `anual`, la API sigue la selección de una división pendiente, Q-3 B). `aPagar`: lo que congelaría el POST ahora con esa
  * selección (`null`: la del servidor; `[]`: ninguna, `sinAnual`, porque `openapi-fetch` no manda un arreglo vacío). `cancelar` (Q2-A):
  * la referencia abierta pasa a `expirado` con motivo `CANCELADO`.
@@ -154,7 +153,7 @@ export const pagos = {
   crear: (llave: string, anual: readonly string[] | null = null) =>
     exigir(apiR.POST('/api/v1/residente/pagos', {
       params: { header: { 'Idempotency-Key': llave } },
-      body: { terminos: { version: TERMINOS_PAGO_VIGENTES.version }, ...(anual === null ? {} : { anual: [...anual] }) },
+      body: { terminos: { version: TERMINOS_CONDICIONES_VIGENTES.version }, ...(anual === null ? {} : { anual: [...anual] }) },
     })),
   ver: (id: string) => exigir(apiR.GET('/api/v1/residente/pagos/{id}', { params: { path: { id } } })),
   cancelar: (id: string) => exigir(apiR.POST('/api/v1/residente/pagos/{id}/cancelar', { params: { path: { id } } })),

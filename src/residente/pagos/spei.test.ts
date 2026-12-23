@@ -9,7 +9,7 @@ import {
 
 const r = (x: Partial<RenglonAPagar> & Pick<RenglonAPagar, 'tagId' | 'desdeMes' | 'hastaMes' | 'meses'>): RenglonAPagar => ({
   tipo: 'mensual', situacion: 'por_vencer', estadoCobranza: 'OK', numero: x.tagId === 't1' ? '00027781' : '00042210', unidad: null,
-  precioUnitarioCentavos: 50000, importeCentavos: 50000 * x.meses, fechaLimite: '2026-12-25', pago: 1, opcionAnual: null, ...x,
+  precioUnitarioCentavos: 50000, importeCentavos: 50000 * x.meses, fechaLimite: '2026-12-25', tagsIncluidos: null, pago: 1, opcionAnual: null, ...x,
 })
 const opcion = (elegida: boolean, vencidas: { desde: string; meses: number } | null, extra = 0) => ({
   elegida, vencidas, desde: '2026-12', hasta: '2027-11', importeCentavos: 600000 + extra, vencidasCentavos: extra,

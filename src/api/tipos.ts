@@ -3164,6 +3164,8 @@ export interface components {
             totalCentavos: number;
         };
         TicketResidenteDto: {
+            /** @enum {string|null} */
+            medio: "tarjeta" | "spei" | null;
             id: string;
             folio: number;
             /** @enum {string} */
@@ -3687,6 +3689,7 @@ export interface components {
             aplicadoEn: string | null;
             reembolsadoEn: string | null;
             recibidoCentavos: number | null;
+            recibidoEn: string | null;
             aDevolverCentavos: number | null;
             claveRastreo: string | null;
         };
@@ -3718,6 +3721,7 @@ export interface components {
             precioUnitarioCentavos: number;
             importeCentavos: number;
             fechaLimite: string | null;
+            tagsIncluidos: number | null;
             pago: number;
             opcionAnual: components["schemas"]["OpcionAnualDto"] | null;
         };

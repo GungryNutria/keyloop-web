@@ -131,7 +131,7 @@ describe('crear contraseña: aceptaAvisos (spec 021, W3)', () => {
 describe('Pagar: el POST /residente/pagos (spec 020 F2, T-2b; mutante M1 del tester)', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.resetModules() })
 
-  it('manda solo la versión vigente de los términos del manifiesto y la Idempotency-Key del intento', async () => {
+  it('manda solo la versión vigente de los términos y condiciones del portal y la Idempotency-Key del intento', async () => {
     const pedidos: { cuerpo: unknown; llave: string | null; metodo: string; ruta: string }[] = []
     vi.stubGlobal('fetch', async (r: Request) => {
       pedidos.push({ cuerpo: await r.clone().json(), llave: r.headers.get('Idempotency-Key'), metodo: r.method, ruta: new URL(r.url).pathname })
@@ -141,17 +141,35 @@ describe('Pagar: el POST /residente/pagos (spec 020 F2, T-2b; mutante M1 del tes
     vi.stubGlobal('Request', class extends Base { constructor(url: string, init?: RequestInit) { super(new URL(url, 'http://localhost'), init) } })
     vi.resetModules()
     const { pagos } = await import('./api')
-    const { TERMINOS_PAGO_VIGENTES } = await import('./pagos/legal/terminos')
     await pagos.crear('llave-demo-1')
     await pagos.crear('llave-demo-2', ['tag-1'])
     await pagos.crear('llave-demo-3', [])
-    const cuerpo = (extra: object) => ({ terminos: { version: TERMINOS_PAGO_VIGENTES.version }, ...extra })
+    const cuerpo = (extra: object) => ({ terminos: { version: TERMINOS_CONDICIONES_VIGENTES.version }, ...extra })
     // `null`: la selección del servidor (Q-3 B); con anualidad, `anual`; sin ninguna, `anual: []` (no la de una división pendiente).
     expect(pedidos).toEqual([
       { metodo: 'POST', ruta: '/api/v1/residente/pagos', llave: 'llave-demo-1', cuerpo: cuerpo({}) },
       { metodo: 'POST', ruta: '/api/v1/residente/pagos', llave: 'llave-demo-2', cuerpo: cuerpo({ anual: ['tag-1'] }) },
       { metodo: 'POST', ruta: '/api/v1/residente/pagos', llave: 'llave-demo-3', cuerpo: cuerpo({ anual: [] }) },
     ])
-    expect(TERMINOS_PAGO_VIGENTES.version).toBe('2026-12-19')
+  })
+
+  // Con keyloop-api #118, otra versión (la vieja de `TERMINOS_PAGO_VIGENTES`, 2026-12-19, o una escrita a mano) da 409 en todo Pagar.
+  it('la versión de los términos sale del manifiesto de los T&C del portal, no de una copia', async () => {
+    const cuerpos: { terminos: { version: string } }[] = []
+    vi.stubGlobal('fetch', async (r: Request) => {
+      cuerpos.push(await r.clone().json())
+      return new Response(JSON.stringify({ id: 'p1' }), { status: 201, headers: { 'content-type': 'application/json' } })
+    })
+    const Base = globalThis.Request
+    vi.stubGlobal('Request', class extends Base { constructor(url: string, init?: RequestInit) { super(new URL(url, 'http://localhost'), init) } })
+    vi.resetModules()
+    vi.doMock('./terminos/versiones', () => ({ TERMINOS_CONDICIONES_VIGENTES: { version: '2099-01-31', sha256: 'f'.repeat(64) } }))
+    try {
+      const { pagos } = await import('./api')
+      await pagos.crear('llave-demo-4')
+    } finally {
+      vi.doUnmock('./terminos/versiones')
+    }
+    expect(cuerpos.map((c) => c.terminos)).toEqual([{ version: '2099-01-31' }])
   })
 })

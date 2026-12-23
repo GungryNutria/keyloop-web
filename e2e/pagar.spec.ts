@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { CELULARES, CLABE, CONTRASENA_R, PAGO_ID, ResidenteFalso, TAGS, vistaAdelanto, vistaDividida, vistaDivididaSinAnual, vistaPorCasa } from './residente-falsa'
 
-// E2E del pago por SPEI del portal (spec 025, T-8; diseño 025, frames 01 a 14 y 17) con la API simulada (contrato de keyloop-api@2e58ee8
-// + #104), a 360 y 1366: Inicio, Pagar (mensualidad o anualidad por TAG, el cargo por servicio, la división), la referencia (CLABE, monto
+// E2E del pago por SPEI del portal (spec 025, T-8; diseño 025, frames 01 a 14 y 17) con la API simulada (contrato de keyloop-api@630165e,
+// #104 + #118), a 360 y 1366: Inicio, Pagar (mensualidad o anualidad por TAG, el cargo por servicio, la división), la referencia (CLABE, monto
 // exacto, BBVA, copiar, cancelar) y los desenlaces (aplicado, pago 1 de 2, vencida, cancelada, devolución). Solo local.
 // Con CAPTURAS=<carpeta> guarda capturas de página completa.
 
@@ -161,7 +161,7 @@ for (const m of MEDIDAS) {
       api.aPagar = vistaPorCasa()
       await page.goto('/residente/pagar')
       await expect(page.getByText('Revisa lo que pagas. Después te damos los datos para transferir desde tu banco.')).toBeVisible()
-      await expect(page.getByRole('region', { name: 'Lo que pagas' })).toContainText('Cuota de la casa · Casa CN-031')
+      await expect(page.getByRole('region', { name: 'Lo que pagas' })).toContainText('Cuota de la casa · Casa CN-031Mensualidad dic 2026 · 2 TAGs incluidos')
       await expect(page.getByRole('region', { name: 'Lo que pagas' })).toContainText('Lo del mes · a más tardar el 25 dic')
       await expect(page.getByText('En tu privada la cuota es por casa y se paga mes a mes.')).toBeVisible()
       await expect(page.getByRole('radiogroup')).toHaveCount(0)
@@ -252,10 +252,11 @@ for (const m of MEDIDAS) {
       await revisarPantalla(page, `12-vencida-${m.nombre}`)
 
       api.estadosDelPago = ['por_reembolsar']
-      api.pagar = { motivo: 'MONTO_DISTINTO', recibidoCentavos: 120000, aDevolverCentavos: 120000 }
+      api.pagar = { motivo: 'MONTO_DISTINTO', recibidoCentavos: 120000, recibidoEn: '2026-12-22T01:20:00.000Z', aDevolverCentavos: 120000 }
       await page.reload()
       await expect(page.getByRole('heading', { level: 1, name: 'Te vamos a devolver tu transferencia' })).toBeVisible()
       await expect(page.getByText(/Como el monto no coincide, no pudimos aplicarlo/)).toBeVisible()
+      await expect(page.getByRole('listitem').filter({ hasText: 'Recibimos tu transferencia' })).toHaveText('Recibimos tu transferencialun 21 dic, 19:20')
       await expect(page.getByText(/55 •••• ••78/)).toBeVisible()
       await expect(page.getByText(/Nunca tu NIP/)).toBeVisible()
       await revisarPantalla(page, `14-devolucion-${m.nombre}`)
@@ -285,12 +286,14 @@ for (const m of MEDIDAS) {
     })
 
     test('409 TERMINOS_DESACTUALIZADOS al generar: lo dice, ofrece recargar y no crea la referencia', async ({ page }) => {
-      api.terminosVigentes = '2027-01-01'
       await page.goto('/residente/pagar')
       await casilla(page).check()
+      // La API publica otra versión con la página ya abierta: el Pagar manda la de los T&C del portal que mostró, ya vieja.
+      api.terminosCondiciones = { ...api.terminosCondiciones, version: '2027-01-01' }
       await generar(page).click()
       await expect(page.getByRole('button', { name: 'Recargar' })).toBeVisible()
       await expect(page).toHaveURL(/\/residente\/pagar$/)
+      expect(api.cuerposDePago).toEqual([expect.objectContaining({ terminos: { version: '2026-12-21' } })])
     })
 
     test('vista previa con 422: tope («paga en la caja»), sin casilla ni botón', async ({ page }) => {
