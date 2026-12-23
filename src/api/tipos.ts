@@ -1668,7 +1668,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/promos/mes_regalo": {
+    "/api/v1/promos/{tipo}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1676,7 +1676,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["PromosController_guardarMesRegalo_v1"];
+        put: operations["PromosController_guardar_v1"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1909,6 +1909,7 @@ export interface components {
             inicializacionCasas?: components["schemas"]["InicializacionCasasDto"];
             periodoEnCurso: string;
             corteDelPeriodo: string;
+            portaTagGratis: boolean;
             recordatoriosActivos: boolean;
             recordatoriosHora: number;
             avisoVenceDias: number;
@@ -2400,6 +2401,7 @@ export interface components {
             nuevoTag?: number;
             reposicion?: components["schemas"]["ReposicionDto"][];
             portaTag?: number;
+            portaTagNuevo?: number;
         };
         DescuentoTagDto: {
             /** Format: uuid */
@@ -2444,6 +2446,7 @@ export interface components {
             mesesCubiertos: number | null;
             mesesCobrados: number | null;
             mesesRegalo: number;
+            cantidadRegalo: number;
             vigenteHasta: string | null;
             cantidad: number;
             precioUnitarioCentavos: number;
@@ -2490,6 +2493,7 @@ export interface components {
             ivaBp: number;
             ivaCentavos: number;
             totalCentavos: number;
+            portaTagGratis?: boolean;
         };
         CrearTicketDto: {
             /** Format: uuid */
@@ -2541,6 +2545,7 @@ export interface components {
             ivaBp: number;
             ivaCentavos: number;
             totalCentavos: number;
+            portaTagGratis?: boolean;
             id: string;
             folio: number;
             estado: string;
@@ -2595,6 +2600,7 @@ export interface components {
             ivaBp: number;
             ivaCentavos: number;
             totalCentavos: number;
+            portaTagGratis?: boolean;
             id: string;
             folio: number | null;
             estado: string;
@@ -3792,11 +3798,12 @@ export interface components {
         };
         PromoDto: {
             /** @enum {string} */
-            tipo: "mes_regalo";
+            tipo: "mes_regalo" | "porta_tag_gratis";
             activa: boolean;
             inicio: string | null;
             fin: string | null;
             aplicaHoy: boolean;
+            regaladosMes?: number;
         };
         PromosDto: {
             hoy: string;
@@ -6584,11 +6591,13 @@ export interface operations {
             };
         };
     };
-    PromosController_guardarMesRegalo_v1: {
+    PromosController_guardar_v1: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                tipo: "mes_regalo" | "porta_tag_gratis";
+            };
             cookie?: never;
         };
         requestBody: {

@@ -66,7 +66,10 @@ interface Fila {
   vencidas: { desde: string; meses: number } | null
   /** Solo en la tarjeta de un TAG nuevo de un titular existente (FX-4): el número se escribe en la tarjeta. El vehículo es
    * vacío, el id de uno del titular o `VEHICULO_NUEVO` con su marca y placas (SPEC 004): se crea con el ticket. */
-  nuevo?: Omit<TagConVehiculo, 'numero'> & { porta: boolean }
+  nuevo?: Omit<TagConVehiculo, 'numero'> & {
+    /** Spec 033: `null` = la cajera no la tocó y vale lo que diga la promo; `true` o `false` es lo que ella decidió y ya no cambia solo. */
+    porta: boolean | null
+  }
 }
 
 // `tipos.ts` la declara no nula porque el openapi.json pierde el `| null` del objeto inline, pero la API la manda nula
@@ -139,9 +142,10 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
         {error && <Typography role="alert" color="error" sx={{ mb: 2 }}>{error}</Typography>}
         {vista?.renglones.map((r, i) => (
           <Box key={i} sx={{ mb: 2 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+            {/* El importe nunca se parte (360 px): la descripción es la que pasa a otra línea, como en la Confirmación. */}
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
               <span>{r.tipo === 'cuota_unidad' ? textoDeCuotas(r) : textoDeRenglon(r, r.tipo === 'nuevo_tag' ? numeroNuevoTag : r.tipo === 'reposicion' ? numerosReposicion?.[reposicion++] : undefined)}</span>
-              <span style={MONO}>{formatoMoneda(r.importeCentavos)}</span>
+              <span style={{ ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(r.importeCentavos)}</span>
             </Box>
             {r.tipo === 'cuota_unidad' && vista.casa && (() => {
               const c = vista.casa
@@ -208,7 +212,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
 }
 
 const Linea = ({ k, v }: { k: string; v: string }) => (
-  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}><span>{k}</span><span style={MONO}>{v}</span></Box>
+  <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}><span>{k}</span><span style={{ ...MONO, whiteSpace: 'nowrap' }}>{v}</span></Box>
 )
 
 interface EntradaCobro {
@@ -253,6 +257,13 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Reposiciones: id del TAG que se repone -> número del TAG nuevo que se está escribiendo.
   const [reponiendo, setReponiendo] = useState<Record<string, string>>(() => (reponerInicial ? { [reponerInicial]: '' } : {}))
   const [portaTag, setPortaTag] = useState(false)
+  // Spec 033 (D-4): si la promo «Porta TAG gratis» está vigente lo decide la API. La última vista previa recibida manda sobre la
+  // configuración, que puede ser vieja, y se conserva aunque la siguiente vista previa falle.
+  const [portaGratisVista, setPortaGratisVista] = useState<boolean | null>(null)
+  const portaGratis = portaGratisVista ?? config.data?.portaTagGratis ?? false
+  // En el alta es una sola casilla para todos sus TAGs, y solo existe con la promo vigente. `null` = sin tocar: marcada.
+  const [portaAlta, setPortaAlta] = useState<boolean | null>(null)
+  const portasAlta = alta && portaGratis && (portaAlta ?? true) ? alta.tags.length : 0
   // Spec 008: meses de la cuota de la casa (0 = no se cobra en este ticket). P-6: una casa sin pagos que compra un TAG paga al menos 1.
   const [mesesCuota, setMesesCuota] = useState(casa?.meses ?? 0)
   const plasticos = alta ? alta.tags.length : nuevos.length
@@ -332,7 +343,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
 
   const sinDescuento = useMemo<Borrador>(() => {
     const nv = filas.filter((f) => f.nuevo)
-    const portas = nv.filter((f) => f.nuevo!.porta).length + (portaTag ? 1 : 0)
+    // Spec 033 (D-1): el porta TAG de cada TAG nuevo va aparte del suelto; con la promo solo el primero sale en $0.
+    const portasNuevos = alta ? portasAlta : nv.filter((f) => f.nuevo!.porta ?? portaGratis).length
     const alAlta = alta
       ? { ...(alta.titular ? { titular: alta.titular } : {}), ...(alta.vehiculos?.length ? { vehiculos: alta.vehiculos } : {}), tags: alta.tags }
       : nv.length ? (() => { const a = tagsConVehiculos(nv.map(conVehiculo)); return { ...(a.vehiculos.length ? { vehiculos: a.vehiculos } : {}), tags: a.tags } })() : null
@@ -352,11 +364,12 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
           ...(f.esquema === 'ciclo' && f.vigenteHasta ? { vigenteHasta: f.vigenteHasta } : {}),
         }]
       }),
-      ...(cantidadNuevos || portas || Object.keys(reponiendo).length > 0
+      ...(cantidadNuevos || portasNuevos || portaTag || Object.keys(reponiendo).length > 0
         ? {
             extras: {
               ...(cantidadNuevos ? { nuevoTag: cantidadNuevos } : {}),
-              ...(portas ? { portaTag: portas } : {}),
+              ...(portasNuevos ? { portaTagNuevo: portasNuevos } : {}),
+              ...(portaTag ? { portaTag: 1 } : {}),
               ...(Object.keys(reponiendo).length > 0
                 ? { reposicion: Object.entries(reponiendo).map(([tagAnteriorId, numeroNuevo]) => ({ tagAnteriorId, numeroNuevo })) }
                 : {}),
@@ -367,7 +380,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       // El primer mes lo pone la API (el siguiente al pagado por la casa): solo viajan los meses.
       ...(mesesCuota > 0 ? { cuotaCasa: { meses: mesesCuota } } : {}),
     }
-  }, [titularId, alta, metodo, filas, nuevoTag, portaTag, reponiendo, ajuste, motivo, mesesCuota])
+  }, [titularId, alta, metodo, filas, nuevoTag, portaTag, portaGratis, portasAlta, reponiendo, ajuste, motivo, mesesCuota])
   const borrador = useMemo<Borrador>(() => (cuerpoDescuento ? { ...sinDescuento, descuento: cuerpoDescuento } : sinDescuento), [sinDescuento, cuerpoDescuento])
 
   // La cuenta la hace siempre el servidor; se pide 150 ms después del último cambio.
@@ -377,12 +390,17 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     return () => clearTimeout(t)
   }, [borrador])
   const actual = JSON.stringify(borrador)
+  const pedirVistaPrevia = async (body: Borrador): Promise<VistaPrevia> => {
+    const v = await exigir(api.POST('/api/v1/cobro/vista-previa', { body }))
+    if (v.portaTagGratis !== undefined) setPortaGratisVista(v.portaTagGratis)
+    return v
+  }
   // Hasta que los números de los TAGs nuevos estén completos y libres no hay total (la consulta no sale y no se muestra el anterior).
   const vistaPrevia = useQuery({
     queryKey: ['vista-previa', JSON.stringify(pedido)],
-    queryFn: () => exigir(api.POST('/api/v1/cobro/vista-previa', { body: pedido })),
+    queryFn: () => pedirVistaPrevia(pedido),
     placeholderData: keepPreviousData,
-    enabled: (filas.length > 0 || nuevoTag || portaTag || Object.keys(reponiendo).length > 0 || mesesCuota > 0) && !sinCalculo,
+    enabled: (filas.length > 0 || nuevoTag || portaTag || portasAlta > 0 || Object.keys(reponiendo).length > 0 || mesesCuota > 0) && !sinCalculo,
     retry: false,
   })
   const calculando = JSON.stringify(pedido) !== actual || vistaPrevia.isFetching
@@ -393,7 +411,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const pedidoSinDescuento = { ...pedido, descuento: undefined }
   const vistaSinDescuento = useQuery({
     queryKey: ['vista-previa', JSON.stringify(pedidoSinDescuento)],
-    queryFn: () => exigir(api.POST('/api/v1/cobro/vista-previa', { body: pedidoSinDescuento })),
+    queryFn: () => pedirVistaPrevia(pedidoSinDescuento),
     enabled: excede && !sinCalculo,
     retry: false,
   })
@@ -508,7 +526,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     const suyos = vistaRenglones?.renglones.filter((r) => ['mensual', 'anual', 'ciclo'].includes(r.tipo) && (f?.tagId ? r.tagId === f.tagId : !!r.numero && r.numero === f?.numero)) ?? []
     return suyos.length ? suyos.reduce((s, r) => s + r.importeCentavos, 0) : null
   }
-  const probarDescuento = (d: DescuentoAplicado) => exigir(api.POST('/api/v1/cobro/vista-previa', { body: { ...sinDescuento, descuento: cuerpoDeDescuento(d, elegibles) } }))
+  const probarDescuento = (d: DescuentoAplicado) => pedirVistaPrevia({ ...sinDescuento, descuento: cuerpoDeDescuento(d, elegibles) })
   const quitarDescuento = () => { setDescuento(null); botonDescuento.current?.focus() }
 
   const porTag = (f: Fila) => {
@@ -530,7 +548,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     if (casa && casa.pagadoHasta === null && mesesCuota === 0) cambiarCuota(1)
     setFilas((fs) => [...fs, {
       clave, tagId: null, altaIndice: null, numero: '', estadoActual: 'SIN_PAGO', suspensionActual: null, original: 'mensual', esquema: 'mensual', desdeMes: hoy, meses: casa ? 0 : 1,
-      vigenteHasta: '', anualidad: tipo === 'residente' ? { desde: hoy, hasta: sumarMeses(hoy, 11) } : null, vencidas: null, nuevo: { vehiculo: '', marcaModelo: '', placas: '', porta: false },
+      vigenteHasta: '', anualidad: tipo === 'residente' ? { desde: hoy, hasta: sumarMeses(hoy, 11) } : null, vencidas: null, nuevo: { vehiculo: '', marcaModelo: '', placas: '', porta: null },
     }])
   }
   const cambiarNuevo = (i: number, cambio: Partial<NonNullable<Fila['nuevo']>>) => setFilas((fs) => fs.map((f, k) => (k === i ? { ...f, nuevo: { ...f.nuevo!, ...cambio } } : f)))
@@ -658,8 +676,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                 )}
                 {repone && <Box sx={{ mt: 2, maxWidth: { md: 360 } }}>{campoNumero}</Box>}
                 {f.nuevo && (
-                  <FormControlLabel sx={{ mt: 1, display: 'flex' }} label={`Porta tag ${tarifa.data ? formatoMoneda(tarifa.data.portaTag) : ''}`}
-                    control={<Checkbox checked={f.nuevo.porta} onChange={(e) => cambiarNuevo(i, { porta: e.target.checked })} />} />
+                  <FormControlLabel sx={{ mt: 1, display: 'flex' }} label={portaGratis ? 'Porta tag gratis (promo)' : `Porta tag ${tarifa.data ? formatoMoneda(tarifa.data.portaTag) : ''}`}
+                    control={<Checkbox checked={f.nuevo.porta ?? portaGratis} onChange={(e) => cambiarNuevo(i, { porta: e.target.checked })} />} />
                 )}
                 {plastico ? (
                   <Box sx={{ mt: 1 }}>
@@ -710,6 +728,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             <Typography variant="body2" color="text.secondary" sx={{ mb: { xs: 1, md: 0 } }}>Extras</Typography>
             {/* Alta de un titular nuevo: el TAG del alta se cobra por omisión y se puede quitar. Con un titular existente, cada TAG nuevo es una tarjeta. */}
             {alta?.titular && <FormControlLabel label={textoCargoAlta} control={<Checkbox checked={nuevoTag} onChange={(e) => setNuevoTag(e.target.checked)} />} />}
+            {/* Spec 033: en el alta no hay tarjeta por TAG; con la promo, una casilla para todos los TAGs del alta. */}
+            {alta && portaGratis && (
+              <FormControlLabel label={`Porta tag ${alta.tags.length === 1 ? 'del TAG nuevo' : `de los ${alta.tags.length} TAGs nuevos`}: gratis (promo)`}
+                control={<Checkbox checked={portaAlta ?? true} onChange={(e) => setPortaAlta(e.target.checked)} />} />
+            )}
             {!alta && <Button ref={botonAgregar} variant="outlined" onClick={agregarNuevo} sx={{ minHeight: { xs: 44, md: 36 } }}>Agregar TAG nuevo</Button>}
             {casa && !alta && tarifa.data && <Typography variant="body2" color="text.secondary">Solo el plástico: {formatoMoneda(tarifa.data.nuevoTag)}</Typography>}
             <FormControlLabel label={`Porta tag suelto ${tarifa.data ? formatoMoneda(tarifa.data.portaTag) : ''}`} control={<Checkbox checked={portaTag} onChange={(e) => setPortaTag(e.target.checked)} />} />

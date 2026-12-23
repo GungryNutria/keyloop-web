@@ -18,12 +18,11 @@ import { Panel, PanelConfirmar } from '../../componentes/Panel'
 import { esPorCasa } from '../../lib/casa'
 import { exigir } from '../../sesion/sesion'
 import { cobranza, colores } from '../../tema/tokens'
-import { esSinTarifa, mensajeDe, useConfiguracion, usePromos, useTarifa, type Promo } from './datos'
+import { esSinTarifa, mensajeDe, useConfiguracion, usePromos, useTarifa, type ListaPromos, type Promo } from './datos'
 import {
-  cambiosDePromo, diaSinAnio, ejemploDePromo, fechasValidas, franjaHoy, notaDeConfirmar, type EstadoHoy, type ValoresPromo,
+  cambiosDePromo, diaSinAnio, ejemploDePromo, fechasValidas, franjaHoy, notaDeConfirmar, TEXTOS_PROMO, type EstadoHoy, type TipoPromo, type ValoresPromo,
 } from './textosPromos'
 
-const TITULO = '1 mes de regalo en la anualidad'
 const ERROR_FECHAS = 'La fecha «Hasta» no puede ser antes de «Desde».'
 
 // D-3: «Aplica hoy» con el par cobranza.ok; «Empieza» con contorno primario; «Terminó» en gris (no es un error); «Apagada» con contorno gris.
@@ -36,7 +35,7 @@ const PILDORA: Record<EstadoHoy, { icono: typeof ScheduleIcon; sx: object }> = {
 
 /** D-3: lo que hace la caja hoy con lo guardado (`aplicaHoy` y `hoy` de la API). */
 function FranjaHoy({ promo, hoy, pendiente }: { promo: Promo; hoy: string; pendiente: boolean }) {
-  const { estado, pildora, texto } = franjaHoy(promo, hoy)
+  const { estado, pildora, texto } = franjaHoy(promo.tipo, promo, hoy)
   const { icono: Icono, sx } = PILDORA[estado]
   return (
     <Box role="status" sx={{ display: 'flex', gap: 3, alignItems: 'flex-start', mt: 3, p: 3, border: 1, borderColor: 'hairline', borderRadius: 1.5, bgcolor: 'background.default' }}>
@@ -53,8 +52,10 @@ function FranjaHoy({ promo, hoy, pendiente }: { promo: Promo; hoy: string; pendi
   )
 }
 
-/** D-2: la tarjeta de la promo, con el patrón Revisar cambio → Confirmar (D-5). */
-function TarjetaMesRegalo({ promo, hoy, porCasa, mensualResidente }: { promo: Promo; hoy: string; porCasa: boolean; mensualResidente: number | null }) {
+/** D-2 (y spec 033): la tarjeta de una promo, con el patrón Revisar cambio → Confirmar (D-5). */
+function TarjetaPromo({ promo, hoy, porCasa, mensualResidente }: { promo: Promo; hoy: string; porCasa: boolean; mensualResidente: number | null }) {
+  const { titulo, descripcion, enLinea } = TEXTOS_PROMO[promo.tipo]
+  const esMesRegalo = promo.tipo === 'mes_regalo'
   const clientes = useQueryClient()
   const avisar = useAviso()
   const idTitulo = useId()
@@ -68,12 +69,16 @@ function TarjetaMesRegalo({ promo, hoy, porCasa, mensualResidente }: { promo: Pr
   const validas = fechasValidas(borrador.inicio, borrador.fin)
   const cambios = cambiosDePromo(promo, borrador)
   const editar = <T,>(fijar: (v: T) => void) => (v: T) => { fijar(v); setRevisando(false) }
-  const ejemplo = mensualResidente !== null ? ejemploDePromo(mensualResidente) : null
+  const ejemplo = esMesRegalo && mensualResidente !== null ? ejemploDePromo(mensualResidente) : null
 
   const guardar = useMutation({
-    mutationFn: () => exigir(api.PUT('/api/v1/promos/mes_regalo', { body: borrador })),
-    onSuccess: () => {
+    mutationFn: () => exigir(api.PUT('/api/v1/promos/{tipo}', { params: { path: { tipo: promo.tipo } }, body: borrador })),
+    onSuccess: (guardada) => {
+      // Lo guardado se ve aunque falle la relectura.
+      clientes.setQueryData<ListaPromos>(['promos'], (l) => l && { ...l, promos: l.promos.map((p) => (p.tipo === guardada.tipo ? guardada : p)) })
       void clientes.invalidateQueries({ queryKey: ['promos'] })
+      // Spec 033: la caja lee de la configuración si el porta TAG va gratis.
+      void clientes.invalidateQueries({ queryKey: ['configuracion'] })
       setRevisando(false)
       avisar('Promo guardada. Los tickets ya emitidos no cambian.')
     },
@@ -81,11 +86,11 @@ function TarjetaMesRegalo({ promo, hoy, porCasa, mensualResidente }: { promo: Pr
 
   return (
     <>
-      <Panel aria-label={TITULO}>
+      <Panel aria-label={titulo}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 3, flexWrap: 'wrap', mb: 3 }}>
           <Typography id={idTitulo} variant="h2" component="h2" sx={{ fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 2 }}>
             <CardGiftcardOutlinedIcon aria-hidden="true" sx={{ fontSize: 20 }} />
-            {TITULO}
+            {titulo}
           </Typography>
           <FormControlLabel
             sx={{ m: 0, gap: 2 }}
@@ -93,8 +98,8 @@ function TarjetaMesRegalo({ promo, hoy, porCasa, mensualResidente }: { promo: Pr
             label={<Typography sx={{ fontWeight: 600 }}>{activa ? 'Activa' : 'Apagada'}</Typography>}
           />
         </Box>
-        <Typography>Al cobrar una anualidad se cubren 12 meses y se cobran 11.</Typography>
-        {porCasa && <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>Solo para TAGs que pagan su mensualidad; la cuota de la casa se cobra por meses.</Typography>}
+        <Typography>{descripcion}</Typography>
+        {esMesRegalo && porCasa && <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>Solo para TAGs que pagan su mensualidad; la cuota de la casa se cobra por meses.</Typography>}
         <Box component="ul" aria-label="Dónde aplica" sx={{ listStyle: 'none', p: 0, m: 0, mt: 3, display: 'grid', gap: 1.5 }}>
           <Box component="li" sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
             <CheckCircleOutlineIcon aria-hidden="true" sx={{ fontSize: 20, color: cobranza.ok.ink, mt: '2px' }} />
@@ -103,7 +108,7 @@ function TarjetaMesRegalo({ promo, hoy, porCasa, mensualResidente }: { promo: Pr
           {/* El «no» va en gris: no es un error (D-2). */}
           <Box component="li" sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start', color: 'text.secondary' }}>
             <BlockIcon aria-hidden="true" sx={{ fontSize: 20, mt: '2px' }} />
-            <span>No aplica en el <Box component="b" sx={{ color: 'text.primary' }}>pago en línea</Box> del portal: ahí siempre se cobran los 12 meses.</span>
+            <span>No aplica en el <Box component="b" sx={{ color: 'text.primary' }}>pago en línea</Box> del portal: {enLinea}</span>
           </Box>
         </Box>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 200px)' }, columnGap: 6, rowGap: 3, mt: 4 }}>
@@ -121,6 +126,7 @@ function TarjetaMesRegalo({ promo, hoy, porCasa, mensualResidente }: { promo: Pr
           Las dos fechas cuentan. Manda el día del cobro, en la hora de la privada. Fuera de las fechas no aplica, aunque esté activa.
         </Typography>
         <FranjaHoy promo={promo} hoy={hoy} pendiente={cambios.length > 0} />
+        {promo.regaladosMes !== undefined && <Typography sx={{ mt: 3 }}>Regalados este mes: <b>{promo.regaladosMes}</b></Typography>}
         {ejemplo && (
           <Typography sx={{ mt: 3 }}>
             Ejemplo: con la mensualidad de residente de {ejemplo.mensualidad}, la anualidad cuesta <b>{ejemplo.conPromo}</b> en lugar de {ejemplo.sinPromo}.
@@ -135,7 +141,7 @@ function TarjetaMesRegalo({ promo, hoy, porCasa, mensualResidente }: { promo: Pr
         <PanelConfirmar
           titulo={cambios.length === 1 ? `Confirmar cambio: ${cambios[0]!.etiqueta.toLowerCase()} de ${cambios[0]!.antes} a ${cambios[0]!.despues}` : `Confirmar ${cambios.length} cambios`}
           filas={cambios.length > 1 ? cambios.map((c) => [c.etiqueta, `de ${c.antes} a ${c.despues}`]) : undefined}
-          nota={notaDeConfirmar(borrador.inicio, hoy)}
+          nota={notaDeConfirmar(promo.tipo, borrador.inicio, hoy)}
           textoConfirmar="Confirmar"
           cargando={guardar.isPending}
           error={mensajeDe(guardar.error)}
@@ -147,20 +153,28 @@ function TarjetaMesRegalo({ promo, hoy, porCasa, mensualResidente }: { promo: Pr
   )
 }
 
-/** Spec 024 (D-1): Configuración › Promos. Hoy solo existe el mes de regalo. */
+/** Specs 024 (D-1) y 033: Configuración › Promos, una tarjeta por tipo de promo. */
 export function Promos() {
   const promos = usePromos()
   const config = useConfiguracion()
   const tarifa = useTarifa()
   if (promos.isPending || config.isPending || tarifa.isPending) return <Cargando />
-  if (promos.isError) return <ErrorConReintento error={promos.error} onReintentar={() => void promos.refetch()} />
-  if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
+  // Con datos en pantalla, una relectura que falla no quita las tarjetas: se perdería lo que se está editando.
+  if (!promos.data) return <ErrorConReintento error={promos.error} onReintentar={() => void promos.refetch()} />
+  if (!config.data) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   // Sin tarifa (privada nueva, 404) la tarjeta sale sin el ejemplo; otro error de la tarifa sí es un error.
-  if (tarifa.isError && !esSinTarifa(tarifa.error)) return <ErrorConReintento error={tarifa.error} onReintentar={() => void tarifa.refetch()} />
-  const mesRegalo = promos.data.promos.find((p) => p.tipo === 'mes_regalo') ?? { tipo: 'mes_regalo' as const, activa: false, inicio: null, fin: null, aplicaHoy: false }
+  if (tarifa.isError && !tarifa.data && !esSinTarifa(tarifa.error)) return <ErrorConReintento error={tarifa.error} onReintentar={() => void tarifa.refetch()} />
+  const { hoy, promos: guardadas } = promos.data
   return (
     <Box sx={{ display: 'grid', gap: 4, maxWidth: 640 }}>
-      <TarjetaMesRegalo key={promos.dataUpdatedAt} promo={mesRegalo} hoy={promos.data.hoy} porCasa={esPorCasa(config.data)} mensualResidente={tarifa.data?.mensualResidente ?? null} />
+      {(Object.keys(TEXTOS_PROMO) as TipoPromo[]).map((tipo) => {
+        const promo = guardadas.find((p) => p.tipo === tipo) ?? { tipo, activa: false, inicio: null, fin: null, aplicaHoy: false }
+        // La tarjeta se rearma solo si cambió lo guardado de su promo: guardar una no borra lo que se edita en la otra.
+        return (
+          <TarjetaPromo key={`${tipo}|${promo.activa}|${promo.inicio}|${promo.fin}`} promo={promo} hoy={hoy} porCasa={esPorCasa(config.data)}
+            mensualResidente={tarifa.data?.mensualResidente ?? null} />
+        )
+      })}
     </Box>
   )
 }

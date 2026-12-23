@@ -34,7 +34,8 @@ export function textoDeRenglon(r: Renglon, numeroDeExtra?: string): string {
     case 'cuota_unidad':
       return `${textoDeCuotas(r)}${r.desdeMes && r.hastaMes ? ` · ${r.desdeMes === r.hastaMes ? formatoMes(r.desdeMes) : rango(r.desdeMes, r.hastaMes)}` : ''}`
     case 'porta_tag':
-      return 'Porta tag'
+      // Spec 033 (R4): el regalado lo dice el renglón (`cantidadRegalo`), nunca la promo de hoy; su importe ya viene en $0.00.
+      return r.cantidadRegalo > 0 ? `Porta tag${r.cantidadRegalo > 1 ? ` × ${r.cantidadRegalo}` : ''} (promo)` : 'Porta tag'
     case 'reposicion':
       // El renglón trae el número del TAG nuevo; el del TAG que se repone lo pone quien llama.
       if (r.sinNumero) return `Reposición de ${numeroDeExtra ?? 'TAG'} (sin número)`
