@@ -142,9 +142,10 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
         {error && <Typography role="alert" color="error" sx={{ mb: 2 }}>{error}</Typography>}
         {vista?.renglones.map((r, i) => (
           <Box key={i} sx={{ mb: 2 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+            {/* El importe nunca se parte (360 px): la descripción es la que pasa a otra línea, como en la Confirmación. */}
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
               <span>{r.tipo === 'cuota_unidad' ? textoDeCuotas(r) : textoDeRenglon(r, r.tipo === 'nuevo_tag' ? numeroNuevoTag : r.tipo === 'reposicion' ? numerosReposicion?.[reposicion++] : undefined)}</span>
-              <span style={MONO}>{formatoMoneda(r.importeCentavos)}</span>
+              <span style={{ ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(r.importeCentavos)}</span>
             </Box>
             {r.tipo === 'cuota_unidad' && vista.casa && (() => {
               const c = vista.casa
@@ -211,7 +212,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
 }
 
 const Linea = ({ k, v }: { k: string; v: string }) => (
-  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}><span>{k}</span><span style={MONO}>{v}</span></Box>
+  <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}><span>{k}</span><span style={{ ...MONO, whiteSpace: 'nowrap' }}>{v}</span></Box>
 )
 
 interface EntradaCobro {

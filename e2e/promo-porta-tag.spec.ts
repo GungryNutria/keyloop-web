@@ -46,6 +46,17 @@ async function captura(page: Page, nombre: string) {
 
 const talon = (page: Page) => page.getByRole('region', { name: 'Vista previa del cobro' })
 const calculado = (page: Page) => expect(talon(page).locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
+/** Cada importe del talón cabe en una sola línea: antes, a 360, «$90.00» se partía en «$90.0 / 0». */
+async function importesEnteros(page: Page) {
+  const importes = talon(page).getByText(/^−?\$[\d,]+\.\d{2}$/)
+  const lineas = await importes.evaluateAll((els) => els.map((e) => {
+    const r = document.createRange()
+    r.selectNodeContents(e)
+    return { texto: e.textContent, lineas: new Set(Array.from(r.getClientRects(), (c) => Math.round(c.top))).size }
+  }))
+  expect(lineas.length).toBeGreaterThan(3)
+  expect(lineas.filter((l) => l.lineas !== 1)).toEqual([])
+}
 const nuevoN = (page: Page, n: number) => page.getByRole('group', { name: `TAG nuevo ${n}`, exact: true })
 const casilla = (page: Page, n: number) => nuevoN(page, n).getByRole('checkbox', { name: /^Porta tag/ })
 const confirmar = (page: Page) => page.getByRole('button', { name: /^Confirmar/ })
@@ -103,6 +114,7 @@ for (const ancho of [1366, 360] as const) {
       await expect(talon(page)).toContainText('Porta tag$30.00')
       await expect(talon(page)).toContainText('Porta tag (promo)$0.00')
       await calculado(page)
+      await importesEnteros(page)
       await captura(page, '05-talon-gratis-y-suelto')
 
       await confirmar(page).click()
@@ -137,6 +149,7 @@ for (const ancho of [1366, 360] as const) {
       await expect(talon(page)).toContainText('Porta tag × 3 (promo)$0.00')
       await calculado(page)
       await revisarPantalla(page)
+      await importesEnteros(page)
       await captura(page, '04-alta-varios-tags')
       expect(api.borradores.at(-1)).toMatchObject({ extras: { nuevoTag: 3, portaTagNuevo: 3 } })
       await todos.uncheck()
