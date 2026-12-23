@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -69,11 +69,15 @@ afterEach(() => {
 
 describe('«Pagos en línea» (render, API simulada)', () => {
   it('resolver manda el motivo escrito (recortado) a la alerta correcta', async () => {
-    const u = userEvent.setup()
+    const u = userEvent.setup({ delay: null })
     montar('supervisor')
-    await u.click(await screen.findByRole('button', { name: 'Resolver la alerta Contracargo del pago de Mariana Ejemplo' }))
+    // Primero una señal barata de que llegó la lista; `findByRole` con nombre recorre toda la tabla en cada intento y con la máquina
+    // cargada pasaba de su segundo de espera (flaky). Ya con la lista, una sola consulta por rol, sin reloj.
+    await screen.findByText('Mariana Ejemplo')
+    await u.click(screen.getByRole('button', { name: 'Resolver la alerta Contracargo del pago de Mariana Ejemplo' }))
     const dialogo = screen.getByRole('dialog', { name: 'Resolver «Contracargo»' })
-    await u.type(within(dialogo).getByLabelText('Qué se hizo (obligatorio)'), '  Se mandó la evidencia a Openpay  ')
+    // `fireEvent.change` y no `user.type`: tecla por tecla, con la máquina cargada, pasaba del tiempo del test (tester, #87).
+    fireEvent.change(within(dialogo).getByLabelText('Qué se hizo (obligatorio)'), { target: { value: '  Se mandó la evidencia a Openpay  ' } })
     await u.click(within(dialogo).getByRole('button', { name: 'Resolver' }))
     await waitFor(() => expect(peticiones.filter((p) => p.metodo === 'POST')).toEqual([
       { metodo: 'POST', ruta: '/api/v1/pagos-en-linea/alertas/a2/resolver', cuerpo: { motivo: 'Se mandó la evidencia a Openpay' } },
@@ -87,13 +91,14 @@ describe('«Pagos en línea» (render, API simulada)', () => {
     expect(screen.queryByText(/Pago en línea en el portal/)).toBeNull()
     cleanup()
 
-    const u = userEvent.setup()
+    const u = userEvent.setup({ delay: null })
     montar('administrador')
-    const interruptor = await screen.findByRole('switch', { name: 'Pago en línea en el portal' })
+    await screen.findByText('Mariana Ejemplo')
+    const interruptor = screen.getByRole('switch', { name: 'Pago en línea en el portal' })
     expect((interruptor as HTMLInputElement).checked).toBe(true)
     await u.click(interruptor)
     const dialogo = screen.getByRole('dialog', { name: 'Apagar el pago en línea en Demo Norte' })
-    await u.type(within(dialogo).getByLabelText('Motivo (obligatorio)'), 'Pausa del piloto')
+    fireEvent.change(within(dialogo).getByLabelText('Motivo (obligatorio)'), { target: { value: 'Pausa del piloto' } })
     await u.click(within(dialogo).getByRole('button', { name: 'Apagar' }))
     await waitFor(() => expect(peticiones.filter((p) => p.metodo === 'PUT')).toEqual([
       { metodo: 'PUT', ruta: '/api/v1/pagos-en-linea/activacion', cuerpo: { activo: false, motivo: 'Pausa del piloto' } },
@@ -102,7 +107,8 @@ describe('«Pagos en línea» (render, API simulada)', () => {
 
   it('muestra el cargo de Openpay completo (o «Sin cargo») y nunca datos de la tarjeta', async () => {
     montar('supervisor')
-    const tabla = await screen.findByRole('table', { name: 'Pagos en línea' })
+    await screen.findByText('Mariana Ejemplo')
+    const tabla = screen.getByRole('table', { name: 'Pagos en línea' })
     const mariana = within(tabla).getAllByRole('row').find((f) => f.textContent?.includes('Mariana Ejemplo'))!
     expect(within(mariana).getByText(CARGO).textContent).toBe(CARGO)
     const jorge = within(tabla).getAllByRole('row').find((f) => f.textContent?.includes('Jorge Muestra'))!
