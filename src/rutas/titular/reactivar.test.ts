@@ -60,6 +60,13 @@ describe('textoReactivar con un TAG sin cobro (review de W-3, N2)', () => {
   })
 })
 
+describe('textoReactivar de un padre con el acceso suspendido (spec 028)', () => {
+  it('el que entraría, entra al reabrir; el que debe conserva su propio motivo', () => {
+    expect(textoReactivar({ tag: { pagadoHasta: '2027-03', estadoCobranza: 'OK' }, periodoEnCurso: PERIODO, sinAcceso: true }).nota).toBe('Entra al reabrir el acceso de padres.')
+    expect(textoReactivar({ tag: { pagadoHasta: '2026-06', estadoCobranza: 'SUSPENDER' }, periodoEnCurso: PERIODO, sinAcceso: true }).nota).toBe('No entra en la carga al panel hasta que se cobre.')
+  })
+})
+
 describe('porQueNoSeReactiva (UX-W3-2)', () => {
   it('repuesto, anulado o reactivable', () => {
     expect(porQueNoSeReactiva('REPUESTO')).toBe('Lo reemplazó otro TAG: no se reactiva.')

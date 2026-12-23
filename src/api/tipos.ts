@@ -180,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ciclos/actual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CiclosController_actual_v1"];
+        put: operations["CiclosController_guardarActual_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ciclos/{id}": {
         parameters: {
             query?: never;
@@ -253,6 +269,22 @@ export interface paths {
         };
         get: operations["ConfiguracionController_impactoModalidad_v1"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/configuracion/acceso-padres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ConfiguracionController_leerAccesoPadres_v1"];
+        put: operations["ConfiguracionController_cambiarAccesoPadres_v1"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1794,6 +1826,13 @@ export interface components {
             inicio: string;
             fin: string;
         };
+        CicloActualDto: {
+            ciclo: components["schemas"]["CicloDto"] | null;
+        };
+        GuardarCicloDto: {
+            inicio: string;
+            fin: string;
+        };
         CrearCicloDto: {
             nombre: string;
             inicio: string;
@@ -1910,6 +1949,25 @@ export interface components {
             casas: number;
             casasDisparejas: number;
         };
+        AutorAccesoPadresDto: {
+            id: string;
+            nombre: string;
+        };
+        AfectaAccesoPadresDto: {
+            titulares: number;
+            tags: number;
+            sinPuesto: number;
+        };
+        AccesoPadresDto: {
+            suspendido: boolean;
+            cambiadoEn: string | null;
+            cambiadoPor: components["schemas"]["AutorAccesoPadresDto"] | null;
+            cargaPendiente: boolean;
+            afecta: components["schemas"]["AfectaAccesoPadresDto"] | null;
+        };
+        CambiarAccesoPadresDto: {
+            suspendido: boolean;
+        };
         CalleDto: {
             id: string;
             nombre: string;
@@ -1990,6 +2048,7 @@ export interface components {
             reemplazadoPor: components["schemas"]["TagRelacionadoDto"] | null;
             adeudoPrevio: components["schemas"]["AdeudoPrevioDto"] | null;
             suspendido: components["schemas"]["SuspendidoDto"] | null;
+            accesoPadresSuspendido: boolean;
             cubiertoPorCasa?: boolean;
         };
         TitularEnUnidadDto: {
@@ -2130,6 +2189,7 @@ export interface components {
             datosFiscales: components["schemas"]["DatosFiscalesVistaDto"][];
             alta: components["schemas"]["AltaTitularDto"];
             avisosWhatsapp: components["schemas"]["AvisosWhatsappVistaDto"];
+            accesoPadresSuspendido: boolean;
             casa?: components["schemas"]["CasaVistaDto"];
         };
         TitularSinTelefonoDto: {
@@ -2184,6 +2244,7 @@ export interface components {
             tenencia?: string | null;
             razonSocial?: string | null;
             escuela?: string | null;
+            puesto?: string | null;
             alumno?: string | null;
             nivel?: string | null;
         };
@@ -2576,6 +2637,7 @@ export interface components {
             tagsEnSuspender: number;
             tagsMorosos: number;
             tagsSuspendidos: number;
+            accesoPadresSuspendido: boolean;
         };
         RespuestaBusquedaDto: {
             resultados: components["schemas"]["ResultadoBusquedaDto"][];
@@ -4201,6 +4263,48 @@ export interface operations {
             };
         };
     };
+    CiclosController_actual_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CicloActualDto"];
+                };
+            };
+        };
+    };
+    CiclosController_guardarActual_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardarCicloDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CicloActualDto"];
+                };
+            };
+        };
+    };
     CiclosController_editar_v1: {
         parameters: {
             query?: never;
@@ -4350,6 +4454,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImpactoModalidadDto"];
+                };
+            };
+        };
+    };
+    ConfiguracionController_leerAccesoPadres_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccesoPadresDto"];
+                };
+            };
+        };
+    };
+    ConfiguracionController_cambiarAccesoPadres_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarAccesoPadresDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccesoPadresDto"];
                 };
             };
         };

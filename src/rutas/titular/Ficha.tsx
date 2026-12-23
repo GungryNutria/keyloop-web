@@ -28,14 +28,15 @@ import { useAviso } from '../../componentes/Avisos'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { Ruta } from '../../componentes/Ruta'
 import { exigir, useSesion } from '../../sesion/sesion'
-import { mensajeDe, useConfiguracion } from '../configuracion/datos'
+import { mensajeDe, useAccesoPadres, useConfiguracion } from '../configuracion/datos'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
-import { EstadoAdministrativo, EstadoCobranza, MarcaSuspensionPendiente } from '../../componentes/Indicadores'
+import { EstadoAdministrativo, EstadoCobranza, MarcaAccesoPadres, MarcaSuspensionPendiente } from '../../componentes/Indicadores'
 import { ListaDeTarjetas, TarjetaDeLista } from '../../componentes/Tarjetas'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { Tecla } from '../../componentes/Tecla'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
+import { ENTRA_AL_REABRIR, esPadreDeFamilia } from '../../lib/accesoPadres'
 import { suspendidoVigente } from '../../lib/estadoCobranza'
 import { formatoAdeudo, formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { useAnchoMinimo, useBajoMd, useBajoSm } from '../../lib/medidas'
@@ -49,6 +50,7 @@ import type { CampoCompletable } from './campos'
 import { entraEnLaCarga, TIPO_TITULAR, useFicha, type TagVista } from './datos'
 import { CuotaDeLaCasa, titularesCubiertos } from './CuotaDeLaCasa'
 import { textoReactivar } from './reactivar'
+import { RelacionEscolar } from './RelacionEscolar'
 import { BotonDadosDeBaja, CuerpoDadosDeBaja, TagsDadosDeBaja } from './TagsDadosDeBaja'
 import { AccionesDelTagEnTabla, AccionesDelTagEnTarjeta, idPendiente, type Manejadores } from './AccionesDelTag'
 import { AccionEstadoCasa } from './AccionEstadoCasa'
@@ -105,9 +107,12 @@ const ACCION_DE_TAG: Record<AccionDeTag, { verbo: string; texto?: string; placeh
   reactivar: { verbo: 'Reactivar', placeholder: 'Por qué se reactiva' },
 }
 
+/** Spec 028: el mismo texto de Activar para un padre con el acceso suspendido. */
+const ACTIVAR_SIN_ACCESO = `Queda activo y ${ENTRA_AL_REABRIR}. Se cobra con normalidad.`
+
 /** Párrafo y nota del diálogo Reactivar (la nota con el patrón de `NOTA_SIN_PAGOS`: borde en tinta, `role="note"`). */
-function TextoReactivar({ tag, casa, periodoEnCurso }: { tag: TagVista; casa?: Parameters<typeof textoReactivar>[0]['casa']; periodoEnCurso: string }) {
-  const t = textoReactivar({ tag, casa, periodoEnCurso })
+function TextoReactivar({ tag, casa, periodoEnCurso, sinAcceso }: { tag: TagVista; casa?: Parameters<typeof textoReactivar>[0]['casa']; periodoEnCurso: string; sinAcceso: boolean }) {
+  const t = textoReactivar({ tag, casa, periodoEnCurso, sinAcceso })
   return (
     <>
       <Typography component="p" sx={{ m: 0 }}>{t.parrafo}</Typography>
@@ -160,6 +165,8 @@ export function FichaTitular() {
     onSuccess: (nueva) => clientes.setQueryData(['titular', id], nueva),
   })
   const config = useConfiguracion()
+  // Spec 028: solo un escolar necesita saber si el acceso está suspendido. Si no se puede leer, la ficha queda como antes.
+  const acceso = useAccesoPadres(ficha.data?.tipo === 'escolar')
   // Spec 008: en una privada por casa, la unidad dice qué TAGs cubre la casa (también los de otros residentes).
   const idCasa = ficha.data?.casa?.unidadId
   const unidadCasa = useQuery({ queryKey: ['unidad', idCasa], queryFn: () => exigir(api.GET('/api/v1/unidades/{id}', { params: { path: { id: idCasa! } } })), enabled: !!idCasa })
@@ -184,6 +191,10 @@ export function FichaTitular() {
   const f = ficha.data
   // El periodo en curso lo da la API anclado al día de inicio de la privada, no el reloj de la caja (spec 007, R-7).
   const hoy = config.data.periodoEnCurso
+
+  const accesoSuspendido = f.tipo === 'escolar' && acceso.data?.suspendido === true
+  /** Padre con el acceso suspendido: aunque pague o se active, no entra hasta que se reabra. */
+  const sinAcceso = accesoSuspendido && esPadreDeFamilia(f)
 
   const puedeCompletar = f.estado === 'activo'
   // REQ-21: "TAGs" lleva los activos y los pendientes de activar; los cancelados (incluidos los sacados migrados, D-8) van aparte.
@@ -242,22 +253,34 @@ export function FichaTitular() {
         <EstadoCobranza estado={t.estadoCobranza} suspension={t.suspension} suspendido={suspendidoVigente(t.suspendido)} sinCobro={t.sinCobro} />
         <EstadoAdministrativo estado={t.estadoAdmin} />
       </Box>
+      {t.accesoPadresSuspendido === true && <MarcaAccesoPadres />}
       {pendientes.tags.has(t.id) && <MarcaSuspensionPendiente id={idPendiente(t.id)} />}
     </Box>
   )
   const atrasoDe = (t: TagVista, largo: boolean) => suspendidoVigente(t.suspendido) ? 'No corre'
     : t.mesesAtraso > 0 ? `${t.mesesAtraso} ${t.mesesAtraso === 1 ? 'mes' : 'meses'}${largo ? ' de atraso' : ''}` : 'Sin atraso'
   const entran = tagsVigentes.filter(entraEnLaCarga).length
+  // Spec 028 (frames 10 y 14): un padre sin acceso lo dice en lugar del conteo; en personal escolar se aclara que no le aplica.
+  const conteo = `${entran} de ${tagsVigentes.length} ${entran === 1 && tagsVigentes.length === 1 ? 'entra' : 'entran'} en la siguiente carga al panel`
+  const subtituloDeTags = f.accesoPadresSuspendido === true ? 'Sin acceso mientras siga suspendido el acceso de padres. Se le puede cobrar.'
+    : accesoSuspendido && !esPadreDeFamilia(f) ? `${conteo}. Es personal escolar: no le aplica la suspensión de padres.` : conteo
   // Supervisor: solo "Dar de baja"; el administrador además "Cambiar tipo" (SPEC 005, R-9). El cajero no ve el menú.
   const hayMenu = supervisa && activo
   const aMasAcciones = () => setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Más acciones del titular"]')?.focus(), 0)
 
+  const nombre = <Typography variant="h1" component="h1" sx={{ overflowWrap: 'break-word', minWidth: 0 }}>{f.nombre} · {TIPO_TITULAR[f.tipo]}</Typography>
   // Nombre, unidad y acciones: la misma fila con o sin pestañas debajo.
   const cabecera = (
     <>
       <Box sx={{ minWidth: 0 }}>
         <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: f.nombre }]} />
-        <Typography variant="h1" component="h1" sx={{ overflowWrap: 'break-word' }}>{f.nombre} · {TIPO_TITULAR[f.tipo]}</Typography>
+        {/* Spec 028: en un escolar, la relación con la escuela va junto al nombre. */}
+        {f.tipo === 'escolar' ? (
+          <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 3 }}>
+            {nombre}
+            <RelacionEscolar ficha={f} supervisa={supervisa} />
+          </Box>
+        ) : nombre}
         <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'flex-start', md: 'center' }, columnGap: 1.5 }}>
           {f.unidad && (
             <>
@@ -324,7 +347,7 @@ export function FichaTitular() {
 
       {/* Spec 019 (UX-3): los TAGs van arriba; con la tabla, "Dados de baja" se pliega en su cabecera y abre dentro de la sección. */}
       <Seccion id="sec-tags" enfocable titulo={`TAGs (${tagsVigentes.length})`} superficie={!tagsEnTarjetas || sinTags}
-        subtitulo={sinTags ? undefined : `${entran} de ${tagsVigentes.length} ${entran === 1 && tagsVigentes.length === 1 ? 'entra' : 'entran'} en la siguiente carga al panel`}
+        subtitulo={sinTags ? undefined : subtituloDeTags}
         accion={(!sinTags && activo) || (!tagsEnTarjetas && tagsDeBaja.length > 0) ? (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             {!tagsEnTarjetas && tagsDeBaja.length > 0 && <BotonDadosDeBaja n={tagsDeBaja.length} abierta={bajasAbiertas} onAlternar={() => setBajasAbiertas((x) => !x)} />}
@@ -347,6 +370,7 @@ export function FichaTitular() {
                   indicadores={<>
                     <EstadoCobranza estado={t.estadoCobranza} suspension={t.suspension} suspendido={suspendidoVigente(t.suspendido)} sinCobro={t.sinCobro} />
                     <EstadoAdministrativo estado={t.estadoAdmin} />
+                    {t.accesoPadresSuspendido === true && <MarcaAccesoPadres />}
                     {pendientes.tags.has(t.id) && <MarcaSuspensionPendiente id={idPendiente(t.id)} />}
                   </>}
                   extra={
@@ -360,7 +384,7 @@ export function FichaTitular() {
                     ...(t.vehiculo ? [['Vehículo', t.vehiculo.descripcion] as [string, string]] : []),
                     ['Atraso', atrasoDe(t, true)],
                     ...(t.adeudoPrevio && !t.cubiertoPorCasa ? [['Adeudo anterior', formatoAdeudo(t.adeudoPrevio)] as [string, string]] : []),
-                    ['Próxima carga', entraEnLaCarga(t) ? 'Entra en la carga' : 'Sale de la carga'],
+                    ['Próxima carga', t.accesoPadresSuspendido === true ? 'Fuera: acceso suspendido' : entraEnLaCarga(t) ? 'Entra en la carga' : 'Sale de la carga'],
                   ]}
                   pie={accionesDe(t, true)}
                 />
@@ -533,12 +557,12 @@ export function FichaTitular() {
       )}
       {suspension?.tipo === 'reanudar' && suspension.tag.suspendido && (
         <DialogoReanudar objetivo={{ tipo: 'tag', id: suspension.tag.id, numero: suspension.tag.numero, pagadoHasta: suspension.tag.pagadoHasta }} desde={suspension.tag.suspendido.desde}
-          periodoEnCurso={hoy} titularId={id} onCerrar={() => setSuspension(null)} />
+          periodoEnCurso={hoy} titularId={id} sinAcceso={sinAcceso} onCerrar={() => setSuspension(null)} />
       )}
       {typeof accion === 'object' && accion !== null && (
         <DialogoMotivo
           titulo={`${ACCION_DE_TAG[accion.tipo].verbo} el TAG ${accion.tag.numero}`}
-          texto={accion.tipo === 'reactivar' ? <TextoReactivar tag={accion.tag} casa={f.casa ?? undefined} periodoEnCurso={hoy} /> : ACCION_DE_TAG[accion.tipo].texto}
+          texto={accion.tipo === 'reactivar' ? <TextoReactivar tag={accion.tag} casa={f.casa ?? undefined} periodoEnCurso={hoy} sinAcceso={sinAcceso} /> : accion.tipo === 'activar' && sinAcceso ? ACTIVAR_SIN_ACCESO : ACCION_DE_TAG[accion.tipo].texto}
           etiquetaAccion={`${ACCION_DE_TAG[accion.tipo].verbo} TAG`}
           placeholder={ACCION_DE_TAG[accion.tipo].placeholder}
           cargando={estado.isPending}

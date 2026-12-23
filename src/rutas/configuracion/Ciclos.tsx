@@ -10,9 +10,11 @@ import { Panel } from '../../componentes/Panel'
 import { formatoFecha } from '../../lib/formato'
 import { useAviso } from '../../componentes/Avisos'
 import { exigir } from '../../sesion/sesion'
-import { mensajeDe, useCiclos, useConfiguracion } from './datos'
+import { AccesoDePadres } from './AccesoDePadres'
+import { CicloEscolar } from './CicloEscolar'
+import { mensajeDe, useConfiguracion } from './datos'
 
-// Captura B18. Los ciclos solo precargan "Vigente hasta" del cobro escolar; no son obligatorios.
+// Captura B18.
 function TopeEscolar({ meses }: { meses: number }) {
   const clientes = useQueryClient()
   const [texto, setTexto] = useState(String(meses))
@@ -50,54 +52,18 @@ function TopeEscolar({ meses }: { meses: number }) {
   )
 }
 
+/** Spec 028 (frames 01 a 04 y 18 a 20): el ciclo y el tope a la izquierda, el acceso de padres a la derecha; una columna debajo de `lg`. */
 export function Ciclos() {
-  const ciclos = useCiclos()
   const config = useConfiguracion()
-  const clientes = useQueryClient()
-  const [nombre, setNombre] = useState('')
-  const [inicio, setInicio] = useState('')
-  const [fin, setFin] = useState('')
-
-  const crear = useMutation({
-    mutationFn: () => exigir(api.POST('/api/v1/ciclos', { body: { nombre: nombre.trim(), inicio, fin } })),
-    onSuccess: () => { void clientes.invalidateQueries({ queryKey: ['ciclos'] }); setNombre(''); setInicio(''); setFin('') },
-  })
-
-  if (ciclos.isPending || config.isPending) return <Cargando />
-  if (ciclos.isError) return <ErrorConReintento error={ciclos.error} onReintentar={() => void ciclos.refetch()} />
+  if (config.isPending) return <Cargando />
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
-
-  const error = mensajeDe(crear.error)
-  const completo = nombre.trim() !== '' && inicio !== '' && fin !== '' && fin >= inicio
   return (
-    <Box sx={{ display: 'grid', gap: 4, maxWidth: 720 }}>
-      <Panel titulo="Ciclos escolares">
-        {ciclos.data.length === 0 && <Typography color="text.secondary">Todavía no hay ciclos.</Typography>}
-        <Box component="ul" sx={{ m: 0, mb: 3, p: 0, listStyle: 'none' }}>
-          {ciclos.data.map((c) => (
-            <li key={c.id}>
-              <Typography>
-                {c.nombre} · {formatoFecha(c.inicio)} a {formatoFecha(c.fin)}
-              </Typography>
-            </li>
-          ))}
-        </Box>
-        <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); if (completo) crear.mutate() }}>
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>Nuevo ciclo</Typography>
-          <Box sx={{ display: 'flex', gap: 3 }}>
-            <Campo etiqueta="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} error={!!error} />
-            <Campo etiqueta="Inicio" type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} error={!!error} slotProps={{ inputLabel: { shrink: true } }} />
-            <Campo etiqueta="Fin" type="date" value={fin} onChange={(e) => setFin(e.target.value)} error={!!error || (fin !== '' && fin < inicio)} slotProps={{ inputLabel: { shrink: true } }} />
-          </Box>
-          {fin !== '' && fin < inicio && <Typography role="alert" color="error" sx={{ mt: 1 }}>El fin no puede ser antes del inicio.</Typography>}
-          {error && <Typography role="alert" color="error" sx={{ mt: 1 }}>{error}</Typography>}
-          <Button type="submit" variant="contained" sx={{ mt: 3 }} disabled={!completo || crear.isPending}>
-            Agregar ciclo
-          </Button>
-        </Box>
-        <Typography sx={{ mt: 3, fontWeight: 700 }}>Los ciclos solo precargan “Vigente hasta”; no son obligatorios.</Typography>
-      </Panel>
-      <TopeEscolar key={config.data.topeVigenciaEscolarMeses} meses={config.data.topeVigenciaEscolarMeses} />
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }, gap: 4, alignItems: 'start' }}>
+      <Box sx={{ display: 'grid', gap: 4 }}>
+        <CicloEscolar hoy={config.data.hoy} />
+        <TopeEscolar key={config.data.topeVigenciaEscolarMeses} meses={config.data.topeVigenciaEscolarMeses} />
+      </Box>
+      <AccesoDePadres zona={config.data.zonaHoraria} />
     </Box>
   )
 }

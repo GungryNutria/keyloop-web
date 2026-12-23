@@ -15,7 +15,7 @@ import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../comp
 import { errorCelular, limpiarCelular, MSG_CELULAR } from '../../lib/validar'
 import { exigir } from '../../sesion/sesion'
 import { SelectorUnidad, type UnidadElegida } from '../alta/Unidad'
-import { mensajeDe, useConfiguracion, useTarifa } from '../configuracion/datos'
+import { mensajeDe, useAccesoPadres, useConfiguracion, useTarifa } from '../configuracion/datos'
 import { esPorCasa } from '../../lib/casa'
 import { efectosDelCambio, pideTelefono, type CambioEnCasa, type TipoTitular } from './cambioDeTipo'
 import { TENENCIAS } from './campos'
@@ -60,6 +60,7 @@ export function CambiarTipo({ ficha, periodoEnCurso, onCerrar, onCambiado }: { f
   // 409 TITULAR_EN_BAJA: ya no hay nada que cambiar; solo se cierra.
   const [enBaja, setEnBaja] = useState(false)
   const tarifa = useTarifa()
+  const acceso = useAccesoPadres()
   const completo = useDialogoCompleto()
 
   // Si la ficha se releyó (422 TIPO_SIN_CAMBIO) y el elegido ya es el actual, vuelve a pedirse.
@@ -76,7 +77,7 @@ export function CambiarTipo({ ficha, periodoEnCurso, onCerrar, onCambiado }: { f
       otrosResidentes: !!actual?.titulares.some((t) => t.id !== ficha.id && t.tipo === 'residente' && t.estado === 'activo'),
     } : null,
   }
-  const efectos = elegido ? efectosDelCambio(ficha, elegido, tarifa.data?.mensualPersonalEspecial ?? null, periodoEnCurso, enCasa) : []
+  const efectos = elegido ? efectosDelCambio(ficha, elegido, tarifa.data?.mensualPersonalEspecial ?? null, periodoEnCurso, enCasa, acceso.data?.suspendido === true) : []
 
   const cambiar = useMutation({
     mutationFn: (body: components['schemas']['ConvertirTipoDto']) =>

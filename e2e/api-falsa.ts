@@ -35,7 +35,7 @@ export const PERSONAS: Record<string, Persona> = {
 export const CONTRASENA = 'Clave-demo-1'
 
 // Campos opcionales (REQ-129): los datos que /completar acepta y su validación, como en keyloop-api.
-const OPCIONALES_TITULAR = ['celular', 'correo', 'tenencia', 'razonSocial', 'escuela', 'alumno', 'nivel'] as const
+const OPCIONALES_TITULAR = ['celular', 'correo', 'tenencia', 'razonSocial', 'escuela', 'puesto', 'alumno', 'nivel'] as const
 const OPCIONALES_VEHICULO = ['marcaModelo', 'placas'] as const
 type Ficha = Record<string, unknown> & { id: string; vehiculos: { id: string; marcaModelo: string | null; placas: string | null; marbete: null }[] }
 
@@ -83,6 +83,22 @@ export function fichaDeMaria(): Ficha {
     avisosWhatsapp: { acepta: false, actualizadoEn: null, origen: null },
   }
 }
+
+/** Sofía Cantú (spec 028): escolar al corriente con un TAG; `puesto` null es «falta el dato». Datos ficticios. */
+export function fichaDeSofia(puesto: string | null = 'padre de familia', cambios: Partial<Ficha> = {}): Ficha {
+  return {
+    ...fichaDeRosa(), id: 'sofia', tipo: 'escolar', nombre: 'Sofía Cantú Rivas', celular: '8100000000', escuela: 'Colegio Demo', puesto, alumno: 'Mateo Luna Cantú', nivel: 'primaria', unidad: null,
+    vehiculos: [{ id: 'vs1', marcaModelo: 'Kia Rio', placas: 'RVC-118', marbete: null }],
+    tags: [tagEscolar('ts1', '00061187', '2027-07', { vehiculo: { id: 'vs1', descripcion: 'Kia Rio', placas: 'RVC-118' } })],
+    ultimosTickets: [{ id: 't0', folio: 1187, estado: 'vigente', totalCentavos: 120000, creadoEn: '2026-08-24T16:20:00.000Z' }],
+    ...cambios,
+  }
+}
+
+export const tagEscolar = (id: string, numero: string, pagadoHasta: string | null, cambios: Record<string, unknown> = {}) => ({
+  id, numero, pagadoHasta, estadoCobranza: 'OK', suspension: null, mesesAtraso: 0, estadoAdmin: 'activo', noReactivable: null, sinCobro: false, vehiculo: null,
+  motivoEstado: null, bajaEn: null, reemplazaA: null, reemplazadoPor: null, adeudoPrevio: null, suspendido: null, ...cambios,
+})
 
 type Movimiento = components['schemas']['MovimientoDto']
 
@@ -454,6 +470,59 @@ export class ApiFalsa {
   solicitudesSuspension: { id: string; cuerpo: Record<string, unknown> }[] = []
   aprobacionesSuspension: { id: string; cuerpo: Record<string, unknown> }[] = []
 
+  /**
+   * Spec 028 (contrato keyloop-api #112): acceso de padres y ciclo único de la privada. `afecta` sale nulo para el cajero, como en la
+   * API. `sinApi028` simula la API anterior: 404 en las rutas nuevas y sin los campos nuevos. `fallaAcceso` responde ese error al PUT.
+   */
+  accesoPadres: components['schemas']['AccesoPadresDto'] = { suspendido: false, cambiadoEn: null, cambiadoPor: null, cargaPendiente: false, afecta: { titulares: 62, tags: 71, sinPuesto: 4 } }
+  ciclo: components['schemas']['CicloDto'] | null = null
+  sinApi028 = false
+  fallaAcceso: { estado: number; cuerpo: Record<string, unknown> } | null = null
+  /** El PUT del acceso guarda, pero la respuesta se pierde (red cortada). */
+  cortaRespuestaAcceso = false
+  /** Cuerpos de PUT /configuracion/acceso-padres y de PUT /ciclos/actual, en orden. */
+  accesosGuardados: unknown[] = []
+  ciclosGuardados: unknown[] = []
+  /** El titular del ticket `t1`; `null` es María. */
+  titularDelTicket: { id: string; nombre: string } | null = null
+  /** `cargaAnteriorId` de la vista previa de la carga; `null` = primera carga. */
+  cargaAnterior: string | null = null
+  totalesCarga = { filas: 3, tags: 5 }
+
+  private acceso028(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
+    const esAcceso = url.pathname === '/api/v1/configuracion/acceso-padres'
+    if ((!esAcceso && url.pathname !== '/api/v1/ciclos/actual') || this.sinApi028) return undefined
+    const rol = this.persona!.rol
+    if (metodo === 'PUT') {
+      const b = ruta.request().postDataJSON() as Record<string, unknown>
+      ;(esAcceso ? this.accesosGuardados : this.ciclosGuardados).push(b)
+      if (rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      if (esAcceso) {
+        if (this.fallaAcceso) return this.json(ruta, this.fallaAcceso.estado, this.fallaAcceso.cuerpo)
+        if (b.suspendido !== this.accesoPadres.suspendido) {
+          this.accesoPadres = { ...this.accesoPadres, suspendido: b.suspendido as boolean, cambiadoEn: `${this.hoyPrivada}T15:10:00.000Z`, cambiadoPor: { id: 'u4', nombre: 'Rosa Garza' }, cargaPendiente: !this.accesoPadres.cargaPendiente }
+        }
+        if (this.cortaRespuestaAcceso) return ruta.abort('failed')
+      } else {
+        const [inicio, fin] = [String(b.inicio), String(b.fin)]
+        if (fin <= inicio) return this.error400(ruta, 'fin', 'El fin debe ser después del inicio.')
+        // Como la API: cada guardado es otra versión, con otro `id`.
+        this.ciclo = { id: `ciclo-${this.ciclosGuardados.length}`, nombre: `${inicio.slice(0, 4)}-${fin.slice(0, 4)}`, inicio, fin }
+      }
+    }
+    return this.json(ruta, 200, esAcceso ? { ...this.accesoPadres, afecta: rol === 'cajero' ? null : this.accesoPadres.afecta } : { ciclo: this.ciclo })
+  }
+
+  /** `accesoPadresSuspendido` como la API: solo en TAGs que entrarían con el acceso abierto. */
+  private conAcceso(f: Ficha): Ficha {
+    if (this.sinApi028) return f
+    const padre = this.accesoPadres.suspendido && f.tipo === 'escolar' && f.puesto !== 'docente'
+    const tags = (f.tags as Record<string, unknown>[]).map((t) => ({
+      ...t, accesoPadresSuspendido: padre && t.estadoAdmin === 'activo' && ['OK', 'AVISAR', 'MOROSO'].includes(String(t.estadoCobranza)) && !(t.suspendido as { vigente?: boolean } | null)?.vigente,
+    }))
+    return { ...f, tags, accesoPadresSuspendido: tags.some((t) => t.accesoPadresSuspendido) }
+  }
+
   /** `sin_cobro_desde` de cada TAG convertido (la vista no lo expone; sirve para el adeudo anterior). */
   private sinCobroDesde = new Map<string, string>()
 
@@ -610,6 +679,8 @@ export class ApiFalsa {
         this.privadasNuevas.push({ id, nombre: cuerpo.nombre })
         return this.json(ruta, 201, { id })
       }
+      const acceso = this.acceso028(ruta, url, metodo)
+      if (acceso) return acceso
       const titulares = this.titularesApi(ruta, url.pathname, metodo)
       if (titulares) return titulares
       const suspension = this.suspensionApi(ruta, url, metodo)
@@ -790,7 +861,7 @@ export class ApiFalsa {
       if (malo >= 0) return this.error400(ruta, `vehiculos.${malo}`, 'Escriba la marca o las placas, o quite este vehículo.')
       const f: Ficha = {
         ...fichaDeRosa(), id: `nuevo-${this.altas.length}`, nombre: String(b.nombre), tipo: String(b.tipo), celular: (b.celular as string) ?? null, telefonoProvisional: false,
-        correo: (b.correo as string) ?? null, tenencia: (b.tenencia as string) ?? null, unidad: { id: String(b.unidadId ?? 'u102'), clave: 'UNO-A-102' },
+        correo: (b.correo as string) ?? null, tenencia: (b.tenencia as string) ?? null, puesto: (b.puesto as string) ?? null, escuela: (b.escuela as string) ?? null, unidad: { id: String(b.unidadId ?? 'u102'), clave: 'UNO-A-102' },
         vehiculos: vehiculos.map((v, i) => ({ id: `nv${i}`, marcaModelo: v.marcaModelo ?? null, placas: v.placas ?? null, marbete: null })),
       }
       this.titulares.set(f.id, f)
@@ -799,7 +870,7 @@ export class ApiFalsa {
     const titular = /^\/api\/v1\/titulares\/([^/]+)(\/completar)?$/.exec(ruta_)
     if (titular && metodo === 'GET' && !titular[2]) {
       const f = this.titulares.get(titular[1]!)
-      return f ? this.json(ruta, 200, this.conCasa(f)) : this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      return f ? this.json(ruta, 200, this.conAcceso(this.conCasa(f))) : this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
     }
     const vehiculo = /^\/api\/v1\/vehiculos\/([^/]+)\/completar$/.exec(ruta_)
     if ((titular?.[2] || vehiculo) && metodo === 'POST') {
@@ -817,7 +888,7 @@ export class ApiFalsa {
       }
       for (const k of campos) destino[k] = b[k]
       if (titular && campos.includes('celular')) f.telefonoProvisional = false
-      return this.json(ruta, 200, f)
+      return this.json(ruta, 200, this.conAcceso(f))
     }
     // Editar (PATCH): con teléfono provisional, la API exige `celular` aunque solo se cambie el nombre.
     if (titular && !titular[2] && metodo === 'PATCH') {
@@ -825,12 +896,13 @@ export class ApiFalsa {
       if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
       const b = cuerpo()
       this.editados.push(b)
-      const falla = this.errorDeTelefono(b.celular, String(f.tipo))
+      // Como la API (003/REQ-14): sin `celular` en el cuerpo se valida el que ya tiene; el provisional cuenta como ausente.
+      const falla = this.errorDeTelefono('celular' in b ? b.celular : f.celular, String(f.tipo))
       if (falla) return this.error400(ruta, 'celular', falla)
       // Spec 021 (AC-14): la aceptación vale para el celular con que se dio; con otro, ya no cuenta.
       if ('celular' in b && b.celular !== f.celular) f.avisosWhatsapp = { acepta: false, actualizadoEn: null, origen: null }
       Object.assign(f, b, { telefonoProvisional: false })
-      return this.json(ruta, 200, f)
+      return this.json(ruta, 200, this.conAcceso(f))
     }
     return undefined
   }
@@ -1513,7 +1585,7 @@ export class ApiFalsa {
     }
     if (camino === '/api/v1/cargas/vista-previa' && metodo === 'POST') {
       return this.json(ruta, 200, {
-        cargaAnteriorId: null, filas: 3, tags: 5,
+        cargaAnteriorId: this.cargaAnterior, ...this.totalesCarga,
         porOrganizacion: [{ tipo: 'residente', organizacion: 'Residentes Norte', filas: 2, tags: 3 }, { tipo: 'proveedor', organizacion: 'Proveedores Norte', filas: 1, tags: 2 }],
         entran: this.entranCarga, salen: this.salenCarga,
       })
@@ -1683,7 +1755,7 @@ export class ApiFalsa {
     const { casa, ...vista } = this.vistaPrevia(cuerpo)
     return {
       ...vista, ...(casa && cuerpo.cuotaCasa ? { casa } : {}), id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z',
-      titular: { id: 'maria', nombre: 'María Ejemplo' }, cajero: { id: 'u1', nombre: 'caja.norte' }, autor: 'usuario', metodo: 'efectivo', referencia: null, observaciones: null, anuladoEn: null, anuladoMotivo: null,
+      titular: (id === 't1' && this.titularDelTicket) || { id: 'maria', nombre: 'María Ejemplo' }, cajero: { id: 'u1', nombre: 'caja.norte' }, autor: 'usuario', metodo: 'efectivo', referencia: null, observaciones: null, anuladoEn: null, anuladoMotivo: null,
     }
   }
 }
