@@ -1684,6 +1684,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tickets/{id}/regresos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AnulacionController_regresos_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tags/{id}/reembolso-sugerido": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SuspensionTagController_sugerido_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/unidades/{id}/reembolso-sugerido": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SuspensionCasaController_sugerido_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/solicitudes/historial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SolicitudesController_historial_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2552,6 +2616,8 @@ export interface components {
             tagsCreados: components["schemas"]["TagCreadoDto"][];
             descuento: components["schemas"]["DescuentoTicketDto"] | null;
             solicitudDescuentoId: string | null;
+            /** @enum {string|null} */
+            solicitudDescuentoEstado: "pendiente" | "rechazada" | "aprobada" | null;
         };
         TicketFilaDto: {
             id: string;
@@ -2666,9 +2732,12 @@ export interface components {
         SolicitudCreadaDto: {
             solicitudId: string;
             regresos: components["schemas"]["RegresoDto"][];
+            /** @enum {string} */
+            estado: "pendiente" | "aprobada";
         };
         SolicitarSuspensionDto: {
             motivo?: string;
+            reembolso?: components["schemas"]["ReembolsoAprobarDto"];
         };
         DesgloseReembolsoDto: {
             /** @enum {string|null} */
@@ -2700,6 +2769,8 @@ export interface components {
         SuspensionSolicitadaDto: {
             solicitudId: string;
             sugerido: components["schemas"]["SugeridoReembolsoDto"];
+            /** @enum {string} */
+            estado: "pendiente" | "aprobada";
         };
         DescuentoTagSolicitudDto: {
             tagId: string;
@@ -2789,6 +2860,8 @@ export interface components {
             creadaEn: string;
             regresos: components["schemas"]["RegresoDto"][];
             autorizable: boolean;
+            autoaprobada: boolean;
+            ticketTotalCentavos: number | null;
         };
         ListaSolicitudesDto: {
             items: components["schemas"]["SolicitudDto"][];
@@ -3222,6 +3295,8 @@ export interface components {
         };
         CancelacionSolicitadaDto: {
             solicitudId: string;
+            /** @enum {string} */
+            estado: "pendiente" | "aprobada";
         };
         DiaSinCerrarDto: {
             fecha: string;
@@ -3813,6 +3888,15 @@ export interface components {
             activa: boolean;
             inicio?: string | null;
             fin?: string | null;
+        };
+        RegresosAnulacionDto: {
+            regresos: components["schemas"]["RegresoDto"][];
+        };
+        HistorialSolicitudesDto: {
+            items: components["schemas"]["SolicitudDto"][];
+            total: number;
+            pagina: number;
+            tamano: number;
         };
     };
     responses: never;
@@ -6612,6 +6696,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PromoDto"];
+                };
+            };
+        };
+    };
+    AnulacionController_regresos_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegresosAnulacionDto"];
+                };
+            };
+        };
+    };
+    SuspensionTagController_sugerido_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SugeridoReembolsoDto"];
+                };
+            };
+        };
+    };
+    SuspensionCasaController_sugerido_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SugeridoReembolsoDto"];
+                };
+            };
+        };
+    };
+    SolicitudesController_historial_v1: {
+        parameters: {
+            query?: {
+                tipo?: "anulacion" | "descuento_libre" | "activacion_reposicion" | "gasto_cancelacion" | "cierre_ajuste" | "suspension";
+                resultado?: "aprobada" | "rechazada";
+                desde?: string;
+                hasta?: string;
+                autoaprobada?: "true" | "false";
+                pagina?: number;
+                tamano?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistorialSolicitudesDto"];
                 };
             };
         };
