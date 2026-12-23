@@ -165,6 +165,31 @@ describe('caja: el método de pago no viene elegido (spec 034, R1)', () => {
     }
   })
 
+  it('clic en Tarjeta y Enter repetido cobra, una sola vez', async () => {
+    montar()
+    await screen.findByRole('region', { name: 'Vista previa del cobro' })
+    await conTotal('$90.00')
+    // Un Enter cada 200 ms: la hora va en el evento para no depender de qué tan rápido corre la prueba.
+    let hora = 10_000
+    const enter = () => {
+      const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      Object.defineProperty(e, 'timeStamp', { value: (hora += 200) })
+      fireEvent(metodo('Tarjeta'), e)
+    }
+    fireEvent.click(metodo('Tarjeta'))
+    // El primero cae mientras se recalcula con Tarjeta: no confirma, y tampoco debe aplazar a los siguientes.
+    enter()
+    await waitFor(() => expect(confirmar().disabled).toBe(false))
+    expect(api.tickets).toHaveLength(0)
+    for (let i = 0; i < 9 && screen.queryByRole('button', { name: 'Tarjeta' }); i++) {
+      enter()
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+    }
+    await screen.findByText('Otro cobro')
+    expect(api.tickets).toHaveLength(1)
+    expect(api.tickets).toMatchObject([{ metodo: 'tarjeta' }])
+  })
+
   it('clic en Tarjeta, Alt M y Enter: cobra con Transferencia, la que se ve elegida', async () => {
     const u = montar()
     await screen.findByRole('region', { name: 'Vista previa del cobro' })

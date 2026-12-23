@@ -495,8 +495,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   }
   const cancelar = () => navegar(titularId ? `/titular/${titularId}` : '/')
 
-  // Un Enter que se deja oprimido no cuenta: tras un 409 confirmaría el total nuevo sin que se lea.
   // Enter confirma y Esc cancela, salvo que el foco esté en un campo o un botón que ya hace lo suyo.
+  // Un Enter que se deja oprimido no cuenta: tras un 409 confirmaría el total nuevo sin que se lea.
   const teclas = useRef({ intentarConfirmar, cancelar })
   useEffect(() => { teclas.current = { intentarConfirmar, cancelar } })
   useEffect(() => {
@@ -794,8 +794,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                 const boton = e.key === 'Enter' && (e.target as HTMLElement).closest('[aria-pressed]')
                 if (!boton) return
                 const seguido = e.repeat || e.timeStamp - ultimoEnterDelMetodo.current < MISMO_IMPULSO_MS
-                ultimoEnterDelMetodo.current = e.timeStamp
-                if (boton.getAttribute('aria-pressed') !== 'true') return
+                if (boton.getAttribute('aria-pressed') !== 'true') { ultimoEnterDelMetodo.current = e.timeStamp; return }
                 e.preventDefault()
                 if (!seguido) intentarConfirmar()
               }}
