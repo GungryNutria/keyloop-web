@@ -378,12 +378,15 @@ export function Pagar() {
     : <Encabezado titulo="Pagar en línea" apoyo={`${porCasa ? 'Revisa lo que pagas.' : 'Elige qué pagas.'} Después te damos los datos para transferir desde tu banco.`} />
   const conMarco = (contenido: ReactNode) => <>{volver}{encabezado}{contenido}</>
 
-  if (aPagar.isPending) {
+  // Una vista guardada con un pago abierto puede ser de antes de cancelarlo o de que venciera: con ella no se decide nada hasta que la API la
+  // confirme. Si no, «Generar otra referencia» rebota a la referencia cerrada.
+  const porConfirmar = Boolean(aPagar.data?.pagoEnCurso) && aPagar.isFetching
+  if (aPagar.isPending || porConfirmar) {
     return conMarco(
       <Esqueleto><Tarjeta><Box sx={{ p: 4, display: 'grid', gap: 2.5 }}><Hueso ancho="40%" /><Hueso ancho="100%" /><Hueso ancho="100%" /><Hueso ancho="60%" /></Box></Tarjeta></Esqueleto>,
     )
   }
-  if (!a) {
+  if (!a || (a.pagoEnCurso && aPagar.isError)) {
     // Los 422 de la vista previa son respuestas: nada que pagar, tope («paga en la caja») o el pago en línea no disponible.
     const r = errorDelPagar(aPagar.error)
     if (r.tipo === 'nada') return conMarco(<Tarjeta><Box sx={{ p: 4 }} role="status">{r.texto}</Box></Tarjeta>)

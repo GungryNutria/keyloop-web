@@ -170,8 +170,8 @@ describe('el regreso: lo que pagaste y por qué se devolvió (frames 05 y 07)', 
 
   it('cada código de motivoLegible de keyloop-api tiene su frase en español; el desconocido no se inventa', () => {
     const c = [concepto('2026-10', '2026-12')]
-    expect(motivoDeDevolucion('MES_YA_PAGADO', c)).toBe('oct, nov y dic 2026 ya se pagaron en la caja')
-    expect(motivoDeDevolucion('MES_YA_PAGADO', [])).toBe('esos meses ya se pagaron en la caja')
+    expect(motivoDeDevolucion('MES_YA_PAGADO', c)).toBe('ya había otro pago de oct, nov y dic 2026')
+    expect(motivoDeDevolucion('MES_YA_PAGADO', [])).toBe('ya había otro pago de esos meses')
     expect(motivoDeDevolucion('TOTAL_CAMBIO', c)).toBe('cambió el precio mientras pagabas')
     expect(motivoDeDevolucion('TAG_SUSPENDIDO', c)).toBe('un TAG se suspendió')
     expect(motivoDeDevolucion('CASA_SUSPENDIDA', c)).toBe('un TAG se suspendió')

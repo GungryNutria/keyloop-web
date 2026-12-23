@@ -96,7 +96,7 @@ export const ESTADO_PAGO: Record<EstadoPago, { texto: string; tono: Tono }> = {
 }
 
 const YA_NO_APLICA: Record<string, string> = {
-  MES_YA_PAGADO: 'esos meses ya se cobraron en la caja',
+  MES_YA_PAGADO: 'ya había otro pago de esos meses',
   TOTAL_CAMBIO: 'cambió el precio mientras pagaba',
   TAG_SUSPENDIDO: 'se suspendió un TAG',
   CASA_SUSPENDIDA: 'se suspendió la casa',
@@ -160,6 +160,12 @@ export function aDevolverDe(a: AlertaPago, p: PagoPanel): number | null {
 /** Si la alerta se cierra con «Registrar devolución» (T-3) en lugar de «Resolver»: la API responde 409 `USAR_DEVOLUCION_MANUAL`. */
 export const esDevolucionManual = (a: AlertaPago): boolean => a.tipo === 'DEVOLUCION_MANUAL'
 
+/** Lo que tenía que llegar por SPEI: las cuotas más el cargo por servicio, el monto que vio el residente. */
+const importeDeLaReferencia = (p: PagoPanel): number => p.totalCentavos + p.cargoServicioCentavos
+
+/** Openpay no devuelve SPEI: las demás alertas del mismo pago mandan a la de «Devolver a mano», que trae el monto y los pasos. */
+const SPEI_A_MANO = 'No se devuelve por Openpay: sigue la alerta «Devolver a mano» de este pago.'
+
 function queHacerManual(a: AlertaPago, p: PagoPanel): string {
   const monto = aDevolverDe(a, p)
   const cuanto = monto !== null ? formatoMoneda(monto) : 'lo que llegó'
@@ -167,7 +173,7 @@ function queHacerManual(a: AlertaPago, p: PagoPanel): string {
   const porque = dev
     ? `Hay que devolver ${cuanto} por la suspensión${dev.devolucion ? ` del ${formatoFechaCorta(dev.devolucion.creadaEn)}` : ''}.`
     : p.motivo === 'MONTO_DISTINTO' && p.recibidoCentavos !== null
-      ? `Llegaron ${formatoMoneda(p.recibidoCentavos)} y la referencia era por ${formatoMoneda(p.cargoServicioCentavos + p.totalCentavos)}.`
+      ? `Llegaron ${formatoMoneda(p.recibidoCentavos)} y la referencia era por ${formatoMoneda(importeDeLaReferencia(p))}.`
       : 'Llegó la transferencia, pero ya no se podía aplicar.'
   return `${porque} Llama al titular, pide su CLABE (no la anotes) y transfiere ${cuanto}. Luego registra la clave de rastreo.`
 }
@@ -278,14 +284,19 @@ export function queHacer(a: AlertaPago, p: PagoPanel): string {
       return queHacerManual(a, p)
     case 'MONTO_DISTINTO': {
       const cobrado = numero(a.detalle, 'cobradoCentavos')
+      if (p.medio === 'spei') {
+        const llego = cobrado ?? p.recibidoCentavos
+        return `${llego !== null ? `Llegaron ${formatoMoneda(llego)}` : 'Llegó otro monto'} y la referencia era por ${formatoMoneda(importeDeLaReferencia(p))}. No se hizo ticket. ${SPEI_A_MANO}`
+      }
       const cuanto = cobrado !== null ? `Openpay cobró ${formatoMoneda(cobrado)} y el pago era de ${formatoMoneda(p.totalCentavos)}` : 'Openpay cobró otro monto'
       return `${cuanto}. No se hizo ticket y el sistema lo devuelve solo; revisa en Openpay que la devolución salga.`
     }
     case 'CARGO_DISTINTO':
       // Variante `id`: al consultar, Openpay devolvió otro cargo (N2) y la API no toca nada. Sin variante: lo cobrado no corresponde
       // al pago (moneda, orden o método; S22) y, como MONTO_DISTINTO, no hay ticket y el barrido lo devuelve.
-      return a.variante === 'id'
-        ? 'Openpay respondió con un cargo que no es el de este pago. No se tocó nada: revísalo en Openpay y avisa a soporte técnico.'
+      if (a.variante === 'id') return 'Openpay respondió con un cargo que no es el de este pago. No se tocó nada: revísalo en Openpay y avisa a soporte técnico.'
+      return p.medio === 'spei'
+        ? `Lo que llegó no corresponde a este pago. No se hizo ticket. ${SPEI_A_MANO}`
         : 'Lo que cobró Openpay no corresponde a este pago. No se hizo ticket y el sistema lo devuelve solo; revisa en Openpay que la devolución salga.'
     case 'REEMBOLSO_FALLIDO':
       return `${intentosDeReembolso(a, p)}. Se reintenta solo, cada vez más espaciado (hasta cada 4 horas); si sigue, revisa el saldo en Openpay.`
@@ -323,6 +334,7 @@ export function queHacer(a: AlertaPago, p: PagoPanel): string {
       // Con un contracargo o una devolución desde Openpay (abierta o resuelta) la API retiene el pago y no lo devuelve otra vez.
       return p.alertas.some((x) => x.tipo === 'CONTRACARGO' || x.tipo === 'REEMBOLSADO_FUERA')
         ? `Se anuló ${folioDe(p)}, pero no se devuelve otra vez: ya hubo un contracargo o una devolución desde Openpay. Revisa la otra alerta.`
+        : p.medio === 'spei' ? `Se anuló ${folioDe(p)}. ${SPEI_A_MANO}`
         : `Se anuló ${folioDe(p)}; el sistema devuelve el dinero a la tarjeta solo. Revisa que el pago llegue a «Reembolsado».`
   }
 }

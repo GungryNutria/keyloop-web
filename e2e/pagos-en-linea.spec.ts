@@ -182,7 +182,7 @@ test.describe('Spec 020 F2, T-7: «Pagos en línea»', () => {
     await expect(filas(page)).toHaveCount(4)
     const jorge = filas(page).filter({ hasText: 'Jorge Muestra' })
     await expect(jorge).toContainText('Reembolso pendiente')
-    await expect(jorge).toContainText('Ya no aplicaba: esos meses ya se cobraron en la caja.')
+    await expect(jorge).toContainText('Ya no aplicaba: ya había otro pago de esos meses.')
     await expect(jorge).toContainText('Reembolso fallido')
     await expect(jorge).toContainText('3 intentos: Openpay sin saldo suficiente (4001). Se reintenta solo, cada vez más espaciado (hasta cada 4 horas); si sigue, revisa el saldo en Openpay.')
     // R4: el cargo de Openpay en la fila, o «Sin cargo».

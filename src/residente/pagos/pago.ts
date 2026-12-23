@@ -237,7 +237,8 @@ export function motivoDeDevolucion(motivo: string | null, conceptos: readonly Pi
   switch (motivo) {
     case 'MES_YA_PAGADO': {
       const meses = mesesDelPago(conceptos)
-      return meses ? `${meses} ya se pagaron en la caja` : 'esos meses ya se pagaron en la caja'
+      // Lo cubrió la caja u otra referencia en línea: la API no dice cuál.
+      return `ya había otro pago de ${meses ?? 'esos meses'}`
     }
     case 'TOTAL_CAMBIO': return 'cambió el precio mientras pagabas'
     case 'TAG_SUSPENDIDO':

@@ -163,6 +163,7 @@ export const CLABE = '012180001234567897'
 export const REFERENCIA = '00001234567890123456'
 export const CONVENIO = '1234567'
 type EstadoPago = S['PagoEnLineaDto']['estado']
+const ABIERTOS: readonly EstadoPago[] = ['creando', 'pendiente']
 
 export class ResidenteFalso {
   /** Celular con sesión abierta (la cookie HttpOnly del residente), o null. */
@@ -224,6 +225,13 @@ export class ResidenteFalso {
   cuerposDePago: unknown[] = []
   /** Los TAGs de un pago que ya se vio `aplicado`: Inicio los da al corriente, como la API tras aplicarlo. */
   pagados = new Set<string>()
+  /**
+   * Como la API, cada POST tras una referencia cerrada crea otro pago, con otro id y pendiente; los cerrados conservan el suyo. `pagoId`
+   * es el del último pago y `ultimoVisto`, lo último que se respondió de él.
+   */
+  pagoId: string = PAGO_ID
+  private cerrados = new Map<string, S['PagoEnLineaDto']>()
+  private ultimoVisto: S['PagoEnLineaDto'] | null = null
   /** Lo que creó el último POST: importe, división y conceptos. */
   private creado: { vista: S['APagarDto']; anual: string[] } | null = null
   /**
@@ -462,7 +470,7 @@ export class ResidenteFalso {
       const venceEn = new Date(Date.UTC(2026, 11, 23, 0, 40)).toISOString()
       const spei = this.pagar.medio !== 'tarjeta'
       return {
-        id: PAGO_ID, medio: spei ? 'spei' : 'tarjeta', estado, totalCentavos: primero.totalCentavos, cargoServicioCentavos: spei ? CARGO : 0,
+        id: this.pagoId, medio: spei ? 'spei' : 'tarjeta', estado, totalCentavos: primero.totalCentavos, cargoServicioCentavos: spei ? CARGO : 0,
         importeCentavos: spei ? primero.importeCentavos : primero.totalCentavos,
         url: null, expiraEn: venceEn,
         spei: spei && estado === 'pendiente'
@@ -488,11 +496,11 @@ export class ResidenteFalso {
       this.selecciones.push(anual)
       if (Array.isArray(this.aPagar)) return error(...this.aPagar)
       if (this.rechazarAnual && anual && anual.length > 0) return error(...this.rechazarAnual)
-      if (this.enCurso) {
+      // `vigente` de la API: el pago sigue abierto. Sin variante ni medio, y todo en 0.
+      if (this.enCurso && ABIERTOS.includes(this.estadosDelPago[0]!)) {
         const p = pago('pendiente')
-        const v = vistaPara([])
-        return json(200, { ...v, renglones: [], division: [], subtotalCentavos: 0, totalCentavos: 0, cargoServicioCentavos: 0, importeCentavos: 0,
-          pagoEnCurso: { id: p.id, medio: p.medio, totalCentavos: p.totalCentavos, cargoServicioCentavos: p.cargoServicioCentavos, importeCentavos: p.importeCentavos, expiraEn: p.expiraEn } })
+        return json(200, { variante: null, periodo: p.periodo, renglones: [], division: [], medio: null, subtotalCentavos: 0, ivaCentavos: 0, totalCentavos: 0, cargoServicioCentavos: 0, importeCentavos: 0,
+          pagoEnCurso: { id: p.id, medio: p.medio, totalCentavos: p.totalCentavos, cargoServicioCentavos: p.cargoServicioCentavos, importeCentavos: p.importeCentavos, expiraEn: p.expiraEn } } satisfies S['APagarDto'])
       }
       if (anual !== null && anual.length === 0 && !url.searchParams.has('anual') && this.aPagarSinAnual) return json(200, this.aPagarSinAnual)
       return json(200, (anual !== null && anual.length === 0 && this.aPagar ? null : this.aPagar) ?? (this.vistaPor ?? vistaPara)(anual ?? []))
@@ -509,25 +517,36 @@ export class ResidenteFalso {
       if (version !== this.terminosCondiciones.version) return error(409, 'TERMINOS_DESACTUALIZADOS', 'Actualizamos los términos y condiciones del pago en línea. Recarga la página.')
       if (this.pagar.error) return error(...this.pagar.error)
       const anual = (cuerpo as unknown as { anual?: string[] }).anual
+      if (this.ultimoVisto && !ABIERTOS.includes(this.ultimoVisto.estado)) {
+        this.cerrados.set(this.ultimoVisto.id, this.ultimoVisto)
+        this.pagoId = PAGO_ID.replace(/.$/, String(this.cerrados.size + 1))
+        this.ultimoVisto = null
+        this.estadosDelPago = ['pendiente']
+        this.pagar = {}
+      }
       this.creado = { vista: this.aPagar && !Array.isArray(this.aPagar) ? this.aPagar : vistaPara(anual ?? []), anual: anual ?? [] }
       this.enCurso = true
       return json(201, pago('pendiente'))
     }
     const cancelarId = /^\/pagos\/([^/]+)\/cancelar$/.exec(ruta)?.[1]
     if (metodo === 'POST' && cancelarId) {
-      if (cancelarId !== PAGO_ID) return error(404, 'NO_ENCONTRADO', 'No se encontró lo que buscas.')
+      if (cancelarId !== this.pagoId) return error(404, 'NO_ENCONTRADO', 'No se encontró lo que buscas.')
       if (this.estadosDelPago[0] !== 'pendiente') return error(409, 'PAGO_NO_CANCELABLE', 'Este pago ya no se puede cancelar.')
       this.estadosDelPago = ['expirado']
       this.pagar.motivo = 'CANCELADO'
       this.enCurso = false
-      return json(200, pago('expirado'))
+      this.ultimoVisto = pago('expirado')
+      return json(200, this.ultimoVisto)
     }
     const pagoId = /^\/pagos\/([^/]+)$/.exec(ruta)?.[1]
     if (metodo === 'GET' && pagoId) {
-      if (pagoId !== PAGO_ID) return error(404, 'NO_ENCONTRADO', 'No se encontró lo que buscas.')
+      const cerrado = this.cerrados.get(pagoId)
+      if (cerrado) return json(200, cerrado)
+      if (pagoId !== this.pagoId) return error(404, 'NO_ENCONTRADO', 'No se encontró lo que buscas.')
       const estado = this.estadosDelPago.length > 1 ? this.estadosDelPago.shift()! : this.estadosDelPago[0]!
       if (estado !== 'pendiente' && estado !== 'creando') this.enCurso = false
       const p = pago(estado)
+      this.ultimoVisto = p
       if (estado === 'aplicado') for (const c of p.conceptos) if (c.tagId) this.pagados.add(c.tagId)
       return json(200, p)
     }

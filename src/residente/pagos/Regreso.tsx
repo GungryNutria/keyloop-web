@@ -168,7 +168,7 @@ function Resultado({ pago, d, onRevisar, tags }: { pago: PagoEnLinea; d: Desenla
             ? <><strong>{DEVOLUCION_POR_ANULACION.texto}</strong> a la misma tarjeta.</>
             : motivo
               ? <>Openpay cobró tu pago, pero ya no aplicaba: <strong>{motivo}</strong>. Te lo devolvemos completo a la misma tarjeta.</>
-              : 'Openpay cobró tu pago, pero ya no aplicaba (por ejemplo, esos meses ya se pagaron en la caja). Te lo devolvemos completo a la misma tarjeta.')}
+              : 'Openpay cobró tu pago, pero ya no aplicaba (por ejemplo, ya había otro pago de esos meses). Te lo devolvemos completo a la misma tarjeta.')}
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 2, justifySelf: 'stretch' }}>
             <Paso icono={<CheckCircleIcon sx={{ color: TONOS.verde.tinta }} />} texto="Pago cobrado por Openpay" detalle={anulado ? DEVOLUCION_POR_ANULACION.detalle : 'Ya no aplicaba a tu cuenta.'} />
             <Paso

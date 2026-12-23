@@ -365,7 +365,7 @@ export function ResultadoSpei({ pago, d, tags, celular }: { pago: PagoEnLinea; d
             ? <>Llegaron <strong>{formatoMoneda(pago.recibidoCentavos!)}</strong> y la referencia era por <strong>{formatoMoneda(pago.importeCentavos)}</strong>. Como el monto no coincide, no pudimos aplicarlo. Lo que debías sigue pendiente.</>
             : motivo
               ? <>Llegó tu transferencia, pero ya no aplicaba: <strong>{motivo}</strong>.</>
-              : 'Llegó tu transferencia, pero ya no se podía aplicar (por ejemplo, esos meses ya se pagaron en la caja).')}
+              : 'Llegó tu transferencia, pero ya no se podía aplicar (por ejemplo, ya había otro pago de esos meses).')}
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 2, justifySelf: 'stretch' }}>
             <Paso icono={<CheckCircleIcon sx={{ color: TONOS.verde.tinta }} />} texto="Recibimos tu transferencia" detalle={pago.recibidoEn ? fechaDeLinea(pago.recibidoEn) : null} />
             <Paso

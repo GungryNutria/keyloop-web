@@ -234,6 +234,44 @@ for (const m of MEDIDAS) {
       await expect(casilla(page)).not.toBeChecked()
     })
 
+    // Sin `goto` ni recargar entre pasos: la vista previa con el pago abierto queda en la caché, que es lo que hacía rebotar a la referencia
+    // cerrada (tester de #87 contra la API real).
+    for (const cierre of ['cancelada', 'vencida'] as const) {
+      test(`con la referencia ${cierre} sin recargar, «Generar otra referencia» lleva a Pagar y crea otro pago`, async ({ page }) => {
+        await page.clock.install()
+        await page.getByRole('link', { name: 'Pagar en línea', exact: true }).click()
+        await opcionDe(page, '0004 2210', 'Anualidad').check()
+        await expect(resumen(page)).toContainText('Total a transferir$4,506.00')
+        await casilla(page).check()
+        await generar(page).click()
+        await expect(page.getByRole('heading', { level: 1, name: 'Transfiere $4,506.00' })).toBeVisible()
+        if (cierre === 'cancelada') {
+          await page.getByRole('button', { name: 'Cancelar referencia' }).click()
+          await page.getByRole('button', { name: 'Sí, cancelar' }).click()
+        } else {
+          api.estadosDelPago = ['expirado']
+          await page.clock.runFor(31_000)
+        }
+        await expect(page.getByRole('heading', { level: 1, name: cierre === 'cancelada' ? 'Cancelaste la referencia' : 'Tu referencia venció' })).toBeVisible()
+
+        const visitadas: string[] = []
+        page.on('framenavigated', (f) => { visitadas.push(new URL(f.url()).pathname) })
+        await page.getByRole('link', { name: 'Generar otra referencia' }).click()
+        await expect(page.getByRole('heading', { level: 1, name: 'Pagar en línea' })).toBeVisible()
+        // Con lo mismo elegido, y sin pasar otra vez por la referencia cerrada.
+        await expect(opcionDe(page, '0004 2210', 'Anualidad')).toBeChecked()
+        await expect(resumen(page)).toContainText('Total a transferir$4,506.00')
+        expect(visitadas).toEqual(['/residente/pagar'])
+
+        await casilla(page).check()
+        await generar(page).click()
+        await expect(page.getByRole('heading', { level: 1, name: 'Transfiere $4,506.00' })).toBeVisible()
+        expect(api.pagoId).not.toBe(PAGO_ID)
+        await expect(page).toHaveURL(new RegExp(`/residente/pagos/${api.pagoId}$`))
+        expect(new Set(api.llavesDePago).size).toBe(2)
+      })
+    }
+
     test('desenlaces: aplicado (frame 10), vencida (12) y la devolución (14) con su clave de rastreo al terminar', async ({ page }) => {
       api.estadosDelPago = ['aplicado']
       await page.goto(`/residente/pagos/${PAGO_ID}`)

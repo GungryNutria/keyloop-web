@@ -56,7 +56,7 @@ describe('estado y motivo del pago', () => {
     expect(ESTADO_PAGO.expirado.texto).toBe('Sin completar')
   })
   it('motivo legible, sin el detalle técnico de la pasarela', () => {
-    expect(motivoDelPago({ estado: 'por_reembolsar', motivo: 'PAGO_YA_NO_APLICA:MES_YA_PAGADO' })).toBe('Ya no aplicaba: esos meses ya se cobraron en la caja.')
+    expect(motivoDelPago({ estado: 'por_reembolsar', motivo: 'PAGO_YA_NO_APLICA:MES_YA_PAGADO' })).toBe('Ya no aplicaba: ya había otro pago de esos meses.')
     expect(motivoDelPago({ estado: 'reembolsado', motivo: 'PAGO_YA_NO_APLICA:OTRO_CODIGO' })).toBe('Ya no aplicaba: cambió la cuenta en la caja.')
     expect(motivoDelPago({ estado: 'por_reembolsar', motivo: 'TICKET_ANULADO' })).toBe('Se anuló el ticket.')
     expect(motivoDelPago({ estado: 'rechazado', motivo: 'PASARELA:3001 card declined' })).toBe('El banco u Openpay no autorizaron el cargo.')
@@ -239,6 +239,16 @@ describe('SPEI en el panel (spec 025, T-8; diseño 025, frames 18 y 19)', () => 
     expect(tituloDeAlerta(a, p)).toBe('Devolver a mano')
     expect(aDevolverDe(a, p)).toBe(50000)
     expect(queHacer(a, p)).toBe('Llegaron $500.00 y la referencia era por $506.00. Llama al titular, pide su CLABE (no la anotes) y transfiere $500.00. Luego registra la clave de rastreo.')
+  })
+  it('las otras alertas de un SPEI no prometen que el sistema devuelve ni mandan a Openpay: remiten a «Devolver a mano»', () => {
+    const p = spei({ estado: 'por_reembolsar', motivo: 'MONTO_DISTINTO', totalCentavos: 9000, recibidoCentavos: 9000, ticket: { id: 'k1', folio: 1340, estado: 'anulado' } })
+    const aMano = 'No se devuelve por Openpay: sigue la alerta «Devolver a mano» de este pago.'
+    // El monto esperado es el de la referencia (con el cargo), no el de las cuotas.
+    expect(queHacer(alerta('MONTO_DISTINTO', { cobradoCentavos: 9000 }), p)).toBe(`Llegaron $90.00 y la referencia era por $96.00. No se hizo ticket. ${aMano}`)
+    expect(queHacer(alerta('MONTO_DISTINTO'), { ...p, recibidoCentavos: null })).toBe(`Llegó otro monto y la referencia era por $96.00. No se hizo ticket. ${aMano}`)
+    expect(queHacer(alerta('CARGO_DISTINTO'), p)).toBe(`Lo que llegó no corresponde a este pago. No se hizo ticket. ${aMano}`)
+    expect(queHacer(alerta('TICKET_ANULADO'), p)).toBe(`Se anuló el ticket 1340. ${aMano}`)
+    for (const t of ['MONTO_DISTINTO', 'CARGO_DISTINTO', 'TICKET_ANULADO'] as const) expect(queHacer(alerta(t), p), t).not.toMatch(/solo|tarjeta/)
   })
   it('DEVOLUCION_MANUAL de una suspensión (`devolucion:<id>`): el monto es el de la devolución', () => {
     const p = spei({ devoluciones: [{ forma: 'manual', claveRastreo: null, id: 'd9', solicitudId: 's1', ticketId: 'k1', ticketFolio: 1340, montoCentavos: 30000, estado: 'pendiente', motivo: null, intentos: 0, error: null, creadaEn: '2026-12-19T18:00:00.000Z', hechaEn: null }] })
