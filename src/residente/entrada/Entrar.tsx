@@ -1,102 +1,43 @@
 import ChatIcon from '@mui/icons-material/Chat'
-import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined'
-import ErrorIcon from '@mui/icons-material/Error'
-import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 import StorefrontIcon from '@mui/icons-material/Storefront'
-import VisibilityIcon from '@mui/icons-material/Visibility'
-import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import Checkbox from '@mui/material/Checkbox'
-import FormControlLabel from '@mui/material/FormControlLabel'
-import IconButton from '@mui/material/IconButton'
 import InputAdornment from '@mui/material/InputAdornment'
 import Typography from '@mui/material/Typography'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ErrorDeApi } from '../../api/errores'
 import { Campo } from '../../componentes/Campo'
 import { colores, fuentes } from '../../tema/tokens'
 import { acceso, celularRecordado, claves, sesionAbierta, type SesionResidente } from '../api'
-import { destinoDe, RUTA_TERMINOS } from '../Shell'
-import { AvisoDesactualizado } from '../aviso-privacidad/AvisoDesactualizado'
-import { AYUDA_TERMINOS, CasillaDocumento, esDocumentoDesactualizado } from '../terminos/AceptarDocumentos'
-import { EnlaceAvisoPrivacidad, EnlaceEnOtraPestana } from '../aviso-privacidad/EnlaceAvisoPrivacidad'
-import { cuentaRegresiva, estadoDelCodigo, formatoCelular, normalizarCelular, reglasDeContrasena, type EstadoDelCodigo } from '../textos'
+import { destinoDe } from '../Shell'
+import { DocumentoDesactualizado, esDocumentoDesactualizado } from '../aviso-privacidad/AvisoDesactualizado'
+import { CampoContrasena, ReglasDeContrasena } from '../contrasena'
+import { Alerta, ErrorEnLinea } from '../piezas'
+import { cuentaRegresiva, errorDeCampo, estadoDelCodigo, mensajeDe, normalizarCelular, reglasDeContrasena, type EstadoDelCodigo } from '../textos'
 import { CampoCodigo } from './CampoCodigo'
+import { CasillasDeLaCuenta, obligatoriasMarcadas, SIN_MARCAR } from './CasillasDeLaCuenta'
+import { CrearCuenta } from './CrearCuenta'
 import { MarcoEntrada } from './MarcoEntrada'
-import { Alerta, soloLector } from '../piezas'
+import { PasoContrasenaCaja } from './PasoContrasenaCaja'
+import { CelularFijo, Titulo } from './piezasEntrada'
 
 // Entrada del residente (maquetas 01 a 10; Q1 sin captcha, Q4 conserva la contraseña). Celular → contraseña, o → código por WhatsApp
 // (primera vez y "Olvidé mi contraseña") → crear contraseña. El navegador recuerda solo el celular.
+// Spec 031: la API decide el camino. Sin código, la primera vez es `crear` y quien olvidó su contraseña va a la caja
+// (`recuperacion: 'caja'`); sin `recuperacion`, sigue «Olvidé mi contraseña» con código.
 
 type Proposito = 'activar' | 'recuperar'
 type Paso =
   | { paso: 'celular'; noRegistrado: boolean }
   | { paso: 'contrasena' }
+  /** Spec 031: los dos pasos sin código por WhatsApp. */
+  | { paso: 'contrasenaCaja'; yaExiste: boolean }
+  | { paso: 'crearCuenta' }
   /** `pedidoEn` reinicia la cuenta regresiva de "Reenviar" con cada código pedido (o con cada espera que marque la API). */
   | { paso: 'codigo'; proposito: Proposito; enmascarado: string; reenviarEn: number; pedidoEn: number; estado: EstadoDelCodigo | null }
   | { paso: 'crear'; proposito: Proposito; verificacion: string }
-
-const mensajeDe = (e: unknown) => (e instanceof ErrorDeApi ? e.message : 'Algo salió mal. Reintenta.')
-const errorDeCampo = (e: unknown, campo: string) => (e instanceof ErrorDeApi ? e.error.campos?.find((c) => c.campo === campo)?.mensaje : undefined)
-
-function ErrorEnLinea({ id, children }: { id?: string; children: ReactNode }) {
-  return (
-    <Box id={id} role="alert" sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', color: 'error.main', fontWeight: 600, fontSize: 14 }}>
-      <ErrorIcon aria-hidden="true" sx={{ fontSize: 16, mt: '2px' }} />
-      {children}
-    </Box>
-  )
-}
-
-function Titulo({ children, apoyo }: { children: string; apoyo?: string }) {
-  return (
-    <Box sx={{ display: 'grid', gap: 2 }}>
-      <Typography variant="h1" sx={{ fontSize: 24 }}>{children}</Typography>
-      {apoyo && <Typography sx={{ color: 'text.secondary' }}>{apoyo}</Typography>}
-    </Box>
-  )
-}
-
-function CelularFijo({ celular, onCambiar }: { celular: string; onCambiar?: () => void }) {
-  return (
-    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, pl: 3, pr: 1, minHeight: 48 }}>
-      <span>
-        Celular <Box component="span" sx={{ fontFamily: fuentes.mono, fontWeight: 600 }}>{formatoCelular(celular)}</Box>
-      </span>
-      {onCambiar && <Button onClick={onCambiar}>Cambiar</Button>}
-    </Box>
-  )
-}
-
-function CampoContrasena({ valor, onCambio, error, etiqueta = 'Contraseña', autoComplete }: { valor: string; onCambio: (v: string) => void; error?: string; etiqueta?: string; autoComplete: string }) {
-  const [ver, setVer] = useState(false)
-  return (
-    <Campo
-      etiqueta={etiqueta}
-      type={ver ? 'text' : 'password'}
-      autoComplete={autoComplete}
-      autoFocus
-      value={valor}
-      onChange={(e) => onCambio(e.target.value)}
-      error={Boolean(error)}
-      helperText={error}
-      slotProps={{
-        input: {
-          endAdornment: (
-            <InputAdornment position="end">
-              <IconButton onClick={() => setVer((v) => !v)} aria-label={ver ? 'Ocultar la contraseña' : 'Mostrar la contraseña'} edge="end">
-                {ver ? <VisibilityOffIcon /> : <VisibilityIcon />}
-              </IconButton>
-            </InputAdornment>
-          ),
-        },
-      }}
-    />
-  )
-}
 
 /** Segundos que faltan para poder reenviar: `segundos` contados desde `desdeEl` (cuando se pidió el código o marcó la espera). */
 function useCuentaRegresiva(segundos: number, desdeEl: number) {
@@ -110,20 +51,14 @@ function useCuentaRegresiva(segundos: number, desdeEl: number) {
   return restante
 }
 
-export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'entrar' | 'recuperar'; celularInicial?: string }) {
+export function EntrarResidente() {
   const navegar = useNavigate()
   const clientes = useQueryClient()
   const vencida = Boolean((useLocation().state as { vencida?: boolean } | null)?.vencida)
-  const [celular, setCelular] = useState(() => celularInicial ?? celularRecordado())
-  const [paso, setPaso] = useState<Paso>(() =>
-    modo === 'recuperar' ? { paso: 'codigo', proposito: 'recuperar', enmascarado: '', reenviarEn: 60, pedidoEn: Date.now(), estado: null } : { paso: 'celular', noRegistrado: false })
+  const [celular, setCelular] = useState(celularRecordado)
+  const [paso, setPaso] = useState<Paso>({ paso: 'celular', noRegistrado: false })
   const [contrasena, setContrasena] = useState('')
-  // Spec 021: opt-in explícito al activar; llega desmarcada y no bloquea el botón.
-  const [aceptaAvisos, setAceptaAvisos] = useState(false)
-  // Spec 023 (R-2): aceptación expresa del aviso de privacidad al activar; sin ella no se crea la cuenta.
-  const [aceptaAviso, setAceptaAviso] = useState(false)
-  // Spec 025 (T-5, frame 15): igual con los términos y condiciones; sin ellos la API no crea la cuenta (400).
-  const [aceptaTerminos, setAceptaTerminos] = useState(false)
+  const [casillas, setCasillas] = useState(SIN_MARCAR)
   const [codigo, setCodigo] = useState('')
   const [errorCelular, setErrorCelular] = useState<string | null>(null)
 
@@ -137,7 +72,8 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
   const consultar = useMutation({
     mutationFn: (c: string) => acceso.celular(c),
     onSuccess: (r) => {
-      if (r.siguiente === 'contrasena') setPaso({ paso: 'contrasena' })
+      if (r.siguiente === 'contrasena') setPaso(r.recuperacion === 'caja' ? { paso: 'contrasenaCaja', yaExiste: false } : { paso: 'contrasena' })
+      else if (r.siguiente === 'crear') setPaso({ paso: 'crearCuenta' })
       else if (r.siguiente === 'codigo') setPaso({ paso: 'codigo', proposito: 'activar', enmascarado: r.celularEnmascarado ?? '', reenviarEn: r.reenviarEnSegundos ?? 60, pedidoEn: Date.now(), estado: null })
       else setPaso({ paso: 'celular', noRegistrado: true })
     },
@@ -160,7 +96,8 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
       setPaso((p) => (p.paso === 'codigo' ? { ...p, estado } : { paso: 'codigo', proposito, enmascarado: '', reenviarEn: 0, pedidoEn: Date.now(), estado }))
     },
   })
-  const entrar = useMutation({ mutationFn: () => acceso.entrar(celular, contrasena), onSuccess: alEntrar })
+  // `gcTime: 0`: la mutación retiene la contraseña en su función; fuera de la caché al salir de la pantalla.
+  const entrar = useMutation({ mutationFn: () => acceso.entrar(celular, contrasena), gcTime: 0, onSuccess: alEntrar })
   const verificar = useMutation({
     mutationFn: ({ proposito, c }: { proposito: Proposito; c: string }) => acceso.verificar(celular, proposito, c).then((r) => ({ ...r, proposito })),
     onSuccess: (r) => {
@@ -170,18 +107,10 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
     onError: (e) => setPaso((p) => (p.paso === 'codigo' ? { ...p, estado: estadoDelCodigo(e) } : p)),
   })
   const crear = useMutation({
-    mutationFn: (p: { proposito: Proposito; verificacion: string }) => acceso.crearContrasena(celular, p.proposito, p.verificacion, contrasena, aceptaAvisos),
+    mutationFn: (p: { proposito: Proposito; verificacion: string }) => acceso.crearContrasena(celular, p.proposito, p.verificacion, contrasena, casillas.whatsapp),
+    gcTime: 0,
     onSuccess: alEntrar,
   })
-
-  // "Cambiar contraseña" del Perfil: entra directo al código de recuperar.
-  const arranco = useRef(false)
-  const { mutate: pedir } = pedirCodigo
-  useEffect(() => {
-    if (modo !== 'recuperar' || arranco.current || !celular) return
-    arranco.current = true
-    pedir('recuperar')
-  }, [modo, celular, pedir])
 
   const volverACelular = () => {
     setContrasena('')
@@ -263,6 +192,7 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
               if (entrar.isError && !frenado) entrar.reset()
             }}
             autoComplete="current-password"
+            autoFocus
             error={entrar.isError ? (frenado ? undefined : `${mensajeDe(entrar.error)} Revísala o usa «Olvidé mi contraseña».`) : undefined}
           />
           {frenado && <Alerta tipo="error" titulo={mensajeDe(entrar.error)} />}
@@ -271,6 +201,24 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
             Olvidé mi contraseña
           </Button>
         </Box>
+      </MarcoEntrada>
+    )
+  }
+
+  if (paso.paso === 'contrasenaCaja') {
+    return <MarcoEntrada><PasoContrasenaCaja celular={celular} yaExiste={paso.yaExiste} onCambiar={volverACelular} onEntrar={alEntrar} /></MarcoEntrada>
+  }
+
+  if (paso.paso === 'crearCuenta') {
+    return (
+      <MarcoEntrada>
+        <CrearCuenta
+          celular={celular}
+          onCambiar={volverACelular}
+          onEntrar={alEntrar}
+          onYaExiste={() => setPaso({ paso: 'contrasenaCaja', yaExiste: true })}
+          onNoRegistrado={() => setPaso({ paso: 'celular', noRegistrado: true })}
+        />
       </MarcoEntrada>
     )
   }
@@ -299,7 +247,7 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
   const reglas = reglasDeContrasena(contrasena)
   const recuperar = paso.proposito === 'recuperar'
   const desactualizado = esDocumentoDesactualizado(crear.error)
-  const listo = reglas.largo && reglas.numero && (recuperar || (aceptaAviso && aceptaTerminos))
+  const listo = reglas.largo && reglas.numero && (recuperar || obligatoriasMarcadas(casillas))
   const errCrear = crear.isError && !desactualizado ? errorDeCampo(crear.error, 'contrasena') ?? mensajeDe(crear.error) : undefined
   return (
     <MarcoEntrada>
@@ -315,51 +263,11 @@ export function EntrarResidente({ modo = 'entrar', celularInicial }: { modo?: 'e
         <Titulo apoyo={recuperar ? undefined : 'Con ella entrarás la próxima vez. El código por WhatsApp solo se pide para activar o recuperar.'}>
           {recuperar ? 'Nueva contraseña' : 'Crea tu contraseña'}
         </Titulo>
-        <CampoContrasena valor={contrasena} onCambio={setContrasena} autoComplete="new-password" error={errCrear} />
-        <Box component="ul" aria-label="Reglas de la contraseña" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1, fontSize: 14 }}>
-          {([['largo', '8 caracteres o más'], ['numero', 'Al menos un número']] as const).map(([k, t]) => (
-            <Box component="li" key={k} sx={{ display: 'flex', gap: 1.5, alignItems: 'center', color: reglas[k] ? colores.ink : 'text.secondary' }}>
-              {reglas[k]
-                ? <CheckCircleIcon sx={{ fontSize: 18, color: '#1B5E34' }} aria-hidden="true" />
-                : <RadioButtonUncheckedIcon sx={{ fontSize: 18 }} aria-hidden="true" />}
-              {t}
-              <Box component="span" sx={soloLector}>{reglas[k] ? '(cumple)' : '(falta)'}</Box>
-            </Box>
-          ))}
-        </Box>
-        {!recuperar && (
-          // Spec 023 (maqueta 01): la casilla obligatoria primero, separada de la contraseña por una línea; la de WhatsApp (021) debajo.
-          <Box sx={{ display: 'grid', gap: 3, borderTop: 1, borderColor: 'hairline', pt: 4 }}>
-            <FormControlLabel
-              sx={{ m: 0, alignItems: 'flex-start', gap: 1 }}
-              control={<Checkbox checked={aceptaAviso} onChange={(e) => setAceptaAviso(e.target.checked)} sx={{ mt: -1 }} slotProps={{ input: { 'aria-describedby': 'ayuda-aviso' } }} />}
-              label={
-                <Box>
-                  <Box sx={{ fontWeight: 600 }}>He leído y acepto el <EnlaceAvisoPrivacidad /></Box>
-                  {/* Aviso simplificado (Q6): responsable, finalidad principal y la liga al integral (en la etiqueta). */}
-                  <Box id="ayuda-aviso" sx={{ fontSize: 13, color: 'text.secondary', borderLeft: 3, borderColor: 'hairline', pl: 2.5, py: 0.5, mt: 1.5 }}>
-                    InnovAccess usa tu nombre, celular y pagos para darte acceso al portal y mostrarte lo que debes.
-                  </Box>
-                </Box>
-              }
-            />
-            {/* Spec 025 (frame 15, D-9): la de los términos, obligatoria, después del aviso y antes de la opcional. */}
-            <CasillaDocumento id="ayuda-terminos" marcada={aceptaTerminos} onCambio={setAceptaTerminos} ayuda={AYUDA_TERMINOS}
-              etiqueta={<>Acepto los <EnlaceEnOtraPestana href={RUTA_TERMINOS}>términos y condiciones</EnlaceEnOtraPestana></>} />
-            <FormControlLabel
-              sx={{ m: 0, alignItems: 'flex-start', gap: 1 }}
-              control={<Checkbox checked={aceptaAvisos} onChange={(e) => setAceptaAvisos(e.target.checked)} sx={{ mt: -1 }} slotProps={{ input: { 'aria-describedby': 'ayuda-avisos' } }} />}
-              label={
-                <Box>
-                  <Box sx={{ fontWeight: 600 }}>Acepto recibir notificaciones vía WhatsApp</Box>
-                  <Box id="ayuda-avisos" sx={{ fontSize: 13, color: 'text.secondary' }}>Opcional. Te escribimos antes de que venza tu pago. Lo quitas cuando quieras en Perfil.</Box>
-                </Box>
-              }
-            />
-          </Box>
-        )}
+        <CampoContrasena valor={contrasena} onCambio={setContrasena} autoComplete="new-password" autoFocus error={errCrear} />
+        <ReglasDeContrasena contrasena={contrasena} />
+        {!recuperar && <CasillasDeLaCuenta valor={casillas} onCambio={setCasillas} />}
         {desactualizado ? (
-          <AvisoDesactualizado documento={crear.error instanceof ErrorDeApi && crear.error.error.codigo === 'TERMINOS_DESACTUALIZADOS' ? 'los términos y condiciones' : undefined} />
+          <DocumentoDesactualizado error={crear.error} />
         ) : (
           <Button type="submit" variant="contained" size="large" fullWidth loading={crear.isPending} disabled={!listo}>
             {recuperar ? 'Guardar contraseña y entrar' : 'Crear contraseña y entrar'}

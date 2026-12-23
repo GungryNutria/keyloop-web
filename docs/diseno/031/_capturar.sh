@@ -1,0 +1,50 @@
+#!/bin/sh
+# Generado por _generar.py. Toma los .png con Edge headless. Uso: sh _capturar.sh (desde esta carpeta).
+EDGE="/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+DIR=$(cd "$(dirname "$0")" && pwd -W)
+cap() { "$EDGE" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 --window-size="$2" --screenshot="$DIR/$1.png" "file:///$DIR/$1.html" >/dev/null 2>&1; }
+cap 01-entrar-celular-360 360,740
+cap 01-entrar-celular-1366 1366,768
+cap 02-entrar-contrasena-360 360,740
+cap 02-entrar-contrasena-1366 1366,768
+cap 03-contrasena-incorrecta-360 360,740
+cap 03-contrasena-incorrecta-1366 1366,768
+cap 04-contrasena-limite-360 360,800
+cap 04-contrasena-limite-1366 1366,820
+cap 05-no-registrado-360 360,780
+cap 05-no-registrado-1366 1366,768
+cap 06-crear-vacia-360 360,1050
+cap 06-crear-vacia-1366 1366,1010
+cap 07-crear-lista-360 360,1030
+cap 07-crear-lista-1366 1366,990
+cap 08-crear-no-coinciden-360 360,1050
+cap 08-crear-no-coinciden-1366 1366,1010
+cap 09-crear-ya-existe-360 360,800
+cap 09-crear-ya-existe-1366 1366,820
+cap 10-crear-limite-360 360,1080
+cap 10-crear-limite-1366 1366,1050
+cap 11-previsto-terminos-360 360,1130
+cap 11-previsto-terminos-1366 1366,1090
+cap 12-perfil-contrasena-360 360,950
+cap 12-perfil-contrasena-1366 1366,840
+cap 13-perfil-actual-incorrecta-360 360,960
+cap 13-perfil-actual-incorrecta-1366 1366,860
+cap 14-perfil-limite-360 360,980
+cap 14-perfil-limite-1366 1366,905
+cap 15-perfil-guardada-360 360,770
+cap 15-perfil-guardada-1366 1366,768
+cap 16-perfil-eliminar-360 360,770
+cap 16-perfil-eliminar-1366 1366,768
+cap 17-ficha-activado-360 360,960
+cap 17-ficha-activado-1366 1366,768
+cap 18-ficha-sin-activar-360 360,930
+cap 18-ficha-sin-activar-1366 1366,768
+cap 19-ficha-restablecer-360 360,740
+cap 19-ficha-restablecer-1366 1366,768
+cap 20-ficha-restablecer-listo-360 360,740
+cap 20-ficha-restablecer-listo-1366 1366,768
+cap 21-ficha-restablecer-error-360 360,740
+cap 21-ficha-restablecer-error-1366 1366,768
+cap 22-ficha-restablecida-360 360,970
+cap 22-ficha-restablecida-1366 1366,768
+cap 00-resumen 1800,2330

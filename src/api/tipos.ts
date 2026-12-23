@@ -532,6 +532,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titulares/{id}/portal/restablecer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TitularesController_restablecerPortal_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titulares/{id}/baja": {
         parameters: {
             query?: never;
@@ -1060,6 +1076,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/residente/acceso/crear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccesoResidenteController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/residente/sesion": {
         parameters: {
             query?: never;
@@ -1262,6 +1294,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ResidenteController_completarVehiculo_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/cuenta/contrasena": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ResidenteController_cambiarContrasena_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1668,7 +1716,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/promos/mes_regalo": {
+    "/api/v1/promos/{tipo}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1676,7 +1724,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["PromosController_guardarMesRegalo_v1"];
+        put: operations["PromosController_guardar_v1"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1909,6 +1957,7 @@ export interface components {
             inicializacionCasas?: components["schemas"]["InicializacionCasasDto"];
             periodoEnCurso: string;
             corteDelPeriodo: string;
+            portaTagGratis: boolean;
             recordatoriosActivos: boolean;
             recordatoriosHora: number;
             avisoVenceDias: number;
@@ -2161,6 +2210,9 @@ export interface components {
             /** @enum {string|null} */
             origen: "caja" | "portal" | null;
         };
+        PortalVistaDto: {
+            activadoEn: string | null;
+        };
         TitularFichaDto: {
             id: string;
             /** @enum {string} */
@@ -2191,6 +2243,7 @@ export interface components {
             avisosWhatsapp: components["schemas"]["AvisosWhatsappVistaDto"];
             accesoPadresSuspendido: boolean;
             casa?: components["schemas"]["CasaVistaDto"];
+            portal?: components["schemas"]["PortalVistaDto"];
         };
         TitularSinTelefonoDto: {
             id: string;
@@ -2396,6 +2449,7 @@ export interface components {
             nuevoTag?: number;
             reposicion?: components["schemas"]["ReposicionDto"][];
             portaTag?: number;
+            portaTagNuevo?: number;
         };
         DescuentoTagDto: {
             /** Format: uuid */
@@ -2440,6 +2494,7 @@ export interface components {
             mesesCubiertos: number | null;
             mesesCobrados: number | null;
             mesesRegalo: number;
+            cantidadRegalo: number;
             vigenteHasta: string | null;
             cantidad: number;
             precioUnitarioCentavos: number;
@@ -2486,6 +2541,7 @@ export interface components {
             ivaBp: number;
             ivaCentavos: number;
             totalCentavos: number;
+            portaTagGratis?: boolean;
         };
         CrearTicketDto: {
             /** Format: uuid */
@@ -2537,6 +2593,7 @@ export interface components {
             ivaBp: number;
             ivaCentavos: number;
             totalCentavos: number;
+            portaTagGratis?: boolean;
             id: string;
             folio: number;
             estado: string;
@@ -2591,6 +2648,7 @@ export interface components {
             ivaBp: number;
             ivaCentavos: number;
             totalCentavos: number;
+            portaTagGratis?: boolean;
             id: string;
             folio: number | null;
             estado: string;
@@ -2956,7 +3014,9 @@ export interface components {
         };
         SiguientePasoDto: {
             /** @enum {string} */
-            siguiente: "contrasena" | "codigo" | "no_registrado";
+            recuperacion?: "caja";
+            /** @enum {string} */
+            siguiente: "contrasena" | "codigo" | "no_registrado" | "crear";
             celularEnmascarado?: string;
             reenviarEnSegundos?: number;
             venceEnSegundos?: number;
@@ -3023,6 +3083,13 @@ export interface components {
             titularActivoId: string | null;
             avisoPrivacidad: components["schemas"]["EstadoAvisoPrivacidadDto"];
             terminos: components["schemas"]["EstadoTerminosDto"];
+        };
+        CrearCuentaDto: {
+            celular: string;
+            contrasena: string;
+            aceptaAvisos?: boolean;
+            avisoPrivacidad?: components["schemas"]["AvisoPrivacidadDto"];
+            terminos?: components["schemas"]["TerminosCondicionesDto"];
         };
         EntrarResidenteDto: {
             celular: string;
@@ -3138,6 +3205,10 @@ export interface components {
         CompletarVehiculoResidenteDto: {
             marcaModelo?: string;
             placas?: string;
+        };
+        CambiarContrasenaResidenteDto: {
+            actual: string;
+            nueva: string;
         };
         EliminarCuentaDto: {
             contrasena: string;
@@ -3883,11 +3954,12 @@ export interface components {
         };
         PromoDto: {
             /** @enum {string} */
-            tipo: "mes_regalo";
+            tipo: "mes_regalo" | "porta_tag_gratis";
             activa: boolean;
             inicio: string | null;
             fin: string | null;
             aplicaHoy: boolean;
+            regaladosMes?: number;
         };
         PromosDto: {
             hoy: string;
@@ -4965,6 +5037,27 @@ export interface operations {
             };
         };
     };
+    TitularesController_restablecerPortal_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
     TitularesController_baja_v1: {
         parameters: {
             query?: never;
@@ -5789,6 +5882,29 @@ export interface operations {
             };
         };
     };
+    AccesoResidenteController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearCuentaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SesionResidenteDto"];
+                };
+            };
+        };
+    };
     AccesoResidenteController_entrar_v1: {
         parameters: {
             query?: never;
@@ -6101,6 +6217,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VehiculoResidenteDto"];
                 };
+            };
+        };
+    };
+    ResidenteController_cambiarContrasena_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarContrasenaResidenteDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -6682,11 +6819,13 @@ export interface operations {
             };
         };
     };
-    PromosController_guardarMesRegalo_v1: {
+    PromosController_guardar_v1: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                tipo: "mes_regalo" | "porta_tag_gratis";
+            };
             cookie?: never;
         };
         requestBody: {

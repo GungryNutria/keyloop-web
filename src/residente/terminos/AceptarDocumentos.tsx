@@ -9,6 +9,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { ErrorDeApi } from '../../api/errores'
 import { useBajoMd } from '../../lib/medidas'
 import { acceso, claves, type Yo } from '../api'
+import { esDocumentoDesactualizado } from '../aviso-privacidad/AvisoDesactualizado'
 import { EnlaceEnOtraPestana } from '../aviso-privacidad/EnlaceAvisoPrivacidad'
 import { AVISO_VIGENTE } from '../aviso-privacidad/versiones'
 import { useSalir } from '../Perfil'
@@ -21,10 +22,6 @@ import { TERMINOS_CONDICIONES_VIGENTES, VERSIONES_TERMINOS } from './versiones'
 // privacidad, spec 023, y los términos y condiciones). Por documento, su versión, «Qué cambió» o «Qué incluyen» y la liga al texto
 // completo en otra pestaña; a la derecha una casilla por documento y «Continuar», que se habilita con todas. Dos POST idempotentes (la API
 // no tiene uno combinado, desviación aceptada de la T-5): primero el aviso, como el orden de sus compuertas. Sin navegación.
-
-/** 409 de una versión que la API ya no publica: aceptar otra vez da lo mismo, hay que recargar. */
-export const esDocumentoDesactualizado = (e: unknown) =>
-  e instanceof ErrorDeApi && e.estado === 409 && (e.error.codigo === 'AVISO_DESACTUALIZADO' || e.error.codigo === 'TERMINOS_DESACTUALIZADOS')
 
 /** La versión anterior de los términos, si la hay: su «Qué cambió» (si no, son nuevos: «Qué incluyen»). */
 const ANTERIOR = VERSIONES_TERMINOS.at(-2)
@@ -44,7 +41,7 @@ export function CasillaDocumento({ id, marcada, onCambio, etiqueta, ayuda, desha
   return (
     <FormControlLabel
       sx={{ m: 0, alignItems: 'flex-start', gap: 1 }}
-      control={<Checkbox checked={marcada} disabled={deshabilitada} onChange={(e) => onCambio(e.target.checked)} sx={{ mt: -1 }} slotProps={{ input: { 'aria-describedby': id } }} />}
+      control={<Checkbox checked={marcada} disabled={deshabilitada} onChange={(e) => onCambio(e.target.checked)} sx={{ mt: '-11px', minWidth: 44, minHeight: 44 }} slotProps={{ input: { 'aria-describedby': id } }} />}
       label={
         <Box>
           <Box sx={{ fontWeight: 600 }}>{etiqueta}</Box>

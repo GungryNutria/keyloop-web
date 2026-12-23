@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../api/errores'
 import {
-  avisoDePago, celularOculto, cuentaRegresiva, estadoDelCodigo, fechaCorta, formatoCelular, fraseDelTag, mesesDelConcepto, normalizarCelular, numeroDeTag, primerNombre, reglasDeContrasena, textoDeAvisos,
+  avisoDePago, celularOculto, cuentaRegresiva, estadoDelCodigo, fechaCorta, formatoCelular, fraseDelTag, limiteDeIntentos, mesesDelConcepto, normalizarCelular, numeroDeTag, primerNombre, reglasDeContrasena, textoDeAvisos,
   type ConceptoAdeudo,
 } from './textos'
 
@@ -106,6 +106,19 @@ describe('estados de la pantalla del código', () => {
   })
   it('un error que no es de la API', () => {
     expect(estadoDelCodigo(new Error('x')).tipo).toBe('error')
+  })
+})
+
+describe('límite de intentos con contraseña (spec 031)', () => {
+  const limite = (detalles?: Record<string, unknown>) => new ErrorDeApi(429, { codigo: 'DEMASIADOS_INTENTOS', mensaje: 'Espera o recupera tu contraseña.', detalles })
+  it('dice la hora, o que espere si la API no la da; nunca el mensaje de la API', () => {
+    const ahora = new Date(2026, 11, 23, 18, 25, 0)
+    expect(limiteDeIntentos(limite({ reintentarEnSegundos: 900 }), ahora)).toEqual({ hasta: ahora.getTime() + 900_000, texto: 'Podrás intentar de nuevo a las 18:40.' })
+    expect(limiteDeIntentos(limite(), ahora)).toEqual({ hasta: null, texto: 'Espera unos minutos y vuelve a intentar.' })
+  })
+  it('otro error no es el límite', () => {
+    expect(limiteDeIntentos(new ErrorDeApi(401, { codigo: 'CONTRASENA_INCORRECTA', mensaje: 'x' }))).toBeNull()
+    expect(limiteDeIntentos(new Error('x'))).toBeNull()
   })
 })
 

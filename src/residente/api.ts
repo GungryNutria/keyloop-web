@@ -25,8 +25,8 @@ export const ACEPTAR_TERMINOS = 'residente-aceptar-terminos'
 /** 409 de las compuertas de la API (`ResidenteGuard`) → evento que atiende `RaizResidente`. */
 const COMPUERTAS: Record<string, string> = { ELEGIR_TITULAR, ACEPTAR_AVISO, ACEPTAR_TERMINOS }
 
-/** Las de entrada responden 401 por contraseña incorrecta; `/yo` lo atiende el guardián de rutas. Ninguna es "sesión vencida". */
-const SIN_AVISO_401 = /\/residente\/(acceso\/|sesion$|yo$|cuenta\/eliminar$)/
+/** Las que comprueban una contraseña responden 401 si no es correcta; `/yo` lo atiende el guardián de rutas. Ninguna es "sesión vencida". */
+const SIN_AVISO_401 = /\/residente\/(acceso\/|sesion$|yo$|cuenta\/(eliminar|contrasena)$)/
 
 const avisos: Middleware = {
   async onResponse({ request, response }) {
@@ -92,6 +92,12 @@ export function titularActivo(yo: Yo) {
   return yo.titulares.find((t) => t.id === yo.titularActivoId) ?? null
 }
 
+/** Los documentos que acepta quien crea su cuenta, con la versión que se le mostró (aviso: spec 023, R-2; términos: spec 025, T-5). */
+const documentosAceptados = () => ({
+  avisoPrivacidad: { version: AVISO_VIGENTE.version, sha256: AVISO_VIGENTE.sha256 },
+  terminos: { version: TERMINOS_CONDICIONES_VIGENTES.version, sha256: TERMINOS_CONDICIONES_VIGENTES.sha256 },
+})
+
 export const acceso = {
   celular: (celular: string) => exigir(apiR.POST('/api/v1/residente/acceso/celular', { body: { celular } })),
   codigo: (celular: string, proposito: 'activar' | 'recuperar') => exigir(apiR.POST('/api/v1/residente/acceso/codigo', { body: { celular, proposito } })),
@@ -106,12 +112,21 @@ export const acceso = {
     const body: components['schemas']['CrearContrasenaDto'] = {
       celular, proposito, verificacion, contrasena,
       ...(aceptaAvisos && activar ? { aceptaAvisos: true } : {}),
-      ...(activar ? {
-        avisoPrivacidad: { version: AVISO_VIGENTE.version, sha256: AVISO_VIGENTE.sha256 },
-        terminos: { version: TERMINOS_CONDICIONES_VIGENTES.version, sha256: TERMINOS_CONDICIONES_VIGENTES.sha256 },
-      } : {}),
+      ...(activar ? documentosAceptados() : {}),
     }
     return exigir(apiR.POST('/api/v1/residente/acceso/contrasena', { body }))
+  },
+  /** Spec 031: la primera vez sin código (`siguiente: 'crear'`). «Repite la contraseña» se compara en la pantalla; aquí va una. */
+  crearCuenta: (celular: string, contrasena: string, aceptaAvisos: boolean) =>
+    exigir(apiR.POST('/api/v1/residente/acceso/crear', { body: { celular, contrasena, ...(aceptaAvisos ? { aceptaAvisos: true } : {}), ...documentosAceptados() } })),
+  /** Spec 031: con la contraseña actual, en todos los modos. Un 401 que no sea por ella sí es la sesión vencida. */
+  cambiarContrasena: async (actual: string, nueva: string): Promise<void> => {
+    try {
+      await exigir(apiR.POST('/api/v1/residente/cuenta/contrasena', { body: { actual, nueva } }))
+    } catch (e) {
+      if (e instanceof ErrorDeApi && e.estado === 401 && e.error.codigo !== 'CONTRASENA_INCORRECTA') eventosResidente.dispatchEvent(new Event(SESION_VENCIDA))
+      throw e
+    }
   },
   entrar: (celular: string, contrasena: string) => exigir(apiR.POST('/api/v1/residente/sesion', { body: { celular, contrasena } })),
   salir: () => exigir(apiR.DELETE('/api/v1/residente/sesion')),

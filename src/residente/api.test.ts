@@ -54,6 +54,11 @@ describe('cliente del residente: eventos de sesión', () => {
     expect(await eventosDe(() => c.POST('/api/v1/residente/cuenta/eliminar', { body: { contrasena: 'x' } }))).toEqual([])
   })
 
+  it('401 al cambiar la contraseña con la actual incorrecta no es sesión vencida (spec 031, AC-17)', async () => {
+    const c = cliente(respuesta(401, { codigo: 'CONTRASENA_INCORRECTA', mensaje: 'x' }))
+    expect(await eventosDe(() => c.POST('/api/v1/residente/cuenta/contrasena', { body: { actual: 'x', nueva: 'y' } }))).toEqual([])
+  })
+
   it('401 en las rutas de entrada (acceso/*) no avisa', async () => {
     const c = cliente(respuesta(401, NO_AUTENTICADO))
     expect(await eventosDe(() => c.POST('/api/v1/residente/acceso/celular', { body: { celular: '5512345678' } }))).toEqual([])

@@ -6,6 +6,7 @@ import { Cargando } from '../componentes/Estados'
 import { ACEPTAR_AVISO, ACEPTAR_TERMINOS, claves, ELEGIR_TITULAR, eventosResidente, haySesionAbierta, SESION_VENCIDA, useYo, type Yo } from './api'
 import { AceptarAviso } from './aviso-privacidad/AceptarAviso'
 import { PaginaAvisoPrivacidad } from './aviso-privacidad/PaginaAvisoPrivacidad'
+import { CambiarContrasena } from './CambiarContrasena'
 import { ElegirTitular } from './ElegirTitular'
 import { EntrarResidente } from './entrada/Entrar'
 import { DetalleTag } from './inicio/DetalleTag'
@@ -97,11 +98,6 @@ function Entrada() {
   return <EntrarResidente />
 }
 
-/** "Cambiar contraseña" del Perfil: el flujo de recuperar con el celular de la sesión. */
-function Recuperar() {
-  return <ConSesion requiereTitular={false}>{(yo) => <EntrarResidente modo="recuperar" celularInicial={yo.celular} />}</ConSesion>
-}
-
 export const rutasResidente: RouteObject = {
   path: RUTA_BASE,
   element: <RaizResidente />,
@@ -116,7 +112,8 @@ export const rutasResidente: RouteObject = {
       path: 'aviso-privacidad/aceptar',
       element: <ConSesion requiereTitular={false} requiereAviso={false}>{(yo) => (yo.terminos.aceptado ? <AceptarAviso yo={yo} /> : <AceptarDocumentos yo={yo} />)}</ConSesion>,
     },
-    { path: 'recuperar', element: <Recuperar /> },
+    // Spec 031: con sesión, la contraseña se cambia en el Perfil con la actual; se conserva la ruta por las ligas guardadas.
+    { path: 'recuperar', element: <ConSesion requiereTitular={false}>{() => <Navigate to={`${RUTA_BASE}/perfil/contrasena`} replace />}</ConSesion> },
     { path: 'elegir', element: <ConSesion requiereTitular={false}>{(yo) => <ElegirTitular yo={yo} />}</ConSesion> },
     {
       element: <ConSesion requiereTitular>{(yo) => <ShellResidente yo={yo} />}</ConSesion>,
@@ -127,6 +124,7 @@ export const rutasResidente: RouteObject = {
         { path: 'vehiculos', element: <Vehiculos /> },
         { path: 'perfil', element: <Perfil /> },
         { path: 'perfil/tenencia', element: <Tenencia /> },
+        { path: 'perfil/contrasena', element: <CambiarContrasena /> },
         // Spec 020 F2: Pagar y el regreso de Openpay (`redirect_url`). Una sesión vencida al volver pasa por Entrar y no regresa aquí.
         { path: 'pagar', element: <Pagar /> },
         { path: 'pagos/:id', element: <RegresoDelPago /> },
