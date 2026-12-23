@@ -47,6 +47,8 @@ const AYUDA_NUMERO = 'Escribe el número del TAG nuevo para confirmar'
 // Spec 034 (R1): el método no viene elegido. Lo dice junto a los botones del método y junto a Confirmar.
 const FALTA_METODO = 'Falta elegir el método de pago.'
 const AYUDA_METODO = 'Elige el método de pago para confirmar'
+// Un segundo Enter antes de este tiempo es el mismo impulso que el que eligió el método: no confirma.
+const MISMO_IMPULSO_MS = 500
 const METODO: Record<MetodoPago, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }
 
 interface Fila {
@@ -286,12 +288,14 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
 
   const metodos = config.data?.metodosPago.activos ?? []
   // Spec 034 (R1): sin preselección; solo si la privada acepta un único método, ese queda elegido.
-  const metodo: MetodoPago | null = metodoElegido && metodos.includes(metodoElegido) ? metodoElegido : metodos.length === 1 ? metodos[0]! : null
+  // Si el que eligió la cajera se desactiva a medio cobro, tiene que elegir otra vez: nunca se cambia por otro sin que lo pida.
+  const metodo: MetodoPago | null = metodoElegido ? (metodos.includes(metodoElegido) ? metodoElegido : null) : metodos.length === 1 ? metodos[0]! : null
   // La vista previa exige un método. En la API el total es el mismo con cualquiera de los de la caja (solo `en_linea` cambia la
   // anualidad y la caja no lo ofrece), así que antes de elegir se calcula con el de omisión. Al elegir otro se recalcula, y
   // Confirmar espera ese total.
   const metodoDeCalculo: MetodoPago = metodo ?? config.data?.metodosPago.porOmision ?? 'efectivo'
   const grupoMetodo = useRef<HTMLDivElement>(null)
+  const ultimoEnterDelMetodo = useRef(-Infinity)
 
   // Los números que se escriben en el ticket: cada TAG nuevo y el que repone a cada TAG (FX-4 paso 3, FX-5).
   const entradas = [
@@ -326,7 +330,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     return (
       <Campo etiqueta={etiqueta} id={`numero-${entrada.id}`} autoFocus
         value={entrada.numero} slotProps={{ htmlInput: { inputMode: 'numeric' } }} error={!!errorNumero} helperText={errorNumero ?? undefined}
-        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); intentarConfirmar() } }}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) intentarConfirmar() } }}
         onChange={(e) => onNumero(e.target.value.replace(/\D/g, '').slice(0, 8))} />
     )
   }
@@ -491,6 +495,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   }
   const cancelar = () => navegar(titularId ? `/titular/${titularId}` : '/')
 
+  // Un Enter que se deja oprimido no cuenta: tras un 409 confirmaría el total nuevo sin que se lea.
   // Enter confirma y Esc cancela, salvo que el foco esté en un campo o un botón que ya hace lo suyo.
   const teclas = useRef({ intentarConfirmar, cancelar })
   useEffect(() => { teclas.current = { intentarConfirmar, cancelar } })
@@ -498,7 +503,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     const alTeclear = (e: KeyboardEvent) => {
       const destino = e.target as HTMLElement
       if (e.defaultPrevented || document.querySelector('[role="dialog"], [role="listbox"]')) return
-      if (e.key === 'Enter' && !destino.closest('input, textarea, select, button, a, [role=combobox]')) { e.preventDefault(); teclas.current.intentarConfirmar() }
+      if (e.key === 'Enter' && !destino.closest('input, textarea, select, button, a, [role=combobox]')) { e.preventDefault(); if (!e.repeat) teclas.current.intentarConfirmar() }
       else if (e.key === 'Escape' && !destino.closest('input, textarea, select')) { e.preventDefault(); teclas.current.cancelar() }
     }
     window.addEventListener('keydown', alTeclear)
@@ -522,12 +527,13 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     if (casa && meses > 0) setAnuncio(`Cuota de la casa: ${meses} ${meses === 1 ? 'mes' : 'meses'}, ${formatoMoneda(meses * casa.precioUnitarioCentavos)}`)
   }
   useAtajo('cobro-anualidad', () => setFilas((fs) => fs.map((f) => ({ ...f, esquema: todasAnuales || !f.anualidad ? f.original : 'anual' }))))
-  // Alt M sin método elige el primero; después pasa al siguiente. El foco no está en los botones: se anuncia cuál quedó.
+  // Alt M sin método elige el primero; después pasa al siguiente. Si el foco estaba en un botón del método pasa al grupo: ahí, Enter
+  // regresaría al método de ese botón en lugar de confirmar el que se ve elegido.
   useAtajo('cobro-metodo', () => {
-    if (metodos.length < 2) return
+    if (metodos.length === 0 || (metodos.length === 1 && metodo)) return
     const siguiente = metodos[metodo ? (metodos.indexOf(metodo) + 1) % metodos.length : 0]!
     setMetodoElegido(siguiente)
-    setAnuncio(`Método de pago: ${METODO[siguiente]}`)
+    if (grupoMetodo.current?.contains(document.activeElement)) grupoMetodo.current.focus()
   })
   // Spec 006: Alt S abre "Agregar descuento" (o "Editar descuento" si ya hay uno).
   const [dialogoDescuento, setDialogoDescuento] = useState(false)
@@ -577,7 +583,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     <>
     <Box ref={contenedor} tabIndex={-1} sx={{ outline: 'none', display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 360px', lg: 'minmax(0, 1fr) 420px' }, gap: 4, alignItems: 'start' }}>
       <Box sx={{ minWidth: 0 }}>
-        <Box id="anuncio-meses" role="status" aria-live="polite" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>{anuncio || (vista && !metodo ? FALTA_METODO : '')}</Box>
+        <Box id="anuncio-meses" role="status" aria-live="polite" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>{anuncio}</Box>
+        {/* Región propia: ni los meses tapan lo que falta ni queda dicho un método anterior. */}
+        <Box id="anuncio-metodo" role="status" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
+          {metodo ? (metodoElegido ? `Método de pago: ${METODO[metodo]}` : '') : vista ? FALTA_METODO : ''}
+        </Box>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
           <Box>
             <Ruta tramos={alta?.titular ? [{ etiqueta: 'Caja', a: '/' }, { etiqueta: 'Alta de titular', a: '/alta', estado: { restaurar: alta.borrador } }, { etiqueta: 'Cobro' }] : [{ etiqueta: 'Caja', a: '/' }, { etiqueta: nombre, a: `/titular/${titularId}` }, { etiqueta: operacion }]} />
@@ -779,11 +789,15 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             <ToggleButtonGroup ref={grupoMetodo} tabIndex={-1} exclusive size="small" color="primary" fullWidth={bajoMd} value={metodo} aria-labelledby="metodo-etiqueta" aria-describedby={metodo ? undefined : 'metodo-falta'}
               onChange={(_, v: MetodoPago | null) => v && setMetodoElegido(v)}
               // Enter sobre el método ya elegido confirma, como en el resto de la pantalla (el foco se queda ahí al elegir). Si se deja
-              // oprimido no cuenta: elegir y confirmar son dos teclazos.
+              // oprimido, o se repite de inmediato, no cuenta: elegir y confirmar son dos decisiones.
               onKeyDown={(e) => {
-                if (e.key !== 'Enter' || !(e.target as HTMLElement).closest('[aria-pressed=true]')) return
+                const boton = e.key === 'Enter' && (e.target as HTMLElement).closest('[aria-pressed]')
+                if (!boton) return
+                const seguido = e.repeat || e.timeStamp - ultimoEnterDelMetodo.current < MISMO_IMPULSO_MS
+                ultimoEnterDelMetodo.current = e.timeStamp
+                if (boton.getAttribute('aria-pressed') !== 'true') return
                 e.preventDefault()
-                if (!e.repeat) intentarConfirmar()
+                if (!seguido) intentarConfirmar()
               }}
               sx={{ scrollMarginBottom: '200px' }}>
               {metodos.map((m) => <ToggleButton key={m} value={m} sx={{ textTransform: 'none', whiteSpace: 'nowrap', height: { xs: 44, md: 36 }, px: { xs: 2, md: 4 }, ...(bajoMd ? { width: 'auto', flex: '1 1 auto' } : {}) }}>{METODO[m]}</ToggleButton>)}

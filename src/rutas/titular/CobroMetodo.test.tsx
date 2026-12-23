@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -66,10 +66,12 @@ function Guardado() {
   return <button onClick={() => navegar('/titular/maria/cobrar')}>Otro cobro</button>
 }
 
+let clientes: QueryClient
 function montar(alta = false) {
+  clientes = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const state = alta ? { alta: { nombre: 'Rosa Ficticia', titular: { tipo: 'proveedor', nombre: 'Rosa Ficticia' }, tags: [{ numero: '10000881' }] } } : null
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={clientes}>
       <ThemeProvider theme={tema}>
         <AvisosProvider>
           <DatosSinGuardarProvider>
@@ -98,6 +100,9 @@ const metodo = (nombre: string) => screen.getByRole('button', { name: nombre })
 const grupo = () => screen.getByRole('group', { name: 'Método (Alt M)' })
 const elegidos = () => within(grupo()).queryAllByRole('button', { pressed: true }).map((b) => b.textContent)
 const descripcion = (e: HTMLElement) => document.getElementById(e.getAttribute('aria-describedby') ?? '')?.textContent
+const anuncio = () => document.getElementById('anuncio-metodo')!.textContent
+/** Más de lo que dura un mismo impulso (500 ms). */
+const pausa = () => act(() => new Promise((r) => setTimeout(r, 600)))
 const AYUDA = 'Elige el método de pago para confirmar'
 
 describe('caja: el método de pago no viene elegido (spec 034, R1)', () => {
@@ -112,7 +117,7 @@ describe('caja: el método de pago no viene elegido (spec 034, R1)', () => {
       expect(within(talon()).queryByText(/sin factura/)).toBeNull()
       expect(descripcion(grupo())).toBe('Falta elegir el método de pago.')
       expect(descripcion(confirmar())).toBe('Falta elegir el método de pago.')
-      expect(document.getElementById('anuncio-meses')!.textContent).toBe('Falta elegir el método de pago.')
+      expect(document.getElementById('anuncio-metodo')!.textContent).toBe('Falta elegir el método de pago.')
       await u.click(metodo('Transferencia'))
       await waitFor(() => expect(confirmar().disabled).toBe(false))
       expect(within(talon()).queryByText(AYUDA)).toBeNull()
@@ -134,12 +139,14 @@ describe('caja: el método de pago no viene elegido (spec 034, R1)', () => {
     expect(api.tickets).toHaveLength(0)
   })
 
-  it('con el foco en el método: el primer Enter lo elige y el segundo confirma', async () => {
+  it('con el foco en el método: el primer Enter lo elige, otro de inmediato no cobra y el siguiente confirma', async () => {
     const u = montar()
     await screen.findByRole('region', { name: 'Vista previa del cobro' })
     await conTotal('$90.00')
     metodo('Efectivo').focus()
     await u.keyboard('{Enter}')
+    await u.keyboard('{Enter}')
+    await pausa()
     expect(elegidos()).toEqual(['Efectivo'])
     expect(api.tickets).toHaveLength(0)
     await u.keyboard('{Enter}')
@@ -154,8 +161,69 @@ describe('caja: el método de pago no viene elegido (spec 034, R1)', () => {
     for (const m of ['Efectivo', 'Tarjeta', 'Transferencia', 'Efectivo']) {
       act(() => api.atajos['cobro-metodo']!())
       expect(elegidos()).toEqual([m])
-      expect(document.getElementById('anuncio-meses')!.textContent).toBe(`Método de pago: ${m}`)
+      expect(document.getElementById('anuncio-metodo')!.textContent).toBe(`Método de pago: ${m}`)
     }
+  })
+
+  it('clic en Tarjeta, Alt M y Enter: cobra con Transferencia, la que se ve elegida', async () => {
+    const u = montar()
+    await screen.findByRole('region', { name: 'Vista previa del cobro' })
+    await conTotal('$90.00')
+    await u.click(metodo('Tarjeta'))
+    act(() => api.atajos['cobro-metodo']!())
+    expect(elegidos()).toEqual(['Transferencia'])
+    expect(document.activeElement).toBe(grupo())
+    await waitFor(() => expect(confirmar().disabled).toBe(false))
+    await u.keyboard('{Enter}')
+    await screen.findByText('Otro cobro')
+    expect(api.tickets).toMatchObject([{ metodo: 'transferencia' }])
+  })
+
+  it('si el método elegido se desactiva y queda uno solo, no cambia a ese: hay que elegir otra vez', async () => {
+    const u = montar()
+    await screen.findByRole('region', { name: 'Vista previa del cobro' })
+    await conTotal('$90.00')
+    await u.click(metodo('Tarjeta'))
+    await waitFor(() => expect(confirmar().disabled).toBe(false))
+    Object.assign(api, { activos: ['efectivo'], porOmision: 'efectivo' })
+    await act(() => clientes.invalidateQueries({ queryKey: ['configuracion'] }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Tarjeta' })).toBeNull())
+    await conTotal('$90.00')
+    expect(elegidos()).toEqual([])
+    expect(confirmar().disabled).toBe(true)
+    expect(anuncio()).toBe('Falta elegir el método de pago.')
+    await u.click(document.body)
+    await u.keyboard('{Enter}')
+    expect(api.tickets).toHaveLength(0)
+    act(() => api.atajos['cobro-metodo']!())
+    expect(elegidos()).toEqual(['Efectivo'])
+  })
+
+  it('un Enter sostenido no confirma; uno suelto sí', async () => {
+    const u = montar()
+    await screen.findByRole('region', { name: 'Vista previa del cobro' })
+    await conTotal('$90.00')
+    act(() => api.atajos['cobro-metodo']!())
+    await waitFor(() => expect(confirmar().disabled).toBe(false))
+    fireEvent.keyDown(document.body, { key: 'Enter', repeat: true })
+    await pausa()
+    expect(api.tickets).toHaveLength(0)
+    await u.keyboard('{Enter}')
+    await screen.findByText('Otro cobro')
+    expect(api.tickets).toHaveLength(1)
+  })
+
+  it('cambiar los meses no tapa que falta el método, y elegir con clic no deja dicho el anterior', async () => {
+    const u = montar()
+    await screen.findByRole('region', { name: 'Vista previa del cobro' })
+    await conTotal('$90.00')
+    await u.click(screen.getByRole('button', { name: /^Un mes más/ }))
+    expect(document.getElementById('anuncio-meses')!.textContent).toMatch(/^2 meses/)
+    expect(anuncio()).toBe('Falta elegir el método de pago.')
+    act(() => api.atajos['cobro-metodo']!())
+    expect(anuncio()).toBe('Método de pago: Efectivo')
+    await u.click(metodo('Tarjeta'))
+    expect(anuncio()).toBe('Método de pago: Tarjeta')
   })
 
   it('con un solo método en la privada, ese queda elegido y se confirma directo', async () => {
