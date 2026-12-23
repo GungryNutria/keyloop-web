@@ -13,7 +13,7 @@ import { exigir } from '../../sesion/sesion'
 import { mensajeDe, type Usuario } from './datos'
 
 /** Límites de `contrasena` en POST y PATCH /usuarios. */
-export const LARGO_MINIMO = 10
+export const LARGO_MINIMO = 12
 const LARGO_MAXIMO = 200
 export const FALTAN_CARACTERES = `Faltan caracteres: mínimo ${LARGO_MINIMO}.`
 
