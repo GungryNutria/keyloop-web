@@ -1,3 +1,4 @@
+import ErrorIcon from '@mui/icons-material/Error'
 import InfoIcon from '@mui/icons-material/InfoOutlined'
 import StorefrontIcon from '@mui/icons-material/Storefront'
 import WarningIcon from '@mui/icons-material/WarningAmber'
@@ -50,21 +51,25 @@ export function Mono({ children }: { children: ReactNode }) {
   return <Box component="span" sx={{ fontFamily: fuentes.mono, fontVariantNumeric: 'tabular-nums' }}>{children}</Box>
 }
 
-/** "Para pagar, acércate a la caja": sin botón "Pagar" deshabilitado hasta la F2. */
+/** Lo que se resuelve en la caja: qué pasa y a quién pedírselo. Es texto, no un botón. */
+export function AyudaDeCaja({ titulo, children, sx }: { titulo: string; children?: ReactNode; sx?: SxProps<Theme> }) {
+  return (
+    <Box sx={[{ display: 'flex', gap: 2.5, alignItems: 'flex-start', bgcolor: 'paper', borderRadius: 1.5, px: 3, py: 2.5, fontSize: 14 }, ...(Array.isArray(sx) ? sx : [sx])]}>
+      <StorefrontIcon aria-hidden="true" sx={{ fontSize: 20, color: 'primary.main', mt: '1px' }} />
+      <Box>
+        <Box component="strong" sx={{ display: 'block', fontSize: 15 }}>{titulo}</Box>
+        {children}
+      </Box>
+    </Box>
+  )
+}
+
 /**
  * «Para pagar, acércate a la caja.» (F1). Con la F2 ya no dice «muy pronto» (diseño 020-f2, frame 01): sale cuando la privada no tiene el
  * pago en línea o el monto no se puede pagar en línea (`texto`: el porqué de la API, p. ej. el tope).
  */
 export function AvisoCaja({ sx, texto }: { sx?: SxProps<Theme>; texto?: string | null }) {
-  return (
-    <Box sx={[{ display: 'flex', gap: 2.5, alignItems: 'flex-start', bgcolor: 'paper', borderRadius: 1.5, px: 3, py: 2.5, fontSize: 14 }, ...(Array.isArray(sx) ? sx : [sx])]}>
-      <StorefrontIcon aria-hidden="true" sx={{ fontSize: 20, color: 'primary.main', mt: '1px' }} />
-      <Box>
-        <Box component="strong" sx={{ display: 'block', fontSize: 15 }}>Para pagar, acércate a la caja.</Box>
-        {texto}
-      </Box>
-    </Box>
-  )
+  return <AyudaDeCaja titulo="Para pagar, acércate a la caja." sx={sx}>{texto}</AyudaDeCaja>
 }
 
 /** Vacío de una sección (22): ícono, qué falta y "acércate a la caja". */
@@ -127,6 +132,16 @@ export const textoSutil = { fontSize: 13, color: 'text.secondary' } as const
 
 /** Texto solo para lector de pantalla (no ocupa espacio ni ensancha la página). */
 export const soloLector = { position: 'absolute', width: '1px', height: '1px', margin: '-1px', padding: 0, border: 0, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const
+
+/** Un error junto al control que lo causó (el botón o el campo del código). */
+export function ErrorEnLinea({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <Box id={id} role="alert" sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', color: 'error.main', fontWeight: 600, fontSize: 14 }}>
+      <ErrorIcon aria-hidden="true" sx={{ fontSize: 16, mt: '2px' }} />
+      {children}
+    </Box>
+  )
+}
 
 /** Alerta con título (error: rojo, `role=alert`; info: azul, `role=status`). La usan Entrar y la re-aceptación del aviso. */
 export function Alerta({ tipo, titulo, children }: { tipo: 'error' | 'info'; titulo: string; children?: ReactNode }) {

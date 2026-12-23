@@ -98,7 +98,7 @@ export function Perfil() {
   const cuenta = (
     <Tarjeta titulo="Tu cuenta">
       <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-        <Accion to={`${RUTA_BASE}/recuperar`} icono={<ChevronRightIcon />}>Cambiar contraseña</Accion>
+        <Accion to={`${RUTA_BASE}/perfil/contrasena`} icono={<ChevronRightIcon />}>Cambiar contraseña</Accion>
         <Accion onClick={() => saliendo.mutate()} icono={<LogoutIcon />}>Salir</Accion>
         <Accion onClick={() => setEliminando(true)} peligro>Eliminar mi cuenta</Accion>
       </Box>
@@ -134,7 +134,7 @@ export function DialogoEliminar({ onCerrar, alEliminar }: { onCerrar: () => void
           <Box component="p" sx={{ m: 0 }}>Se borra tu acceso al portal: tu celular deja de entrar aquí y tu contraseña se elimina.</Box>
           <Box sx={{ bgcolor: 'paper', borderRadius: 1.5, p: 3, fontSize: 14 }}>
             <Box component="strong" sx={{ display: 'block' }}>Tus TAGs y tus datos siguen en la caja y no se borran.</Box>
-            Para volver a entrar, activa tu cuenta otra vez con un código por WhatsApp.
+            Para volver a entrar, tendrás que activar tu cuenta otra vez.
           </Box>
           <Campo
             etiqueta="Para confirmar, escribe tu contraseña"
