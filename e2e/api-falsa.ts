@@ -349,6 +349,9 @@ export class ApiFalsa {
   /** Spec 021: cuerpos de PUT /titulares/:id/avisos-whatsapp, con el id; `fallaAvisos` responde ese error en vez de guardar. */
   avisosCambiados: { id: string; cuerpo: unknown }[] = []
   fallaAvisos: { estado: number; cuerpo: Record<string, unknown> } | null = null
+  /** Spec 031: ids de POST /titulares/:id/portal/restablecer; `fallaPortal` responde ese error en vez de restablecer. */
+  portalesRestablecidos: string[] = []
+  fallaPortal: { estado: number; cuerpo: Record<string, unknown> } | null = null
   /** Spec 021 (keyloop-api PR #80): lo que responde GET /recordatorios/resumen; `null` = sin corrida hoy. */
   resumenAvisos: Record<string, unknown> | null = null
   /** Cobranza de la privada (spec 007): lo que guarda PATCH /configuracion y devuelve GET. */
@@ -831,6 +834,17 @@ export class ApiFalsa {
       if (f.estado === 'baja') return this.json(ruta, 409, { codigo: 'TITULAR_EN_BAJA', mensaje: 'El titular está dado de baja: no se pueden cambiar sus avisos.' })
       if (b.acepta && !f.celular) return this.json(ruta, 422, { codigo: 'SIN_CELULAR', mensaje: 'El titular no tiene celular: captúralo antes de activar los avisos por WhatsApp.' })
       f.avisosWhatsapp = { acepta: b.acepta, actualizadoEn: '2026-12-03T01:21:00.000Z', origen: 'caja' }
+      return this.json(ruta, 200, f)
+    }
+    const restablecer = /^\/api\/v1\/titulares\/([^/]+)\/portal\/restablecer$/.exec(ruta_)
+    if (restablecer && metodo === 'POST') {
+      // Como keyloop-api PR #125 (spec 031, AC-8 a AC-10): los 3 roles; sin cuerpo; 409 PORTAL_SIN_ACTIVAR si no hay cuenta que borrar.
+      const f = this.titulares.get(restablecer[1]!)
+      if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      this.portalesRestablecidos.push(restablecer[1]!)
+      if (this.fallaPortal) return this.json(ruta, this.fallaPortal.estado, this.fallaPortal.cuerpo)
+      if (!(f.portal as { activadoEn: string | null } | undefined)?.activadoEn) return this.json(ruta, 409, { codigo: 'PORTAL_SIN_ACTIVAR', mensaje: 'El residente no tiene contraseña del portal que restablecer.' })
+      f.portal = { activadoEn: null }
       return this.json(ruta, 200, f)
     }
     const tipo = /^\/api\/v1\/titulares\/([^/]+)\/tipo$/.exec(ruta_)

@@ -90,6 +90,15 @@ export class ResidenteFalso {
   vehiculos = structuredClone(VEHICULOS)
   /** Para probar el error por bloque: el adeudo responde 500 una vez. */
   fallarAdeudo = false
+  /**
+   * Spec 031: `ninguno` = `CODIGO_MODO=ninguno` de keyloop-api (primera vez con `crear`, `recuperacion: 'caja'` y 404 en las rutas con
+   * código). Por omisión, con código, como siempre: ahí `acceso/crear` es 404 y `acceso/celular` no agrega `recuperacion`.
+   */
+  modo: 'whatsapp' | 'ninguno' = 'whatsapp'
+  /** Spec 031: la contraseña de cada cuenta si no es `CONTRASENA_R` (la que creó o cambió en la prueba). */
+  contrasenas = new Map<string, string>()
+  /** Spec 031: el error de la siguiente llamada a `METODO /ruta` (una vez): [estado, código, mensaje, extra]. */
+  fallas = new Map<string, [number, string, string, object?]>()
   /** Cuándo se mandó el último código a cada celular: la API pide 60 s entre uno y otro. */
   enviados = new Map<string, number>()
   /** Cuerpos con campos de más (la API los rechaza con forbidNonWhitelisted). Las pruebas exigen que quede vacío. */
@@ -125,6 +134,10 @@ export class ResidenteFalso {
   /** La `Idempotency-Key` de cada `POST /residente/pagos`. */
   llavesDePago: (string | undefined)[] = []
 
+  private contrasenaDe(celular: string): string {
+    return this.contrasenas.get(celular) ?? CONTRASENA_R
+  }
+
   private titularesDe(celular: string): Titular[] {
     return celular === CELULARES.dos ? [T_ANA, T_ANA_SUR] : [T_ANA]
   }
@@ -159,12 +172,21 @@ export class ResidenteFalso {
     const error = (status: number, codigo: string, mensaje: string, extra: object = {}) => json(status, { codigo, mensaje, ...extra })
     const NO_AUT = () => error(401, 'NO_AUTENTICADO', 'Inicia sesión para continuar.')
 
+    const falla = this.fallas.get(`${metodo} ${ruta}`)
+    if (falla) {
+      this.fallas.delete(`${metodo} ${ruta}`)
+      return error(...falla)
+    }
+
     // Entrada (públicas)
+    const conCodigo = ['/acceso/codigo', '/acceso/verificar', '/acceso/contrasena']
+    if (metodo === 'POST' && (this.modo === 'ninguno' ? conCodigo.includes(ruta) : ruta === '/acceso/crear')) return error(404, 'NO_ENCONTRADO', 'No se encontró lo que buscas.')
     if (metodo === 'POST' && ruta === '/acceso/celular') {
       const c = cuerpo.celular!
       if (!/^\d{10}$/.test(c)) return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.', { campos: [{ campo: 'celular', codigo: 'invalido', mensaje: 'Escribe tu celular a 10 dígitos.' }] })
       if (c === CELULARES.ajeno) return json(200, { siguiente: 'no_registrado' })
-      if (this.conContrasena.has(c)) return json(200, { siguiente: 'contrasena' })
+      if (this.conContrasena.has(c)) return json(200, this.modo === 'ninguno' ? { siguiente: 'contrasena', recuperacion: 'caja' } : { siguiente: 'contrasena' })
+      if (this.modo === 'ninguno') return json(200, { siguiente: 'crear' })
       this.enviados.set(c, Date.now())
       return json(200, { siguiente: 'codigo', celularEnmascarado: '••• ••• 2222', reenviarEnSegundos: 60, venceEnSegundos: 600 })
     }
@@ -181,6 +203,24 @@ export class ResidenteFalso {
       if (this.intentos <= 0) return error(422, 'CODIGO_AGOTADO', 'Demasiados intentos. Pide un código nuevo.')
       return error(422, 'CODIGO_INCORRECTO', `El código no coincide. Te quedan ${this.intentos} ${this.intentos === 1 ? 'intento' : 'intentos'}.`, { detalles: { intentosRestantes: this.intentos } })
     }
+    if (metodo === 'POST' && ruta === '/acceso/crear') {
+      // Spec 031 (como keyloop-api PR #125): contraseña y aviso → celular sin titulares o con cuenta → crea y entra.
+      const { celular, contrasena, avisoPrivacidad: aviso, aceptaAvisos, ...sobra } = cuerpo as unknown as S['CrearCuentaDto']
+      if (Object.keys(sobra).length > 0) {
+        this.cuerposDeMas.push(`${ruta}: ${Object.keys(sobra).join(', ')}`)
+        return error(400, 'VALIDACION', 'Campos no permitidos.')
+      }
+      if (contrasena.length < 8 || !/\d/.test(contrasena)) return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.', { campos: [{ campo: 'contrasena', codigo: 'corta', mensaje: 'Usa 8 caracteres o más.' }] })
+      if (!aviso) return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.', { campos: [{ campo: 'avisoPrivacidad', codigo: 'requerido', mensaje: 'Acepta el aviso de privacidad.' }] })
+      if (aviso.version !== this.avisoVigente.version || aviso.sha256 !== this.avisoVigente.sha256) return error(409, 'AVISO_DESACTUALIZADO', 'Actualizamos el aviso de privacidad. Recarga la página.')
+      if (celular === CELULARES.ajeno) return error(401, 'SIN_TITULARES', 'Este celular no está registrado. Acércate a la caja para darlo de alta.')
+      if (this.conContrasena.has(celular)) return error(409, 'CUENTA_YA_EXISTE', 'Este celular ya tiene contraseña. Entra con ella; si la olvidaste, pide en la caja que la restablezcan.')
+      this.conContrasena.add(celular)
+      this.contrasenas.set(celular, contrasena)
+      this.avisoAceptado.add(celular)
+      this.aceptaAvisos = aceptaAvisos === true
+      return json(200, this.abrir(celular))
+    }
     if (metodo === 'POST' && ruta === '/acceso/contrasena') {
       // Spec 023 (como keyloop-api PR #87): al activar, el aviso es obligatorio y debe ser el vigente; se valida antes de la verificación.
       const aviso = (cuerpo as unknown as { avisoPrivacidad?: { version: string; sha256: string } }).avisoPrivacidad
@@ -196,7 +236,7 @@ export class ResidenteFalso {
       return json(200, this.abrir(cuerpo.celular!))
     }
     if (metodo === 'POST' && ruta === '/sesion') {
-      if (!this.conContrasena.has(cuerpo.celular!) || cuerpo.contrasena !== CONTRASENA_R) return error(401, 'CONTRASENA_INCORRECTA', 'La contraseña no es correcta.')
+      if (!this.conContrasena.has(cuerpo.celular!) || cuerpo.contrasena !== this.contrasenaDe(cuerpo.celular!)) return error(401, 'CONTRASENA_INCORRECTA', 'La contraseña no es correcta.')
       return json(200, this.abrir(cuerpo.celular!))
     }
     if (metodo === 'DELETE' && ruta === '/sesion') {
@@ -206,7 +246,7 @@ export class ResidenteFalso {
 
     // Solo los campos que acepta cada DTO de la API (el celular nunca se completa: H4).
     // El Pagar (spec 020 F2) solo manda los términos aceptados: el monto lo decide la API.
-    const permitidos = ruta === '/completar' ? ['tenencia'] : /^\/vehiculos\/[^/]+\/completar$/.test(ruta) ? ['marcaModelo', 'placas'] : metodo === 'POST' && ruta === '/pagos' ? ['terminos'] : null
+    const permitidos = ruta === '/completar' ? ['tenencia'] : /^\/vehiculos\/[^/]+\/completar$/.test(ruta) ? ['marcaModelo', 'placas'] : metodo === 'POST' && ruta === '/pagos' ? ['terminos'] : ruta === '/cuenta/contrasena' ? ['actual', 'nueva'] : null
     const deMas = permitidos ? Object.keys(cuerpo).filter((k) => !permitidos.includes(k)) : []
     if (deMas.length > 0) {
       this.cuerposDeMas.push(`${ruta}: ${deMas.join(', ')}`)
@@ -229,8 +269,15 @@ export class ResidenteFalso {
       this.titularActivo = cuerpo.titularId!
       return json(200, this.yo())
     }
+    if (metodo === 'POST' && ruta === '/cuenta/contrasena') {
+      // Spec 031: en todos los modos. La nueva se valida antes de comprobar la actual.
+      if (cuerpo.nueva!.length < 8 || !/\d/.test(cuerpo.nueva!)) return error(400, 'VALIDACION', 'Hay datos inválidos en la solicitud.', { campos: [{ campo: 'nueva', codigo: 'corta', mensaje: 'Usa 8 caracteres o más.' }] })
+      if (cuerpo.actual !== this.contrasenaDe(this.sesion)) return error(401, 'CONTRASENA_INCORRECTA', 'La contraseña no es correcta.')
+      this.contrasenas.set(this.sesion, cuerpo.nueva!)
+      return route.fulfill({ status: 204 })
+    }
     if (metodo === 'POST' && ruta === '/cuenta/eliminar') {
-      if (cuerpo.contrasena !== CONTRASENA_R) return error(401, 'CONTRASENA_INCORRECTA', 'La contraseña no es correcta.')
+      if (cuerpo.contrasena !== this.contrasenaDe(this.sesion)) return error(401, 'CONTRASENA_INCORRECTA', 'La contraseña no es correcta.')
       this.conContrasena.delete(this.sesion)
       this.sesion = null
       return route.fulfill({ status: 204 })

@@ -532,6 +532,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titulares/{id}/portal/restablecer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TitularesController_restablecerPortal_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titulares/{id}/baja": {
         parameters: {
             query?: never;
@@ -1060,6 +1076,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/residente/acceso/crear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccesoResidenteController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/residente/sesion": {
         parameters: {
             query?: never;
@@ -1246,6 +1278,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ResidenteController_completarVehiculo_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/residente/cuenta/contrasena": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ResidenteController_cambiarContrasena_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2114,6 +2162,9 @@ export interface components {
             /** @enum {string|null} */
             origen: "caja" | "portal" | null;
         };
+        PortalVistaDto: {
+            activadoEn: string | null;
+        };
         TitularFichaDto: {
             id: string;
             /** @enum {string} */
@@ -2144,6 +2195,7 @@ export interface components {
             avisosWhatsapp: components["schemas"]["AvisosWhatsappVistaDto"];
             accesoPadresSuspendido: boolean;
             casa?: components["schemas"]["CasaVistaDto"];
+            portal?: components["schemas"]["PortalVistaDto"];
         };
         TitularSinTelefonoDto: {
             id: string;
@@ -2913,7 +2965,9 @@ export interface components {
         };
         SiguientePasoDto: {
             /** @enum {string} */
-            siguiente: "contrasena" | "codigo" | "no_registrado";
+            recuperacion?: "caja";
+            /** @enum {string} */
+            siguiente: "contrasena" | "codigo" | "no_registrado" | "crear";
             celularEnmascarado?: string;
             reenviarEnSegundos?: number;
             venceEnSegundos?: number;
@@ -2970,6 +3024,12 @@ export interface components {
             titulares: components["schemas"]["TitularBreveDto"][];
             titularActivoId: string | null;
             avisoPrivacidad: components["schemas"]["EstadoAvisoPrivacidadDto"];
+        };
+        CrearCuentaDto: {
+            celular: string;
+            contrasena: string;
+            aceptaAvisos?: boolean;
+            avisoPrivacidad?: components["schemas"]["AvisoPrivacidadDto"];
         };
         EntrarResidenteDto: {
             celular: string;
@@ -3084,6 +3144,10 @@ export interface components {
         CompletarVehiculoResidenteDto: {
             marcaModelo?: string;
             placas?: string;
+        };
+        CambiarContrasenaResidenteDto: {
+            actual: string;
+            nueva: string;
         };
         EliminarCuentaDto: {
             contrasena: string;
@@ -4817,6 +4881,27 @@ export interface operations {
             };
         };
     };
+    TitularesController_restablecerPortal_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
     TitularesController_baja_v1: {
         parameters: {
             query?: never;
@@ -5641,6 +5726,29 @@ export interface operations {
             };
         };
     };
+    AccesoResidenteController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearCuentaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SesionResidenteDto"];
+                };
+            };
+        };
+    };
     AccesoResidenteController_entrar_v1: {
         parameters: {
             query?: never;
@@ -5930,6 +6038,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VehiculoResidenteDto"];
                 };
+            };
+        };
+    };
+    ResidenteController_cambiarContrasena_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarContrasenaResidenteDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
