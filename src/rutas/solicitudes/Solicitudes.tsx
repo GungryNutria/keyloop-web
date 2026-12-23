@@ -15,14 +15,12 @@ import { Tecla } from '../../componentes/Tecla'
 import { formatoFecha, formatoFechaHora, formatoMoneda, formatoMonedaConSigno } from '../../lib/formato'
 import { exigir, type SesionVista } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
-import { claveCierre, claveGastos } from '../corte/datos'
 import type { TicketDetalle } from '../titular/datos'
 import { ErrorDeApi } from '../../api/errores'
-import { avisoDeResolucion, cuerpoDeAprobar, erroresDeDecision, hayErrores, montosDeDecision, textoDeAprobar, type ErroresDeReembolso } from '../../lib/suspension'
-import { clavePagos } from '../pagos/datos'
+import { avisoDeResolucion, CAMBIO_DEL_SUGERIDO, cuerpoDeAprobar, erroresDeDecision, hayErrores, montosDeDecision, SIN_ERRORES, textoDeAprobar } from '../../lib/suspension'
 import { ReembolsoAprobado } from './ReembolsoAprobado'
-import { AlAprobar, DatosDeSuspension, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
-import { claveSolicitudes, hace, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
+import { AlAprobar, DatosDeSuspension, enfocarErrorDeReembolso, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
+import { hace, refrescarTrasAplicar, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const marco = { display: 'inline-flex', alignItems: 'center', gap: 0.5, minHeight: 24, px: 1.5, border: 1, borderColor: 'text.secondary', borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', alignSelf: 'flex-start' } as const
@@ -153,9 +151,6 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   )
 }
 
-const SIN_ERRORES: ErroresDeReembolso = { caja: null, metodo: null, enLinea: null }
-const CAMBIO_DEL_SUGERIDO = new Set(['SUGERIDO_CAMBIO', 'REEMBOLSO_REQUERIDO', 'REEMBOLSO_EXCEDE'])
-
 function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; ticket?: TicketDetalle; ajena: boolean; onResuelta: () => void; onReleer: () => void }) {
   const clientes = useQueryClient()
   const avisar = useAviso()
@@ -167,14 +162,7 @@ function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; tic
   const montos = montosDeDecision(decision, sugerido)
   const resolver = {
     onSuccess: () => {
-      void clientes.invalidateQueries({ queryKey: claveSolicitudes })
-      void clientes.invalidateQueries({ queryKey: ['titular'] })
-      void clientes.invalidateQueries({ queryKey: ['ticket'] })
-      void clientes.invalidateQueries({ queryKey: claveGastos })
-      void clientes.invalidateQueries({ queryKey: claveCierre })
-      void clientes.invalidateQueries({ queryKey: ['unidad'] })
-      void clientes.invalidateQueries({ queryKey: ['busqueda'] })
-      void clientes.invalidateQueries({ queryKey: clavePagos })
+      refrescarTrasAplicar(clientes)
       onResuelta()
     },
   }
@@ -204,7 +192,7 @@ function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; tic
     if (s.tipo === 'suspension') {
       setIntento(true)
       const e = erroresDeDecision(decision, sugerido)
-      if (hayErrores(e)) { document.getElementById(e.caja ? 'monto-caja' : e.metodo ? 'metodo-efectivo' : 'monto-en-linea')?.focus(); return }
+      if (hayErrores(e)) { enfocarErrorDeReembolso(e); return }
     }
     aprobar.mutate()
   }
@@ -255,7 +243,7 @@ function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; tic
         </Typography>
       ) : (
         <>
-          {s.tipo === 'suspension' && <AlAprobar s={s} d={decision} onCambio={setDecision} errores={errores} />}
+          {s.tipo === 'suspension' && <AlAprobar sugerido={sugerido} d={decision} onCambio={setDecision} errores={errores} />}
           <Box sx={{ display: 'flex', gap: 3, mb: 3, alignItems: 'center', flexWrap: 'wrap' }}>
             {s.tipo === 'activacion_reposicion'
               ? <Typography>Se resuelve desde la ficha del TAG (Activar)</Typography>

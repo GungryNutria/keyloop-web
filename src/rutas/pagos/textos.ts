@@ -78,8 +78,8 @@ export function textoDelPie(f: Filtro, total: number, alertasAbiertas: number): 
  * Frame 10: qué pasa al anular un ticket en línea. La API pide la devolución a Openpay, salvo que el pago esté retenido por un
  * contracargo o por una devolución hecha desde Openpay (B1 de la T-4). Quien no ve «Pagos en línea» (el cajero) no puede revisarlo.
  */
-export const avisoDeAnulacionEnLinea = (total: string, veLosPagos: boolean): string =>
-  `Al autorizarse la anulación, el sistema pide la devolución de ${total} a Openpay, salvo que el banco ya lo haya devuelto por un contracargo o se haya devuelto desde Openpay; ${veLosPagos ? 'míralo en Pagos en línea' : 'un supervisor lo ve en Pagos en línea'}. No sale efectivo de la caja.`
+export const avisoDeAnulacionEnLinea = (total: string, veLosPagos: boolean, directa = false): string =>
+  `${directa ? 'Al anularlo' : 'Al autorizarse la anulación'}, el sistema pide la devolución de ${total} a Openpay, salvo que el banco ya lo haya devuelto por un contracargo o se haya devuelto desde Openpay; ${veLosPagos ? 'míralo en Pagos en línea' : 'un supervisor lo ve en Pagos en línea'}. No sale efectivo de la caja.`
 
 // ---------- Estado de cada pago ----------
 

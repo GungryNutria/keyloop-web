@@ -59,7 +59,7 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
   const gastos = (
     <>
       <RegistrarGasto cerrado={sinAlta} onRegistrado={registrado} />
-      <ListaDeGastos dia={dia} privadaId={privadaId} zona={zona} deSupervision={supervisa} resaltado={resaltado} />
+      <ListaDeGastos dia={dia} privadaId={privadaId} zona={zona} deSupervision={supervisa} admin={sesion.usuario.rol === 'administrador'} resaltado={resaltado} />
     </>
   )
 

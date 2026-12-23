@@ -38,7 +38,7 @@ export function AvisoAnulacionEnLinea({ totalCentavos }: { totalCentavos: number
       <Box role="note" sx={{ display: 'flex', gap: 1.5, border: 1, borderColor: 'primary.main', borderRadius: 1.5, p: 2, bgcolor: 'background.paper' }}>
         <InfoIcon fontSize="small" color="primary" aria-hidden="true" sx={{ mt: '2px' }} />
         <Typography variant="body2">
-          <b>Si se anula, se devuelve a la tarjeta.</b> {avisoDeAnulacionEnLinea(formatoMoneda(totalCentavos), veLosPagos)}
+          <b>Si se anula, se devuelve a la tarjeta.</b> {avisoDeAnulacionEnLinea(formatoMoneda(totalCentavos), veLosPagos, rol === 'administrador')}
         </Typography>
       </Box>
       {veLosPagos && (
