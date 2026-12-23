@@ -31,6 +31,13 @@ type Resumen = components['schemas']['ResumenImportacionDto']
 type TagImportado = components['schemas']['TagImportadoDto']
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
+// Con miles de TAGs o cientos de advertencias la lista se desplaza dentro de su tarjeta (mismas medidas que la de Carga al panel).
+const LISTA_DESPLAZABLE = {
+  maxHeight: { xs: 320, md: 'max(15rem, calc(100vh - 29rem))' },
+  overflow: 'auto',
+  overscrollBehavior: 'contain',
+  '&:focus-visible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 2 },
+} as const
 const ADMIN: Record<string, string> = { activo: '—', cancelado: 'CANCELADO' }
 
 // El Excel se muestra como venga en el archivo; lo de InnovAccess, por etiqueta visible (`totalesInnovAccess`, specs 017 y 019).
@@ -95,12 +102,16 @@ function PanelAdvertencias({ advertencias }: { advertencias: Resumen['advertenci
     <Panel aria-label={`Advertencias (${advertencias.length})`}>
       <TituloDeSeccion icono="advertencia" color={colores.faltaDato}>{`Advertencias (${advertencias.length}): estas filas sí se importan, con el ajuste que dice cada una`}</TituloDeSeccion>
       {advertencias.length === 0 && <Typography role="status">Ninguna fila trae advertencias.</Typography>}
-      {advertencias.map((w, i) => (
-        <Box key={i} sx={{ mb: 2 }}>
-          <Typography sx={{ fontWeight: 700 }}>Hoja {w.hoja} · fila {w.fila} · columna {w.columna}</Typography>
-          <Typography>{w.motivo}</Typography>
+      {advertencias.length > 0 && (
+        <Box role="region" aria-label="Lista de advertencias, desplazable" tabIndex={0} sx={LISTA_DESPLAZABLE}>
+          {advertencias.map((w, i) => (
+            <Box key={i} sx={{ mb: 2 }}>
+              <Typography sx={{ fontWeight: 700 }}>Hoja {w.hoja} · fila {w.fila} · columna {w.columna}</Typography>
+              <Typography>{w.motivo}</Typography>
+            </Box>
+          ))}
         </Box>
-      ))}
+      )}
     </Panel>
   )
 }
@@ -119,23 +130,25 @@ function PanelTags({ resumen, soloDiferencias, onSoloDiferencias }: { resumen: R
   return (
     <Panel titulo="TAGs: pagado hasta y estado, Excel contra InnovAccess">
       <FormControlLabel control={<Checkbox checked={soloDiferencias} onChange={(e) => onSoloDiferencias(e.target.checked)} />} label={`Solo diferencias (${resumen.diferenciasEstatus.porTag})`} />
-      <Box component="table" aria-label="TAGs de la importación" sx={{ width: '100%', borderCollapse: 'collapse', mt: 1, '& th, & td': { textAlign: 'left', py: 0.75, pr: 2 } }}>
-        <thead><tr><th scope="col">TAG</th><th scope="col">Pagado</th><th scope="col">Adm.</th><th scope="col">Excel</th><th scope="col">InnovAccess</th><th scope="col">Diferencia</th></tr></thead>
-        <tbody>
-          {tags.map((t) => (
-            <tr key={t.numero}>
-              <td style={MONO}>{t.numero}</td>
-              <td>
-                {t.pagadoHasta ? formatoMes(t.pagadoHasta) : 'Sin pagos'}
-                {t.accion === 'conservado' && <Conservado />}
-              </td>
-              <td>{ADMIN[t.estadoAdmin] ?? t.estadoAdmin}</td>
-              <td>{t.estatusExcel ?? '—'}</td>
-              <td>{textoDeCobranza(t.estadoKeyloop)}</td>
-              <td style={{ fontWeight: t.diferencia ? 700 : 400 }}>{t.estatusExcel === null ? '—' : t.diferencia ? '≠ DIFERENCIA' : t.estadoAdmin !== 'activo' ? 'no se compara' : 'igual'}</td>
-            </tr>
-          ))}
-        </tbody>
+      <Box role="region" aria-label="TAGs de la importación, desplazable" tabIndex={0} sx={{ ...LISTA_DESPLAZABLE, mt: 1 }}>
+        <Box component="table" aria-label="TAGs de la importación" sx={{ width: '100%', borderCollapse: 'collapse', '& th, & td': { textAlign: 'left', py: 0.75, pr: 2 }, '& thead th': { position: 'sticky', top: 0, zIndex: 1, bgcolor: 'background.paper', boxShadow: `inset 0 -1px ${colores.hairline}` } }}>
+          <thead><tr><th scope="col">TAG</th><th scope="col">Pagado</th><th scope="col">Adm.</th><th scope="col">Excel</th><th scope="col">InnovAccess</th><th scope="col">Diferencia</th></tr></thead>
+          <tbody>
+            {tags.map((t) => (
+              <tr key={t.numero}>
+                <td style={MONO}>{t.numero}</td>
+                <td>
+                  {t.pagadoHasta ? formatoMes(t.pagadoHasta) : 'Sin pagos'}
+                  {t.accion === 'conservado' && <Conservado />}
+                </td>
+                <td>{ADMIN[t.estadoAdmin] ?? t.estadoAdmin}</td>
+                <td>{t.estatusExcel ?? '—'}</td>
+                <td>{textoDeCobranza(t.estadoKeyloop)}</td>
+                <td style={{ fontWeight: t.diferencia ? 700 : 400 }}>{t.estatusExcel === null ? '—' : t.diferencia ? '≠ DIFERENCIA' : t.estadoAdmin !== 'activo' ? 'no se compara' : 'igual'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Box>
       </Box>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Total por estado. Excel: {porEstado(resumen.diferenciasEstatus.totales.excel)}. InnovAccess: {totalesInnovAccess(resumen.diferenciasEstatus.totales.keyloop)}.</Typography>
       <Typography sx={{ fontWeight: 700, mt: 1 }}>Se importa el estado calculado por InnovAccess. Las diferencias no bloquean la importación. SACAR y CANCELAR del Excel pasan a Cancelado.</Typography>
@@ -265,7 +278,7 @@ export function Importacion({ privada }: { privada: string }) {
       )}
       {h && <PanelHistorial historial={h} privada={privada} />}
       {(verErrores || verAdvertencias) && (
-        <Box sx={{ display: 'grid', gridTemplateColumns: verTags ? 'minmax(0, 1fr) minmax(0, 1.2fr)' : 'minmax(0, 1fr)', gap: 4, alignItems: 'start', maxWidth: 1300 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: verTags ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1.2fr)' } : 'minmax(0, 1fr)', gap: 4, alignItems: 'start', maxWidth: 1300 }}>
           <Box sx={{ display: 'grid', gap: 4 }}>
             {verErrores && <PanelErrores resumen={resumen} />}
             {verAdvertencias && <PanelAdvertencias advertencias={resumen.advertencias} />}
