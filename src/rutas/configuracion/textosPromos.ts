@@ -1,7 +1,51 @@
+import type { components } from '../../api/tipos'
 import { formatoFechaConDia, formatoMoneda } from '../../lib/formato'
 
-// Spec 024 (diseño docs/diseno/024, D-2 a D-5): textos de la tarjeta «1 mes de regalo en la anualidad». Las fechas viajan como
+// Spec 024 (diseño docs/diseno/024, D-2 a D-5) y spec 033: textos de las tarjetas de promos, por tipo. Las fechas viajan como
 // "AAAA-MM-DD" y se comparan como texto; `hoy` es el de la privada (GET /promos), nunca el reloj del navegador.
+
+export type TipoPromo = components['schemas']['PromoDto']['tipo']
+
+interface TextosDePromo {
+  titulo: string
+  descripcion: string
+  /** Por qué no aplica en el pago en línea: va tras «No aplica en el pago en línea del portal: ». */
+  enLinea: string
+  /** La franja «Hoy»: apagada, vigente, antes de «Desde» (con su último día sin promo) y después de «Hasta». */
+  apagada: string
+  aplica: string
+  antes: (ultimoDia: string) => string
+  terminada: string
+  /** La nota de Confirmar: a qué aplica y lo que no cambia. */
+  alcance: string
+  noCambia: string
+}
+
+/** En el orden en que salen las tarjetas. */
+export const TEXTOS_PROMO: Record<TipoPromo, TextosDePromo> = {
+  mes_regalo: {
+    titulo: '1 mes de regalo en la anualidad',
+    descripcion: 'Al cobrar una anualidad se cubren 12 meses y se cobran 11.',
+    enLinea: 'ahí siempre se cobran los 12 meses.',
+    apagada: 'Las anualidades se cobran completas: 12 meses.',
+    aplica: 'Toda anualidad que se cobre en caja lleva 1 mes de regalo.',
+    antes: (dia) => `Hasta el ${dia} se cobran los 12 meses.`,
+    terminada: 'hoy las anualidades se cobran completas',
+    alcance: 'Aplica a los cobros en caja',
+    noCambia: 'El pago en línea sigue cobrando 12 meses.',
+  },
+  porta_tag_gratis: {
+    titulo: 'Porta TAG gratis',
+    descripcion: 'Cada TAG nuevo que se vende en caja lleva su porta TAG sin costo. El porta TAG suelto y el de una reposición se cobran.',
+    enLinea: 'ahí no se venden TAGs.',
+    apagada: 'El porta TAG de un TAG nuevo se cobra a su precio.',
+    aplica: 'Todo TAG nuevo que se venda en caja lleva su porta TAG gratis.',
+    antes: (dia) => `Hasta el ${dia} el porta TAG se cobra a su precio.`,
+    terminada: 'hoy el porta TAG se cobra a su precio',
+    alcance: 'Aplica a los TAGs nuevos que se vendan en caja',
+    noCambia: 'El porta TAG suelto y el de una reposición se siguen cobrando.',
+  },
+}
 
 export interface ValoresPromo {
   activa: boolean
@@ -32,23 +76,24 @@ export function estadoHoy(p: ValoresPromo & { aplicaHoy: boolean }, hoy: string)
 }
 
 /** La píldora y el texto de la franja «Hoy» (frames 01 a 04). */
-export function franjaHoy(p: ValoresPromo & { aplicaHoy: boolean }, hoy: string): { estado: EstadoHoy; pildora: string; texto: string } {
+export function franjaHoy(tipo: TipoPromo, p: ValoresPromo & { aplicaHoy: boolean }, hoy: string): { estado: EstadoHoy; pildora: string; texto: string } {
   const estado = estadoHoy(p, hoy)
+  const textos = TEXTOS_PROMO[tipo]
   const termina = p.fin ? ` Termina el ${formatoFechaConDia(p.fin)}.` : ' Sin fecha de fin.'
   switch (estado) {
     case 'apagada':
-      return { estado, pildora: 'Apagada', texto: 'Las anualidades se cobran completas: 12 meses.' }
+      return { estado, pildora: 'Apagada', texto: textos.apagada }
     case 'aplica':
-      return { estado, pildora: 'Aplica hoy', texto: `Toda anualidad que se cobre en caja lleva 1 mes de regalo.${termina}` }
+      return { estado, pildora: 'Aplica hoy', texto: `${textos.aplica}${termina}` }
     case 'empieza':
-      return { estado, pildora: `Empieza el ${formatoFechaConDia(p.inicio!)}`, texto: `Hasta el ${diaSinAnio(diaAnterior(p.inicio!))} se cobran los 12 meses.${termina}` }
+      return { estado, pildora: `Empieza el ${formatoFechaConDia(p.inicio!)}`, texto: `${textos.antes(diaSinAnio(diaAnterior(p.inicio!)))}${termina}` }
     case 'termino': {
       // Q8: el switch no se apaga solo. Sin fin (no debería pasar si la API dijo que no aplica) se cuenta desde ayer.
       const fin = p.fin ?? diaAnterior(hoy)
       return {
         estado,
         pildora: `Terminó el ${formatoFechaConDia(fin)}`,
-        texto: `Su último día fue el ${diaYMes(fin)}. El switch sigue encendido, pero hoy las anualidades se cobran completas. Apágala o cambia las fechas.`,
+        texto: `Su último día fue el ${diaYMes(fin)}. El switch sigue encendido, pero ${textos.terminada}. Apágala o cambia las fechas.`,
       }
     }
   }
@@ -71,9 +116,10 @@ export function cambiosDePromo(guardado: ValoresPromo, borrador: ValoresPromo): 
 }
 
 /** D-5: la nota del panel Confirmar dice desde cuándo aplica: con «Desde» futuro, ese día; vacío o ya pasado, al confirmar. */
-export function notaDeConfirmar(inicio: string | null, hoy: string): string {
+export function notaDeConfirmar(tipo: TipoPromo, inicio: string | null, hoy: string): string {
   const desde = inicio && inicio > hoy ? `desde el ${formatoFechaConDia(inicio)}` : 'desde que confirmes'
-  return `Aplica a los cobros en caja ${desde}. Los tickets ya emitidos no cambian. El pago en línea sigue cobrando 12 meses. Solo cambia esta privada.`
+  const { alcance, noCambia } = TEXTOS_PROMO[tipo]
+  return `${alcance} ${desde}. Los tickets ya emitidos no cambian. ${noCambia} Solo cambia esta privada.`
 }
 
 /** D-2: el ejemplo con la mensualidad de residente vigente: la anualidad con la promo (11) y sin ella (12). */

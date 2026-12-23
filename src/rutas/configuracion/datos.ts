@@ -10,6 +10,7 @@ export type MetodoPago = Configuracion['metodosPago']['activos'][number]
 export type Ciclo = components['schemas']['CicloDto']
 export type Usuario = components['schemas']['UsuarioDto']
 export type Promo = components['schemas']['PromoDto']
+export type ListaPromos = components['schemas']['PromosDto']
 
 export const useTarifa = () => useQuery({ queryKey: ['tarifa'], queryFn: () => exigir(api.GET('/api/v1/tarifas/vigente')) })
 export const useConfiguracion = () => useQuery({ queryKey: ['configuracion'], queryFn: () => exigir(api.GET('/api/v1/configuracion')) })
