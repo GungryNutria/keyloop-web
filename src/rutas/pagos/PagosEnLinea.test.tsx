@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +13,11 @@ import type { ListaPagos, PagoPanel } from './textos'
 
 // Spec 020 F2, T-7 (review de #81, tester): lo que hasta ahora solo cubría el e2e, que no corre en CI. La API va simulada con el
 // cliente tipado: se revisa lo que la pantalla manda (motivo al resolver, interruptor) y lo que muestra (cargo completo, sin tarjeta).
+
+// Pintar la pantalla y buscar por rol en jsdom es puro CPU: con la máquina cargada pasa de los 5 s del test y del segundo de espera de
+// Testing Library. Los topes son holgados a propósito; sin carga, cada test tarda menos de 2 s.
+vi.setConfig({ testTimeout: 60_000 })
+configure({ asyncUtilTimeout: 15_000 })
 
 const PRIVADA = '11111111-1111-4111-8111-111111111111'
 const CARGO = 'trzjaozcik8msyqshka4'
