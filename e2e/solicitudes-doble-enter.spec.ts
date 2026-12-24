@@ -98,6 +98,28 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
     await soloSalio(page, e, [`aprobar ${A}`, `rechazar ${B}`])
   })
 
+  for (const accion of ['aprobar', 'rechazar'] as const) {
+    test(`${accion} sin red falla en el momento y no sale solo al volver la conexión`, async ({ page }) => {
+      const e = await abrir(page)
+      if (accion === 'rechazar') await e.detalle.getByLabel('Rechazar siempre pide motivo').fill('Prueba')
+      const boton = e.detalle.getByRole('button', { name: accion === 'aprobar' ? APROBAR : 'Confirmar rechazo' })
+      // La API simulada contesta aun sin red: además se corta. Lo que se prueba es `navigator.onLine` en falso.
+      e.api.sinRed = /POST .*\/(aprobar|rechazar)$/
+      await page.context().setOffline(true)
+      await boton.click()
+      await expect(e.detalle.getByRole('alert')).toContainText('No se pudo conectar con el servidor.')
+      await expect(boton).toBeEnabled()
+      e.api.sinRed = null
+      await page.context().setOffline(false)
+      await soloSalio(page, e, [`${accion} ${A}`])
+      expect(e.api.suspensiones.every((x) => x.estado === 'pendiente')).toBe(true)
+      // El candado se soltó: ahora sí se resuelve.
+      await boton.click()
+      await soloSalio(page, e, [`${accion} ${A}`, `${accion} ${A}`])
+      await expect(e.lista.getByRole('option')).toHaveCount(2)
+    })
+  }
+
   test('dos Espacio, a 250 ms, aprueban solo la primera', async ({ page }) => {
     const e = await abrir(page)
     await e.detalle.getByRole('button', { name: APROBAR }).focus()
