@@ -228,6 +228,8 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onIntento, onAnuncio, onRes
   // Dos clics antes del repintado mandaban dos veces, y el segundo decía que la había resuelto otra persona.
   const [candado] = useState(crearCandado)
   const resolver = {
+    // Sin red también se intenta (y falla): en pausa, TanStack la mandaría sola al volver la conexión, sin nadie enfrente.
+    networkMode: 'always' as const,
     onMutate: onIntento,
     onSuccess: () => {
       refrescarTrasAplicar(clientes)
@@ -242,6 +244,7 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onIntento, onAnuncio, onRes
     },
   }
   const aprobar = useMutation({
+    networkMode: resolver.networkMode,
     mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/aprobar', {
       params: { path: { id: s.id } },
       body: cuerpoDeAprobar(s.tipo, decision, sugerido),
@@ -261,6 +264,7 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onIntento, onAnuncio, onRes
     },
   })
   const rechazar = useMutation({
+    networkMode: resolver.networkMode,
     mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/rechazar', { params: { path: { id: s.id } }, body: { motivo: motivo.trim() } })),
     onMutate: resolver.onMutate,
     onSuccess: () => {
