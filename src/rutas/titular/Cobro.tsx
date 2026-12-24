@@ -248,6 +248,8 @@ interface EntradaCobro {
   hoy: string
   /** «Vigente hasta» que se propone a un TAG nuevo de un escolar (`vigenciaDelCiclo`). */
   vigencia: string
+  /** La propuesta se está releyendo o no se pudo releer: hasta saber si cambió (otra caja ya cobró) no se confirma. */
+  porReleer: boolean
   /** Spec 008: la casa del residente en una privada por casa (su cuota en lugar de las tarjetas de sus TAGs). */
   casa?: CasaDelCobro
 }
@@ -256,7 +258,7 @@ const vehiculoDeTag = (v: { descripcion: string | null; placas: string | null } 
 const CAMBIO_DE_CASA = new Set(['MODALIDAD_CAMBIO', 'TAG_CUBIERTO_POR_CASA', 'CUOTA_CASA_NO_APLICA'])
 const MARCO ={ display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', bgcolor: 'action.hover' } as const
 
-function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, vigencia, casa }: EntradaCobro) {
+function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, vigencia, porReleer, casa }: EntradaCobro) {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   const clientes = useQueryClient()
@@ -431,7 +433,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     enabled: (filas.length > 0 || nuevoTag || portaTag || portasAlta > 0 || Object.keys(reponiendo).length > 0 || mesesCuota > 0) && !sinCalculo,
     retry: false,
   })
-  const calculando = JSON.stringify(pedido) !== actual || vistaPrevia.isFetching
+  const calculando = JSON.stringify(pedido) !== actual || vistaPrevia.isFetching || porReleer
   const vista = sinCalculo ? undefined : vistaPrevia.data
   // Mockup 06: si un cambio deja el descuento arriba del tope (422), el talón y las tarjetas siguen mostrando lo que se
   // cobra (vista previa sin el descuento); el total queda en "—" porque la API no acepta este cobro hasta editar o quitar.
@@ -919,13 +921,18 @@ export function Cobro() {
   const ciclo = useCicloActual(tipo === 'escolar')
   const esperaCiclo = tipo === 'escolar' && !ciclo.isFetchedAfterMount
 
+  // Al volver la red se relee todo. Solo la primera carga puede dejar la pantalla sin formulario (`isLoadingError`): si falla una relectura,
+  // lo capturado se queda, con el error arriba y sin poder confirmar.
+  const porReleer = propuesta.isFetching || propuesta.isRefetchError
+  const avisoDeRelectura = propuesta.isRefetchError && <Box sx={{ mb: 3 }}><ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} /></Box>
+
   if (esSinTarifa(tarifa.error)) return <SinPrecios />
   if (alta) {
     const conPropuesta = !!alta.titularId
     if (config.isPending || (idFicha && ficha.isPending) || (conPropuesta && propuesta.isPending) || esperaCiclo || (unidadAlta && (unidad.isPending || tarifa.isPending))) return <Cargando />
-    if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
-    if (conPropuesta && propuesta.isError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
-    if (unidadAlta && unidad.isError) return <ErrorConReintento error={unidad.error} onReintentar={() => void unidad.refetch()} />
+    if (config.isLoadingError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
+    if (conPropuesta && propuesta.isLoadingError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
+    if (unidadAlta && unidad.isLoadingError) return <ErrorConReintento error={unidad.error} onReintentar={() => void unidad.refetch()} />
     const hoy = config.data.periodoEnCurso
     const vigencia = vigenciaDelCiclo(ciclo.data?.ciclo, config.data.hoy)
     const casa = propuesta.data?.cuotaCasa ? casaDePropuesta(propuesta.data.cuotaCasa, true)
@@ -935,13 +942,24 @@ export function Cobro() {
     const vencidas = conPropuesta && propuesta.data ? renglonesVencidos(propuesta.data.renglones, ficha.data?.tags ?? [], hoy).map(filaDe) : []
     // Si al releer la propuesta cambia lo que debe (o la privada pasó a cobrar por casa), el ticket se rearma; si no, conserva lo capturado.
     const trae = conPropuesta ? [casa?.clave, casa?.desdeMes, casa?.meses, ...vencidas.map((f) => `${f.tagId} ${f.desdeMes} ${f.meses}`)].join('|') : undefined
-    return <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia} casa={casa} />
+    return (
+      <>
+        {avisoDeRelectura}
+        <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia} porReleer={porReleer} casa={casa} />
+      </>
+    )
   }
   if (!id) return <Navigate to="/" replace />
   if (propuesta.isPending || config.isPending || ficha.isPending) return <Cargando />
-  if (propuesta.isError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
-  if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
+  if (propuesta.isLoadingError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
+  if (config.isLoadingError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   const p = propuesta.data
-  return <FormCobro key={propuesta.dataUpdatedAt} titularId={id} nombre={p.nombre} filas={filasDe(p.renglones, state?.reponer)} avisos={p.avisos} reponerInicial={state?.reponer} tipo={tipo} ficha={ficha.data} hoy={config.data.periodoEnCurso} vigencia={vigenciaDelCiclo(ciclo.data?.ciclo, config.data.hoy)}
-    casa={p.cuotaCasa ? casaDePropuesta(p.cuotaCasa, !!state?.reponer) : undefined} />
+  // La llave es el contenido y no cuándo se leyó: releer lo mismo conserva lo capturado; si cambió lo que se cobra, el ticket se rearma.
+  return (
+    <>
+      {avisoDeRelectura}
+      <FormCobro key={JSON.stringify(p)} titularId={id} nombre={p.nombre} filas={filasDe(p.renglones, state?.reponer)} avisos={p.avisos} reponerInicial={state?.reponer} tipo={tipo} ficha={ficha.data} hoy={config.data.periodoEnCurso} vigencia={vigenciaDelCiclo(ciclo.data?.ciclo, config.data.hoy)} porReleer={porReleer}
+        casa={p.cuotaCasa ? casaDePropuesta(p.cuotaCasa, !!state?.reponer) : undefined} />
+    </>
+  )
 }
