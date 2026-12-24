@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { elegirMetodo } from '../metodo'
-import { abrirFicha, cambiarA, entrarComo, importarTitular } from './f1'
+import { abrirFicha, altaCobrada, cambiarA, entrarComo, importarTitular } from './f1'
+import { textoDePdf } from './pdf'
 
 // Spec 036 contra la API real con F1 (hoy, 5 dic 2026): reanudar solo surte efecto al confirmar el ticket. Cada prueba importa su titular, lo
 // suspende como administrador y cobra como cajero. La de anular necesita la T3 de la API; sin ella se salta sola.
@@ -15,18 +16,47 @@ const pedir = (p: Page, metodo: string, ruta: string, cuerpo?: unknown) => p.eva
   return { estado: x.status, cuerpo: (await x.json().catch(() => null)) as Record<string, unknown> | null }
 }, [metodo, ruta, cuerpo] as const)
 
-/** Un proveedor pagado hasta nov 2026 y suspendido desde dic 2026. Deja la sesión en su ficha, como administrador. */
-async function suspendido(page: Page) {
-  const { nombre, tags } = await importarTitular(page, ['2026-11'])
+/** Suspende como administrador el único TAG del titular. Deja la sesión en la caja. */
+async function suspender(page: Page, nombre: string) {
   await abrirFicha(page, nombre)
   const titularId = page.url().split('/').at(-1)!
   const ficha = await pedir(page, 'GET', `/titulares/${titularId}`)
-  const tagId = (ficha.cuerpo!.tags as { id: string }[])[0]!.id
+  const { id: tagId, numero: tag } = (ficha.cuerpo!.tags as { id: string; numero: string }[])[0]!
   const r = await pedir(page, 'POST', `/tags/${tagId}/solicitar-suspension`, { motivo: 'Prueba de la 036', reembolso: { montoCentavos: 0, sugeridoCentavos: 0, enLineaCentavos: 0 } })
   expect(r.estado, JSON.stringify(r.cuerpo)).toBe(201)
   // Se pidió por fuera de la pantalla: su caché no lo sabe.
   await page.goto('/')
-  return { nombre, tag: tags[0]!, tagId, titularId }
+  return { nombre, tag, tagId, titularId }
+}
+
+/** Un proveedor pagado hasta nov 2026 y suspendido desde dic 2026. */
+async function suspendido(page: Page) {
+  const { nombre } = await importarTitular(page, ['2026-11'])
+  return suspender(page, nombre)
+}
+
+const tagDe = async (p: Page, titularId: string) => ((await pedir(p, 'GET', `/titulares/${titularId}`)).cuerpo!.tags as object[])[0]
+
+/** Confirma y devuelve el ticket que respondió la API. */
+async function cobrar(p: Page) {
+  const respuesta = p.waitForResponse((r) => r.url().endsWith('/api/v1/tickets') && r.request().method() === 'POST')
+  await confirmar(p).click()
+  const r = await respuesta
+  const ticket = (await r.json()) as { id: string; renglones: Record<string, unknown>[]; tags: Record<string, unknown>[] }
+  expect(r.status(), JSON.stringify(ticket)).toBe(201)
+  await expect(p.getByRole('region', { name: 'Qué pasó con cada TAG' })).toContainText('Reactivado')
+  return ticket
+}
+
+/** El PDF del ticket en sus dos formatos, como texto. */
+async function pdfs(p: Page, id: string) {
+  const textos: string[] = []
+  for (const formato of ['', '?formato=carta']) {
+    const r = await p.request.get(`/api/v1/tickets/${id}/pdf${formato}`)
+    expect(r.status()).toBe(200)
+    textos.push(textoDePdf(await r.body()))
+  }
+  return textos
 }
 
 async function irACobrar(p: Page, nombre: string, tag: string) {
@@ -120,4 +150,74 @@ test('anular el ticket lo deja suspendido otra vez (T3)', async ({ page }) => {
   await expect(page.getByText('Reactivado')).toHaveCount(0)
   const ficha = await pedir(page, 'GET', `/titulares/${titularId}`)
   expect((ficha.cuerpo!.tags as object[])[0]).toMatchObject({ pagadoHasta: '2026-11', suspendido: { desde: '2026-12', vigente: true } })
+})
+
+test('escolar: paga otra vez el ciclo completo, aunque ya lo tuviera pagado', async ({ page }) => {
+  test.setTimeout(120_000)
+  const { nombre } = await importarTitular(page, ['2027-07'], 'escolar')
+  const { tag, titularId } = await suspender(page, nombre)
+  await cambiarA(page, 'caja.norte')
+  await abrirFicha(page, nombre)
+  await page.getByRole('button', { name: `Reanudar el TAG ${tag}` }).click()
+  await expect(page.getByRole('dialog').getByRole('note')).toHaveText('Se le cobra otra vez el ciclo escolar completo, aunque ya lo haya pagado.')
+  await page.getByRole('dialog').getByRole('button', { name: 'Volver' }).click()
+  await irACobrar(page, nombre, tag)
+  const tarjeta = page.getByRole('group', { name: `TAG ${tag}`, exact: true })
+  await expect(tarjeta.getByRole('note')).toContainText('Paga otra vez el ciclo escolar completo.')
+  const fin = await tarjeta.getByLabel('Vigente hasta').inputValue()
+  expect(fin).toMatch(/^20\d\d-\d\d-\d\d$/)
+  const { cicloEscolar } = (await pedir(page, 'GET', '/tarifas/vigente')).cuerpo as { cicloEscolar: number }
+  const ticket = await cobrar(page)
+  expect(ticket.renglones).toMatchObject([{ tipo: 'ciclo', numero: tag, vigenteHasta: fin, importeCentavos: cicloEscolar }])
+  expect(ticket.tags).toMatchObject([{ reanuda: { desde: '2026-12', pagadoHasta: '2027-07', adeudoPrevio: null } }])
+  expect(await tagDe(page, titularId)).toMatchObject({ pagadoHasta: fin.slice(0, 7), suspendido: null })
+  for (const texto of await pdfs(page, ticket.id)) {
+    expect(texto).toContain(tag)
+    expect(texto).not.toContain('adeudo anterior a la suspensión')
+  }
+})
+
+test('anualidad: reactiva con los 12 meses desde el mes en curso', async ({ page }) => {
+  test.setTimeout(120_000)
+  // El alta deja pagado diciembre: suspendido desde diciembre, ese mes ya no cuenta y se cobra otra vez.
+  await entrarComo(page, 'admin.demo', 'Demo Norte')
+  const { nombre } = await altaCobrada(page)
+  const { tag, titularId } = await suspender(page, nombre)
+  await cambiarA(page, 'caja.norte')
+  await irACobrar(page, nombre, tag)
+  const tarjeta = page.getByRole('group', { name: `TAG ${tag}`, exact: true })
+  await tarjeta.getByRole('button', { name: 'Anualidad' }).click()
+  await expect(tarjeta).toContainText('dic 2026 a nov 2027')
+  await expect(confirmar(page)).toBeEnabled()
+  const ticket = await cobrar(page)
+  expect(ticket.renglones).toMatchObject([{ tipo: 'anual', numero: tag, desdeMes: '2026-12', hastaMes: '2027-11', mesesCubiertos: 12 }])
+  expect(ticket.tags).toMatchObject([{ reanuda: { desde: '2026-12', pagadoHasta: '2026-12' } }])
+  expect(await tagDe(page, titularId)).toMatchObject({ pagadoHasta: '2027-11', suspendido: null })
+})
+
+test('adeudo anterior a la suspensión: se cobra junto con el mes en curso y el PDF lo dice', async ({ page }) => {
+  test.setTimeout(120_000)
+  // Debía desde octubre, pagó noviembre y se suspendió; al anular ese ticket vuelve a deber noviembre, ya suspendido.
+  const { nombre } = await importarTitular(page, ['2026-10'])
+  await abrirFicha(page, nombre)
+  const id = page.url().split('/').at(-1)!
+  const tagId = ((await tagDe(page, id)) as { id: string }).id
+  const borrador = { titularId: id, metodo: 'efectivo', renglones: [{ tagId, esquema: 'mensual', desde: '2026-11', meses: 1 }] }
+  const { totalCentavos } = (await pedir(page, 'POST', '/cobro/vista-previa', borrador)).cuerpo as { totalCentavos: number }
+  const pago = await page.evaluate(async (b) => {
+    const r = await fetch('/api/v1/tickets', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(b) })
+    return { estado: r.status, cuerpo: (await r.json()) as { id: string } }
+  }, { ...borrador, totalEsperadoCentavos: totalCentavos })
+  expect(pago.estado, JSON.stringify(pago.cuerpo)).toBe(201)
+  const { tag, titularId } = await suspender(page, nombre)
+  const anulado = await pedir(page, 'POST', `/tickets/${pago.cuerpo.id}/solicitar-anulacion`, { motivo: 'Prueba de la 036' })
+  expect(anulado.estado, JSON.stringify(anulado.cuerpo)).toBe(201)
+
+  await cambiarA(page, 'caja.norte')
+  await irACobrar(page, nombre, tag)
+  await expect(page.getByRole('group', { name: `TAG ${tag}`, exact: true }).getByRole('note')).toContainText('Son 2 meses: nov 2026, que debía desde antes de la suspensión, y dic 2026.')
+  const ticket = await cobrar(page)
+  expect(ticket.renglones).toMatchObject([{ tipo: 'mensual', desdeMes: '2026-11', hastaMes: '2026-12' }])
+  expect(await tagDe(page, titularId)).toMatchObject({ pagadoHasta: '2026-12', suspendido: null })
+  for (const texto of await pdfs(page, ticket.id)) expect(texto).toContain('Incluye nov 2026, adeudo anterior a la suspensión.')
 })
