@@ -41,6 +41,7 @@ import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type 
 import { DialogoDescuento } from './DialogoDescuento'
 import { periodoDe, SelectorMeses, TOPE_MESES } from './SelectorMeses'
 import { CuotaCasaCobro, type CasaDelCobro } from './CuotaCasaCobro'
+import { renglonesVencidos } from './vencidosDelCobro'
 import { casaDePropuesta, casaDeUnidad } from './casaDelCobro'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
@@ -253,6 +254,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // TAGs nuevos son tarjetas (`fila.nuevo`) y esta casilla no existe.
   const [nuevoTag, setNuevoTag] = useState(!!alta)
   const nuevos = filas.filter((f) => f.nuevo)
+  const deben = filas.filter((f) => f.tagId && DEBEN.includes(f.estadoActual)).length
   const contadorNuevos = useRef(0)
   // La casilla del alta solo decide si se cobra el cargo: dice qué cobra (los números se capturaron en el alta).
   const botonAgregar = useRef<HTMLButtonElement>(null)
@@ -595,9 +597,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
           {bajoMd && <Button variant="text" onClick={cancelar} sx={{ whiteSpace: 'nowrap', flexShrink: 0, alignSelf: 'flex-start' }}>Cancelar</Button>}
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-          {!casa ? `Un ticket es de un solo titular. Ya trae ${filas.length === 1 ? 'su TAG' : `sus ${filas.length} TAGs`} que ${filas.length === 1 ? 'debe' : 'deben'}, con los meses propuestos.`
-            : mesesCuota > 0 || casaDebe(casa.estadoActual) ? 'Un ticket es de un solo titular. Ya trae la cuota de su casa con los meses propuestos.'
-            : 'Un ticket es de un solo titular. Su casa está al corriente: este ticket cobra solo lo que agregues.'}
+          Un ticket es de un solo titular.
+          {casa && mesesCuota > 0 ? ' Ya trae la cuota de su casa con los meses propuestos.'
+            : casa && !casaDebe(casa.estadoActual) ? ' Su casa está al corriente: este ticket cobra solo lo que agregues.'
+            : !casa && deben > 0 ? ` Ya trae ${deben === 1 ? 'su TAG que debe' : `sus ${deben} TAGs que deben`}, con los meses propuestos.` : ''}
         </Typography>
         {ficha?.nota && <Box sx={{ mb: 3 }}><NotaDelTitular nota={ficha.nota} /></Box>}
         {/* Spec 019 (UX-8, frames 13 a 15): lo suspendido va en un aviso violeta; con la casa suspendida, sus TAGs no se repiten. */}
@@ -878,14 +881,14 @@ export function Cobro() {
   const { state } = useLocation() as { state: { alta?: AltaPayload; reponer?: string } | null }
   const alta = state?.alta
   const config = useConfiguracion()
-  // Spec 008: en una privada por casa, "Agregar TAG" también pide la propuesta (la casa del titular); el alta de un residente
-  // nuevo lee la casa de su unidad.
+  // "Agregar TAG" también pide la propuesta: lo vencido del titular (spec 026) y, en una privada por casa, la cuota de su casa (spec
+  // 008). El alta de un residente nuevo lee la casa de su unidad.
   const porCasa = esPorCasa(config.data)
   const propuesta = useQuery({
     queryKey: ['propuesta', id],
     queryFn: () => exigir(api.GET('/api/v1/cobro/propuesta', { params: { query: { titularId: id! } } })),
     gcTime: 0,
-    enabled: !!id && (!alta || (porCasa && !!alta.titularId)),
+    enabled: !!id && (!alta || !!alta.titularId),
   })
   const unidadAlta = porCasa && alta?.titular?.tipo === 'residente' ? alta.titular.unidadId : undefined
   const unidad = useQuery({
@@ -901,20 +904,23 @@ export function Cobro() {
 
   if (esSinTarifa(tarifa.error)) return <SinPrecios />
   if (alta) {
-    const conPropuesta = porCasa && !!alta.titularId
+    const conPropuesta = !!alta.titularId
     if (config.isPending || (idFicha && ficha.isPending) || (conPropuesta && propuesta.isPending) || (unidadAlta && (unidad.isPending || tarifa.isPending))) return <Cargando />
     if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
     if (conPropuesta && propuesta.isError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
     if (unidadAlta && unidad.isError) return <ErrorConReintento error={unidad.error} onReintentar={() => void unidad.refetch()} />
     const hoy = config.data.periodoEnCurso
-    const casa = conPropuesta && propuesta.data?.cuotaCasa ? casaDePropuesta(propuesta.data.cuotaCasa, true)
+    const casa = propuesta.data?.cuotaCasa ? casaDePropuesta(propuesta.data.cuotaCasa, true)
       : unidadAlta && unidad.data ? casaDeUnidad(unidad.data, hoy, tarifa.data?.mensualUnidad ?? 0) : undefined
     // En una casa los TAGs del alta son solo el plástico: no llevan mensualidad propia (422 TAG_CUBIERTO_POR_CASA).
-    const filas: Fila[] = casa ? [] : alta.tags.map((t, i) => ({
+    const nuevas: Fila[] = casa ? [] : alta.tags.map((t, i) => ({
       clave: `alta-${i}`, tagId: null, altaIndice: i, numero: t.numero, estadoActual: 'SIN_PAGO', suspensionActual: null, original: 'mensual', esquema: 'mensual',
       desdeMes: hoy, meses: 1, vigenteHasta: '', anualidad: tipo === 'residente' ? { desde: hoy, hasta: sumarMeses(hoy, 11) } : null, vencidas: null,
     }))
-    return <FormCobro titularId={alta.titularId} nombre={alta.nombre} filas={filas} avisos={[]} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} casa={casa} />
+    const vencidas = conPropuesta && propuesta.data ? renglonesVencidos(propuesta.data.renglones, ficha.data?.tags ?? [], hoy).map(filaDe) : []
+    // Si al releer la propuesta cambia lo que debe (o la privada pasó a cobrar por casa), el ticket se rearma; si no, conserva lo capturado.
+    const trae = conPropuesta ? [casa?.clave, casa?.desdeMes, casa?.meses, ...vencidas.map((f) => `${f.tagId} ${f.desdeMes} ${f.meses}`)].join('|') : undefined
+    return <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} casa={casa} />
   }
   if (!id) return <Navigate to="/" replace />
   if (propuesta.isPending || config.isPending || ficha.isPending) return <Cargando />

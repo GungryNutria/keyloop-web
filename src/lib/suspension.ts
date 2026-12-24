@@ -6,16 +6,22 @@ import { aIndice, sumarMeses } from './meses'
 // La regla del adeudo es la de keyloop-api (`core/suspendido.ts#tieneAdeudo`); la web solo la usa para deshabilitar el botón: la API
 // la vuelve a validar (422 `TIENE_ADEUDO`).
 
+/**
+ * Tiene algo vencido: nunca pagó, está en SUSPENDER (Moroso, también "pasado el corte sin pagar el mes") o debe meses anteriores al
+ * periodo en curso. Deber solo el periodo en curso antes del corte no es adeudo.
+ */
+export const tieneAdeudo = (x: { pagadoHasta: string | null; estadoCobranza: string }, periodoEnCurso: string): boolean =>
+  x.pagadoHasta === null || x.estadoCobranza === 'SUSPENDER' || aIndice(x.pagadoHasta) < aIndice(periodoEnCurso) - 1
+
 export type RazonNoSuspende = 'TIENE_ADEUDO' | 'PENDIENTE'
 
 /**
- * Por qué no se puede pedir la suspensión, o `null` si sí. Pendiente primero (ya hay una solicitud). Adeudo: nunca pagó, está en
- * SUSPENDER (Moroso, también "pasado el corte sin pagar el mes") o debe meses anteriores al periodo en curso. Deber solo el periodo
- * en curso antes del corte sí permite pedirla.
+ * Por qué no se puede pedir la suspensión, o `null` si sí. Pendiente primero (ya hay una solicitud). Deber solo el periodo en curso antes
+ * del corte sí permite pedirla (`tieneAdeudo`).
  */
 export function razonNoSuspende(x: { pagadoHasta: string | null; estadoCobranza: string }, periodoEnCurso: string, pendiente: boolean): RazonNoSuspende | null {
   if (pendiente) return 'PENDIENTE'
-  if (x.pagadoHasta === null || x.estadoCobranza === 'SUSPENDER' || aIndice(x.pagadoHasta) < aIndice(periodoEnCurso) - 1) return 'TIENE_ADEUDO'
+  if (tieneAdeudo(x, periodoEnCurso)) return 'TIENE_ADEUDO'
   return null
 }
 
