@@ -2,6 +2,7 @@ import { useQueries, useQuery, type QueryClient } from '@tanstack/react-query'
 import { api } from '../../api/cliente'
 import type { components } from '../../api/tipos'
 import { formatoMes } from '../../lib/formato'
+import type { Objetivo } from '../../lib/suspension'
 import { exigir, type SesionVista } from '../../sesion/sesion'
 import { claveCierre, claveGastos } from '../corte/datos'
 import { clavePagos } from '../pagos/datos'
@@ -9,24 +10,41 @@ import { clavePagos } from '../pagos/datos'
 export type Solicitud = components['schemas']['SolicitudDto']
 export type EstadoSolicitud = Solicitud['estado']
 export type Regreso = components['schemas']['RegresoDto']
+export type RegresoCasa = components['schemas']['RegresoCasaDto']
 
 const mes = (iso: string | null) => (iso ? formatoMes(iso) : 'sin pago')
 
 /** Qué pasará con un TAG si se anula el ticket (REQ-29): "10000777 se cancelará", "10000002 vuelve a activo con pagado hasta sep 2026". */
 export function textoDeRegreso(r: Regreso): string {
   if (r.efecto === 'se_cancela') return `${r.numero} se cancelará`
+  if (r.suspendidoDesde) return `${r.numero} vuelve a quedar suspendido desde ${formatoMes(r.suspendidoDesde)}`
   if (r.efecto === 'vuelve_a_estado') return `${r.numero} vuelve a ${r.estadoAdminNuevo ?? 'su estado'} con pagado hasta ${mes(r.pagadoHasta)}`
   return `${r.numero} regresa a pagado hasta ${mes(r.pagadoHasta)}`
 }
 
 /**
- * Spec 008 (R-6): si el ticket pagó la cuota de una casa, al anularlo la casa regresa a lo que tenía y sus TAGs con ella:
- * "La casa UNO-A-102 regresa a pagado hasta nov 2026 y sus TAGs con ella."; `null` si el ticket no lleva cuota.
+ * Lo que le pasa a la casa si se anula el ticket que pagó su cuota (spec 008, R-6): "La casa UNO-A-102 regresa a pagado hasta nov 2026 y sus
+ * TAGs con ella." o, si ese ticket la reactivó (spec 036), "… vuelve a quedar suspendida desde oct 2026 y …"; `null` sin cuota.
  */
-export function textoDeRegresoDeCasa(renglones: { tipo: string; unidadClave?: string; pagadoHastaAnterior?: string | null }[]): string | null {
-  const cuota = renglones.find((r) => r.tipo === 'cuota_unidad' && r.unidadClave)
-  if (!cuota) return null
-  return `La casa ${cuota.unidadClave} ${cuota.pagadoHastaAnterior ? `regresa a pagado hasta ${formatoMes(cuota.pagadoHastaAnterior)}` : 'queda sin pagos'} y sus TAGs con ella.`
+export function textoDeRegresoDeCasa(c: RegresoCasa | null | undefined): string | null {
+  if (!c) return null
+  const queda = c.suspendidoDesde ? `vuelve a quedar suspendida desde ${formatoMes(c.suspendidoDesde)}` : c.pagadoHasta ? `regresa a pagado hasta ${formatoMes(c.pagadoHasta)}` : 'queda sin pagos'
+  return `La casa ${c.clave} ${queda} y sus TAGs con ella.`
+}
+
+interface Regresos { regresos: Regreso[]; regresoCasa?: RegresoCasa | null }
+
+/** Los TAGs que se nombran aparte: los que vuelven a quedar suspendidos con su casa ya van en la línea de la casa. */
+export const regresosAparte = (s: Regresos): Regreso[] => (s.regresoCasa?.suspendidoDesde ? s.regresos.filter((r) => !r.suspendidoDesde) : s.regresos)
+
+/** Todo lo que pasa si se anula, en una línea por TAG o casa. */
+export const textosDeRegreso = (s: Regresos): string[] =>
+  [textoDeRegresoDeCasa(s.regresoCasa), ...regresosAparte(s).map(textoDeRegreso)].filter((x): x is string => x !== null)
+
+/** Spec 036: lo que volvió a quedar suspendido al anular. Si fue la casa, sus TAGs van con ella y no se repiten. */
+export function quedaronSuspendidos(s: Regresos): Objetivo[] {
+  if (s.regresoCasa?.suspendidoDesde) return [{ tipo: 'casa', clave: s.regresoCasa.clave, tags: 0 }]
+  return s.regresos.filter((r) => r.suspendidoDesde).map((r) => ({ tipo: 'tag', numero: r.numero }))
 }
 
 export const claveSolicitudes = ['solicitudes'] as const

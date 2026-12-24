@@ -2422,6 +2422,11 @@ export interface components {
             despues: Record<string, never>;
             motivo: string | null;
         };
+        ReanudaDto: {
+            desde: string;
+            pagadoHasta: string | null;
+            adeudoPrevio: components["schemas"]["AdeudoPrevioDto"] | null;
+        };
         PropuestaRenglonDto: {
             tagId: string;
             numero: string;
@@ -2445,6 +2450,7 @@ export interface components {
                 desde: string;
                 hasta: string;
             };
+            reanuda: components["schemas"]["ReanudaDto"] | null;
         };
         AvisoPropuestaDto: {
             tagId: string;
@@ -2475,6 +2481,7 @@ export interface components {
             meses: number;
             precioUnitarioCentavos: number;
             tagsCubiertos: components["schemas"]["TagCubiertoDto"][];
+            reanuda: components["schemas"]["ReanudaDto"] | null;
         };
         PropuestaDto: {
             titularId: string;
@@ -2488,6 +2495,9 @@ export interface components {
             vehiculos?: components["schemas"]["VehiculoNuevoDto"][];
             tags: components["schemas"]["TagNuevoDto"][];
         };
+        ReanudarDto: {
+            motivo: string;
+        };
         RenglonBorradorDto: {
             /** Format: uuid */
             tagId?: string;
@@ -2499,10 +2509,12 @@ export interface components {
             vigenteHasta?: string;
             /** Format: uuid */
             cicloId?: string;
+            reanudar?: components["schemas"]["ReanudarDto"];
         };
         CuotaCasaBorradorDto: {
             meses: number;
             desde?: string;
+            reanudar?: components["schemas"]["ReanudarDto"];
         };
         ReposicionDto: {
             /** Format: uuid */
@@ -2579,6 +2591,7 @@ export interface components {
             suspensionNueva: "MOROSO" | "SUSPENDIDO" | null;
             pagadoHastaAnterior: string | null;
             pagadoHastaNuevo: string;
+            reanuda: components["schemas"]["ReanudaDto"] | null;
         };
         CasaResultadoDto: {
             unidadId: string;
@@ -2591,6 +2604,7 @@ export interface components {
             suspensionNueva: "MOROSO" | "SUSPENDIDO" | null;
             pagadoHastaAnterior: string | null;
             pagadoHastaNuevo: string | null;
+            reanuda: components["schemas"]["ReanudaDto"] | null;
             tagsCubiertos: components["schemas"]["TagCubiertoDto"][];
         };
         VistaPreviaDto: {
@@ -2777,15 +2791,24 @@ export interface components {
             efecto: "regresa_pagado" | "se_cancela" | "vuelve_a_estado";
             /** @enum {string|null} */
             estadoAdminNuevo: "activo" | "cancelado" | null;
+            suspendidoDesde: string | null;
+        };
+        RegresoCasaDto: {
+            unidadId: string;
+            clave: string;
+            pagadoHasta: string | null;
+            suspendidoDesde: string | null;
         };
         SolicitudCreadaDto: {
             solicitudId: string;
             regresos: components["schemas"]["RegresoDto"][];
+            regresoCasa: components["schemas"]["RegresoCasaDto"] | null;
             /** @enum {string} */
             estado: "pendiente" | "aprobada";
         };
         RegresosAnulacionDto: {
             regresos: components["schemas"]["RegresoDto"][];
+            regresoCasa: components["schemas"]["RegresoCasaDto"] | null;
         };
         ReembolsoAprobarDto: {
             montoCentavos: number;
@@ -2918,6 +2941,7 @@ export interface components {
             motivoRechazo: string | null;
             creadaEn: string;
             regresos: components["schemas"]["RegresoDto"][];
+            regresoCasa: components["schemas"]["RegresoCasaDto"] | null;
             autorizable: boolean;
             autoaprobada: boolean;
             ticketTotalCentavos: number | null;
@@ -5367,6 +5391,8 @@ export interface operations {
         parameters: {
             query: {
                 titularId: string;
+                reanudarTagId?: string;
+                reanudarCasa?: "true";
             };
             header?: never;
             path?: never;

@@ -54,7 +54,7 @@ describe('casaDeUnidad', () => {
 })
 
 describe('casaDePropuesta', () => {
-  const cuota = { unidadId: 'u1', clave: 'UNO-A-101', pagadoHasta: '2026-12', estadoActual: 'OK' as const, suspensionActual: null, desdeMes: '2027-01', meses: 1, precioUnitarioCentavos: 60000, tagsCubiertos: [] }
+  const cuota = { unidadId: 'u1', clave: 'UNO-A-101', pagadoHasta: '2026-12', estadoActual: 'OK' as const, suspensionActual: null, desdeMes: '2027-01', meses: 1, precioUnitarioCentavos: 60000, tagsCubiertos: [], reanuda: null }
   it('para vender o reponer un TAG, una casa al corriente no lleva cuota por omisión (D-9)', () => {
     expect(casaDePropuesta(cuota, true).meses).toBe(0)
     expect(casaDePropuesta(cuota, false).meses).toBe(1)

@@ -12,6 +12,7 @@ export function casaDePropuesta(c: NonNullable<Propuesta['cuotaCasa']>, soloSiDe
   return {
     clave: c.clave, pagadoHasta: c.pagadoHasta, estadoActual: c.estadoActual, suspensionActual: c.suspensionActual, desdeMes: c.desdeMes,
     meses: soloSiDebe && !casaDebe(c.estadoActual) ? 0 : c.meses, precioUnitarioCentavos: c.precioUnitarioCentavos, tagsCubiertos: c.tagsCubiertos,
+    reanuda: c.reanuda ?? null,
   }
 }
 
@@ -25,5 +26,6 @@ export function casaDeUnidad(u: UnidadFicha, hoy: string, precio: number): CasaD
     meses: casaDebe(c.estadoCobranza) ? Math.max(1, c.mesesAtraso) : 0,
     precioUnitarioCentavos: precio,
     tagsCubiertos: u.titulares.flatMap((t) => t.tags.filter((g) => g.cubiertoPorCasa).map((g) => ({ tagId: g.id, numero: g.numero, titularId: t.id, titular: t.nombre, vehiculo: g.vehiculo }))),
+    reanuda: null,
   }
 }

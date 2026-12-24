@@ -5,7 +5,8 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { useAviso } from '../../componentes/Avisos'
 import { DialogoMotivo } from '../../componentes/DialogoMotivo'
-import { textoReanudar, textoSolicitar, type Objetivo } from '../../lib/suspension'
+import { LARGO_MOTIVO, textoReanudar, type PorReanudar, type Reanuda } from '../../lib/reanudar'
+import { textoSolicitar, type Objetivo } from '../../lib/suspension'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { claveSolicitudes } from '../solicitudes/datos'
@@ -73,17 +74,16 @@ export function DialogoSolicitarSuspension({ objetivo, periodoEnCurso, onCerrar,
 }
 
 /**
- * UX-4 (frame 06): "Reanudar el TAG {n}" o "…la casa {clave}", directo (supervisor y administrador). Borrón y cuenta nueva: al terminar
- * va al cobro del titular con el periodo en curso propuesto. Sin titular (la unidad sin residentes cubiertos) solo cierra.
+ * Spec 036 (03 a 05 y 20): "Reanudar el TAG {n}" o "…la casa {clave}". No llama a la API: lleva al cobro con el motivo, y el ticket lo
+ * reactiva al confirmarse. `titularId` nulo: no hay a quién cobrarle (tarifa o cuota en $0, casa sin residente activo) y se reactiva desde
+ * aquí; solo se ofrece a supervisor y administrador.
  */
-export function DialogoReanudar({ objetivo, desde, periodoEnCurso, titularId, sinAcceso, onCerrar }: {
+export function DialogoReanudar({ objetivo, suspendido, periodoEnCurso, titularId, escolar, onCerrar }: {
   objetivo: ObjetivoSuspension
-  /** Mes desde el que está suspendido ("AAAA-MM"). */
-  desde: string
+  suspendido: { desde: string; adeudoPrevio: Reanuda['adeudoPrevio'] }
   periodoEnCurso: string
   titularId: string | null
-  /** Spec 028: es de un padre de familia y el acceso está suspendido. */
-  sinAcceso?: boolean
+  escolar?: boolean
   onCerrar: () => void
 }) {
   const navegar = useNavigate()
@@ -97,27 +97,33 @@ export function DialogoReanudar({ objetivo, desde, periodoEnCurso, titularId, si
     onSuccess: () => {
       refrescar()
       avisar(objetivo.tipo === 'tag' ? `Se reanudó el TAG ${objetivo.numero}.` : `Se reanudó la casa ${objetivo.clave}.`)
-      if (titularId) navegar(`/titular/${titularId}/cobrar`)
-      else onCerrar()
+      onCerrar()
     },
   })
-  const t = textoReanudar(objetivo, desde, periodoEnCurso, sinAcceso)
+  const irACobrar = (motivo: string) => {
+    const reanudarAlCobrar: PorReanudar = objetivo.tipo === 'tag' ? { tagId: objetivo.id, motivo } : { casa: true, motivo }
+    navegar(`/titular/${titularId}/cobrar`, { state: { reanudar: reanudarAlCobrar } })
+  }
+  const t = textoReanudar(objetivo, { ...suspendido, pagadoHasta: objetivo.pagadoHasta, periodoEnCurso, escolar, directo: !titularId })
   return (
     <DialogoMotivo
       titulo={t.titulo}
       texto={(
         <>
-          <Typography component="p" sx={{ m: 0 }}>{t.desde}<Box component="strong" sx={{ fontWeight: 700 }}>borrón y cuenta nueva</Box>{t.resto}</Typography>
-          <Typography role="note" variant="body2" sx={NOTA}>
-            <Box component="strong" sx={{ fontWeight: 700, display: 'block' }}>{t.nota.fuerte}</Box>{t.nota.resto}
-          </Typography>
+          <Typography component="p" sx={{ m: 0 }}>{t.fuerte && <Box component="strong" sx={{ fontWeight: 700 }}>{t.fuerte}</Box>} {t.resto}</Typography>
+          {t.nota && (
+            <Typography role="note" variant="body2" sx={NOTA}>
+              <Box component="strong" sx={{ fontWeight: 700 }}>{t.nota.fuerte}</Box> {t.nota.resto}
+            </Typography>
+          )}
         </>
       )}
       placeholder="Por qué se reanuda"
-      etiquetaAccion={titularId ? 'Reanudar e ir a cobrar' : 'Reanudar'}
+      maxLength={LARGO_MOTIVO}
+      etiquetaAccion={titularId ? 'Ir a cobrar' : 'Reanudar'}
       cargando={reanudar.isPending}
       error={mensajeDe(reanudar.error)}
-      onConfirmar={(m) => reanudar.mutate(m)}
+      onConfirmar={(m) => (titularId ? irACobrar(m) : reanudar.mutate(m))}
       onCerrar={onCerrar}
     />
   )
