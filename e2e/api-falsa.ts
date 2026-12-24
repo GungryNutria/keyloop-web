@@ -1187,9 +1187,19 @@ export class ApiFalsa {
     const casa = this.detalleDeTicket(id, 0).casa
     // Con la cuota que reactivó la casa, la API manda también los TAGs que cubre.
     if (!this.efectoDeAnular && casa?.reanuda) return casa.tagsCubiertos.map((t) => ({ tagId: t.tagId, numero: t.numero, efecto: 'regresa_pagado', pagadoHasta: casa.reanuda!.pagadoHasta, estadoAdminNuevo: null, suspendidoDesde: casa.reanuda!.desde }))
-    return this.efectoDeAnular ?? this.detalleDeTicket(id, 0).tags.map((t) => ({
-      tagId: t.tagId ?? t.numero, numero: t.numero, efecto: 'regresa_pagado', pagadoHasta: t.reanuda ? t.reanuda.pagadoHasta : '2026-10', estadoAdminNuevo: null, suspendidoDesde: t.reanuda?.desde ?? null,
-    }))
+    if (this.efectoDeAnular) return this.efectoDeAnular
+    // Lo que el ticket dio de alta se cancela y lo que repuso vuelve a activo, como `calcularRegresos` de la API.
+    const b = id === 't1' ? this.cobrado : null
+    const repuestos = b?.extras?.reposicion ?? []
+    const numeroDe = (tagId: string) => (tagId === 'tm2' ? '10000002' : '10000001')
+    const cancela = [...(b?.alta?.tags ?? []).map((t) => t.numero), ...repuestos.map((r) => r.numeroNuevo)]
+    return [
+      ...cancela.map((numero) => ({ tagId: `c-${numero}`, numero, efecto: 'se_cancela' as const, pagadoHasta: null, estadoAdminNuevo: 'cancelado' as const, suspendidoDesde: null })),
+      ...repuestos.map((r) => ({ tagId: r.tagAnteriorId, numero: numeroDe(r.tagAnteriorId), efecto: 'vuelve_a_estado' as const, pagadoHasta: '2026-10', estadoAdminNuevo: 'activo' as const, suspendidoDesde: null })),
+      ...this.detalleDeTicket(id, 0).tags.filter((t) => !cancela.includes(t.numero) && !repuestos.some((r) => r.tagAnteriorId === t.tagId)).map((t) => ({
+        tagId: t.tagId ?? t.numero, numero: t.numero, efecto: 'regresa_pagado' as const, pagadoHasta: t.reanuda ? t.reanuda.pagadoHasta : '2026-10', estadoAdminNuevo: null, suspendidoDesde: t.reanuda?.desde ?? null,
+      })),
+    ]
   }
 
   /** `regresoCasa` (spec 036, T3): cómo queda la casa si se anula el ticket que pagó su cuota; nulo sin cuota. */

@@ -44,20 +44,30 @@ function useEfecto(t: TicketDetalle) {
   return { regresos: previa.data?.regresos, regresoCasa: previa.data?.regresoCasa, fallo, rechazo: esRechazo(fallo) ? mensajeDe(fallo) : null }
 }
 
-function Efecto({ efecto: { regresos, regresoCasa, fallo, rechazo } }: { efecto: ReturnType<typeof useEfecto> }) {
+function Efecto({ titulo, efecto: { regresos, regresoCasa, fallo, rechazo } }: { titulo: string; efecto: ReturnType<typeof useEfecto> }) {
   if (fallo && (rechazo || !regresos)) return <Typography role="status">{mensajeDe(fallo)}</Typography>
   if (!regresos) return <Cargando filas={2} />
   const casa = textoDeRegresoDeCasa(regresoCasa)
   if (!casa && regresos.length === 0) return null
   return (
     <>
-      <Typography id="efecto-de-anular">Al anularlo:</Typography>
+      <Typography id="efecto-de-anular">{titulo}</Typography>
       <Box component="ul" aria-labelledby="efecto-de-anular" sx={{ listStyle: 'none', m: 0, p: 0, mt: 1, display: 'grid', gap: 1 }}>
         {casa && <li>{casa}</li>}
         {regresosAparte({ regresos, regresoCasa }).map((r) => <li key={r.tagId}><span style={MONO}>{r.numero}</span>{textoDeRegreso(r).slice(r.numero.length)}</li>)}
       </Box>
     </>
   )
+}
+
+/**
+ * Lo mismo en el formulario del cajero y del supervisor, que solo lo solicitan (spec 036, 13). La API anterior a la 036 no se lo dice al
+ * cajero (403): entonces no se muestra nada, pero se puede solicitar.
+ */
+export function EfectoSiSeAutoriza({ t }: { t: TicketDetalle }) {
+  const efecto = useEfecto(t)
+  if (efecto.fallo instanceof ErrorDeApi && efecto.fallo.estado === 403) return null
+  return <Efecto titulo="Si se autoriza:" efecto={efecto} />
 }
 
 /** El formulario abierto: al cerrarlo se olvida la vista previa. */
@@ -73,7 +83,7 @@ function Formulario({ t, ref, motivo, onMotivo, enviando, enDuda, error, onCerra
       sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 4, boxShadow: 8 }}>
       <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 2 }}>Anular el ticket {t.folio}</Typography>
       {/* Si el envío ya dice lo mismo, no se repite. */}
-      {!(error && efecto.rechazo === mensajeDe(error)) && <Efecto efecto={efecto} />}
+      {!(error && efecto.rechazo === mensajeDe(error)) && <Efecto titulo="Al anularlo:" efecto={efecto} />}
       {noSePuede ? <Box sx={{ my: 2.5 }} /> : <Typography variant="body2" color="text.secondary" sx={{ my: 2.5 }}>El ticket deja de contar. No se puede deshacer.</Typography>}
       <Campo etiqueta="Motivo (obligatorio)" autoFocus multiline minRows={2} placeholder="Por qué se anula" value={motivo} onChange={(e) => onMotivo(e.target.value)} />
       {!!error && <Box sx={{ mt: 2.5 }}><ErrorDeAccion error={error} titulo="No se anuló el ticket." detalle={mensajeDe(error)} noSeRepite="No se anulará dos veces." /></Box>}

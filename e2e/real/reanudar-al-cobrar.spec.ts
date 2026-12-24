@@ -221,3 +221,29 @@ test('adeudo anterior a la suspensión: se cobra junto con el mes en curso y el 
   expect(await tagDe(page, titularId)).toMatchObject({ pagadoHasta: '2026-12', suspendido: null })
   for (const texto of await pdfs(page, ticket.id)) expect(texto).toContain('Incluye nov 2026, adeudo anterior a la suspensión.')
 })
+
+for (const despues of ['se canceló', 'se volvió a suspender'] as const) {
+  test(`pantalla 13: el cajero lee en la API qué pasaría si el TAG ${despues} después de cobrar`, async ({ page }) => {
+    test.setTimeout(120_000)
+    const { nombre, tag, tagId } = await suspendido(page)
+    // El cajero solo abre los tickets que él cobró.
+    await cambiarA(page, 'caja.norte')
+    await irACobrar(page, nombre, tag)
+    const ticket = await cobrar(page)
+    await cambiarA(page, 'admin.demo', 'Demo Norte')
+    if (despues === 'se canceló') {
+      const r = await pedir(page, 'POST', `/tags/${tagId}/estado`, { accion: 'cancelar', motivo: 'Prueba de la 036' })
+      expect(r.estado, JSON.stringify(r.cuerpo)).toBeLessThan(300)
+    } else await suspender(page, nombre)
+
+    await cambiarA(page, 'caja.norte')
+    await page.goto(`/ticket/${ticket.id}`)
+    await page.getByRole('button', { name: 'Solicitar anulación' }).click()
+    const formulario = page.getByRole('region', { name: /^Solicitar anulación del ticket/ })
+    // No «vuelve a quedar suspendido»: cancelado sigue cancelado, y la suspensión nueva no se pisa.
+    await expect(formulario.getByRole('list', { name: 'Si se autoriza:' }).getByRole('listitem')).toHaveText([`${tag} regresa a pagado hasta nov 2026`])
+    await formulario.getByRole('textbox', { name: 'Motivo (obligatorio)' }).fill('Prueba de la 036')
+    await formulario.getByRole('button', { name: 'Solicitar anulación' }).click()
+    await expect(page.getByRole('note').filter({ hasText: 'Anulación pendiente' })).toContainText(`Si se autoriza: ${tag} regresa a pagado hasta nov 2026.`)
+  })
+}

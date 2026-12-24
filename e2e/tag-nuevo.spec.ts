@@ -189,7 +189,7 @@ test.describe('AC-23 y AC-UX-9: reposición activa', () => {
     await page.getByRole('button', { name: 'Solicitar anulación' }).click()
     const recuadro = page.getByRole('region', { name: /Solicitar anulación del ticket/ })
     await expect(recuadro).toContainText('10000777 se cancelará')
-    await expect(recuadro).toContainText('10000002 vuelve a su estado anterior')
+    await expect(recuadro).toContainText('10000002 vuelve a activo con pagado hasta oct 2026')
     await expect(recuadro).toContainText('10000889 se cancelará')
   })
 

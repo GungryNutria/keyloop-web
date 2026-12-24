@@ -542,7 +542,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     queryKey: ['vista-previa', JSON.stringify(pedido)],
     queryFn: () => pedirVistaPrevia(pedido),
     placeholderData: keepPreviousData,
-    enabled: hayQueCobrar && !sinCalculo && !enDuda,
+    // Ya cobrado tampoco: mientras se abre el ticket, la API contestaría que esos meses ya se pagaron (con este mismo ticket).
+    enabled: hayQueCobrar && !sinCalculo && !enDuda && !confirmar.isSuccess,
     retry: false,
   })
   const calculando = JSON.stringify(pedido) !== actual || vistaPrevia.isFetching || porReleer

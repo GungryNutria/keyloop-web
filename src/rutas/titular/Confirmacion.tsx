@@ -29,7 +29,7 @@ import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { claveSolicitudes, textosDeRegreso, useSolicitudes } from '../solicitudes/datos'
 import { useAtajo } from '../shell/Shell'
-import { AnularTicket } from './AnularTicket'
+import { AnularTicket, EfectoSiSeAutoriza } from './AnularTicket'
 import { AutorEnLinea, AvisoAnulacionEnLinea } from './CobroEnLinea'
 import { useFicha, useTicket, type TicketCreado } from './datos'
 
@@ -273,31 +273,7 @@ export function Confirmacion() {
         {!esAdmin && anulando && (
           <Box component="section" aria-label={`Solicitar anulación del ticket ${t.folio}`} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, boxShadow: 8 }}>
             <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 1 }}>Solicitar anulación del ticket {t.folio}</Typography>
-            {t.casa ? (
-              // Spec 008 (R-6): la casa regresa con su cuota y sus TAGs con ella; los plásticos de este ticket se cancelan.
-              <>
-                <Typography>Si se autoriza, la casa {t.casa.clave} {t.casa.reanuda ? `vuelve a quedar suspendida desde ${formatoMes(t.casa.reanuda.desde)}` : t.casa.pagadoHastaAnterior ? `regresa a pagado hasta ${formatoMes(t.casa.pagadoHastaAnterior)}` : 'queda sin pagos'} y sus TAGs con ella.</Typography>
-                {creados.filter((c) => c.origen === 'nuevo').map((c) => <Typography key={c.numero}><span style={MONO}>{c.numero}</span> se cancelará.</Typography>)}
-              </>
-            ) : creados.length > 0 ? (
-              <>
-                {/* REQ-29: lo que pasará con cada TAG que este ticket creó o repuso. */}
-                <Typography>Si se autoriza:</Typography>
-                {creados.flatMap((c) => {
-                  const anterior = c.reemplazaA && t.tags.find((x) => x.numero === c.reemplazaA!.numero)
-                  return [
-                    <Typography key={c.numero}><span style={MONO}>{c.numero}</span> se cancelará</Typography>,
-                    ...(c.reemplazaA ? [<Typography key={c.reemplazaA.numero}><span style={MONO}>{c.reemplazaA.numero}</span> vuelve a su estado anterior{anterior ? ` con pagado hasta ${anterior.pagadoHastaAnterior ? formatoMes(anterior.pagadoHastaAnterior) : 'sin pago'}` : ''}</Typography>] : []),
-                  ]
-                })}
-                {t.tags.filter((x) => !creados.some((c) => c.numero === x.numero || c.reemplazaA?.numero === x.numero)).map((x) => <Typography key={x.numero}><span style={MONO}>{x.numero}</span> {comoRegresa(x, 'regresa a ')}</Typography>)}
-              </>
-            ) : (
-              <>
-                <Typography>{reactivados.length > 0 ? 'Si se autoriza:' : 'Si se autoriza, cada TAG regresa a:'}</Typography>
-                {t.tags.map((x) => <Typography key={x.numero}><span style={MONO}>{x.numero}</span> {comoRegresa(x, reactivados.length > 0 ? 'regresa a ' : '')}</Typography>)}
-              </>
-            )}
+            <EfectoSiSeAutoriza t={t} />
             <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>Mientras esté pendiente, el ticket sigue vigente y cuenta.</Typography>
             <Campo etiqueta="Motivo (obligatorio)" autoFocus multiline minRows={2} placeholder="Por qué se anula" value={motivo} onChange={(e) => setMotivo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setAnulando(false) }} />
             {mensajeDe(solicitar.error) && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(solicitar.error)}</Typography>}
@@ -333,10 +309,6 @@ export function Confirmacion() {
     </>
   )
 }
-
-/** Cómo queda un TAG si se anula el ticket: el que se reactivó con él vuelve a quedar suspendido (spec 036). */
-const comoRegresa = (x: TicketCreado['tags'][number], antes: string) =>
-  x.reanuda ? `vuelve a quedar suspendido desde ${formatoMes(x.reanuda.desde)}` : `${antes}pagado hasta ${x.pagadoHastaAnterior ? formatoMes(x.pagadoHastaAnterior) : 'sin pago'}`
 
 /** Spec 036 (10, 11 y 24): el TAG o la casa que este ticket reactivó. */
 function Reactivado({ objetivo, desde, carga }: { objetivo: Objetivo; desde: string; carga: string | null }) {

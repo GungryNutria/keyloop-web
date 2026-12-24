@@ -191,13 +191,35 @@ describe('anular un ticket', () => {
     expect(screen.queryByText(/anulado\.|ANULADO/)).toBeNull()
   })
 
-  it.each(['cajero', 'supervisor'])('AC-13 y AC-14: %s solicita como hoy y no pide la vista previa', async (rol) => {
-    montar(<Confirmacion />, { rol, entrada: '/ticket/t1', ruta: '/ticket/:id' })
-    fireEvent.click(await screen.findByRole('button', { name: 'Solicitar anulación' }))
-    const formulario = await screen.findByRole('region', { name: 'Solicitar anulación del ticket 1357' })
-    expect(formulario.textContent).toContain('Mientras esté pendiente, el ticket sigue vigente y cuenta.')
-    expect(screen.queryByRole('button', { name: 'Anular ticket' })).toBeNull()
-    expect(api.llamadas.some((x) => x.ruta.includes('/regresos'))).toBe(false)
+  describe.each(['cajero', 'supervisor'])('%s solicita (AC-13, AC-14 y spec 036)', (rol) => {
+    const abrirSolicitud = async () => {
+      montar(<Confirmacion />, { rol, entrada: '/ticket/t1', ruta: '/ticket/:id' })
+      fireEvent.click(await screen.findByRole('button', { name: 'Solicitar anulación' }))
+      const formulario = await screen.findByRole('region', { name: 'Solicitar anulación del ticket 1357' })
+      expect(formulario.textContent).toContain('Mientras esté pendiente, el ticket sigue vigente y cuenta.')
+      expect(screen.queryByRole('button', { name: 'Anular ticket' })).toBeNull()
+      return formulario
+    }
+
+    it('lo que pasaría sale de la API y no del ticket: el TAG que se reactivó y luego se canceló no vuelve a quedar suspendido', async () => {
+      api.rutas['GET /tickets/t1'] = () => ({ cuerpo: { ...TICKET, tags: [{ ...TICKET.tags[0], reanuda: { desde: '2026-10', pagadoHasta: '2026-09', adeudoPrevio: null } }] } })
+      api.rutas['GET /tickets/t1/regresos'] = () => ({ cuerpo: { regresos: [{ tagId: 'g1', numero: '00051290', efecto: 'regresa_pagado', pagadoHasta: '2026-11', estadoAdminNuevo: null, suspendidoDesde: null }], regresoCasa: null } })
+      const formulario = await abrirSolicitud()
+      expect((await within(formulario).findByRole('list', { name: 'Si se autoriza:' })).textContent).toBe('00051290 regresa a pagado hasta nov 2026')
+      expect(formulario.textContent).not.toContain('suspendido')
+    })
+
+    it('con la API anterior (403) no dice qué pasaría, pero se puede solicitar', async () => {
+      api.rutas['GET /tickets/t1/regresos'] = () => ({ estado: 403, cuerpo: { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' } })
+      api.rutas[ANULAR] = () => ({ cuerpo: { solicitudId: 's1', regresos: [], regresoCasa: null, estado: 'pendiente' } })
+      const formulario = await abrirSolicitud()
+      await waitFor(() => expect(api.llamadas.some((x) => x.ruta.includes('/regresos'))).toBe(true))
+      await waitFor(() => expect(within(formulario).queryByRole('status')).toBeNull())
+      expect(formulario.textContent).not.toMatch(/Si se autoriza|permiso/)
+      fireEvent.change(within(formulario).getByRole('textbox', { name: 'Motivo (obligatorio)' }), { target: { value: 'Titular equivocado' } })
+      fireEvent.click(within(formulario).getByRole('button', { name: 'Solicitar anulación' }))
+      await waitFor(() => expect(mandadas(ANULAR)).toEqual([{ ruta: ANULAR, cuerpo: { motivo: 'Titular equivocado' } }]))
+    })
   })
 
   it('AC-10: el aviso del descuento sale del `estado` de la respuesta del cobro', async () => {
