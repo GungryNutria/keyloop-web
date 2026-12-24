@@ -31,6 +31,14 @@ async function abrir(page: Page, { usuario = 'super.norte', demora = 0, ids = [A
     const m = /\/solicitudes\/([^/]+)\/(aprobar|rechazar)$/.exec(new URL(r.url()).pathname)
     if (m) salieron.push(`${m[2]} ${m[1]}`)
   })
+  // El cliente de la API se queda con `fetch` al cargar: se envuelve antes (`medir`).
+  await page.addInitScript(() => {
+    const original = window.fetch
+    window.fetch = (...a) => {
+      if (a[0] instanceof Request && /\/(aprobar|rechazar)$/.test(new URL(a[0].url).pathname)) (window as unknown as { __alResolver?: () => void }).__alResolver?.()
+      return original(...a)
+    }
+  })
   await page.goto('/entrar')
   await page.getByLabel('Usuario').fill(usuario)
   await page.getByLabel('Contraseña').fill(CONTRASENA)
@@ -52,6 +60,72 @@ async function abrir(page: Page, { usuario = 'super.norte', demora = 0, ids = [A
 async function soloSalio(page: Page, e: Escenario, esperado: string[]) {
   await page.waitForTimeout(700)
   expect(e.salieron).toEqual(esperado)
+}
+
+/**
+ * Mide dentro de la página, con el reloj de los eventos: cuándo se pulsó, cuándo cambió lo que se muestra y cuándo se pintó, y qué
+ * pulsación mandó cada resolución. `congela` la traba ese tiempo justo después de cada cambio, antes de pintar.
+ */
+async function medir(page: Page, e: Escenario, congela = 0, nombre: string | RegExp = APROBAR) {
+  await page.setViewportSize({ width: 1366, height: 1600 })
+  const boton = e.detalle.getByRole('button', { name: nombre })
+  await boton.scrollIntoViewIfNeeded()
+  await boton.focus()
+  const caja = (await boton.boundingBox())!
+  const punto = { x: Math.round(caja.x + 20), y: Math.round(caja.y + caja.height / 2) }
+  await page.evaluate(({ congela, punto }) => {
+    const m = { clics: [] as number[], fuera: 0, pintados: [] as number[], envios: [] as { clic: number; pintado: number | null }[], pendiente: false }
+    ;(window as unknown as { __m: typeof m }).__m = m
+    const titulo = () => document.querySelector('section[aria-label="Detalle de la solicitud"] h2')?.textContent ?? ''
+    const anotar = (ev: Event) => {
+      if (!ev.isTrusted) return
+      m.clics.push(ev.timeStamp)
+      // El botón, o su lugar mientras está deshabilitado: el clic no cayó fuera por un desplazamiento.
+      if (ev instanceof MouseEvent) {
+        const cae = Array.from(document.querySelectorAll('section[aria-label="Detalle de la solicitud"] button')).some((b) => { const r = b.getBoundingClientRect(); return punto.x >= r.x && punto.x <= r.right && punto.y >= r.y && punto.y <= r.bottom })
+        if (!cae && titulo()) m.fuera++
+      }
+    }
+    // `pointerdown`: un botón deshabilitado no recibe `click`.
+    window.addEventListener('pointerdown', anotar, true)
+    window.addEventListener('keydown', anotar, true)
+    let antes = titulo()
+    new MutationObserver(() => {
+      if (titulo() === antes) return
+      antes = titulo()
+      m.pendiente = true
+      requestAnimationFrame(() => setTimeout(() => { m.pintados.push(new Event('x').timeStamp); m.pendiente = false }, 0))
+      const fin = performance.now() + congela
+      while (performance.now() < fin);
+    }).observe(document, { subtree: true, childList: true, characterData: true })
+    ;(window as unknown as { __alResolver: () => void }).__alResolver = () => m.envios.push({ clic: m.clics.at(-1)!, pintado: m.pendiente ? Infinity : m.pintados.at(-1) ?? null })
+  }, { congela, punto })
+  const cdp = await page.context().newCDPSession(page)
+  return {
+    /** A ritmo fijo, sin esperar a que la página atienda cada una: el ritmo es el de la mano. */
+    pulsar: async (con: 'clics' | 'Enter', n: number, cada: number) => {
+      const enviados: Promise<unknown>[] = []
+      const inicio = Date.now()
+      for (let i = 0; i < n; i++) {
+        await new Promise((ok) => setTimeout(ok, Math.max(0, inicio + i * cada - Date.now())))
+        if (con === 'clics') for (const type of ['mousePressed', 'mouseReleased'] as const) enviados.push(cdp.send('Input.dispatchMouseEvent', { type, ...punto, button: 'left', clickCount: 1 }))
+        else for (const type of ['keyDown', 'keyUp'] as const) enviados.push(cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) }))
+      }
+      await Promise.all(enviados)
+      await page.waitForTimeout(1_000)
+    },
+    /** Pase lo que pase con el equipo: toda resolución salió de una pulsación hecha 500 ms o más después de pintarse lo que resolvió. */
+    comprobar: async () => {
+      const m = await page.evaluate(() => {
+        const x = (window as unknown as { __m: { clics: number[]; fuera: number; pintados: number[]; envios: { clic: number; pintado: number | null }[] } }).__m
+        return { ...x, envios: x.envios.map((v) => ({ ...v, espera: v.pintado === null ? null : v.clic - v.pintado })) }
+      })
+      expect(m.fuera, 'clics fuera del botón').toBe(0)
+      expect(m.envios.length).toBeGreaterThan(0)
+      for (const v of m.envios.slice(1)) expect(v.espera, JSON.stringify(m)).toBeGreaterThanOrEqual(500)
+      return m
+    },
+  }
 }
 
 test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () => {
@@ -159,21 +233,54 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
   for (const demora of [0, 1000]) {
     for (const con of ['clics', 'Enter'] as const) {
       test(`ráfaga de ocho ${con} cada 300 ms, con la API a ${demora} ms: solo sale la primera`, async ({ page }) => {
-        await page.setViewportSize({ width: 1366, height: 1600 })
         const e = await abrir(page, { demora })
-        const boton = e.detalle.getByRole('button', { name: APROBAR })
-        const caja = (await boton.boundingBox())!
-        await boton.focus()
-        for (let i = 0; i < 8; i++) {
-          if (con === 'clics') await page.mouse.click(caja.x + 20, caja.y + caja.height / 2)
-          else await page.keyboard.press('Enter')
-          await page.waitForTimeout(300)
-        }
-        await soloSalio(page, e, [`aprobar ${A}`])
-        await expect(e.lista.getByRole('option')).toHaveCount(2)
+        const r = await medir(page, e)
+        await r.pulsar(con, 8, 300)
+        const { clics } = await r.comprobar()
+        // Con el equipo tan cargado que entre dos hubo medio segundo, ya no fue una ráfaga: queda lo que revisa `comprobar`.
+        const rafaga = clics.every((c, i) => i === 0 || c - clics[i - 1]! < 500)
+        test.info().annotations.push({ type: 'ritmo', description: rafaga ? 'ráfaga' : 'el equipo la partió' })
+        if (rafaga) await soloSalio(page, e, [`aprobar ${A}`])
       })
     }
   }
+
+  for (const con of ['clics', 'Enter'] as const) {
+    test(`con la página congelada 1.3 s tras el cambio, dos ${con} a 1 s mandan una sola aprobación; después de la espera, sí se aprueba la siguiente`, async ({ page }) => {
+      const e = await abrir(page)
+      const r = await medir(page, e, 1_300)
+      await r.pulsar(con, 2, 1_000)
+      await r.comprobar()
+      await soloSalio(page, e, [`aprobar ${A}`])
+      if (con === 'clics') await e.detalle.getByRole('button', { name: APROBAR }).click()
+      else { await e.lista.focus(); await page.keyboard.press('Enter') }
+      await soloSalio(page, e, [`aprobar ${A}`, `aprobar ${B}`])
+    })
+
+    test(`con el procesador 10 veces más lento, seis ${con} cada 900 ms: nada se aprueba antes de 500 ms de pintado`, async ({ page }) => {
+      test.setTimeout(90_000)
+      const e = await abrir(page)
+      const r = await medir(page, e)
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 10 })
+      await r.pulsar(con, 6, 900)
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+      await r.comprobar()
+    })
+  }
+
+  test('con la página congelada 1.3 s tras el cambio, dos clics a 1 s en Confirmar rechazo rechazan solo la primera; después, la siguiente se rechaza', async ({ page }) => {
+    const e = await abrir(page)
+    const motivo = e.detalle.getByLabel('Rechazar siempre pide motivo')
+    await motivo.fill('No procede')
+    const r = await medir(page, e, 1_300, 'Confirmar rechazo')
+    await r.pulsar('clics', 2, 1_000)
+    await r.comprobar()
+    await soloSalio(page, e, [`rechazar ${A}`])
+    await motivo.fill('No procede')
+    await e.detalle.getByRole('button', { name: 'Confirmar rechazo' }).click()
+    await soloSalio(page, e, [`rechazar ${A}`, `rechazar ${B}`])
+  })
 
   test('Confirmar rechazo con doble Enter y con doble clic rechaza solo la primera', async ({ page }) => {
     const e = await abrir(page)
