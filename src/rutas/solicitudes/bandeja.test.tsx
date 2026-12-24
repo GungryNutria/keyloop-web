@@ -14,7 +14,7 @@ import { Solicitudes } from './Solicitudes'
 // antes no aprueba lo nuevo. API simulada y datos ficticios.
 
 type Respuesta = { estado?: number; cuerpo: unknown }
-const api = vi.hoisted(() => ({ pendientes: [] as unknown[], aprobar: (() => ({ cuerpo: {} })) as () => { estado?: number; cuerpo: unknown }, aprobadas: [] as string[] }))
+const api = vi.hoisted(() => ({ pendientes: [] as unknown[], aprobar: (() => ({ cuerpo: {} })) as () => { estado?: number; cuerpo: unknown }, aprobadas: [] as string[], lecturas: 0 }))
 
 vi.mock('../../api/cliente', async (original) => {
   const m = await original<typeof import('../../api/cliente')>()
@@ -23,7 +23,7 @@ vi.mock('../../api/cliente', async (original) => {
     const id = /\/solicitudes\/([^/]+)\/(?:aprobar|rechazar)$/.exec(pathname)?.[1]
     let r: Respuesta = { estado: 404, cuerpo: { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' } }
     if (id) { api.aprobadas.push(id); r = api.aprobar() }
-    else if (pathname.endsWith('/solicitudes')) r = { cuerpo: { items: api.pendientes, pendientes: api.pendientes.length } }
+    else if (pathname.endsWith('/solicitudes')) { api.lecturas++; r = { cuerpo: { items: api.pendientes, pendientes: api.pendientes.length } } }
     return Promise.resolve(new Response(JSON.stringify(r.cuerpo), { status: r.estado ?? 200, headers: { 'Content-Type': 'application/json' } }))
   }
   return { ...m, api: m.crearCliente('http://localhost', falsa as typeof fetch) }
@@ -63,6 +63,7 @@ beforeEach(() => {
   api.pendientes = [anulacion('s2', 102), anulacion('s1', 101)]
   api.aprobar = () => ({ cuerpo: {} })
   api.aprobadas = []
+  api.lecturas = 0
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
@@ -76,6 +77,36 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
     expect(api.aprobadas).toEqual([])
     fireEvent.keyDown(lista, { key: 'Enter' })
     await waitFor(() => expect(api.aprobadas).toEqual(['s1']))
+  })
+
+  it.each([['la primera', 0, 's1'], ['otra', 1, 's2']])('recién abierta, elegir %s con un clic y dar Enter la aprueba sin esperar', async (_, i, id) => {
+    const lista = await abrir()
+    fireEvent.click(screen.getAllByRole('option')[i]!)
+    fireEvent.keyDown(lista, { key: 'Enter' })
+    await waitFor(() => expect(api.aprobadas).toEqual([id]))
+  })
+
+  it.each(['aprobar', 'rechazar'])('409 SOLICITUD_RESUELTA al %s: se relee ya, se conserva el aviso y la siguiente queda protegida', async (accion) => {
+    await abrir()
+    const relecturas = api.lecturas
+    api.aprobar = () => { api.pendientes = [anulacion('s2', 102)]; return { estado: 409, cuerpo: { codigo: 'SOLICITUD_RESUELTA', mensaje: 'La solicitud ya se resolvió.' } } }
+    if (accion === 'aprobar') fireEvent.click(aprobar())
+    else {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Rechazar siempre pide motivo' }), { target: { value: 'No procede' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Confirmar rechazo' }))
+    }
+    expect((await screen.findByRole('alert')).textContent).toBe('Anulación del ticket 101: La solicitud ya se resolvió.')
+    expect(screen.getAllByRole('option').map((o) => o.id)).toEqual(['sol-s2'])
+    expect(document.activeElement).toBe(bandeja())
+    await waitFor(() => expect(api.lecturas).toBeGreaterThan(relecturas))
+    fireEvent.click(aprobar())
+    await pasar()
+    expect(api.aprobadas).toEqual(['s1'])
+    // El siguiente intento quita el aviso de la anterior.
+    api.aprobar = () => ({ cuerpo: {} })
+    fireEvent.click(aprobar())
+    await waitFor(() => expect(api.aprobadas).toEqual(['s1', 's2']))
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('al aprobar, sale de la lista en ese momento, se anuncia, y el clic seguido no aprueba la siguiente; uno posterior sí', async () => {
@@ -99,8 +130,12 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
     await abrir()
     fireEvent.click(aprobar())
     await waitFor(() => expect(document.activeElement).toBe(bandeja()))
+    // Desde el grupo, la flecha solo regresa a la lista: no se salta la que se muestra.
     fireEvent.keyDown(bandeja(), { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(screen.getByRole('listbox'))
+    const lista = screen.getByRole('listbox')
+    expect(document.activeElement).toBe(lista)
+    expect(lista.getAttribute('aria-activedescendant')).toBe('sol-s2')
+    fireEvent.keyDown(lista, { key: 'ArrowDown' })
     fireEvent.click(aprobar())
     await waitFor(() => expect(api.aprobadas).toEqual(['s1', 's3']))
   })
@@ -111,6 +146,35 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
     await waitFor(() => expect(document.activeElement).toBe(bandeja()))
     fireEvent.click(screen.getByRole('option'))
     fireEvent.click(aprobar())
+    await waitFor(() => expect(api.aprobadas).toEqual(['s1', 's2']))
+  })
+
+  it('una ráfaga no atraviesa la espera: cada clic que no cuenta la reinicia', async () => {
+    await abrir()
+    fireEvent.click(aprobar())
+    await waitFor(() => expect(document.activeElement).toBe(bandeja()))
+    for (let i = 0; i < 4; i++) {
+      await act(() => new Promise((ok) => setTimeout(ok, 300)))
+      fireEvent.click(aprobar())
+    }
+    expect(api.aprobadas).toEqual(['s1'])
+    await pasar()
+    fireEvent.click(aprobar())
+    await waitFor(() => expect(api.aprobadas).toEqual(['s1', 's2']))
+  })
+
+  it('R en el grupo no lleva al motivo de la siguiente, y Confirmar rechazo también espera', async () => {
+    await abrir()
+    fireEvent.click(aprobar())
+    await waitFor(() => expect(document.activeElement).toBe(bandeja()))
+    fireEvent.keyDown(bandeja(), { key: 'r' })
+    expect(document.activeElement).toBe(bandeja())
+    fireEvent.change(screen.getByRole('textbox', { name: 'Rechazar siempre pide motivo' }), { target: { value: 'No procede' } })
+    const confirmar = screen.getByRole('button', { name: 'Confirmar rechazo' })
+    fireEvent.click(confirmar)
+    await pasar()
+    expect(api.aprobadas).toEqual(['s1'])
+    fireEvent.click(confirmar)
     await waitFor(() => expect(api.aprobadas).toEqual(['s1', 's2']))
   })
 
