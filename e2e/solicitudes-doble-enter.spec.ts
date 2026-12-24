@@ -74,12 +74,13 @@ async function medir(page: Page, e: Escenario, congela = 0, nombre: string | Reg
   const caja = (await boton.boundingBox())!
   const punto = { x: Math.round(caja.x + 20), y: Math.round(caja.y + caja.height / 2) }
   await page.evaluate(({ congela, punto }) => {
-    const m = { clics: [] as number[], fuera: 0, pintados: [] as number[], envios: [] as { clic: number; pintado: number | null }[], pendiente: false }
+    const m = { clics: [] as number[], hora: 0, fuera: 0, pintados: [] as number[], envios: [] as { clic: number; pintado: number | null }[], pendiente: false }
     ;(window as unknown as { __m: typeof m }).__m = m
     const titulo = () => document.querySelector('section[aria-label="Detalle de la solicitud"] h2')?.textContent ?? ''
     const anotar = (ev: Event) => {
       if (!ev.isTrusted) return
       m.clics.push(ev.timeStamp)
+      m.hora = ev.timeStamp
       // El botón, o su lugar mientras está deshabilitado: el clic no cayó fuera por un desplazamiento.
       if (ev instanceof MouseEvent) {
         const cae = Array.from(document.querySelectorAll('section[aria-label="Detalle de la solicitud"] button')).some((b) => { const r = b.getBoundingClientRect(); return punto.x >= r.x && punto.x <= r.right && punto.y >= r.y && punto.y <= r.bottom })
@@ -89,6 +90,8 @@ async function medir(page: Page, e: Escenario, congela = 0, nombre: string | Reg
     // `pointerdown`: un botón deshabilitado no recibe `click`.
     window.addEventListener('pointerdown', anotar, true)
     window.addEventListener('keydown', anotar, true)
+    // La hora con la que decide la app es la del `click`, unos milisegundos después.
+    window.addEventListener('click', (ev) => { if (ev.isTrusted) m.hora = ev.timeStamp }, true)
     let antes = titulo()
     new MutationObserver(() => {
       if (titulo() === antes) return
@@ -98,7 +101,7 @@ async function medir(page: Page, e: Escenario, congela = 0, nombre: string | Reg
       const fin = performance.now() + congela
       while (performance.now() < fin);
     }).observe(document, { subtree: true, childList: true, characterData: true })
-    ;(window as unknown as { __alResolver: () => void }).__alResolver = () => m.envios.push({ clic: m.clics.at(-1)!, pintado: m.pendiente ? Infinity : m.pintados.at(-1) ?? null })
+    ;(window as unknown as { __alResolver: () => void }).__alResolver = () => m.envios.push({ clic: m.hora, pintado: m.pendiente ? Infinity : m.pintados.at(-1) ?? null })
   }, { congela, punto })
   const cdp = await page.context().newCDPSession(page)
   return {
@@ -147,6 +150,17 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
     await expect(e.lista).toBeFocused()
     await page.keyboard.press('Enter')
     await page.waitForTimeout(250)
+    await page.keyboard.press('Enter')
+    await soloSalio(page, e, [`aprobar ${A}`])
+  })
+
+  test('al volver a «Por autorizar» con la lista ya leída, Enter aprueba exactamente una', async ({ page }) => {
+    const e = await abrir(page)
+    await page.getByRole('tab', { name: 'Mis solicitudes' }).click()
+    await expect(e.lista).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Por autorizar' }).click()
+    await expect(e.lista).toBeFocused()
+    await page.waitForTimeout(1_500)
     await page.keyboard.press('Enter')
     await soloSalio(page, e, [`aprobar ${A}`])
   })
