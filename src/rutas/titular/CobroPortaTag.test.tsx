@@ -117,6 +117,8 @@ const conTotal = (total: string) => waitFor(() => {
 })
 const extras = () => api.vistas.at(-1)!.extras
 const confirmar = () => screen.getByRole<HTMLButtonElement>('button', { name: /^(Confirmar|Reintentar)/ })
+/** Spec 034: el método no viene elegido. */
+const enEfectivo = (u: ReturnType<typeof userEvent.setup>) => u.click(screen.getByRole('button', { name: 'Efectivo' }))
 
 describe('caja: porta TAG gratis de cada TAG nuevo (spec 033)', () => {
   it('AC-15: con la promo la casilla nace marcada, el talón dice «Porta tag (promo) $0.00» y viaja portaTagNuevo sin portaTag', async () => {
@@ -126,6 +128,7 @@ describe('caja: porta TAG gratis de cada TAG nuevo (spec 033)', () => {
     expect(within(tarjeta(1)).getByText('Porta tag gratis (promo)')).toBeTruthy()
     await conTotal('$290.00')
     expect(within(talon()).getByText('Porta tag (promo)').parentElement!.textContent).toBe('Porta tag (promo)$0.00')
+    await enEfectivo(u)
     await u.click(confirmar())
     await screen.findByText('Ticket guardado')
     expect(api.tickets[0]!.extras).toEqual({ nuevoTag: 1, portaTagNuevo: 1 })
@@ -185,6 +188,7 @@ describe('caja: porta TAG gratis de cada TAG nuevo (spec 033)', () => {
     await conTotal('$290.00')
     expect(casilla(1).checked).toBe(false)
     expect(extras()).toEqual({ nuevoTag: 1 })
+    await enEfectivo(u)
     await u.click(confirmar())
     await screen.findByText('Ticket guardado')
     expect(api.tickets).toHaveLength(1)
@@ -221,6 +225,7 @@ describe('caja: porta TAG gratis de cada TAG nuevo (spec 033)', () => {
     await u.click(suelto())
     await conTotal('$320.00')
     api.vigente = false
+    await enEfectivo(u)
     await u.click(confirmar())
     await waitFor(() => expect(casilla(1).checked).toBe(false))
     await conTotal('$320.00')

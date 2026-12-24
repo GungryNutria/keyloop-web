@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { elegirMetodo } from './metodo'
 
 // SPEC 004 (R de "auto nuevo al agregar TAG") en el cobro: la tarjeta "TAG nuevo" ofrece "Nuevo vehículo (marca o placas)"
 // como "Agregar TAG". El vehículo viaja en el borrador (`alta.vehiculos` + `tags[i].vehiculoIndice`) y se crea con el ticket.
@@ -34,6 +35,7 @@ const agregarTag = async (page: Page, n: number, numero: string) => {
 const sinFallasGraves = async (page: Page) => {
   // Con el talón ya calculado: mientras recalcula, Confirmar está deshabilitado (gris sobre gris) y axe lo reporta.
   await expect(talon(page).locator('[aria-busy="false"]')).toHaveCount(1)
+  await elegirMetodo(page)
   await expect(confirmar(page)).toBeEnabled()
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
@@ -72,6 +74,7 @@ test('dos TAGs nuevos con su propio vehículo nuevo: el POST /tickets lleva alta
   await expect(talon(page).getByRole('status', { name: /^Total \$/ })).toBeVisible()
   expect(api.tickets).toHaveLength(0)
 
+  await elegirMetodo(page)
   await confirmar(page).click()
   await expect(page).toHaveURL(/\/ticket\/t1/)
   expect(api.tickets).toEqual([{
@@ -102,6 +105,7 @@ test('vehículo nuevo sin marca ni placas no confirma: el error va en Marca y mo
   // Mientras no tenga marca ni placas no viaja: el talón calcula el total igual y Confirmar lleva al campo pendiente.
   await expect(talon(page).getByRole('status', { name: /^Total \$/ })).toBeVisible()
   await expect(tarjeta(page, 1).getByRole('alert')).toHaveCount(0)
+  await elegirMetodo(page)
   await confirmar(page).click()
   await expect(tarjeta(page, 1).getByRole('alert')).toHaveText('Escribe la marca o las placas, o elige otro vehículo.')
   await expect(tarjeta(page, 1).getByLabel('Marca y modelo')).toBeFocused()
@@ -135,6 +139,7 @@ test('Marca y Placas tienen los topes de la API (80 y 20): no se escribe de más
   await expect(marca).toHaveValue('M'.repeat(80))
   await expect(placas).toHaveValue('P'.repeat(20))
   await expect(talon(page).getByRole('alert')).toHaveCount(0)
+  await elegirMetodo(page)
   await confirmar(page).click()
   await expect(page).toHaveURL(/\/ticket\/t1/)
   expect((api.tickets[0] as { alta: unknown }).alta).toEqual({ vehiculos: [{ marcaModelo: 'M'.repeat(80), placas: 'P'.repeat(20) }], tags: [{ numero: '10000888', vehiculoIndice: 0 }] })
@@ -150,6 +155,7 @@ test('Confirmar con una reposición y un TAG nuevo pendientes lleva el foco en o
   const numeroNuevo = tarjeta(page, 1).getByLabel(NUMERO)
   const marca = tarjeta(page, 1).getByLabel('Marca y modelo')
   await page.getByRole('heading', { level: 1 }).click()
+  await elegirMetodo(page)
   await confirmar(page).click()
   await expect(repone).toBeFocused()
   await repone.fill('10000889')

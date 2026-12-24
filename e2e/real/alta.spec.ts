@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { entrarComo, sinViolacionesGraves } from './f1'
+import { elegirMetodo } from '../metodo'
 
 // T-25 contra la API real con F1: alta guiada que termina en el cobro, unidad, reposición y estado de TAG.
 
@@ -48,6 +49,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await expect(page.getByRole('heading', { name: `Alta y cobro de ${nombre}` })).toBeVisible()
     await expect(page.getByRole('checkbox', { name: /^Cargo de TAG nuevo/ })).toBeChecked()
     await expect(page.getByRole('status', { name: /^Total \$/ })).toBeVisible()
+    await elegirMetodo(page)
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await page.getByRole('heading', { name: /Alta y cobro/ }).click()
     await page.keyboard.press('Enter')
@@ -187,6 +189,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(tag)
     await page.getByRole('button', { name: /^Cobrar/ }).click()
     await expect(page.getByRole('heading', { name: 'Venta de TAG nuevo', level: 1 })).toBeVisible()
+    await elegirMetodo(page)
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await page.getByRole('button', { name: /^Confirmar/ }).click()
     await expect(page.getByRole('heading', { name: /^Folio \d+/ })).toBeVisible()

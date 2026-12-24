@@ -201,7 +201,7 @@ function MetodosDePago({ activos: activosIniciales, porOmision: omisionInicial }
         ))}
       </RadioGroup>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-        El cobro solo ofrece los métodos habilitados, con el de omisión seleccionado.
+        El cobro solo ofrece los métodos habilitados, y la cajera elige uno en cada cobro.
       </Typography>
       {!valido && (
         <Typography role="alert" color="error" sx={{ mt: 1 }}>

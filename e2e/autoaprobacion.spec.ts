@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import type { components } from '../src/api/tipos'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { elegirMetodo } from './metodo'
 
 // Spec 035 (docs/diseno/035): lo que pide un administrador queda aprobado al hacerlo, sin diálogos ni pasos nuevos, y el Historial de
 // Solicitudes. API simulada y datos ficticios. Con CAPTURAS_035=<carpeta> guarda cada pantalla a 1366 y 360, con el número de su frame.
@@ -116,6 +117,7 @@ for (const [ancho, alto] of MEDIDAS) {
       await d.getByRole('button', { name: 'Aplicar descuento' }).click()
       await expect(page.getByRole('region', { name: 'Vista previa del cobro' })).toContainText('Se aprueba al cobrar.')
       await expect(page.getByText(/revisión/)).toHaveCount(0)
+      await elegirMetodo(page)
       await page.getByRole('button', { name: 'Confirmar' }).click()
       await expect(page).toHaveURL(/\/ticket\/t1$/)
       await expect(page.getByText('Descuento de $50.00 aprobado.')).toBeVisible()
