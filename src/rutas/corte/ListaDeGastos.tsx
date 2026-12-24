@@ -8,6 +8,7 @@ import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useAviso } from '../../componentes/Avisos'
+import { ErrorDeAccion } from '../../componentes/AccionDirecta'
 import { DialogoMotivo } from '../../componentes/DialogoMotivo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoAdministrativo } from '../../componentes/Indicadores'
@@ -17,6 +18,7 @@ import { formatoHora, formatoMoneda } from '../../lib/formato'
 import { useBajoSm } from '../../lib/medidas'
 import { cobranza } from '../../tema/tokens'
 import { mensajeDe } from '../configuracion/datos'
+import { useCancelarGastoDirecto } from './cancelarGasto'
 import { useGastos, useSolicitarCancelacion } from './datos'
 import { cancelable, cancelacionPendiente, gastosQueCuentan, LARGO_MOTIVO, lineaSecundaria, porFolioDescendente, textoDeGastos, type Gasto } from './gastos'
 
@@ -47,11 +49,13 @@ const tachado = (g: Gasto) => (g.estado === 'cancelado' ? { textDecoration: 'lin
  * Lista del día (frames 01, 02 y la columna de 06): tabla desde `sm`, tarjetas por debajo. `deSupervision` = supervisor o admin
  * (ve los de todos y quién los registró).
  */
-export function ListaDeGastos({ dia, privadaId, zona, deSupervision, resaltado }: {
+export function ListaDeGastos({ dia, privadaId, zona, deSupervision, admin, resaltado }: {
   dia: string
   privadaId: string | undefined
   zona: string
   deSupervision: boolean
+  /** Spec 035: el administrador cancela directo; los demás lo piden. */
+  admin: boolean
   /** Id del gasto recién registrado, que se resalta un momento. */
   resaltado: string | null
 }) {
@@ -128,7 +132,9 @@ export function ListaDeGastos({ dia, privadaId, zona, deSupervision, resaltado }
           )}
         </>
       )}
-      {aCancelar && <Cancelar g={aCancelar} onCerrar={() => setACancelar(null)} onEnviada={() => { enfocarTitulo.current = true; setACancelar(null) }} />}
+      {aCancelar && (admin
+        ? <CancelarDirecto g={aCancelar} dia={dia} privadaId={privadaId} onCerrar={() => setACancelar(null)} onHecha={() => { enfocarTitulo.current = true; setACancelar(null) }} />
+        : <Cancelar g={aCancelar} onCerrar={() => setACancelar(null)} onEnviada={() => { enfocarTitulo.current = true; setACancelar(null) }} />)}
     </Marco>
   )
 }
@@ -158,7 +164,7 @@ function Tarjeta({ g, zona, deSupervision, resaltado, onCancelar }: { g: Gasto; 
   )
 }
 
-/** Frame 05: siempre una solicitud (D-1, UX-D4), igual para cajero, supervisor y administrador. */
+/** Frame 05: una solicitud (D-1, UX-D4), igual para cajero y supervisor. */
 function Cancelar({ g, onCerrar, onEnviada }: { g: Gasto; onCerrar: () => void; onEnviada: () => void }) {
   const avisar = useAviso()
   const solicitar = useSolicitarCancelacion()
@@ -185,6 +191,36 @@ function Cancelar({ g, onCerrar, onEnviada }: { g: Gasto; onCerrar: () => void; 
           },
         })
       }
+    />
+  )
+}
+
+/** Spec 035 (frames 07, 08 y 12): el administrador cancela al confirmar; no queda nada pendiente. */
+function CancelarDirecto({ g, dia, privadaId, onCerrar, onHecha }: { g: Gasto; dia: string; privadaId: string | undefined; onCerrar: () => void; onHecha: () => void }) {
+  const avisar = useAviso()
+  const { enviar, enviando, enDuda, error, refrescar } = useCancelarGastoDirecto(g, dia, privadaId, (estado) => {
+    avisar(estado === 'aprobada' ? `Gasto ${g.folio} cancelado.` : `Cancelación del gasto ${g.folio} enviada a Solicitudes.`)
+    onHecha()
+  })
+  return (
+    <DialogoMotivo
+      titulo={`Cancelar el gasto ${g.folio}`}
+      texto={
+        <>
+          <Typography sx={{ mb: 2 }}>{g.concepto} · <Box component="span" sx={MONO}>{formatoMoneda(g.montoCentavos)}</Box></Typography>
+          <Typography>El gasto deja de contar en la caja. No se puede deshacer.</Typography>
+        </>
+      }
+      etiquetaAccion="Cancelar gasto"
+      placeholder="Por ejemplo: se capturó dos veces"
+      maxLength={LARGO_MOTIVO}
+      directa={{
+        enviando, enDuda, textoEnviando: 'Cancelando…',
+        error: error ? <ErrorDeAccion error={error} titulo="No se canceló el gasto." detalle={mensajeDe(error)} noSeRepite="No se cancelará dos veces." /> : null,
+      }}
+      // Cerrarlo con la respuesta en duda: la lista se relee, para que diga lo que de verdad quedó.
+      onCerrar={() => { if (error) refrescar(); onCerrar() }}
+      onConfirmar={enviar}
     />
   )
 }

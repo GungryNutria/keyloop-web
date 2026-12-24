@@ -64,7 +64,7 @@ export function CuotaDeLaCasa({ casa, hoy, titulares, cierre, conClave, accion, 
     <Box component="section" aria-labelledby={id} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, minWidth: 0 }}>
       {/* A 360 px "Ver la casa" baja bajo el título; ni la clave ni el enlace se cortan. */}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 2, px: 4, minHeight: { xs: 44, md: 36 } }}>
-        <Typography id={id} component="h2" sx={{ m: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.25, display: 'flex', alignItems: 'center', minHeight: { xs: 44, md: 36 } }}>
+        <Typography id={id} component="h2" tabIndex={-1} sx={{ m: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.25, display: 'flex', alignItems: 'center', minHeight: { xs: 44, md: 36 } }}>
           <span>Cuota de la casa{conClave && <> <span style={{ ...MONO, whiteSpace: 'nowrap' }}>{casa.clave}</span></>}</span>
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1, ml: { xs: -4, md: 0 } }}>{accionEstado}{accion}</Box>

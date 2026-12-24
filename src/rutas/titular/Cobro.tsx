@@ -131,7 +131,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
   /** Por debajo de 1024 px: sin Confirmar ni Cancelar (van en la barra de abajo) y sin región viva (la barra anuncia el total). */
   compacto: boolean
   /** Descuento libre aplicado (spec 006, mockup 05): se edita o se quita desde el talón. */
-  descuento: { etiqueta: string; montoCentavos: number; onEditar: () => void; onQuitar: () => void } | null
+  descuento: { etiqueta: string; montoCentavos: number; nota: string; onEditar: () => void; onQuitar: () => void } | null
   /** Hay renglones pero no un total válido (el descuento ya no cabe): el total se muestra "—". */
   sinTotal: boolean
   /** Spec 008: el titular paga la cuota de su casa; sus TAGs nuevos son solo el plástico. */
@@ -170,7 +170,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
         {descuento && (
           <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
             <Linea k={descuento.etiqueta} v={`−${formatoMoneda(descuento.montoCentavos)}`} />
-            <Typography variant="body2" color="text.secondary">Al confirmar se envía a revisión.</Typography>
+            <Typography variant="body2" color="text.secondary">{descuento.nota}</Typography>
             <Box sx={{ display: 'flex', gap: 1, ml: -2, '& .MuiButton-root': { minHeight: compacto ? 44 : undefined } }}>
               <Button variant="text" size="small" onClick={descuento.onEditar}>Editar</Button>
               <Button variant="text" size="small" onClick={descuento.onQuitar} aria-label="Quitar el descuento">Quitar</Button>
@@ -447,7 +447,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       void clientes.invalidateQueries({ queryKey: ['busqueda'] })
       // Spec 008 (P-7): un ticket que solo vende plástico no trae `casa`; la Confirmación necesita cómo queda la casa para decir si el TAG entra en la carga.
       const casa = vista?.casa ? { estadoNuevo: vista.casa.estadoNuevo, pagadoHastaNuevo: vista.casa.pagadoHastaNuevo } : null
-      navegar(`/ticket/${t.id}`, { replace: true, state: { tagsCreados: t.tagsCreados, solicitudDescuentoId: t.solicitudDescuentoId, casa } })
+      navegar(`/ticket/${t.id}`, { replace: true, state: { tagsCreados: t.tagsCreados, solicitudDescuentoId: t.solicitudDescuentoId, solicitudDescuentoEstado: t.solicitudDescuentoEstado, casa } })
     },
     onError: (e) => {
       // El total cambió mientras se armaba (precio nuevo): se vuelve a calcular y el cajero lo ve antes de confirmar.
@@ -830,7 +830,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         efectos={Object.entries(reponiendo).filter(([, n]) => NUMERO_DE_TAG.test(n)).map(([id, n]) => `Al confirmar: ${n} queda activo y ${numeroDeTag(id)} se cancela (sale en la siguiente carga; sácalo a mano de los paneles si no se espera a la carga).`)}
         puedeIntentar={incompleto || faltaVehiculo}
         enCasa={!!casa}
-        descuento={resumenDescuento && { etiqueta: resumenDescuento.etiqueta, montoCentavos: montoDescuento, onEditar: () => setDialogoDescuento(true), onQuitar: quitarDescuento }}
+        descuento={resumenDescuento && { etiqueta: resumenDescuento.etiqueta, montoCentavos: montoDescuento, nota: rol === 'administrador' ? 'Se aprueba al cobrar.' : 'Al confirmar se envía a revisión.', onEditar: () => setDialogoDescuento(true), onQuitar: quitarDescuento }}
       />
     </Box>
     {dialogoDescuento && (
@@ -841,6 +841,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         probar={probarDescuento}
         onAplicar={(d) => { setDescuento(d); setDialogoDescuento(false) }}
         onCerrar={() => setDialogoDescuento(false)}
+        admin={rol === 'administrador'}
         ayudaPorTag={casa ? 'La cuota de la casa solo admite descuento del total. Por TAG es para TAGs que pagan su propia mensualidad.' : undefined}
       />
     )}

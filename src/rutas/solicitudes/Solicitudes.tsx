@@ -6,6 +6,7 @@ import Tabs from '@mui/material/Tabs'
 import Typography from '@mui/material/Typography'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { useAviso } from '../../componentes/Avisos'
 import { Campo } from '../../componentes/Campo'
@@ -15,14 +16,13 @@ import { Tecla } from '../../componentes/Tecla'
 import { formatoFecha, formatoFechaHora, formatoMoneda, formatoMonedaConSigno } from '../../lib/formato'
 import { exigir, type SesionVista } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
-import { claveCierre, claveGastos } from '../corte/datos'
 import type { TicketDetalle } from '../titular/datos'
 import { ErrorDeApi } from '../../api/errores'
-import { avisoDeResolucion, cuerpoDeAprobar, erroresDeDecision, hayErrores, montosDeDecision, textoDeAprobar, type ErroresDeReembolso } from '../../lib/suspension'
-import { clavePagos } from '../pagos/datos'
+import { avisoDeResolucion, CAMBIO_DEL_SUGERIDO, cuerpoDeAprobar, erroresDeDecision, hayErrores, montosDeDecision, SIN_ERRORES, textoDeAprobar } from '../../lib/suspension'
+import { HistorialDeSolicitudes, MarcaAutomatica } from './HistorialDeSolicitudes'
 import { ReembolsoAprobado } from './ReembolsoAprobado'
-import { AlAprobar, DatosDeSuspension, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
-import { claveSolicitudes, hace, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
+import { AlAprobar, DatosDeSuspension, enfocarErrorDeReembolso, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
+import { hace, refrescarTrasAplicar, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const marco = { display: 'inline-flex', alignItems: 'center', gap: 0.5, minHeight: 24, px: 1.5, border: 1, borderColor: 'text.secondary', borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', alignSelf: 'flex-start' } as const
@@ -53,23 +53,35 @@ const ESQUEMA: Record<string, string> = { mensual: 'Mensualidad', anual: 'Anuali
 
 const nombreDe = (t?: TicketDetalle) => (t?.titular as { nombre?: string } | undefined)?.nombre
 
+type Vista = 'autorizar' | 'mias' | 'historial'
+const VISTA: Record<Vista, string> = { autorizar: 'Por autorizar', mias: 'Mis solicitudes', historial: 'Historial' }
+
 // Captura 11 (T-21) y FX-11: la bandeja del supervisor y del administrador, y "Mis solicitudes" de todos.
 export function Solicitudes({ sesion }: { sesion: SesionVista }) {
   const supervisa = sesion.usuario.rol !== 'cajero'
-  const [vista, setVista] = useState<'autorizar' | 'mias'>(supervisa ? 'autorizar' : 'mias')
+  // Spec 035 (R6): el Historial va en la URL con sus filtros y su página; es de supervisor y administrador (la API da 403 al cajero).
+  const [params, setParams] = useSearchParams()
+  const [lista, setLista] = useState<'autorizar' | 'mias'>(supervisa ? 'autorizar' : 'mias')
+  const vista: Vista = supervisa && params.get('vista') === 'historial' ? 'historial' : lista
+  // Entre «Por autorizar» y «Mis solicitudes» la URL no cambia: «Atrás» sale de Solicitudes, como siempre.
+  const irA = (v: Vista) => {
+    if (v !== 'historial') setLista(v)
+    if (v === 'historial' || vista === 'historial') setParams(v === 'historial' ? { vista: v } : {})
+  }
   const privada = sesion.privadaActiva?.nombre ?? ''
   return (
     <>
       <Ruta tramos={[{ etiqueta: 'Solicitudes' }]} />
       <Typography variant="h1" component="h1">Solicitudes</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{vista === 'autorizar' ? 'Por autorizar' : 'Mis solicitudes'} · {privada}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{VISTA[vista]} · {privada}</Typography>
       {supervisa && (
-        <Tabs value={vista} onChange={(_, v: 'autorizar' | 'mias') => setVista(v)} aria-label="Solicitudes" sx={{ mb: 3, minHeight: 36, '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, textTransform: 'none', fontSize: 15 } }}>
-          <Tab value="autorizar" label="Por autorizar" />
-          <Tab value="mias" label="Mis solicitudes" />
+        <Tabs value={vista} onChange={(_, v: Vista) => irA(v)} aria-label="Solicitudes" sx={{ mb: 3, minHeight: 36, '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, px: { xs: 2, sm: 4 }, textTransform: 'none', fontSize: 15 } }}>
+          <Tab value="autorizar" label={VISTA.autorizar} />
+          <Tab value="mias" label={VISTA.mias} />
+          <Tab value="historial" label={VISTA.historial} />
         </Tabs>
       )}
-      {vista === 'autorizar' ? <Bandeja sesion={sesion} /> : <Mias sesion={sesion} />}
+      {vista === 'historial' ? <HistorialDeSolicitudes /> : vista === 'autorizar' ? <Bandeja sesion={sesion} /> : <Mias sesion={sesion} />}
     </>
   )
 }
@@ -153,9 +165,6 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   )
 }
 
-const SIN_ERRORES: ErroresDeReembolso = { caja: null, metodo: null, enLinea: null }
-const CAMBIO_DEL_SUGERIDO = new Set(['SUGERIDO_CAMBIO', 'REEMBOLSO_REQUERIDO', 'REEMBOLSO_EXCEDE'])
-
 function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; ticket?: TicketDetalle; ajena: boolean; onResuelta: () => void; onReleer: () => void }) {
   const clientes = useQueryClient()
   const avisar = useAviso()
@@ -167,14 +176,7 @@ function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; tic
   const montos = montosDeDecision(decision, sugerido)
   const resolver = {
     onSuccess: () => {
-      void clientes.invalidateQueries({ queryKey: claveSolicitudes })
-      void clientes.invalidateQueries({ queryKey: ['titular'] })
-      void clientes.invalidateQueries({ queryKey: ['ticket'] })
-      void clientes.invalidateQueries({ queryKey: claveGastos })
-      void clientes.invalidateQueries({ queryKey: claveCierre })
-      void clientes.invalidateQueries({ queryKey: ['unidad'] })
-      void clientes.invalidateQueries({ queryKey: ['busqueda'] })
-      void clientes.invalidateQueries({ queryKey: clavePagos })
+      refrescarTrasAplicar(clientes)
       onResuelta()
     },
   }
@@ -204,7 +206,7 @@ function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; tic
     if (s.tipo === 'suspension') {
       setIntento(true)
       const e = erroresDeDecision(decision, sugerido)
-      if (hayErrores(e)) { document.getElementById(e.caja ? 'monto-caja' : e.metodo ? 'metodo-efectivo' : 'monto-en-linea')?.focus(); return }
+      if (hayErrores(e)) { enfocarErrorDeReembolso(e); return }
     }
     aprobar.mutate()
   }
@@ -255,7 +257,7 @@ function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; tic
         </Typography>
       ) : (
         <>
-          {s.tipo === 'suspension' && <AlAprobar s={s} d={decision} onCambio={setDecision} errores={errores} />}
+          {s.tipo === 'suspension' && <AlAprobar sugerido={sugerido} d={decision} onCambio={setDecision} errores={errores} />}
           <Box sx={{ display: 'flex', gap: 3, mb: 3, alignItems: 'center', flexWrap: 'wrap' }}>
             {s.tipo === 'activacion_reposicion'
               ? <Typography>Se resuelve desde la ficha del TAG (Activar)</Typography>
@@ -326,11 +328,16 @@ function Mias({ sesion }: { sesion: SesionVista }) {
               <Typography sx={{ fontWeight: 700 }}>{titulo(s)}</Typography>
               <Typography variant="body2" color="text.secondary">
                 {hace(s.creadaEn)} · Motivo: {s.motivo}
-                {s.resueltaPor && <> · {s.estado === 'aprobada' ? 'La aprobó' : 'La rechazó'} {s.resueltaPor.nombre}</>}
+                {s.resueltaPor && !s.autoaprobada && <> · {s.estado === 'aprobada' ? 'La aprobó' : 'La rechazó'} {s.resueltaPor.nombre}</>}
                 {s.motivoRechazo && <> · Motivo del rechazo: {s.motivoRechazo}</>}
               </Typography>
             </Box>
-            <Box component="span" sx={marco}>{ESTADO[s.estado]}</Box>
+            {s.autoaprobada ? (
+              <Box sx={{ display: 'grid', gap: 1.5, justifyItems: { xs: 'start', sm: 'end' }, alignContent: 'start', flexShrink: 0 }}>
+                <Box component="span" sx={marco}>{ESTADO[s.estado]}</Box>
+                <MarcaAutomatica />
+              </Box>
+            ) : <Box component="span" sx={marco}>{ESTADO[s.estado]}</Box>}
           </Box>
           {s.tipo === 'suspension' && <ReembolsoAprobado s={s} />}
         </Box>
