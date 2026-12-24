@@ -1,8 +1,10 @@
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery, type QueryClient } from '@tanstack/react-query'
 import { api } from '../../api/cliente'
 import type { components } from '../../api/tipos'
 import { formatoMes } from '../../lib/formato'
 import { exigir, type SesionVista } from '../../sesion/sesion'
+import { claveCierre, claveGastos } from '../corte/datos'
+import { clavePagos } from '../pagos/datos'
 
 export type Solicitud = components['schemas']['SolicitudDto']
 export type EstadoSolicitud = Solicitud['estado']
@@ -28,6 +30,11 @@ export function textoDeRegresoDeCasa(renglones: { tipo: string; unidadClave?: st
 }
 
 export const claveSolicitudes = ['solicitudes'] as const
+
+/** Lo que puede cambiar al aplicarse una solicitud, la apruebe otra persona o nazca aprobada (spec 035): se vuelve a leer. */
+export function refrescarTrasAplicar(clientes: QueryClient) {
+  for (const queryKey of [claveSolicitudes, ['titular'], ['ticket'], claveGastos, claveCierre, ['unidad'], ['busqueda'], clavePagos]) void clientes.invalidateQueries({ queryKey })
+}
 
 /** Lista de la privada activa. Cajero: solo las suyas (lo fuerza la API). `mias` es para supervisor y administrador. */
 export const useSolicitudes = (filtro: { estado?: EstadoSolicitud; mias?: boolean }, opciones?: { activa?: boolean; cada?: number }) =>

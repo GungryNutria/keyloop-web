@@ -110,6 +110,8 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
     await expect(nuevo).toHaveValue('$180.00')
     await expect(opcion).toHaveCount(0)
     await expect(page.getByRole('option', { name: /Suspensión del TAG 10000001 · sugerido \$180\.00/ })).toBeVisible()
+    // Un clic seguido no aprueba el monto que acaba de cambiar (`MISMO_IMPULSO_MS`).
+    await page.waitForTimeout(500)
     await nuevo.fill('150')
     await detalle.getByRole('button', { name: /^Aprobar y reembolsar \$150\.00/ }).click()
     await expect(page.getByText('Suspensión aprobada · reembolso $150.00 en efectivo.')).toBeVisible()

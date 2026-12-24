@@ -55,7 +55,7 @@ test.describe('T-23: TAG nuevo (API real)', () => {
     await page.keyboard.press('Enter')
     await expect(page.getByRole('option', { name: new RegExp(`Anulación del ticket ${folio}`) })).toHaveCount(0)
     await abrirFicha(page, nombre)
-    await page.getByRole('button', { name: /^TAGs dados de baja/ }).click()
+    await page.getByRole('button', { name: /^Dados de baja/ }).click()
     await expect(page.getByText(nuevo).last()).toBeVisible()
   })
 })

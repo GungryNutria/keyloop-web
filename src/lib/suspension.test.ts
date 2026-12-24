@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  avisoDeResolucion, ayudaDeMetodo, cobrosQueReciben, cobrosRetenidos, cuerpoDeAprobar, decisionDeReembolso, decisionInicial, errorDeParte, erroresDeDecision, hayErrores, mesesNoUsados,
+  avisoDeResolucion, avisoDeSuspendido, ayudaDeMetodo, cobrosQueReciben, cobrosRetenidos, cuerpoDeAprobar, decisionDeReembolso, decisionInicial, errorDeParte, erroresDeDecision, excesosDeDecision, hayErrores, mesesNoUsados,
   metodoPorOmision, montosDeDecision, MOTIVO_RETENIDO, razonNoSuspende, rangoSinConteo, resumenDeReembolso, textoDeAprobacion, textoDeAprobar, textoDeReembolsosDelDia, textoReanudar,
-  textoSolicitar, tituloDeRetenido, topeExacto, ultimoMesEnLinea, type MetodoDePago, type RenglonSugerido, type SugeridoPartido, type Trozo,
+  textoDeSuspender, textoSolicitar, textoSuspender, tituloDeRetenido, topeExacto, ultimoMesEnLinea, type MetodoDePago, type RenglonSugerido, type SugeridoPartido, type Trozo,
 } from './suspension'
 
 // Spec 019 (diseño rev. 2, UX-2, UX-4, UX-6 y UX-7). Hoy, 20 dic 2026; periodo en curso dic 2026.
@@ -123,6 +123,9 @@ describe('cada parte, de $0.00 a su tope', () => {
     expect(erroresDeDecision(d, A)).toEqual({ caja: null, metodo: null, enLinea: null })
     expect(erroresDeDecision({ ...d, caja: 30001 }, A).caja).toBe('No puede pasar de $300.00.')
     expect(erroresDeDecision({ ...d, enLinea: 90001 }, A).enLinea).toBe('No puede pasar de $900.00.')
+    // Mientras se escribe solo se dice lo que pasa del tope; lo que falta espera a que se confirme.
+    expect(excesosDeDecision({ ...d, caja: 30001, enLinea: 90001 }, A)).toEqual({ caja: 'No puede pasar de $300.00.', metodo: null, enLinea: 'No puede pasar de $900.00.' })
+    for (const x of [d, { ...d, caja: null }, { ...d, metodo: null }, { ...d, reembolsar: false, caja: 30001 }]) expect(hayErrores(excesosDeDecision(x, A))).toBe(false)
     expect(erroresDeDecision({ ...d, enLinea: null }, A).enLinea).toMatch(/^Escribe el monto/)
     expect(hayErrores(erroresDeDecision({ ...d, enLinea: 90001 }, A))).toBe(true)
     expect(hayErrores(erroresDeDecision(d, A))).toBe(false)
@@ -254,5 +257,26 @@ describe('textoDeAprobacion (Reembolsos del día)', () => {
     expect(textoDeAprobacion('Luis Medina', [1301, 1342])).toBe('Aprobó Luis Medina · tickets 1301 y 1342')
     expect(textoDeAprobacion('Luis Medina', [1, 2, 3])).toBe('Aprobó Luis Medina · tickets 1, 2 y 3')
     expect(textoDeAprobacion('Luis Medina', [])).toBe('Aprobó Luis Medina')
+  })
+})
+
+describe('spec 035: la suspensión de un administrador', () => {
+  const tag = { tipo: 'tag', numero: '0005 1147' } as const
+  const casa = { tipo: 'casa', clave: 'SM-12', tags: 2 } as const
+  it('título y efecto', () => {
+    expect(textoSuspender(tag, '2026-12')).toEqual({ titulo: 'Suspender el TAG 0005 1147', efecto: 'El TAG se suspende hoy (desde dic 2026), deja de generar cobro y sale de la siguiente carga.' })
+    expect(textoSuspender(casa, '2026-12')).toEqual({ titulo: 'Suspender la casa SM-12', efecto: 'La casa se suspende hoy (desde dic 2026) y sus TAGs salen de la siguiente carga.' })
+  })
+  it('el botón y el aviso', () => {
+    expect([textoDeSuspender(105000), textoDeSuspender(0)]).toEqual(['Suspender y reembolsar $1,050.00', 'Suspender sin reembolso'])
+    const con = (caja: number, metodo: 'efectivo' | 'transferencia' | null, enLinea: number) => avisoDeSuspendido(tag, { caja, metodo, enLinea })
+    expect(con(105000, 'efectivo', 0)).toBe('TAG 0005 1147 suspendido · reembolso $1,050.00 en efectivo.')
+    expect(con(105000, 'transferencia', 0)).toBe('TAG 0005 1147 suspendido · reembolso $1,050.00 por transferencia.')
+    expect(con(0, null, 30000)).toBe('TAG 0005 1147 suspendido · reembolso $300.00 a la tarjeta.')
+    expect(con(5000, 'efectivo', 30000)).toBe('TAG 0005 1147 suspendido · reembolso $50.00 en efectivo y $300.00 a la tarjeta.')
+    expect(con(0, null, 0)).toBe('TAG 0005 1147 suspendido sin reembolso.')
+    expect(avisoDeSuspendido(casa, { caja: 0, metodo: null, enLinea: 0 })).toBe('Casa SM-12 suspendida sin reembolso.')
+    // Sin saber qué se reembolsó, no se inventa.
+    expect(avisoDeSuspendido(tag, null)).toBe('TAG 0005 1147 suspendido. Consulta el reembolso en el Historial de Solicitudes.')
   })
 })

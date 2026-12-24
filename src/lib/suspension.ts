@@ -6,16 +6,22 @@ import { aIndice, sumarMeses } from './meses'
 // La regla del adeudo es la de keyloop-api (`core/suspendido.ts#tieneAdeudo`); la web solo la usa para deshabilitar el botón: la API
 // la vuelve a validar (422 `TIENE_ADEUDO`).
 
+/**
+ * Tiene algo vencido: nunca pagó, está en SUSPENDER (Moroso, también "pasado el corte sin pagar el mes") o debe meses anteriores al
+ * periodo en curso. Deber solo el periodo en curso antes del corte no es adeudo.
+ */
+export const tieneAdeudo = (x: { pagadoHasta: string | null; estadoCobranza: string }, periodoEnCurso: string): boolean =>
+  x.pagadoHasta === null || x.estadoCobranza === 'SUSPENDER' || aIndice(x.pagadoHasta) < aIndice(periodoEnCurso) - 1
+
 export type RazonNoSuspende = 'TIENE_ADEUDO' | 'PENDIENTE'
 
 /**
- * Por qué no se puede pedir la suspensión, o `null` si sí. Pendiente primero (ya hay una solicitud). Adeudo: nunca pagó, está en
- * SUSPENDER (Moroso, también "pasado el corte sin pagar el mes") o debe meses anteriores al periodo en curso. Deber solo el periodo
- * en curso antes del corte sí permite pedirla.
+ * Por qué no se puede pedir la suspensión, o `null` si sí. Pendiente primero (ya hay una solicitud). Deber solo el periodo en curso antes
+ * del corte sí permite pedirla (`tieneAdeudo`).
  */
 export function razonNoSuspende(x: { pagadoHasta: string | null; estadoCobranza: string }, periodoEnCurso: string, pendiente: boolean): RazonNoSuspende | null {
   if (pendiente) return 'PENDIENTE'
-  if (x.pagadoHasta === null || x.estadoCobranza === 'SUSPENDER' || aIndice(x.pagadoHasta) < aIndice(periodoEnCurso) - 1) return 'TIENE_ADEUDO'
+  if (tieneAdeudo(x, periodoEnCurso)) return 'TIENE_ADEUDO'
   return null
 }
 
@@ -132,7 +138,20 @@ export function erroresDeDecision(d: DecisionReembolso, s: SugeridoPartido | nul
   return { caja, metodo, enLinea }
 }
 
+/** Lo que pasa del tope: se dice mientras se escribe, sin esperar a que se confirme. */
+export function excesosDeDecision(d: DecisionReembolso, s: SugeridoPartido | null | undefined): ErroresDeReembolso {
+  const e = erroresDeDecision(d, s)
+  const caja = (d.caja ?? 0) > (s?.cajaCentavos ?? 0) ? e.caja : null
+  const enLinea = (d.enLinea ?? 0) > (s?.enLineaCentavos ?? 0) ? e.enLinea : null
+  return { caja, metodo: null, enLinea }
+}
+
+export const SIN_ERRORES: ErroresDeReembolso = { caja: null, metodo: null, enLinea: null }
+
 export const hayErrores = (e: ErroresDeReembolso): boolean => !!(e.caja || e.metodo || e.enLinea)
+
+/** Con estos códigos el sugerido (o su reparto entre caja y tarjeta) ya es otro: se vuelve a pedir y la decisión arranca de nuevo. */
+export const CAMBIO_DEL_SUGERIDO: ReadonlySet<string> = new Set(['SUGERIDO_CAMBIO', 'REEMBOLSO_REQUERIDO', 'REEMBOLSO_EXCEDE'])
 
 /** Los montos que se mandan: «Sin reembolso» = las dos partes en 0; una parte sin sugerido siempre va en 0. */
 export function montosDeDecision(d: DecisionReembolso, s: SugeridoPartido | null | undefined): { caja: number; enLinea: number; total: number } {
@@ -267,6 +286,36 @@ export function avisoDeResolucion(r: { aprobada: boolean; montoCentavos: number;
   if (caja) return `Suspensión aprobada · reembolso ${caja}.`
   if (tarjeta) return `Suspensión aprobada · ${tarjeta} por Openpay.`
   return 'Suspensión aprobada sin reembolso.'
+}
+
+// ---------- Spec 035: la suspensión de un administrador, que se aplica al enviarla ----------
+
+/** Título y efecto del formulario "Suspender" (el del administrador). */
+export function textoSuspender(o: Objetivo, periodoEnCurso: string) {
+  const desde = formatoMes(periodoEnCurso)
+  return {
+    titulo: `Suspender ${nombreDe(o)}`,
+    efecto: o.tipo === 'tag'
+      ? `El TAG se suspende hoy (desde ${desde}), deja de generar cobro y sale de la siguiente carga.`
+      : `La casa se suspende hoy (desde ${desde}) y sus TAGs salen de la siguiente carga.`,
+  }
+}
+
+/** «Suspender y reembolsar $1,050.00» o «Suspender sin reembolso». */
+export const textoDeSuspender = (total: number): string => (total > 0 ? `Suspender y reembolsar ${formatoMoneda(total)}` : 'Suspender sin reembolso')
+
+/** Lo que de verdad se devolvió, según la solicitud guardada. */
+export interface ReembolsoHecho { caja: number; metodo: MetodoReembolso | null; enLinea: number }
+
+/** El aviso al terminar: «TAG 0005 1147 suspendido · reembolso $1,050.00 en efectivo.». `null`: no se pudo leer qué se reembolsó, y se dice. */
+export function avisoDeSuspendido(o: Objetivo, r: ReembolsoHecho | null): string {
+  const base = o.tipo === 'tag' ? `TAG ${o.numero} suspendido` : `Casa ${o.clave} suspendida`
+  if (!r) return `${base}. Consulta el reembolso en el Historial de Solicitudes.`
+  const partes = [
+    r.caja > 0 ? `${formatoMoneda(r.caja)} ${r.metodo === 'transferencia' ? 'por transferencia' : 'en efectivo'}` : null,
+    r.enLinea > 0 ? `${formatoMoneda(r.enLinea)} a la tarjeta` : null,
+  ].filter(Boolean)
+  return partes.length > 0 ? `${base} · reembolso ${partes.join(' y ')}.` : `${base} sin reembolso.`
 }
 
 /** "1 reembolso · suspensión del TAG 0005 1290" o "3 reembolsos" (fila del flujo en /corte, UX-7). */

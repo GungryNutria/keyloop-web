@@ -40,7 +40,7 @@ export function FichaUnidad() {
         <CuotaDeLaCasa casa={u.casa} hoy={config.data.periodoEnCurso} conClave={false} titulares={titularesCubiertos(u)} cierre="Se cobra desde la ficha de cualquiera de sus residentes."
           pendiente={pendientes.casas.has(u.casa.unidadId)}
           // Spec 019 (UX-5, frame 10): al reanudar se va al cobro del primer residente activo con TAGs cubiertos.
-          accionEstado={<AccionEstadoCasa casa={u.casa} supervisa={rol === 'supervisor' || rol === 'administrador'} pendiente={pendientes.casas.has(u.casa.unidadId)}
+          accionEstado={<AccionEstadoCasa casa={u.casa} supervisa={rol === 'supervisor' || rol === 'administrador'} directo={rol === 'administrador'} pendiente={pendientes.casas.has(u.casa.unidadId)}
             periodoEnCurso={config.data.periodoEnCurso} tags={titularesCubiertos(u).length}
             titularId={u.titulares.find((t) => t.estado === 'activo' && t.tags.some((g) => g.cubiertoPorCasa))?.id ?? null} />} />
       )}

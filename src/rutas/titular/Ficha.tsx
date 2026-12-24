@@ -56,6 +56,7 @@ import { BotonDadosDeBaja, CuerpoDadosDeBaja, TagsDadosDeBaja } from './TagsDado
 import { AccionesDelTagEnTabla, AccionesDelTagEnTarjeta, idPendiente, type Manejadores } from './AccionesDelTag'
 import { AccionEstadoCasa } from './AccionEstadoCasa'
 import { DialogoReanudar, DialogoSolicitarSuspension, enfocarSolicitar } from './DialogosSuspension'
+import { DialogoSuspender, useFocoTrasSuspender } from './DialogoSuspender'
 import { useSuspensionesPendientes } from '../solicitudes/datos'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { conVista, vistaDe, type Vista } from './historial'
@@ -131,11 +132,13 @@ export function FichaTitular() {
   const ficha = useFicha(id)
   const rol = useSesion().data?.usuario.rol
   const supervisa = rol === 'supervisor' || rol === 'administrador'
+  const esAdmin = rol === 'administrador'
   const [params, setParams] = useSearchParams()
   const vista = vistaDe(params, supervisa)
   const clientes = useQueryClient()
   const [accion, setAccion] = useState<{ tag: TagVista; tipo: AccionDeTag } | 'baja' | 'editar' | 'nota' | 'tipo' | 'portal' | null>(null)
   const [suspension, setSuspension] = useState<{ tag: TagVista; tipo: 'solicitar' | 'reanudar' } | null>(null)
+  const pedirFocoEnTags = useFocoTrasSuspender(suspension !== null)
   const [bajasAbiertas, setBajasAbiertas] = useState(false)
   const pendientes = useSuspensionesPendientes()
   const avisar = useAviso()
@@ -247,7 +250,7 @@ export function FichaTitular() {
   }
   const accionesDe = (t: TagVista, enTarjeta: boolean) => {
     if (!activo) return null
-    const props = { t, supervisa, pendiente: pendientes.tags.has(t.id), periodoEnCurso: hoy, m: manejadores }
+    const props = { t, supervisa, directo: esAdmin, pendiente: pendientes.tags.has(t.id), periodoEnCurso: hoy, m: manejadores }
     return enTarjeta ? <AccionesDelTagEnTarjeta {...props} /> : <AccionesDelTagEnTabla {...props} />
   }
   const estadoDe = (t: TagVista, enTabla: boolean) => (
@@ -342,7 +345,7 @@ export function FichaTitular() {
           titulares={unidadCasa.data ? titularesCubiertos(unidadCasa.data) : null}
           pendiente={pendientes.casas.has(f.casa.unidadId)}
           accionEstado={activo && (
-            <AccionEstadoCasa casa={f.casa} supervisa={supervisa} pendiente={pendientes.casas.has(f.casa.unidadId)} periodoEnCurso={hoy}
+            <AccionEstadoCasa casa={f.casa} supervisa={supervisa} directo={esAdmin} pendiente={pendientes.casas.has(f.casa.unidadId)} periodoEnCurso={hoy}
               tags={unidadCasa.data ? titularesCubiertos(unidadCasa.data).length : tagsVigentes.filter((t) => t.cubiertoPorCasa).length} titularId={id} />
           )}
           accion={<Button component={Link} to={`/unidad/${f.casa.unidadId}`} variant="text" size={bajoMd ? 'medium' : 'small'} aria-label={`Ver la casa ${f.casa.clave}`} sx={{ minHeight: { xs: 44, md: 32 }, whiteSpace: 'nowrap' }}>Ver la casa</Button>} />
@@ -394,7 +397,6 @@ export function FichaTitular() {
               ))}
             </ListaDeTarjetas>
           ) : (
-          <>
           <Table aria-label="TAGs del titular" sx={{ '& .MuiTableCell-root': { px: 2 }, '& .MuiTableCell-root:not(:nth-of-type(2)):not(:nth-of-type(3))': { whiteSpace: 'nowrap' } }}>
             <TableHead>
               <TableRow>
@@ -436,10 +438,10 @@ export function FichaTitular() {
               ))}
             </TableBody>
           </Table>
-          {tagsDeBaja.length > 0 && <CuerpoDadosDeBaja tags={tagsDeBaja} enTarjetas={false} abierta={bajasAbiertas} conTitulo onReactivar={supervisa && activo ? (t) => setAccion({ tag: t, tipo: 'reactivar' }) : undefined} />}
-          </>
           )
         )}
+        {/* Fuera de la tabla: sin ningún TAG vigente también se ven, y de ahí se reactiva el único cancelado. */}
+        {!tagsEnTarjetas && tagsDeBaja.length > 0 && <CuerpoDadosDeBaja tags={tagsDeBaja} enTarjetas={false} abierta={bajasAbiertas} conTitulo onReactivar={supervisa && activo ? (t) => setAccion({ tag: t, tipo: 'reactivar' }) : undefined} />}
       </Seccion>
 
       {tagsEnTarjetas && tagsDeBaja.length > 0 && <TagsDadosDeBaja tags={tagsDeBaja} enTarjetas onReactivar={supervisa && activo ? (t) => setAccion({ tag: t, tipo: 'reactivar' }) : undefined} />}
@@ -554,7 +556,13 @@ export function FichaTitular() {
       </Box>
       </Box>
       )}
-      {suspension?.tipo === 'solicitar' && (
+      {suspension?.tipo === 'solicitar' && esAdmin && (
+        <DialogoSuspender periodoEnCurso={hoy} titularId={id}
+          objetivo={{ tipo: 'tag', id: suspension.tag.id, numero: suspension.tag.numero, pagadoHasta: suspension.tag.pagadoHasta }}
+          encabezado={[f.nombre, f.unidad?.clave, [suspension.tag.vehiculo?.descripcion, suspension.tag.vehiculo?.placas].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}
+          onCerrar={() => setSuspension(null)} onSuspendida={() => { pedirFocoEnTags(); setSuspension(null) }} />
+      )}
+      {suspension?.tipo === 'solicitar' && !esAdmin && (
         <DialogoSolicitarSuspension objetivo={{ tipo: 'tag', id: suspension.tag.id, numero: suspension.tag.numero, pagadoHasta: suspension.tag.pagadoHasta }} periodoEnCurso={hoy}
           onCerrar={() => setSuspension(null)} onEnviada={() => { setSuspension(null); enfocarSolicitar(suspension.tag.id) }} />
       )}
