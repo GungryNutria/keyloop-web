@@ -33,6 +33,13 @@ async function agregarTag(page: Page) {
   await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(NUEVO)
   await page.getByRole('button', { name: /^Cobrar/ }).click()
 }
+/** Ficha → Cobrar, ya con el ciclo leído: "Cobrar" no lo espera. */
+async function abrirCobrar(page: Page) {
+  await page.goto('/titular/sofia')
+  const ciclo = page.waitForResponse('**/api/v1/ciclos/actual')
+  await page.getByRole('button', { name: /^Cobrar/ }).first().click()
+  await (await ciclo).finished()
+}
 const total = (page: Page, t: string) => expect(page.getByRole('status', { name: `Total ${t}`, exact: true })).toBeVisible()
 /** Cobra y comprueba que el ticket manda el total que se vio. */
 async function cobrar(page: Page, api: ApiFalsa, centavos: number) {
@@ -63,6 +70,7 @@ for (const ancho of [1366, 360]) {
         await expect(confirmar(page)).toBeDisabled()
         await elegirMetodo(page)
         await total(page, '$1,400.00')
+        if (ancho === 360) await expect(page.getByRole('group', { name: `TAG ${NUEVO}`, exact: true })).toContainText('Ciclo escolar $1,200.00')
         await revisar(page, `ficha-${puesto.slice(0, 5)}-${ancho}`)
         const t = await cobrar(page, api, 140000)
         expect(t.renglones).toEqual([{ tagIndiceAlta: 0, esquema: 'ciclo', vigenteHasta: CICLO.fin }])
@@ -94,8 +102,7 @@ for (const ancho of [1366, 360]) {
 
     test('Cobrar → Agregar TAG nuevo, con otro vencido: los dos por ciclo en el mismo ticket', async ({ page }) => {
       const api = await entrar(page, (a) => { a.titulares.set('sofia', vencida()) }, ancho)
-      await page.goto('/titular/sofia')
-      await page.getByRole('button', { name: /^Cobrar/ }).first().click()
+      await abrirCobrar(page)
       await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
       await page.getByLabel('Número del TAG nuevo (8 dígitos)').fill(NUEVO)
       await expect(vigencia(page, 'TAG nuevo 1')).toHaveValue(CICLO.fin)
@@ -135,8 +142,7 @@ test('ficha → Agregar TAG con otro vencido: trae los dos y se pagan en el mism
 
 test('Cobrar a un escolar al corriente: sin renovar el que ya tiene, solo el nuevo', async ({ page }) => {
   const api = await entrar(page)
-  await page.goto('/titular/sofia')
-  await page.getByRole('button', { name: /^Cobrar/ }).first().click()
+  await abrirCobrar(page)
   await page.getByRole('button', { name: 'Quitar el TAG 00061187 del ticket' }).click()
   await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
   await page.getByLabel('Número del TAG nuevo (8 dígitos)').fill(NUEVO)
@@ -182,6 +188,58 @@ test('el ciclo que carga tarde se espera, y volver a leerlo no pisa la fecha que
   await expect(fecha).toHaveValue('2027-05-31')
   const t = await cobrar(page, api, 140000)
   expect(t.renglones).toEqual([{ tagIndiceAlta: 0, esquema: 'ciclo', vigenteHasta: '2027-05-31' }])
+})
+
+for (const [cual, sigueFallando] of [['responde bien', false], ['vuelve a fallar', true]] as const) {
+  test(`si el ciclo falló y al volver la red ${cual}, se conservan la fecha escrita y el método`, async ({ page }) => {
+    const api = await entrar(page)
+    let lecturas = 0
+    await page.route('**/api/v1/ciclos/actual', async (r) => {
+      if (lecturas++ > 0) await new Promise((ok) => setTimeout(ok, 600))
+      return lecturas === 1 || sigueFallando ? r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' }) }) : r.fallback()
+    })
+    await agregarTag(page)
+    const fecha = vigencia(page, `TAG ${NUEVO}`)
+    await fecha.fill('2027-05-31')
+    await elegirMetodo(page)
+    await total(page, '$1,400.00')
+    const releido = page.waitForResponse('**/api/v1/ciclos/actual')
+    await page.evaluate(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')) })
+    await releido
+    await page.waitForTimeout(400)
+    await expect(fecha).toHaveValue('2027-05-31')
+    const t = await cobrar(page, api, 140000)
+    expect(t).toMatchObject({ metodo: 'efectivo', renglones: [{ tagIndiceAlta: 0, esquema: 'ciclo', vigenteHasta: '2027-05-31' }] })
+  })
+}
+
+test('con el ciclo colgado, "Cobrar" abre: se renueva lo vencido y el TAG nuevo sale sin fecha, que no se pisa si el ciclo llega después', async ({ page }) => {
+  const api = await entrar(page, (a) => { a.titulares.set('sofia', vencida()) })
+  let soltar: () => void = () => undefined
+  const espera = new Promise<void>((ok) => { soltar = ok })
+  await page.route('**/api/v1/ciclos/actual', async (r) => { await espera; await r.fallback() })
+  await page.goto('/titular/sofia')
+  await page.getByRole('button', { name: /^Cobrar/ }).first().click()
+  // La renovación trae su fecha de la propuesta: no depende del ciclo.
+  await expect(vigencia(page, 'TAG 00061187')).toHaveValue(CICLO.fin)
+  await elegirMetodo(page)
+  await total(page, '$1,200.00')
+  await expect(confirmar(page)).toBeEnabled()
+  await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
+  await page.getByLabel('Número del TAG nuevo (8 dígitos)').fill(NUEVO)
+  const fecha = vigencia(page, 'TAG nuevo 1')
+  await expect(fecha).toHaveValue('')
+  await expect(page.getByRole('alert')).toHaveText(RANGO_NUEVO)
+  await expect(confirmar(page)).toBeDisabled()
+  await fecha.fill('2027-06-30')
+  const ciclo = page.waitForResponse('**/api/v1/ciclos/actual')
+  soltar()
+  await ciclo
+  await page.waitForTimeout(400)
+  await expect(fecha).toHaveValue('2027-06-30')
+  await total(page, '$2,600.00')
+  const t = await cobrar(page, api, 260000)
+  expect(t.renglones).toEqual([{ tagId: 'ts1', esquema: 'ciclo', vigenteHasta: CICLO.fin }, { tagIndiceAlta: 0, esquema: 'ciclo', vigenteHasta: '2027-06-30' }])
 })
 
 test('si el ciclo no se puede leer, el cobro sigue y la fecha la escribe la cajera', async ({ page }) => {

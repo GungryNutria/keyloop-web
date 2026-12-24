@@ -748,7 +748,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                     onAnualidad={() => cambiar(i, f.esquema === 'anual' ? { esquema: f.original } : { esquema: 'anual' })}
                   />
                 )}
-                {bajoMd && !plastico && importe != null && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{f.esquema === 'anual' ? 'Anualidad' : 'Mensualidad'} {formatoMoneda(importe)}</Typography>}
+                {bajoMd && !plastico && importe != null && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{f.esquema === 'anual' ? 'Anualidad' : f.esquema === 'ciclo' ? 'Ciclo escolar' : 'Mensualidad'} {formatoMoneda(importe)}</Typography>}
                 {!f.nuevo && (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 1, flexWrap: 'wrap' }}>
                     {f.tagId && (
@@ -913,9 +913,11 @@ export function Cobro() {
   const idFicha = alta ? (alta.titular ? undefined : alta.titularId) : id
   const ficha = useFicha(idFicha ?? '', !!idFicha)
   const tipo = alta?.titular?.tipo ?? ficha.data?.tipo
-  // Se espera antes de armar el ticket: así la fecha que escriba la cajera nunca se pisa. Si falla, la escribe ella.
+  // Con los TAGs ya capturados se espera antes de armar el ticket: así la fecha que escriba la cajera nunca se pisa. Si falla, la escribe
+  // ella. `isFetchedAfterMount` y no `isPending`: tras un fallo, releer regresa a `isPending` y desmontaría lo que ya se capturó. En
+  // "Cobrar" no se espera: la fecha solo se usa al pulsar "Agregar TAG nuevo"; si aún no llega, la fila sale vacía.
   const ciclo = useCicloActual(tipo === 'escolar')
-  const esperaCiclo = tipo === 'escolar' && ciclo.isPending
+  const esperaCiclo = tipo === 'escolar' && !ciclo.isFetchedAfterMount
 
   if (esSinTarifa(tarifa.error)) return <SinPrecios />
   if (alta) {
@@ -936,7 +938,7 @@ export function Cobro() {
     return <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia} casa={casa} />
   }
   if (!id) return <Navigate to="/" replace />
-  if (propuesta.isPending || config.isPending || ficha.isPending || esperaCiclo) return <Cargando />
+  if (propuesta.isPending || config.isPending || ficha.isPending) return <Cargando />
   if (propuesta.isError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   const p = propuesta.data
