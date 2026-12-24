@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeMaria } from './api-falsa'
+import { elegirMetodo } from './metodo'
 
 // T-23 (spec 003, FX-4, FX-5, FX-6): TAG nuevo, reposición activa, anulación, carga y lista sin teléfono. API simulada.
 // AC-15, AC-21, AC-23, AC-UX-8 y AC-UX-9 (AC-UX-2 está en ruta.spec.ts).
@@ -47,6 +48,7 @@ test.describe('AC-UX-8 y AC-21: tarjeta de TAG nuevo', () => {
     await expect(tarjeta.getByRole('alert')).toHaveCount(0)
     await campo.fill('10000001')
     await expect(tarjeta.getByRole('alert')).toHaveText('Este TAG ya es de María Ejemplo.')
+    await elegirMetodo(page)
     await expect(confirmar(page)).toBeEnabled()
     // Enter con el número vacío no confirma y deja el foco en él.
     await campo.fill('')
@@ -72,6 +74,7 @@ test.describe('AC-UX-8 y AC-21: tarjeta de TAG nuevo', () => {
     await expect(talon(page)).toContainText('TAG nuevo (sin número)')
     await expect(talon(page)).toContainText('TAG 10000001 · Mensualidad')
     await expect(total()).toBeVisible()
+    await elegirMetodo(page)
     await expect(confirmar(page)).toBeEnabled()
     // A medias: igual.
     await campo.fill('1000')
@@ -131,6 +134,7 @@ test.describe('AC-UX-8 y AC-21: tarjeta de TAG nuevo', () => {
     await expect(talon(page)).toContainText('TAG nuevo 10000888')
     await expect(talon(page)).toContainText('$200.00')
     expect(api.tickets).toHaveLength(0)
+    await elegirMetodo(page)
     await confirmar(page).click()
     await expect(page).toHaveURL(/\/ticket\/t1/)
     const cuerpo = api.tickets[0] as { alta: { tags: { numero: string }[] }; extras: { nuevoTag: number }; renglones: { tagIndiceAlta?: number }[]; titularId: string }
@@ -170,6 +174,7 @@ test.describe('AC-23 y AC-UX-9: reposición activa', () => {
     await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
     await nuevoN(page, 1).getByLabel(NUMERO).fill('10000889')
     await expect(titulo(page)).toHaveText('Reposición y TAG nuevo')
+    await elegirMetodo(page)
     await confirmar(page).click()
     await expect(page).toHaveURL(/\/ticket\/t1/)
     expect(api.tickets).toHaveLength(1)
@@ -362,6 +367,7 @@ test('capturas de T-23', async ({ page }) => {
     await nuevoN(page, 1).getByLabel(NUMERO).fill('1000')
     await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
     await nuevoN(page, 2).getByLabel(NUMERO).press('Enter')
+    await elegirMetodo(page)
     await expect(confirmar(page)).toBeEnabled()
     await expect(talon(page)).toContainText('TAG nuevo (sin número)')
     // Pasado el debounce y el cálculo, no durante.
@@ -376,6 +382,7 @@ test('capturas de T-23', async ({ page }) => {
     await nuevoN(page, 1).getByLabel(NUMERO).fill('10000888')
     await expect(talon(page)).toContainText('Al confirmar')
     // El cálculo ya terminó (Confirmar se desactiva mientras calcula): la captura no sale a medio debounce.
+    await elegirMetodo(page)
     await expect(confirmar(page)).toBeEnabled()
     await expect(talon(page)).toContainText('$')
     await foto('reposicion')

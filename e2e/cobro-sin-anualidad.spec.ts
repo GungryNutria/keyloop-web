@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { elegirMetodo } from './metodo'
 
 // Hotfix: la propuesta de un titular que no es residente trae `anualidad: null` en cada renglón y el cobro tronaba al
 // abrir (TypeError al leer `desde`). API simulada: María Ejemplo como proveedor con 2 TAGs en SIN PAGO.
@@ -39,6 +40,7 @@ test('un proveedor sin anualidad abre Cobro, ve sus renglones sin "Anualidad" y 
   await expect(talon(page).locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
   await expect(page.getByRole('group', { name: 'TAG 10000001', exact: true })).toBeVisible()
 
+  await elegirMetodo(page)
   await talon(page).getByRole('button', { name: 'Confirmar' }).click()
   await expect(page).toHaveURL(/\/ticket\/t1$/)
   const renglones = (api.tickets[0] as { renglones: { tagId: string; esquema: string }[] }).renglones

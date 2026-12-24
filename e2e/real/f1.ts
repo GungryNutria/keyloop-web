@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
+import { elegirMetodo } from '../metodo'
 
 // Las E2E de e2e/real/ corren contra keyloop-api de verdad (Postgres 17 con F1 sembrado).
 // Ver README, "E2E con la API real". La contraseña es la de F1, ficticia.
@@ -52,6 +53,7 @@ export async function altaCobrada(page: Page) {
   await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(tag)
   await page.getByRole('button', { name: /^Siguiente/ }).click()
   await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
+  await elegirMetodo(page)
   await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
   await page.getByRole('button', { name: /^Confirmar/ }).click()
   await expect(page.getByRole('heading', { name: /^Folio \d+/ })).toBeVisible()
