@@ -335,7 +335,7 @@ test.describe('Cobro (AC-UX-86)', () => {
     api.redCaida = true
     await elegirMetodo(page)
     await barra.getByRole('button', { name: 'Confirmar' }).click()
-    await expect(barra.getByRole('alert')).toContainText('Falló la conexión')
+    await expect(barra.getByRole('alert')).toContainText('No sabemos si el ticket se guardó')
     await expect(barra.getByRole('button', { name: 'Reintentar' })).toBeVisible()
     // el reintento con red funciona: toque 4 y 5.
     api.redCaida = false
