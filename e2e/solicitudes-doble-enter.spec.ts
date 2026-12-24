@@ -122,6 +122,25 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
     })
   }
 
+  for (const demora of [0, 1000]) {
+    for (const con of ['clics', 'Enter'] as const) {
+      test(`ráfaga de ocho ${con} cada 300 ms, con la API a ${demora} ms: solo sale la primera`, async ({ page }) => {
+        await page.setViewportSize({ width: 1366, height: 1600 })
+        const e = await abrir(page, { demora })
+        const boton = e.detalle.getByRole('button', { name: APROBAR })
+        const caja = (await boton.boundingBox())!
+        await boton.focus()
+        for (let i = 0; i < 8; i++) {
+          if (con === 'clics') await page.mouse.click(caja.x + 20, caja.y + caja.height / 2)
+          else await page.keyboard.press('Enter')
+          await page.waitForTimeout(300)
+        }
+        await soloSalio(page, e, [`aprobar ${A}`])
+        await expect(e.lista.getByRole('option')).toHaveCount(2)
+      })
+    }
+  }
+
   test('Confirmar rechazo con doble Enter y con doble clic rechaza solo la primera', async ({ page }) => {
     const e = await abrir(page)
     const confirmar = e.detalle.getByRole('button', { name: 'Confirmar rechazo' })
@@ -148,7 +167,7 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
     await expect(e.lista).toBeFocused()
     await page.keyboard.press('Enter')
     await soloSalio(page, e, [`aprobar ${A}`, `aprobar ${B}`])
-    // La flecha también.
+    // La flecha también, sin saltarse la que se muestra.
     await page.keyboard.press('ArrowDown')
     await expect(e.lista).toBeFocused()
     await page.keyboard.press('Enter')
@@ -156,6 +175,48 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
     // Sin pendientes, el foco sigue en un lugar con nombre.
     await expect(page.getByText(/^No hay solicitudes por autorizar/)).toBeVisible()
     await expect(e.bandeja).toBeFocused()
+  })
+
+  test('si otra persona ya la resolvió (409), la lista se corrige de inmediato y el segundo clic no cae en la siguiente', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 1600 })
+    const e = await abrir(page)
+    // Otra persona resolvió la primera y también la última; la bandeja todavía muestra las tres.
+    for (const x of e.api.suspensiones) if (x.id !== B) x.estado = 'aprobada'
+    const caja = (await e.detalle.getByRole('button', { name: APROBAR }).boundingBox())!
+    const clic = () => page.mouse.click(caja.x + 20, caja.y + caja.height / 2)
+    await clic()
+    await expect(e.lista.getByRole('option')).toHaveCount(1, { timeout: 3_000 })
+    await clic()
+    await page.keyboard.press('Enter')
+    await expect(e.bandeja.getByRole('alert')).toHaveText('Suspensión del TAG 90000001: La solicitud ya se resolvió.')
+    await soloSalio(page, e, [`aprobar ${A}`])
+    await expect(e.detalle).toContainText('90000002')
+  })
+
+  test('recién abierta, elegir una y dar Enter la aprueba sin esperar', async ({ page }) => {
+    const e = await abrir(page)
+    await page.reload()
+    await e.lista.getByRole('option').nth(1).click()
+    await page.keyboard.press('Enter')
+    await soloSalio(page, e, [`aprobar ${B}`])
+  })
+
+  test('si otra persona resuelve la que se está rechazando, lo que se sigue tecleando no es el motivo de la siguiente', async ({ page }) => {
+    test.setTimeout(60_000)
+    const e = await abrir(page)
+    const motivo = e.detalle.getByRole('textbox', { name: 'Rechazar siempre pide motivo' })
+    await motivo.focus()
+    e.api.suspensiones.find((x) => x.id === A)!.estado = 'aprobada'
+    // Sigue tecleando hasta que la bandeja se relee sola (cada 30 s), y un poco más.
+    await expect(async () => {
+      await page.keyboard.type('recibo pagado ', { delay: 30 })
+      expect(await e.lista.getByRole('option').count()).toBe(2)
+    }).toPass({ timeout: 40_000, intervals: [10] })
+    await page.keyboard.type('por error, revisar recibo', { delay: 30 })
+    await expect(e.detalle).toContainText('90000002')
+    await expect(motivo).toHaveValue('')
+    await e.detalle.getByRole('button', { name: 'Confirmar rechazo' }).click({ force: true })
+    await soloSalio(page, e, [])
   })
 
   test('si otra persona resuelve la que se está viendo, el Enter y el clic que iban para ella no caen en la siguiente', async ({ page }) => {

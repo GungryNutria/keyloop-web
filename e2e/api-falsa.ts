@@ -1336,8 +1336,9 @@ export class ApiFalsa {
     }
     const resolver = /^\/api\/v1\/solicitudes\/(ss-[^/]+)\/(aprobar|rechazar)$/.exec(url.pathname)
     if (resolver && metodo === 'POST') {
-      const x = this.suspensiones.find((s) => s.id === resolver[1] && s.estado === 'pendiente')
+      const x = this.suspensiones.find((s) => s.id === resolver[1])
       if (!x) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
+      if (x.estado !== 'pendiente') return this.json(ruta, 409, { codigo: 'SOLICITUD_RESUELTA', mensaje: 'La solicitud ya se resolvió.', detalles: { estado: x.estado } })
       if (p.rol === 'cajero' || (p.rol !== 'administrador' && p.id === x.por.id)) return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
       const b = (req.postDataJSON() ?? {}) as { motivo?: string; reembolso?: DecisionFalsa }
       if (resolver[2] === 'rechazar') {

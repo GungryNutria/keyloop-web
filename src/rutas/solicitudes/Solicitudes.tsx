@@ -97,6 +97,9 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   const tickets = useTicketsDe(orden)
   const [elegida, setElegida] = useState<string | null>(null)
   const [anuncio, setAnuncio] = useState('')
+  // Otra persona la resolvió antes: el aviso queda aquí porque el detalle de esa solicitud ya no se muestra.
+  const [yaResuelta, setYaResuelta] = useState<string | null>(null)
+  const quitar = (id: string) => setResueltas((r) => new Set(r).add(id))
   const bandeja = useRef<HTMLDivElement>(null)
   const caja = useRef<HTMLDivElement>(null)
   const actual = orden.find((s) => s.id === elegida) ?? orden[0]
@@ -111,11 +114,6 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   const noAutoriza = (s: Solicitud) => !s.autorizable
   const i = actual ? orden.indexOf(actual) : 0
   const mover = (d: number) => setElegida(orden[Math.min(orden.length - 1, Math.max(0, i + d))]!.id)
-  const flechasYRechazo = (e: KeyboardEvent) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); mover(1) }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); mover(-1) }
-    else if ((e.key === 'r' || e.key === 'R') && actual && !noAutoriza(actual)) { e.preventDefault(); document.getElementById('rechazo-motivo')?.focus() }
-  }
 
   const tablero = (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start', maxWidth: 1200 }}>
@@ -129,11 +127,14 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
           aria-describedby="bandeja-ayuda"
           aria-activedescendant={actual ? `sol-${actual.id}` : undefined}
           onKeyDown={(e: KeyboardEvent) => {
-            if (e.key !== 'Enter') { flechasYRechazo(e); return }
-            if (!actual || noAutoriza(actual)) return
-            e.preventDefault()
-            // Un Enter oprimido o repetido (también el que abrió esta pantalla) no aprueba.
-            if (!e.repeat && !esMismoImpulso(e.timeStamp, true)) document.getElementById('aprobar-solicitud')?.click()
+            if (e.key === 'ArrowDown') { e.preventDefault(); mover(1) }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); mover(-1) }
+            else if (e.key === 'Enter' && actual && !noAutoriza(actual)) {
+              e.preventDefault()
+              // Un Enter oprimido o repetido (también el que abrió esta pantalla) no aprueba.
+              if (!e.repeat && !esMismoImpulso(e.timeStamp, true)) document.getElementById('aprobar-solicitud')?.click()
+            }
+            else if ((e.key === 'r' || e.key === 'R') && actual && !noAutoriza(actual)) { e.preventDefault(); document.getElementById('rechazo-motivo')?.focus() }
           }}
           sx={{ outline: 'none', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}
         >
@@ -171,25 +172,27 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
           })}
         </Box>
       </Box>
-      {actual && <Detalle key={actual.id} s={actual} ticket={tickets.get(actual.ticketId ?? '')} ajena={noAutoriza(actual)} esMismoImpulso={esMismoImpulso} onAnuncio={setAnuncio} onResuelta={(id) => setResueltas((r) => new Set(r).add(id))} onReleer={() => void lista.refetch()} />}
+      {actual && <Detalle key={actual.id} s={actual} ticket={tickets.get(actual.ticketId ?? '')} ajena={noAutoriza(actual)} esMismoImpulso={esMismoImpulso} onIntento={() => { setAnuncio(''); setYaResuelta(null) }} onAnuncio={setAnuncio} onResuelta={quitar} onYaResuelta={(id, mensaje) => { quitar(id); setYaResuelta(mensaje) }} onReleer={() => void lista.refetch()} />}
     </Box>
   )
   return (
     // Tras resolver, el foco queda aquí y no en la lista ni en Aprobar, que ya son de la siguiente: Enter no hace nada. Las flechas (o Tab)
-    // regresan a la lista para resolver la que sigue a propósito.
+    // regresan a la lista para resolver la que sigue a propósito. R no se atiende aquí: quien escribía el motivo de la anterior cuando
+    // cambió seguiría escribiendo en el de la nueva.
     <Box
       ref={bandeja}
       role="group"
       tabIndex={-1}
       aria-label={VISTA.autorizar}
       onKeyDown={(e: KeyboardEvent) => {
-        if (e.target !== e.currentTarget || !hay) return
-        flechasYRechazo(e)
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') caja.current?.focus()
+        if (e.target !== e.currentTarget || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
+        e.preventDefault()
+        caja.current?.focus()
       }}
       sx={{ position: 'relative', outline: 'none', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}
     >
       <Box role="status" sx={OCULTO}>{anuncio}</Box>
+      {yaResuelta && <Typography role="alert" color="error" sx={{ mb: 2 }}>{yaResuelta}</Typography>}
       {lista.isPending ? <Cargando />
         : lista.isError ? <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} />
         : hay ? tablero
@@ -198,15 +201,19 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   )
 }
 
-function Detalle({ s, ticket, ajena, esMismoImpulso, onAnuncio, onResuelta, onReleer }: {
+function Detalle({ s, ticket, ajena, esMismoImpulso, onIntento, onAnuncio, onResuelta, onYaResuelta, onReleer }: {
   s: Solicitud
   ticket?: TicketDetalle
   ajena: boolean
-  /** ¿La pulsación iba para la solicitud que estaba antes que esta? */
+  /** ¿La pulsación iba para la solicitud que estaba antes que esta? Si lo era, reinicia la espera. */
   esMismoImpulso: (en: number) => boolean
+  /** Antes de mandar: se quita lo que decía el intento anterior (dos anuncios iguales seguidos no se leerían). */
+  onIntento: () => void
   /** Para el lector de pantalla, cuando no sale un aviso visible. */
   onAnuncio: (texto: string) => void
   onResuelta: (id: string) => void
+  /** La API contestó que otra persona ya la resolvió. */
+  onYaResuelta: (id: string, mensaje: string) => void
   onReleer: () => void
 }) {
   const clientes = useQueryClient()
@@ -218,11 +225,16 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onAnuncio, onResuelta, onRe
   const [intento, setIntento] = useState(false)
   const montos = montosDeDecision(decision, sugerido)
   const resolver = {
-    // Se vacía antes: dos anuncios iguales seguidos no se leerían.
-    onMutate: () => onAnuncio(''),
+    onMutate: onIntento,
     onSuccess: () => {
       refrescarTrasAplicar(clientes)
       onResuelta(s.id)
+    },
+    // 409 SOLICITUD_RESUELTA: sale de la lista y se relee ya, sin esperar los 30 s; el mensaje dice de cuál se trata.
+    onError: (e: Error) => {
+      if (!(e instanceof ErrorDeApi) || e.error.codigo !== 'SOLICITUD_RESUELTA') return
+      refrescarTrasAplicar(clientes)
+      onYaResuelta(s.id, `${titulo(s, ticket?.totalCentavos)}: ${mensajeDe(e)}`)
     },
   }
   const aprobar = useMutation({
@@ -239,7 +251,10 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onAnuncio, onResuelta, onRe
     },
     // 409 SUGERIDO_CAMBIO o 422 REEMBOLSO_REQUERIDO/REEMBOLSO_EXCEDE: el sugerido (o su reparto entre caja y tarjeta) se recalculó; se
     // relee la bandeja y la decisión arranca con el nuevo.
-    onError: (e) => { if (e instanceof ErrorDeApi && CAMBIO_DEL_SUGERIDO.has(e.error.codigo)) onReleer() },
+    onError: (e) => {
+      resolver.onError(e)
+      if (e instanceof ErrorDeApi && CAMBIO_DEL_SUGERIDO.has(e.error.codigo)) onReleer()
+    },
   })
   const rechazar = useMutation({
     mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/rechazar', { params: { path: { id: s.id } }, body: { motivo: motivo.trim() } })),
@@ -249,6 +264,7 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onAnuncio, onResuelta, onRe
       if (s.tipo === 'suspension') avisar(avisoDeResolucion({ aprobada: false, montoCentavos: 0 }))
       else onAnuncio('Solicitud rechazada.')
     },
+    onError: resolver.onError,
   })
   const errores = s.tipo === 'suspension' && intento ? erroresDeDecision(decision, sugerido) : SIN_ERRORES
   const alAprobar = (en: number) => {
@@ -315,7 +331,7 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onAnuncio, onResuelta, onRe
             <Button variant="outlined" color="error" disabled={ocupado} onClick={() => document.getElementById('rechazo-motivo')?.focus()} sx={{ gap: 2 }}>Rechazar <Tecla>R</Tecla></Button>
           </Box>
           <Campo etiqueta="Rechazar siempre pide motivo" id="rechazo-motivo" multiline minRows={2} placeholder="Por qué se rechaza" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-          <Button variant="outlined" disabled={!motivo.trim() || ocupado} onClick={() => rechazar.mutate()} sx={{ mt: 2 }}>Confirmar rechazo</Button>
+          <Button variant="outlined" disabled={!motivo.trim() || ocupado} onClick={(e) => { if (!esMismoImpulso(e.timeStamp)) rechazar.mutate() }} sx={{ mt: 2 }}>Confirmar rechazo</Button>
         </>
       )}
       {error && <Typography role="alert" color="error" sx={{ mt: 2 }}>{error}</Typography>}
