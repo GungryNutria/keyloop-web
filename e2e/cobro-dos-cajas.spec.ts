@@ -180,3 +180,69 @@ test('confirmar sin red falla en el momento: al volver la red no se cobra solo, 
   await page.waitForTimeout(1_000)
   expect(api.tickets).toEqual([])
 })
+
+// ---------- Con la API de la spec 036 ----------
+
+const CAMBIARON = 'Los meses por cobrar cambiaron. Este cobro no se hizo.'
+
+test('spec 036: mensualidad, anualidad y sus vencidas llevan `desde`, y la API nueva los acepta', async ({ page }) => {
+  const api = await abrir(page, (a) => {
+    a.api036 = true
+    a.deudaDePropuesta = [{ tagId: 'tm1', estado: 'AVISAR', desde: '2026-12', meses: 1 }, { tagId: 'tm2', estado: 'SUSPENDER', desde: '2026-10', meses: 3 }, { tagId: 'tm3', estado: 'SUSPENDER', desde: '2026-09', meses: 4 }]
+  })
+  for (const n of ['10000001', '10000003']) await tarjeta(page, `TAG ${n}`).getByRole('button', { name: 'Anualidad' }).click()
+  await elegirMetodo(page)
+  await expect(confirmar(page)).toBeEnabled()
+  await confirmar(page).click()
+  await expect(page).toHaveURL(/\/ticket\/t1/)
+  // La API simulada propone la anualidad desde noviembre.
+  expect(renglones(api.tickets[0])).toEqual([
+    { tagId: 'tm1', esquema: 'anual', desde: '2026-11' }, TM2,
+    { tagId: 'tm3', esquema: 'mensual', desde: '2026-09', meses: 2 }, { tagId: 'tm3', esquema: 'anual', desde: '2026-11' },
+  ])
+})
+
+for (const anual of [false, true]) {
+  test(`spec 036: MESES_CAMBIARON${anual ? ' en una anualidad sin nada vencido' : ''}: no se cobra, se dice, se relee y hay que elegir el método otra vez`, async ({ page }) => {
+    const api = await entrar(page, (a) => { a.api036 = true; if (anual) a.deudaDePropuesta = [{ tagId: 'tm2', estado: 'AVISAR', desde: '2026-12', meses: 1 }] })
+    await page.goto('/titular/maria/cobrar')
+    if (anual) await tarjeta(page, 'TAG 10000002').getByRole('button', { name: 'Anualidad' }).click()
+    await elegirMetodo(page)
+    await expect(confirmar(page)).toBeEnabled()
+    pagaOtraCaja(api)
+    if (anual) { api.pagadoEnOtraCaja.tm2 = '2027-11'; api.deudaDePropuesta = [{ tagId: 'tm2', estado: 'OK', desde: '2027-12', meses: 1 }] }
+    await confirmar(page).click()
+    await expect(page.getByRole('alert').filter({ hasText: CAMBIARON })).toBeVisible()
+    await expect(tarjeta(page, 'TAG 10000002')).toContainText(anual ? 'dic 2027' : 'ene 2027')
+    await expect(metodo(page)).toHaveAttribute('aria-pressed', 'false')
+    await expect(confirmar(page)).toBeDisabled()
+    expect(api.tickets).toEqual([])
+  })
+}
+
+test('spec 036: por casa, también en el alta de un residente en una casa sin pagos', async ({ page }) => {
+  const api = await entrar(page, (a) => { a.api036 = true; a.modalidad = 'por_unidad'; a.pagadoCasa = null })
+  // Como llega del alta guiada: el titular nuevo va en el estado de la ruta.
+  await page.evaluate((numero) => {
+    const titular = { tipo: 'residente', nombre: 'Nora Ejemplo', celular: '5555500320', unidadId: 'u101' }
+    history.replaceState({ usr: { alta: { nombre: titular.nombre, titular, tags: [{ numero }] } }, key: 'prueba', idx: 0 }, '', '/alta/cobrar')
+  }, NUEVO)
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Alta y cobro de Nora Ejemplo' })).toBeVisible()
+  await elegirMetodo(page)
+  await expect(confirmar(page)).toBeEnabled()
+  await confirmar(page).click()
+  await expect(page).toHaveURL(/\/ticket\/t1/)
+  expect(api.tickets[0]).toMatchObject({ renglones: [], cuotaCasa: { desde: '2026-12', meses: 1 } })
+})
+
+test('spec 036: DESDE_REQUERIDO dice lo que manda la API y no cobra', async ({ page }) => {
+  const api = await abrir(page)
+  await elegirMetodo(page)
+  await expect(confirmar(page)).toBeEnabled()
+  await page.route('**/api/v1/tickets', (r) => (r.request().method() === 'POST'
+    ? r.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ codigo: 'DESDE_REQUERIDO', mensaje: 'Recarga la página para cobrar.', campos: [{ campo: 'renglones.0.desde', codigo: 'requerido', mensaje: 'Falta el mes desde el que se cobra.' }] }) }) : r.fallback()))
+  await confirmar(page).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Recarga la página para cobrar.' })).toBeVisible()
+  expect(api.tickets).toEqual([])
+})
