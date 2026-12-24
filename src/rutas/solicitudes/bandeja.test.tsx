@@ -57,7 +57,8 @@ async function abrir() {
   )
   return screen.findByRole('listbox', { name: 'Solicitudes pendientes' })
 }
-const pasar = () => act(() => new Promise((ok) => setTimeout(ok, MISMO_IMPULSO_MS + 50)))
+// El doble: la pulsación que no contó pudo fijarse un poco adelante de la hora real (`pulsar`) y la espera corre desde ella.
+const pasar = () => act(() => new Promise((ok) => setTimeout(ok, 2 * MISMO_IMPULSO_MS)))
 /** La hora de los eventos. La de antes de una acción nunca es posterior al cambio que esa acción provoca: con la máquina cargada, tampoco. */
 const ahora = () => new Event('ahora').timeStamp
 /** Un clic o una tecla que se pulsó a la hora `en`, sin depender de cuánto tarde la prueba en llegar aquí. */
