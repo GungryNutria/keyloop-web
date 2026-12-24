@@ -9,7 +9,7 @@ type Renglon = components['schemas']['RenglonVistaDto']
 
 const anual = (cubiertos: number, cobrados: number): Renglon => ({
   tipo: 'anual', tagId: 'tm1', numero: '00051290', sinNumero: false, desdeMes: '2027-01', hastaMes: '2027-12', mesesCubiertos: cubiertos, mesesCobrados: cobrados,
-  mesesRegalo: cubiertos - cobrados, vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: 50000, importeCentavos: cobrados * 50000,
+  mesesRegalo: cubiertos - cobrados, cantidadRegalo: 0, vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: 50000, importeCentavos: cobrados * 50000,
 })
 
 afterEach(cleanup)

@@ -1,0 +1,54 @@
+/* SPEC 031: acceso sin código. Va al final, en el portal (base + res + avs) y en el panel (panel.css). Solo lo nuevo. */
+/* Objetivos de 44 px o más en todos los anchos: botón del ojo, «Cambiar» y casillas (en la app: minWidth/minHeight 44). */
+.cmp .in{padding-right:2px}.cmp .in.foco,.cmp .in.mal{padding-right:1px}
+.ojob{margin-left:auto;width:44px;height:44px;border:0;background:none;color:#4A5361;display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0}
+.ojob svg{width:24px;height:24px}
+.cel .btn{height:44px}
+.cas{grid-template-columns:44px minmax(0,1fr)}
+.cas .bx{width:44px;height:44px;margin-top:-11px}
+.alerta>div,.ayuda-caja>div{min-width:0}
+.alerta p,.ayuda-caja p{margin:0;color:#161C26}
+/* Ayuda fija de la caja: misma pieza que AvisoCaja del portal. Blanco sobre papel (xs y Perfil); papel sobre la tarjeta blanca (md). */
+.ayuda-caja{display:flex;gap:10px;align-items:flex-start;background:#fff;border-radius:6px;padding:10px 12px;font-size:14px}
+.centro .ayuda-caja{background:#F3F5F8}
+.ayuda-caja svg{width:20px;height:20px;flex:none;color:#385890;margin-top:1px}
+.ayuda-caja b{display:block;font-size:15px}
+.bloque{display:grid;gap:8px}
+.previsto{outline:2px dashed #B58900;outline-offset:4px;border-radius:2px}
+.btn.rojo{background:#B3261E;color:#fff}
+/* Panel: fila «Portal» y diálogo */
+.dato31{display:flex;gap:16px;padding:10px 16px;border-bottom:1px solid #CBD3DE;min-height:44px;align-items:center}
+.dato31:last-child{border-bottom:none}
+.dato31 dt{color:#4A5361;width:96px;flex:none}
+.dato31 dd{margin:0;flex:1;min-width:0}
+.dato31 b{display:block}
+.dato31 small{display:block;font-size:13px;color:#4A5361;line-height:1.35;margin-top:2px}
+.dato31 .btn{height:44px;margin-top:8px}
+.d31 .cu{display:grid;gap:12px}
+.d31 .cu p{margin:0}
+.d31 ul{margin:0;padding-left:20px;display:grid;gap:6px}
+.d31 .act .btn{height:44px}
+.d31 .paso1{border:1px solid #161C26;border-radius:6px;padding:12px 12px 12px 0}
+.casi{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:start;min-height:44px}
+.casi .bx{width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin-top:-11px}
+.casi .bx i{width:18px;height:18px;border:2px solid #4A5361;border-radius:3px;display:flex;align-items:center;justify-content:center}
+.casi.on .bx i{background:#385890;border-color:#385890}
+.casi .bx svg{width:16px;height:16px;color:#fff}
+.casi b{display:block}
+.casi .sec{font-size:14px}
+.btn.con[aria-disabled=true]{background:#CBD3DE;color:#4A5361}
+/* xs: el diálogo con formulario va a pantalla completa (useDialogoCompleto) y el pie lleva los dos botones lado a lado. */
+.m360 .velo.full{height:100%;background:#fff;display:block}
+.m360 .velo.full .dlg{width:360px;max-width:none;height:100%;border-radius:0;box-shadow:none;display:flex;flex-direction:column}
+.m360 .velo.full .dlg h2{display:flex;align-items:center;gap:4px;min-height:56px;padding:0 16px 0 4px;font-size:18px;line-height:1.25}
+.m360 .velo.full .dlg .cu{padding:4px 16px 16px;flex:1;align-content:start}
+.m360 .velo.full .act{border-top:1px solid #CBD3DE;padding:12px 16px 16px}
+.m360 .velo.full .act .btn{flex:1;justify-content:center;height:48px;padding:0 8px}
+.equis{width:44px;height:44px;border:0;background:none;color:#4A5361;font-size:20px;flex:none}
+/* xs: confirmación corta, botones apilados (MuiDialogActions del tema). */
+.conf .act .btn{height:48px}
+.m360 .conf .act{flex-direction:column}
+.m360 .conf .dlg .act .btn{justify-content:center;width:100%;height:48px}
+.atras{text-decoration:none}
+.m360 .pila{grid-template-columns:minmax(0,1fr)}
+.dato31 dd{overflow-wrap:anywhere}

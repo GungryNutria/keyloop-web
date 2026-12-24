@@ -305,6 +305,17 @@ export class ApiFalsa {
   promo: { activa: boolean; inicio: string | null; fin: string | null } = { activa: true, inicio: null, fin: null }
   /** Cuerpos recibidos por PUT /promos/mes_regalo, en orden. */
   promosGuardadas: unknown[] = []
+  /** Spec 033 (keyloop-api PR #127, 674b13d): «Porta TAG gratis». Nace apagada (R5); `regaladosMes` es el conteo de su tarjeta. */
+  promoPorta: { activa: boolean; inicio: string | null; fin: string | null } = { activa: false, inicio: null, fin: null }
+  regaladosMes = 0
+  /** Métodos de la caja de la privada (GET /configuracion). */
+  metodosPago: { activos: string[]; porOmision: string } = { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' }
+  /** Si es true, POST /tickets compara `totalEsperadoCentavos` y responde 409 TOTAL_CAMBIO, como la API. */
+  revisaTotal = false
+  /** Cuerpos recibidos por PUT /promos/porta_tag_gratis, en orden. */
+  promosPortaGuardadas: unknown[] = []
+  /** Fija `portaTagGratis` de GET /configuracion (una configuración vieja); `null` = lo que diga `promoPorta`. */
+  portaEnConfiguracion: boolean | null = null
   /** Titular que no es residente: la API real manda `anualidad: null` en cada renglón de la propuesta (cobro.service.ts). */
   sinAnualidad = false
   /** Ticket 't0' anulado, con quién lo pidió y quién lo autorizó. */
@@ -340,6 +351,9 @@ export class ApiFalsa {
   /** Spec 021: cuerpos de PUT /titulares/:id/avisos-whatsapp, con el id; `fallaAvisos` responde ese error en vez de guardar. */
   avisosCambiados: { id: string; cuerpo: unknown }[] = []
   fallaAvisos: { estado: number; cuerpo: Record<string, unknown> } | null = null
+  /** Spec 031: ids de POST /titulares/:id/portal/restablecer; `fallaPortal` responde ese error en vez de restablecer. */
+  portalesRestablecidos: string[] = []
+  fallaPortal: { estado: number; cuerpo: Record<string, unknown> } | null = null
   /** Spec 021 (keyloop-api PR #80): lo que responde GET /recordatorios/resumen; `null` = sin corrida hoy. */
   resumenAvisos: Record<string, unknown> | null = null
   /** Cobranza de la privada (spec 007): lo que guarda PATCH /configuracion y devuelve GET. */
@@ -710,10 +724,11 @@ export class ApiFalsa {
   private configuracion() {
     return {
       privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', ...this.cobranza, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: this.ticketConfig.textoPublicitario, telefonoEmergencia: this.ticketConfig.telefonoEmergencia,
-      categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' },
+      categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: this.metodosPago,
       logo: { origen: 'ninguno' }, zonaHoraria: 'America/Monterrey', hoy: this.hoyPrivada, periodoEnCurso: periodoDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo),
       diasParaPagar: this.cobranza.diasParaPagar ?? 0, corteDelPeriodo: corteDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo, this.cobranza.diasParaPagar ?? 0),
       modalidadCobro: this.modalidad, ...this.recordatorios, recordatoriosDisponibles: this.recordatoriosDisponibles,
+      portaTagGratis: this.portaEnConfiguracion ?? this.promoVigente(this.promoPorta),
     }
   }
 
@@ -821,6 +836,17 @@ export class ApiFalsa {
       if (f.estado === 'baja') return this.json(ruta, 409, { codigo: 'TITULAR_EN_BAJA', mensaje: 'El titular está dado de baja: no se pueden cambiar sus avisos.' })
       if (b.acepta && !f.celular) return this.json(ruta, 422, { codigo: 'SIN_CELULAR', mensaje: 'El titular no tiene celular: captúralo antes de activar los avisos por WhatsApp.' })
       f.avisosWhatsapp = { acepta: b.acepta, actualizadoEn: '2026-12-03T01:21:00.000Z', origen: 'caja' }
+      return this.json(ruta, 200, f)
+    }
+    const restablecer = /^\/api\/v1\/titulares\/([^/]+)\/portal\/restablecer$/.exec(ruta_)
+    if (restablecer && metodo === 'POST') {
+      // Como keyloop-api PR #125 (spec 031, AC-8 a AC-10): los 3 roles; sin cuerpo; 409 PORTAL_SIN_ACTIVAR si no hay cuenta que borrar.
+      const f = this.titulares.get(restablecer[1]!)
+      if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      this.portalesRestablecidos.push(restablecer[1]!)
+      if (this.fallaPortal) return this.json(ruta, this.fallaPortal.estado, this.fallaPortal.cuerpo)
+      if (!(f.portal as { activadoEn: string | null } | undefined)?.activadoEn) return this.json(ruta, 409, { codigo: 'PORTAL_SIN_ACTIVAR', mensaje: 'El residente no tiene contraseña del portal que restablecer.' })
+      f.portal = { activadoEn: null }
       return this.json(ruta, 200, f)
     }
     const tipo = /^\/api\/v1\/titulares\/([^/]+)\/tipo$/.exec(ruta_)
@@ -1476,7 +1502,7 @@ export class ApiFalsa {
     }
     if (camino === '/api/v1/promos' && metodo === 'GET') {
       if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
-      return this.json(ruta, 200, { hoy: this.hoyPrivada, promos: [{ tipo: 'mes_regalo', ...this.promo, aplicaHoy: this.promoVigente() }] })
+      return this.json(ruta, 200, { hoy: this.hoyPrivada, promos: [{ tipo: 'mes_regalo', ...this.promo, aplicaHoy: this.promoVigente() }, this.promoPortaDto()] })
     }
     if (camino === '/api/v1/promos/mes_regalo' && metodo === 'PUT') {
       if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
@@ -1484,6 +1510,13 @@ export class ApiFalsa {
       this.promosGuardadas.push(cuerpo)
       this.promo = { activa: cuerpo.activa, inicio: cuerpo.inicio ?? null, fin: cuerpo.fin ?? null }
       return this.json(ruta, 200, { tipo: 'mes_regalo', ...this.promo, aplicaHoy: this.promoVigente() })
+    }
+    if (camino === '/api/v1/promos/porta_tag_gratis' && metodo === 'PUT') {
+      if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+      const cuerpo = req.postDataJSON() as { activa: boolean; inicio?: string | null; fin?: string | null }
+      this.promosPortaGuardadas.push(cuerpo)
+      this.promoPorta = { activa: cuerpo.activa, inicio: cuerpo.inicio ?? null, fin: cuerpo.fin ?? null }
+      return this.json(ruta, 200, this.promoPortaDto())
     }
     if (camino === '/api/v1/tarifas/vigente') {
       return this.json(ruta, 200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: PRECIO_MES, mensualProveedor: PRECIO_MES, mensualPersonalEspecial: 0, cicloEscolar: 0, nuevoTag: 20000, reposicion: 15000, portaTag: 3000, anualidadMesesCobrados: 12, ivaBp: IVA_BP, mensualUnidad: this.cuotaCasa })
@@ -1544,8 +1577,15 @@ export class ApiFalsa {
       if (this.redCaida) return ruta.abort('failed')
       const errorVehiculos = this.errorDeVehiculos(req.postDataJSON() as CuerpoCobro)
       if (errorVehiculos) return this.json(ruta, 400, errorVehiculos)
+      const errorPorta = this.errorDePortaTag(req.postDataJSON() as CuerpoCobro)
+      if (errorPorta) return this.json(ruta, 400, errorPorta)
       this.tickets.push(req.postDataJSON())
       const cuerpo = req.postDataJSON() as CuerpoCobro
+      // Spec 033: la promo pudo apagarse desde la vista previa; el total que vio la caja ya no es el del cobro.
+      const vigente = this.vistaPrevia(cuerpo)
+      if (this.revisaTotal && cuerpo.totalEsperadoCentavos !== vigente.totalCentavos) {
+        return this.json(ruta, 409, { codigo: 'TOTAL_CAMBIO', mensaje: 'El total cambió. Revisa el cobro antes de confirmar.', detalles: { vistaPrevia: vigente } })
+      }
       const errorDescuento = this.errorDeDescuento(cuerpo)
       if (errorDescuento) return this.json(ruta, 422, errorDescuento)
       this.cobrado = cuerpo
@@ -1622,18 +1662,31 @@ export class ApiFalsa {
       this.borradores.push(cuerpo as Record<string, unknown>)
       const errorVehiculos = this.errorDeVehiculos(cuerpo)
       if (errorVehiculos) return this.json(ruta, 400, errorVehiculos)
+      const errorPorta = this.errorDePortaTag(cuerpo)
+      if (errorPorta) return this.json(ruta, 400, errorPorta)
       const errorCasa = this.errorDeCasa(cuerpo)
       if (errorCasa) return this.json(ruta, 422, errorCasa)
       const errorDescuento = this.errorDeDescuento(cuerpo)
-      return errorDescuento ? this.json(ruta, 422, errorDescuento) : this.json(ruta, 200, this.vistaPrevia(cuerpo))
+      return errorDescuento ? this.json(ruta, 422, errorDescuento) : this.json(ruta, 200, { ...this.vistaPrevia(cuerpo), portaTagGratis: this.promoVigente(this.promoPorta) })
     }
     return undefined
   }
 
   /** Como `promoVigente` de keyloop-api (core/promos.ts): encendida y con hoy entre inicio y fin, los dos bordes incluidos. */
-  private promoVigente(): boolean {
-    const { activa, inicio, fin } = this.promo
+  private promoVigente(promo = this.promo): boolean {
+    const { activa, inicio, fin } = promo
     return activa && (!inicio || inicio <= this.hoyPrivada) && (!fin || this.hoyPrivada <= fin)
+  }
+
+  private promoPortaDto() {
+    return { tipo: 'porta_tag_gratis', ...this.promoPorta, aplicaHoy: this.promoVigente(this.promoPorta), regaladosMes: this.regaladosMes }
+  }
+
+  /** Spec 033 (D-1): a lo más un porta TAG por TAG nuevo del alta. */
+  private errorDePortaTag(b: CuerpoCobro) {
+    const campo = 'extras.portaTagNuevo'
+    return (b.extras?.portaTagNuevo ?? 0) <= (b.alta?.tags?.length ?? 0) ? null
+      : { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos: [{ campo, codigo: 'invalido', mensaje: 'Hay más porta TAGs que TAGs nuevos.' }] }
   }
 
   private vistaPrevia(b: CuerpoCobro) {
@@ -1654,18 +1707,23 @@ export class ApiFalsa {
         // Spec 024: con la promo vigente se cubren 12 y se cobran 11; `mesesRegalo` = cubiertos − cobrados (RenglonVistaDto).
         const cobrados = this.promoVigente() ? 11 : 12
         return {
-          tipo: 'anual', tagId: r.tagId ?? null, numero, desdeMes: '2026-11', hastaMes: '2027-10', mesesCubiertos: 12, mesesCobrados: cobrados, mesesRegalo: 12 - cobrados,
+          tipo: 'anual', tagId: r.tagId ?? null, numero, desdeMes: '2026-11', hastaMes: '2027-10', mesesCubiertos: 12, mesesCobrados: cobrados, mesesRegalo: 12 - cobrados, cantidadRegalo: 0,
           vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: cobrados * PRECIO_MES, sinNumero,
         }
       }
       return {
-        tipo: 'mensual', tagId: r.tagId ?? null, numero, desdeMes: desde, hastaMes: sumar(desde, (r.meses ?? 1) - 1), mesesCubiertos: r.meses ?? 1, mesesCobrados: r.meses ?? 1, mesesRegalo: 0,
+        tipo: 'mensual', tagId: r.tagId ?? null, numero, desdeMes: desde, hastaMes: sumar(desde, (r.meses ?? 1) - 1), mesesCubiertos: r.meses ?? 1, mesesCobrados: r.meses ?? 1, mesesRegalo: 0, cantidadRegalo: 0,
         vigenteHasta: null, cantidad: r.meses ?? 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: (r.meses ?? 1) * PRECIO_MES, sinNumero,
       }
     })
-    const extra = (tipo: string, unitario: number, cantidad = 1) => ({ tipo, tagId: null, numero: null, desdeMes: null, hastaMes: null, mesesCubiertos: null, mesesCobrados: null, mesesRegalo: 0, vigenteHasta: null, cantidad, precioUnitarioCentavos: unitario, importeCentavos: cantidad * unitario, sinNumero: false })
-    const renglones = [...mensuales, ...(b.extras?.nuevoTag ? [{ ...extra('nuevo_tag', 20000, b.extras.nuevoTag), sinNumero: (b.alta?.tags ?? []).some((t) => !/^\d{8}$/.test(t.numero)) }] : []), ...(b.extras?.portaTag ? [extra('porta_tag', 3000)] : []), ...(b.extras?.reposicion ?? []).map((r) => ({ ...extra('reposicion', 15000), ...(/^\d{8}$/.test(r.numeroNuevo) ? { numero: r.numeroNuevo } : { sinNumero: true }) }))]
-    const extras = (b.extras?.nuevoTag ?? 0) * 20000 + (b.extras?.portaTag ?? 0) * 3000
+    const extra = (tipo: string, unitario: number, cantidad = 1) => ({ tipo, tagId: null, numero: null, desdeMes: null, hastaMes: null, mesesCubiertos: null, mesesCobrados: null, mesesRegalo: 0, cantidadRegalo: 0, vigenteHasta: null, cantidad, precioUnitarioCentavos: unitario, importeCentavos: cantidad * unitario, sinNumero: false })
+    // Spec 033 (D-1): con la promo, el de los TAGs nuevos va primero y en $0; sin ella se suma con el suelto en un renglón.
+    const [conTagNuevo, sueltos] = [b.extras?.portaTagNuevo ?? 0, b.extras?.portaTag ?? 0]
+    const gratis = this.promoVigente(this.promoPorta) ? conTagNuevo : 0
+    const cobrados = conTagNuevo - gratis + sueltos
+    const portas = [...(gratis ? [{ ...extra('porta_tag', 3000, gratis), importeCentavos: 0, cantidadRegalo: gratis }] : []), ...(cobrados ? [extra('porta_tag', 3000, cobrados)] : [])]
+    const renglones = [...mensuales, ...(b.extras?.nuevoTag ? [{ ...extra('nuevo_tag', 20000, b.extras.nuevoTag), sinNumero: (b.alta?.tags ?? []).some((t) => !/^\d{8}$/.test(t.numero)) }] : []), ...portas, ...(b.extras?.reposicion ?? []).map((r) => ({ ...extra('reposicion', 15000), ...(/^\d{8}$/.test(r.numeroNuevo) ? { numero: r.numeroNuevo } : { sinNumero: true }) }))]
+    const extras = (b.extras?.nuevoTag ?? 0) * 20000 + cobrados * 3000
     // Spec 008: la cuota de la casa va primero, como en keyloop-api (core/ticket.ts).
     const enCasa = this.modalidad === 'por_unidad' && b.titularId === 'maria'
     const casa = enCasa ? this.casaResultado(b.cuotaCasa) : null
@@ -1737,10 +1795,11 @@ export class ApiFalsa {
 }
 
 interface CuerpoCobro {
+  totalEsperadoCentavos?: number
   titularId?: string
   cuotaCasa?: { meses: number; desde?: string }
   alta?: { vehiculos?: { marcaModelo?: string; placas?: string }[]; tags?: { numero: string; vehiculoId?: string; vehiculoIndice?: number }[] }
   renglones?: { tagId?: string; tagIndiceAlta?: number; esquema?: string; desde?: string; meses?: number }[]
-  extras?: { nuevoTag?: number; portaTag?: number; reposicion?: { tagAnteriorId: string; numeroNuevo: string }[] }
+  extras?: { nuevoTag?: number; portaTag?: number; portaTagNuevo?: number; reposicion?: { tagAnteriorId: string; numeroNuevo: string }[] }
   descuento?: { alcance: 'total' | 'tags'; montoCentavos?: number; tags?: { tagId?: string; tagIndiceAlta?: number; montoCentavos: number }[]; motivo?: string }
 }

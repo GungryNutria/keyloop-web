@@ -86,6 +86,27 @@ export function reglasDeContrasena(c: string) {
   return { largo: c.length >= 8 && c.length <= 128, numero: /\d/.test(c) }
 }
 
+/** El límite de intentos con contraseña (429, spec 031): hasta cuándo (ms) y su texto, sin el mensaje de la API. */
+export interface LimiteDeIntentos { hasta: number | null; texto: string }
+
+export const esLimiteDeIntentos = (error: unknown): boolean => error instanceof ErrorDeApi && error.estado === 429
+
+export function limiteDeIntentos(error: unknown, ahora: Date = new Date()): LimiteDeIntentos | null {
+  if (!(error instanceof ErrorDeApi) || error.estado !== 429) return null
+  const s = error.error.detalles?.reintentarEnSegundos
+  if (typeof s !== 'number') return { hasta: null, texto: 'Espera unos minutos y vuelve a intentar.' }
+  const hasta = ahora.getTime() + s * 1000
+  return { hasta, texto: `Podrás intentar de nuevo a las ${horaLocal(new Date(hasta))}.` }
+}
+
+export const NO_COINCIDEN = 'Las contraseñas no coinciden.'
+
+export const mensajeDe = (e: unknown): string => (e instanceof ErrorDeApi ? e.message : 'Algo salió mal. Reintenta.')
+
+/** El mensaje de la API para un campo (400 `VALIDACION`), si lo trae. */
+export const errorDeCampo = (e: unknown, campo: string): string | undefined =>
+  e instanceof ErrorDeApi ? e.error.campos?.find((c) => c.campo === campo)?.mensaje : undefined
+
 /** Qué muestra la pantalla del código según el error de la API. */
 export type EstadoDelCodigo =
   | { tipo: 'incorrecto'; mensaje: string }

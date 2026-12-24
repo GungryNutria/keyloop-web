@@ -50,6 +50,7 @@ import type { CampoCompletable } from './campos'
 import { entraEnLaCarga, TIPO_TITULAR, useFicha, type TagVista } from './datos'
 import { CuotaDeLaCasa, titularesCubiertos } from './CuotaDeLaCasa'
 import { textoReactivar } from './reactivar'
+import { DialogoRestablecerPortal, PortalDelTitular } from './PortalDelTitular'
 import { RelacionEscolar } from './RelacionEscolar'
 import { BotonDadosDeBaja, CuerpoDadosDeBaja, TagsDadosDeBaja } from './TagsDadosDeBaja'
 import { AccionesDelTagEnTabla, AccionesDelTagEnTarjeta, idPendiente, type Manejadores } from './AccionesDelTag'
@@ -133,7 +134,7 @@ export function FichaTitular() {
   const [params, setParams] = useSearchParams()
   const vista = vistaDe(params, supervisa)
   const clientes = useQueryClient()
-  const [accion, setAccion] = useState<{ tag: TagVista; tipo: AccionDeTag } | 'baja' | 'editar' | 'nota' | 'tipo' | null>(null)
+  const [accion, setAccion] = useState<{ tag: TagVista; tipo: AccionDeTag } | 'baja' | 'editar' | 'nota' | 'tipo' | 'portal' | null>(null)
   const [suspension, setSuspension] = useState<{ tag: TagVista; tipo: 'solicitar' | 'reanudar' } | null>(null)
   const [bajasAbiertas, setBajasAbiertas] = useState(false)
   const pendientes = useSuspensionesPendientes()
@@ -217,6 +218,8 @@ export function FichaTitular() {
     par('Teléfono', 'celular', f.celular, { marcar: celularMarcado, textoVacio: 'Sin teléfono', completar: celularMarcado }),
     // Spec 021 (D-4): debajo del Teléfono, porque el consentimiento es de ese número.
     ...(llevaAvisos(f.tipo) ? [{ etiqueta: 'Avisos por WhatsApp', clave: 'avisos', nodo: <AvisosDelTitular ficha={f} editable={f.estado === 'activo'} zona={config.data.zonaHoraria} />, reserva: false }] : []),
+    // Spec 031: la cuenta del portal también es de ese celular. Sin `portal` en la respuesta, la fila no sale.
+    ...(f.portal ? [{ etiqueta: 'Portal', clave: 'portal', nodo: <PortalDelTitular portal={f.portal} zona={config.data.zonaHoraria} onRestablecer={() => setAccion('portal')} />, reserva: false }] : []),
     ...(f.tipo === 'residente' ? [par('Residente', 'tenencia', f.tenencia, { marcar: true })] : []),
     ...(f.tipo === 'proveedor' ? [par('Razón social', 'razonSocial', f.razonSocial, { marcar: true })] : []),
     ...(f.tipo === 'escolar' ? [
@@ -454,7 +457,7 @@ export function FichaTitular() {
 
       {/* UX-3: Datos · Vehículos · Últimos tickets en 3 columnas desde lg (la ficha cabe en 1366 × 768); 2 en md y 1 en móvil. */}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' }, gap: 'inherit', alignItems: 'start' }}>
-        <Seccion id="sec-datos" titulo="Datos"
+        <Seccion id="sec-datos" enfocable titulo="Datos"
           accion={!f.nota && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} data-agregar-nota onClick={() => setAccion('nota')} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar nota</Button> : undefined}>
           <Box component="dl" sx={{ m: 0 }}>
             {datos.map((d) => (
@@ -588,6 +591,7 @@ export function FichaTitular() {
           }} />
       )}
       {accion === 'editar' && <EditarTitular ficha={f} onCerrar={() => setAccion(null)} onGuardado={refrescar} />}
+      {accion === 'portal' && <DialogoRestablecerPortal ficha={f} onCerrar={() => setAccion(null)} />}
       {accion === 'nota' && (
         <DialogoNota ficha={f} onCerrar={() => setAccion(null)}
           onGuardada={(nueva) => {
