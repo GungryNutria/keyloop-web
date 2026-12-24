@@ -17,7 +17,7 @@ import { useAccionDirecta } from '../../lib/accionDirecta'
 import { totalReembolsado } from '../../lib/devolucion'
 import { formatoMes } from '../../lib/formato'
 import {
-  avisoDeSuspendido, CAMBIO_DEL_SUGERIDO, decisionDeReembolso, erroresDeDecision, hayErrores, montosDeDecision, SIN_ERRORES, textoDeSuspender, textoSuspender,
+  avisoDeSuspendido, CAMBIO_DEL_SUGERIDO, decisionDeReembolso, erroresDeDecision, excesosDeDecision, hayErrores, montosDeDecision, textoDeSuspender, textoSuspender,
   type decisionDeReembolso as Decision, type ReembolsoHecho,
 } from '../../lib/suspension'
 import { exigir } from '../../sesion/sesion'
@@ -93,7 +93,8 @@ export function DialogoSuspender({ objetivo, encabezado, periodoEnCurso, titular
   const sugerido = consulta.isError ? undefined : consulta.data
   const [decision, setDecision] = useDecisionReembolso(sugerido)
   const montos = montosDeDecision(decision, sugerido)
-  const errores = intento ? erroresDeDecision(decision, sugerido) : SIN_ERRORES
+  const excesos = excesosDeDecision(decision, sugerido)
+  const errores = intento ? erroresDeDecision(decision, sugerido) : excesos
 
   const { enviar, enviando, enDuda, error } = useAccionDirecta<Envio, Resultado>({
     yaHecha: ['TRANSICION_INVALIDA'],
@@ -166,7 +167,7 @@ export function DialogoSuspender({ objetivo, encabezado, periodoEnCurso, titular
       </DialogContent>
       <DialogActions sx={{ ...pieDeFormulario, '@media (max-width: 599.95px)': { ...pieDeFormulario['@media (max-width: 599.95px)'], flexDirection: 'column-reverse', '& .MuiButton-root': { flex: 'none' } } }}>
         <Button variant="outlined" onClick={cerrar} disabled={enviando}>Volver</Button>
-        <BotonDirecto enviando={enviando} textoEnviando="Suspendiendo…" enDuda={enDuda} disabled={!motivo.trim() || !sugerido} onClick={confirmar}>
+        <BotonDirecto enviando={enviando} textoEnviando="Suspendiendo…" enDuda={enDuda} disabled={!motivo.trim() || !sugerido || hayErrores(excesos)} onClick={confirmar}>
           {sugerido ? textoDeSuspender(montos.total) : 'Suspender'}
         </BotonDirecto>
       </DialogActions>

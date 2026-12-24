@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+import { ThemeProvider } from '@mui/material/styles'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AvisosProvider } from '../../componentes/Avisos'
+import { MISMO_IMPULSO_MS } from '../../lib/impulso'
+import type { SesionVista } from '../../sesion/sesion'
+import { tema } from '../../tema/tema'
+import { Solicitudes } from './Solicitudes'
+
+// La bandeja cambia sola lo que muestra (se resolvió la anterior, cambió el sugerido, acaba de abrir): la pulsación que iba para lo de
+// antes no aprueba lo nuevo. API simulada y datos ficticios.
+
+type Respuesta = { estado?: number; cuerpo: unknown }
+const api = vi.hoisted(() => ({ pendientes: [] as unknown[], aprobar: (() => ({ cuerpo: {} })) as () => { estado?: number; cuerpo: unknown }, aprobadas: [] as string[] }))
+
+vi.mock('../../api/cliente', async (original) => {
+  const m = await original<typeof import('../../api/cliente')>()
+  const falsa = (entrada: Request) => {
+    const { pathname } = new URL(entrada.url)
+    const id = /\/solicitudes\/([^/]+)\/(?:aprobar|rechazar)$/.exec(pathname)?.[1]
+    let r: Respuesta = { estado: 404, cuerpo: { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' } }
+    if (id) { api.aprobadas.push(id); r = api.aprobar() }
+    else if (pathname.endsWith('/solicitudes')) r = { cuerpo: { items: api.pendientes, pendientes: api.pendientes.length } }
+    return Promise.resolve(new Response(JSON.stringify(r.cuerpo), { status: r.estado ?? 200, headers: { 'Content-Type': 'application/json' } }))
+  }
+  return { ...m, api: m.crearCliente('http://localhost', falsa as typeof fetch) }
+})
+
+const base = {
+  estado: 'pendiente', ticketId: null, ticketFolio: 100, ticketEstado: null, tagId: null, tagNumero: null, montoCentavos: null, descuento: null, gasto: null, cierreAjuste: null, reembolso: null, devolucionesEnLinea: [],
+  motivo: 'Prueba', solicitadaPor: { id: 'u1', nombre: 'Ana Prueba' }, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-12-23T16:00:00.000Z', regresos: [], autorizable: true, autoaprobada: false, suspension: null,
+}
+const anulacion = (id: string, folio: number) => ({ ...base, id, tipo: 'anulacion', ticketFolio: folio })
+const suspension = (centavos: number) => ({
+  ...base, id: 'x1', tipo: 'suspension',
+  suspension: {
+    objetivo: 'tag', tagId: 'g7', tagNumero: '00051147', unidadId: null, unidadClave: null, titularId: null, titularNombre: 'Jorge Ejemplo', pagadoHasta: '2027-03', periodoEnCurso: '2026-12',
+    sugerido: {
+      desde: '2027-01', hasta: '2027-03', meses: 3, mesesSinTicket: 0, centavos, cajaCentavos: centavos, enLineaCentavos: 0,
+      desglose: [{ ticketId: 't9', folio: 1342, en: '2026-11-14T18:00:00.000Z', tipo: 'mensual', desde: '2027-01', hasta: '2027-03', meses: 3, porMesCentavos: centavos / 3, subtotalCentavos: centavos, metodo: 'efectivo', retenido: false, motivoRetenido: null }],
+    },
+  },
+})
+const sesion = { usuario: { id: 'u4', nombre: 'Elena Prueba', rol: 'supervisor' }, privadas: [], privadaActiva: { id: 'p1', nombre: 'Demo Norte' } } as unknown as SesionVista
+
+async function abrir() {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ThemeProvider theme={tema}><AvisosProvider><MemoryRouter><Solicitudes sesion={sesion} /></MemoryRouter></AvisosProvider></ThemeProvider>
+    </QueryClientProvider>,
+  )
+  return screen.findByRole('listbox', { name: 'Solicitudes pendientes' })
+}
+const pasar = () => act(() => new Promise((ok) => setTimeout(ok, MISMO_IMPULSO_MS + 50)))
+const aprobar = () => screen.getByRole('button', { name: /^Aprobar/ })
+const bandeja = () => screen.getByRole('group', { name: 'Por autorizar' })
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }))
+  api.pendientes = [anulacion('s2', 102), anulacion('s1', 101)]
+  api.aprobar = () => ({ cuerpo: {} })
+  api.aprobadas = []
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+describe('Por autorizar: una pulsación, una solicitud', () => {
+  it('al abrir, el mismo Enter que trajo a la pantalla no aprueba; después sí, si no viene oprimido', async () => {
+    const lista = await abrir()
+    expect(document.activeElement).toBe(lista)
+    fireEvent.keyDown(lista, { key: 'Enter' })
+    await pasar()
+    fireEvent.keyDown(lista, { key: 'Enter', repeat: true })
+    expect(api.aprobadas).toEqual([])
+    fireEvent.keyDown(lista, { key: 'Enter' })
+    await waitFor(() => expect(api.aprobadas).toEqual(['s1']))
+  })
+
+  it('al aprobar, sale de la lista en ese momento, se anuncia, y el clic seguido no aprueba la siguiente; uno posterior sí', async () => {
+    await abrir()
+    fireEvent.click(aprobar())
+    await waitFor(() => expect(document.activeElement).toBe(bandeja()))
+    // La API todavía la devuelve: no se vuelve a ofrecer.
+    expect(screen.getAllByRole('option').map((o) => o.id)).toEqual(['sol-s2'])
+    expect(screen.getByText('Solicitud aprobada.').getAttribute('role')).toBe('status')
+    fireEvent.click(aprobar())
+    await pasar()
+    expect(api.aprobadas).toEqual(['s1'])
+    fireEvent.click(aprobar())
+    await waitFor(() => expect(screen.getByText(/^No hay solicitudes por autorizar/)).toBeTruthy())
+    expect(api.aprobadas).toEqual(['s1', 's2'])
+    expect(document.activeElement).toBe(bandeja())
+  })
+
+  it('elegir otra con la flecha es a propósito: se puede aprobar sin esperar', async () => {
+    api.pendientes = [anulacion('s3', 103), ...api.pendientes]
+    await abrir()
+    fireEvent.click(aprobar())
+    await waitFor(() => expect(document.activeElement).toBe(bandeja()))
+    fireEvent.keyDown(bandeja(), { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(screen.getByRole('listbox'))
+    fireEvent.click(aprobar())
+    await waitFor(() => expect(api.aprobadas).toEqual(['s1', 's3']))
+  })
+
+  it('elegir con un clic la que ya se mostraba también es a propósito', async () => {
+    await abrir()
+    fireEvent.click(aprobar())
+    await waitFor(() => expect(document.activeElement).toBe(bandeja()))
+    fireEvent.click(screen.getByRole('option'))
+    fireEvent.click(aprobar())
+    await waitFor(() => expect(api.aprobadas).toEqual(['s1', 's2']))
+  })
+
+  it('rechazar también se anuncia y deja el foco en la bandeja', async () => {
+    await abrir()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Rechazar siempre pide motivo' }), { target: { value: 'No procede' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar rechazo' }))
+    expect((await screen.findByText('Solicitud rechazada.')).getAttribute('role')).toBe('status')
+    expect(document.activeElement).toBe(bandeja())
+  })
+
+  it('SUGERIDO_CAMBIO: el segundo clic no aprueba el monto nuevo sin que se lea', async () => {
+    api.pendientes = [suspension(27000)]
+    await abrir()
+    api.aprobar = () => { api.pendientes = [suspension(18000)]; return { estado: 409, cuerpo: { codigo: 'SUGERIDO_CAMBIO', mensaje: 'El reembolso sugerido cambió.' } } }
+    fireEvent.click(aprobar())
+    fireEvent.click(await screen.findByRole('button', { name: /^Aprobar y reembolsar \$180\.00/ }))
+    await pasar()
+    expect(api.aprobadas).toEqual(['x1'])
+  })
+})

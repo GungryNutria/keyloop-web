@@ -250,7 +250,7 @@ describe('suspender con reembolso', () => {
     expect(onSuspendida).toHaveBeenCalledOnce()
   })
 
-  it('AC-11: no envía si falta el método ni si el monto pasa del tope; el foco va al dato', async () => {
+  it('AC-11: no envía si falta el método (el foco va al dato) y se apaga si el monto pasa del tope', async () => {
     api.rutas['GET /tags/g7/reembolso-sugerido'] = () => ({ cuerpo: { ...SUGERIDO, desglose: [SUGERIDO.desglose[0], { ...SUGERIDO.desglose[0], ticketId: 't8', metodo: 'transferencia' }] } })
     const d = await abrir()
     fireEvent.click(boton(d, /^Suspender y reembolsar/))
@@ -258,8 +258,12 @@ describe('suspender con reembolso', () => {
     expect(document.activeElement?.id).toBe('metodo-efectivo')
     const monto = within(d).getByRole('textbox', { name: /Monto en caja/ })
     fireEvent.change(monto, { target: { value: '2000' } })
+    expect(within(d).getByText('No puede pasar de $1,050.00.')).toBeTruthy()
+    expect(boton(d, /^Suspender y reembolsar/)).toHaveProperty('disabled', true)
     fireEvent.click(boton(d, /^Suspender y reembolsar/))
-    expect(document.activeElement).toBe(monto)
+    fireEvent.change(monto, { target: { value: '1050' } })
+    expect(within(d).queryByText(/No puede pasar de/)).toBeNull()
+    expect(boton(d, /^Suspender y reembolsar/)).toHaveProperty('disabled', false)
     expect(mandadas(SUSPENDER)).toEqual([])
   })
 

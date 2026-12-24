@@ -26,6 +26,7 @@ import { textoDeCuotas, textoDeRenglon } from '../../lib/renglones'
 import { casaDebe, esPorCasa, textoDeTagNuevoEnCasa } from '../../lib/casa'
 import { etiquetaDeCobranza, textoDeCobranza, type Suspension } from '../../lib/estadoCobranza'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
+import { MISMO_IMPULSO_MS } from '../../lib/impulso'
 import { useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { exigir, useSesion } from '../../sesion/sesion'
@@ -47,8 +48,6 @@ const AYUDA_NUMERO = 'Escribe el número del TAG nuevo para confirmar'
 // Spec 034 (R1): el método no viene elegido. Lo dice junto a los botones del método y junto a Confirmar.
 const FALTA_METODO = 'Falta elegir el método de pago.'
 const AYUDA_METODO = 'Elige el método de pago para confirmar'
-// Un segundo Enter antes de este tiempo es el mismo impulso que el que eligió el método: no confirma.
-const MISMO_IMPULSO_MS = 500
 const METODO: Record<MetodoPago, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }
 
 interface Fila {
