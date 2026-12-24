@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { suspendidoVigente } from '../../lib/estadoCobranza'
 import { useBajoMd } from '../../lib/medidas'
 import { razonNoSuspende } from '../../lib/suspension'
+import { esSinTarifa, useTarifa } from '../configuracion/datos'
 import { idPendienteCasa, type CasaVista } from './CuotaDeLaCasa'
 import { atributoSolicitar, DialogoReanudar, DialogoSolicitarSuspension, enfocarSolicitar } from './DialogosSuspension'
 import { DialogoSuspender, useFocoTrasSuspender } from './DialogoSuspender'
@@ -13,8 +14,8 @@ const DESHABILITADO = { color: 'text.disabled', cursor: 'default', '&:hover': { 
 
 /**
  * Spec 019 (UX-5, frames 09 a 12): la acción de estado de la casa en la cabecera de "Cuota de la casa". "Solicitar suspensión" para
- * todos los roles (deshabilitado con adeudo o pendiente, como en el TAG); suspendida, "Reanudar casa" para supervisor y administrador
- * y "La reanuda un supervisor" para el cajero. `tags`: los TAGs que cubre (texto del diálogo); `titularId`: a qué cobro ir al reanudar.
+ * todos los roles (deshabilitado con adeudo o pendiente, como en el TAG); suspendida, "Reanudar casa", que lleva al cobro
+ * de `titularId` (spec 036). Sin a quién cobrarle, es directo y el cajero ve "La reanuda un supervisor". `tags`: los TAGs que cubre.
  */
 export function AccionEstadoCasa({ casa, supervisa, directo, pendiente, periodoEnCurso, tags, titularId }: {
   casa: CasaVista
@@ -24,8 +25,12 @@ export function AccionEstadoCasa({ casa, supervisa, directo, pendiente, periodoE
   pendiente: boolean
   periodoEnCurso: string
   tags: number
+  /** Un residente activo de la casa: a su cobro se va al reanudar. */
   titularId: string | null
 }) {
+  const tarifa = useTarifa()
+  const cuota = tarifa.data ? tarifa.data.mensualUnidad : esSinTarifa(tarifa.error) ? 0 : null
+  const seCobraA = cuota === 0 ? null : titularId
   const [dialogo, setDialogo] = useState<'solicitar' | 'reanudar' | null>(null)
   const pedirFoco = useFocoTrasSuspender(dialogo !== null, `cuota-casa-${casa.unidadId}`)
   const bajoMd = useBajoMd()
@@ -36,7 +41,7 @@ export function AccionEstadoCasa({ casa, supervisa, directo, pendiente, periodoE
   const razon = razonNoSuspende(casa, periodoEnCurso, pendiente)
 
   const boton = suspendido
-    ? supervisa
+    ? supervisa || seCobraA
       ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} aria-label={`Reanudar casa ${casa.clave}`} onClick={() => setDialogo('reanudar')} sx={alto}>Reanudar casa</Button>
       : <Typography component="span" sx={{ fontSize: 13, color: 'text.secondary', px: 2 }}>La reanuda un supervisor</Typography>
     : (
@@ -61,8 +66,8 @@ export function AccionEstadoCasa({ casa, supervisa, directo, pendiente, periodoE
         <DialogoSolicitarSuspension objetivo={objetivo} periodoEnCurso={periodoEnCurso} onCerrar={() => setDialogo(null)}
           onEnviada={() => { setDialogo(null); enfocarSolicitar(casa.unidadId) }} />
       )}
-      {dialogo === 'reanudar' && suspendido && (
-        <DialogoReanudar objetivo={objetivo} desde={suspendido.desde ?? periodoEnCurso} periodoEnCurso={periodoEnCurso} titularId={titularId} onCerrar={() => setDialogo(null)} />
+      {dialogo === 'reanudar' && casa.suspendido && (
+        <DialogoReanudar objetivo={objetivo} suspendido={casa.suspendido} periodoEnCurso={periodoEnCurso} titularId={seCobraA} onCerrar={() => setDialogo(null)} />
       )}
     </>
   )

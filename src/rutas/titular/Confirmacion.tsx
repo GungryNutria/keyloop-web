@@ -20,12 +20,14 @@ import { ENTRA_AL_REABRIR } from '../../lib/accesoPadres'
 import { casaDebe, textoDeTagEnConfirmacion } from '../../lib/casa'
 import { textoDeCobranza } from '../../lib/estadoCobranza'
 import { useBajoMd } from '../../lib/medidas'
+import { cargaDeLaCasa, estabaSuspendido } from '../../lib/reanudar'
+import type { Objetivo } from '../../lib/suspension'
 import { cobranza } from '../../tema/tokens'
 import { cobradoEnLinea, etiquetaDeMetodo } from '../../lib/metodoPago'
 import { MarcaEnLinea } from '../../componentes/MarcaEnLinea'
 import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
-import { claveSolicitudes, textoDeRegreso, useSolicitudes } from '../solicitudes/datos'
+import { claveSolicitudes, textosDeRegreso, useSolicitudes } from '../solicitudes/datos'
 import { useAtajo } from '../shell/Shell'
 import { AnularTicket } from './AnularTicket'
 import { AutorEnLinea, AvisoAnulacionEnLinea } from './CobroEnLinea'
@@ -47,9 +49,11 @@ export function Confirmacion() {
   const creados = state?.tagsCreados ?? []
   // Spec 028: si el TAG nuevo es de un padre con el acceso suspendido lo dice la ficha; el ticket no lo trae.
   const idTitular = (ticket.data?.titular as { id?: string } | undefined)?.id ?? ''
-  const ficha = useFicha(idTitular, idTitular !== '' && !state?.casa && creados.some((c) => c.origen === 'nuevo'))
-  const destinoDeCarga = (tagId: string) => !ficha.isSuccess || ficha.isFetching ? ''
-    : ` · ${ficha.data.tags.find((x) => x.id === tagId)?.accesoPadresSuspendido === true ? ENTRA_AL_REABRIR : 'entra en la siguiente carga'}`
+  const reactivados = (ticket.data?.tags ?? []).filter((x) => x.reanuda)
+  const casaReactivada = ticket.data?.casa?.reanuda ? ticket.data.casa : null
+  const ficha = useFicha(idTitular, idTitular !== '' && ((!state?.casa && creados.some((c) => c.origen === 'nuevo')) || (nuevo && reactivados.length > 0)))
+  const destinoDeCarga = (tagId: string) => !ficha.isSuccess || ficha.isFetching ? null
+    : ficha.data.tags.find((x) => x.id === tagId)?.accesoPadresSuspendido === true ? ENTRA_AL_REABRIR : 'entra en la siguiente carga'
   const clientes = useQueryClient()
   // Spec 035: el administrador anula directo (AnularTicket); los demás roles, la solicitud de siempre.
   const esAdmin = useSesion().data?.usuario.rol === 'administrador'
@@ -104,7 +108,9 @@ export function Confirmacion() {
   // Spec 006 (mockups 09 y 10): el cobro con descuento libre dejó una solicitud de revisión; se avisa al llegar de cobrar.
   const avisoDescuento = nuevo && !!state?.solicitudDescuentoId && t.descuentoCentavos > 0
   // Spec 035 (decisión 10): anulado, ya no son ciertos «Qué pasó con cada TAG» ni «Pagado hasta … · ahora …».
-  const sinEfecto = esAdmin && t.estado === 'anulado'
+  // Spec 036: el que reactivó algo tampoco, para ningún rol: al anularlo vuelve a quedar suspendido.
+  const sinEfecto = t.estado === 'anulado' && (esAdmin || reactivados.length > 0 || !!casaReactivada)
+  const conCambio = t.casa ? creados.filter((c) => c.origen !== 'nuevo') : creados
   const describe = avisoDescuento ? { 'aria-describedby': 'aviso-descuento' } : {}
   // Spec 020 F2 (frame 10): el ticket lo cobró la pasarela, sin cajero.
   const enLinea = cobradoEnLinea(t)
@@ -137,7 +143,7 @@ export function Confirmacion() {
           {pendiente && (
             <Typography role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, p: 2, mb: 2 }}>
               Anulación pendiente: la pidió {pendiente.solicitadaPor.nombre} ({pendiente.motivo}). El ticket sigue vigente y cuenta mientras no se autorice.
-              {pendiente.regresos.length > 0 && <> Si se autoriza: {pendiente.regresos.map(textoDeRegreso).join(' · ')}.</>}
+              {textosDeRegreso(pendiente).length > 0 && <> Si se autoriza: {textosDeRegreso(pendiente).map((x) => x.replace(/\.$/, '')).join(' · ')}.</>}
             </Typography>
           )}
           <Typography variant="body2" color="primary">{nuevo ? 'Ticket guardado' : 'Ticket'}</Typography>
@@ -156,10 +162,13 @@ export function Confirmacion() {
             </Box>
           ))}
           <Typography sx={{ my: 2, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>{titular.nombre}{enLinea && <MarcaEnLinea />}</Typography>
-          {!sinEfecto && (t.casa ? creados.filter((c) => c.origen !== 'nuevo') : creados).length > 0 && (
+          {!sinEfecto && (conCambio.length > 0 || reactivados.length > 0) && (
             <Box component="section" aria-label="Qué pasó con cada TAG" sx={{ borderTop: 1, borderBottom: 1, borderColor: 'hairline', py: 2, my: 2, display: 'grid', gap: 1.5 }}>
               <Typography variant="subtitle2" component="h2">Qué pasó con cada TAG</Typography>
-              {(t.casa ? creados.filter((c) => c.origen !== 'nuevo') : creados).flatMap((c) => {
+              {reactivados.map((x) => (
+                <Reactivado key={x.numero} objetivo={{ tipo: 'tag', numero: x.numero ?? '' }} desde={x.reanuda!.desde} carga={nuevo && x.tagId ? destinoDeCarga(x.tagId) : null} />
+              ))}
+              {conCambio.flatMap((c) => {
                 const nuevoTag = t.tags.find((x) => x.numero === c.numero)
                 const hasta = (c.pagadoHasta ?? nuevoTag?.pagadoHastaNuevo) ? `Pagado hasta ${formatoMes((c.pagadoHasta ?? nuevoTag?.pagadoHastaNuevo)!)}` : 'Sin pago'
                 return [
@@ -170,7 +179,7 @@ export function Confirmacion() {
                     <Typography variant="body2" color="text.secondary">
                       {/* Spec 008 (P-7): plástico sin cuota; el TAG nace con el estado de su casa (en Moroso: no entra en la carga). */}
                       {c.origen === 'nuevo' && state?.casa ? textoDeTagEnConfirmacion(null, state.casa.estadoNuevo, state.casa.pagadoHastaNuevo)
-                        : `${hasta}${c.origen === 'nuevo' ? destinoDeCarga(c.tagId) : ''}`}
+                        : [hasta, c.origen === 'nuevo' && destinoDeCarga(c.tagId)].filter(Boolean).join(' · ')}
                     </Typography>
                   </Box>,
                   ...(c.reemplazaA ? [
@@ -183,6 +192,12 @@ export function Confirmacion() {
                   ] : []),
                 ]
               })}
+            </Box>
+          )}
+          {casaReactivada?.reanuda && !sinEfecto && (
+            <Box component="section" aria-label="Qué pasó con la casa" sx={{ borderTop: 1, borderBottom: 1, borderColor: 'hairline', py: 2, my: 2, display: 'grid', gap: 1.5 }}>
+              <Typography variant="subtitle2" component="h2">Qué pasó con la casa</Typography>
+              <Reactivado objetivo={{ tipo: 'casa', clave: casaReactivada.clave, tags: casaReactivada.tagsCubiertos.length }} desde={casaReactivada.reanuda.desde} carga={nuevo ? cargaDeLaCasa(casaReactivada.tagsCubiertos.length) : null} />
             </Box>
           )}
           {t.renglones.map((r, i) => {
@@ -203,7 +218,8 @@ export function Confirmacion() {
                 {r.tipo === 'cuota_unidad' && t.casa && !sinEfecto && (
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
                     <Typography variant="body2" color="text.secondary">
-                      Casa: {t.casa.pagadoHastaAnterior ? `pagado hasta ${formatoMes(t.casa.pagadoHastaAnterior)}` : 'sin pagos'} → {t.casa.pagadoHastaNuevo ? formatoMes(t.casa.pagadoHastaNuevo) : '—'} · ahora
+                      {/* Reactivada, el mes anterior es el recalculado: no se dice (spec 036, 11). */}
+                      Casa: {casaReactivada ? 'pagado hasta' : `${t.casa.pagadoHastaAnterior ? `pagado hasta ${formatoMes(t.casa.pagadoHastaAnterior)}` : 'sin pagos'} →`} {t.casa.pagadoHastaNuevo ? formatoMes(t.casa.pagadoHastaNuevo) : '—'} · ahora
                     </Typography>
                     <EstadoCobranza estado={t.casa.estadoNuevo} suspension={t.casa.suspensionNueva} />
                   </Box>
@@ -225,7 +241,7 @@ export function Confirmacion() {
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{etiquetaDeMetodo(t.metodo)} · sin factura</Typography>
           {enLinea && <AutorEnLinea fecha={t.fecha} />}
           {/* Spec 008 (frame 18): después del total, cómo quedan los TAGs con la casa. */}
-          {t.casa && !sinEfecto && <TagsDeLaCasa casa={t.casa} titularId={titular.id} creados={creados.filter((c) => c.origen === 'nuevo')} />}
+          {t.casa && !sinEfecto && <TagsDeLaCasa reabierto={!nuevo} casa={t.casa} titularId={titular.id} creados={creados.filter((c) => c.origen === 'nuevo')} />}
         </Box>
       </Box>
 
@@ -260,7 +276,7 @@ export function Confirmacion() {
             {t.casa ? (
               // Spec 008 (R-6): la casa regresa con su cuota y sus TAGs con ella; los plásticos de este ticket se cancelan.
               <>
-                <Typography>Si se autoriza, la casa {t.casa.clave} {t.casa.pagadoHastaAnterior ? `regresa a pagado hasta ${formatoMes(t.casa.pagadoHastaAnterior)}` : 'queda sin pagos'} y sus TAGs con ella.</Typography>
+                <Typography>Si se autoriza, la casa {t.casa.clave} {t.casa.reanuda ? `vuelve a quedar suspendida desde ${formatoMes(t.casa.reanuda.desde)}` : t.casa.pagadoHastaAnterior ? `regresa a pagado hasta ${formatoMes(t.casa.pagadoHastaAnterior)}` : 'queda sin pagos'} y sus TAGs con ella.</Typography>
                 {creados.filter((c) => c.origen === 'nuevo').map((c) => <Typography key={c.numero}><span style={MONO}>{c.numero}</span> se cancelará.</Typography>)}
               </>
             ) : creados.length > 0 ? (
@@ -274,12 +290,12 @@ export function Confirmacion() {
                     ...(c.reemplazaA ? [<Typography key={c.reemplazaA.numero}><span style={MONO}>{c.reemplazaA.numero}</span> vuelve a su estado anterior{anterior ? ` con pagado hasta ${anterior.pagadoHastaAnterior ? formatoMes(anterior.pagadoHastaAnterior) : 'sin pago'}` : ''}</Typography>] : []),
                   ]
                 })}
-                {t.tags.filter((x) => !creados.some((c) => c.numero === x.numero || c.reemplazaA?.numero === x.numero)).map((x) => <Typography key={x.numero}><span style={MONO}>{x.numero}</span> regresa a pagado hasta {x.pagadoHastaAnterior ? formatoMes(x.pagadoHastaAnterior) : 'sin pago'}</Typography>)}
+                {t.tags.filter((x) => !creados.some((c) => c.numero === x.numero || c.reemplazaA?.numero === x.numero)).map((x) => <Typography key={x.numero}><span style={MONO}>{x.numero}</span> {comoRegresa(x, 'regresa a ')}</Typography>)}
               </>
             ) : (
               <>
-                <Typography>Si se autoriza, cada TAG regresa a:</Typography>
-                {t.tags.map((x) => <Typography key={x.numero}><span style={MONO}>{x.numero}</span> pagado hasta {x.pagadoHastaAnterior ? formatoMes(x.pagadoHastaAnterior) : 'sin pago'}</Typography>)}
+                <Typography>{reactivados.length > 0 ? 'Si se autoriza:' : 'Si se autoriza, cada TAG regresa a:'}</Typography>
+                {t.tags.map((x) => <Typography key={x.numero}><span style={MONO}>{x.numero}</span> {comoRegresa(x, reactivados.length > 0 ? 'regresa a ' : '')}</Typography>)}
               </>
             )}
             <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>Mientras esté pendiente, el ticket sigue vigente y cuenta.</Typography>
@@ -318,15 +334,30 @@ export function Confirmacion() {
   )
 }
 
+/** Cómo queda un TAG si se anula el ticket: el que se reactivó con él vuelve a quedar suspendido (spec 036). */
+const comoRegresa = (x: TicketCreado['tags'][number], antes: string) =>
+  x.reanuda ? `vuelve a quedar suspendido desde ${formatoMes(x.reanuda.desde)}` : `${antes}pagado hasta ${x.pagadoHastaAnterior ? formatoMes(x.pagadoHastaAnterior) : 'sin pago'}`
+
+/** Spec 036 (10, 11 y 24): el TAG o la casa que este ticket reactivó. */
+function Reactivado({ objetivo, desde, carga }: { objetivo: Objetivo; desde: string; carga: string | null }) {
+  return (
+    <Box>
+      <Typography><span style={MONO}>{objetivo.tipo === 'tag' ? objetivo.numero : objetivo.clave}</span> · <strong>{objetivo.tipo === 'tag' ? 'Reactivado' : 'Reactivada'}</strong></Typography>
+      <Typography variant="body2" color="text.secondary">{estabaSuspendido(objetivo, desde, carga)}</Typography>
+    </Box>
+  )
+}
+
 type CasaDelTicket = NonNullable<TicketCreado['casa']>
 
 // Spec 008 (pantalla 5): en lugar de "Qué pasó con cada TAG", los TAGs que cubre la casa (también los de otro titular, P-9) y los
 // plásticos de este ticket, todos con el pagado de la casa.
-export function TagsDeLaCasa({ casa, titularId, creados }: { casa: CasaDelTicket; titularId?: string; creados: TicketCreado['tagsCreados'] }) {
+export function TagsDeLaCasa({ casa, titularId, creados, reabierto = false }: { reabierto?: boolean; casa: CasaDelTicket; titularId?: string; creados: TicketCreado['tagsCreados'] }) {
   const nuevos = creados.filter((c) => !casa.tagsCubiertos.some((x) => x.numero === c.numero))
   const total = casa.tagsCubiertos.length + nuevos.length
   // Por etiqueta, no por el dato crudo: SUSPENDER/MOROSO → SUSPENDER/SUSPENDIDO es "Moroso" en los dos (spec 017, solo Moroso).
-  const cambio = textoDeCobranza(casa.estadoActual, casa.suspensionActual) !== textoDeCobranza(casa.estadoNuevo, casa.suspensionNueva)
+  const reanudada = !!casa.reanuda
+  const cambio = reanudada || textoDeCobranza(casa.estadoActual, casa.suspensionActual) !== textoDeCobranza(casa.estadoNuevo, casa.suspensionNueva)
   const vehiculo = (v: CasaDelTicket['tagsCubiertos'][number]['vehiculo']) => v?.descripcion ?? ''
   return (
     <Box component="section" aria-labelledby="tags-de-la-casa" sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 3 }}>
@@ -339,10 +370,10 @@ export function TagsDeLaCasa({ casa, titularId, creados }: { casa: CasaDelTicket
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={MONO}>{x.numero}</span>
               <Typography component="span">{vehiculo(x.vehiculo)}{x.titularId !== titularId && <Box component="span" sx={{ color: 'text.secondary' }}>{vehiculo(x.vehiculo) ? ' · ' : ''}de {x.titular}</Box>}</Typography>
-              {cambio && <><EstadoCobranza estado={casa.estadoActual} suspension={casa.suspensionActual} /><span aria-hidden="true">›</span></>}
+              {cambio && <><EstadoCobranza estado={casa.estadoActual} suspension={casa.suspensionActual} suspendido={reanudada ? { desde: null } : null} /><span aria-hidden="true">›</span></>}
               <EstadoCobranza estado={casa.estadoNuevo} suspension={casa.suspensionNueva} />
             </Box>
-            <Typography variant="body2" color="text.secondary">{textoDeTagEnConfirmacion(casa.estadoActual, casa.estadoNuevo, casa.pagadoHastaNuevo)}</Typography>
+            <Typography variant="body2" color="text.secondary">{textoDeTagEnConfirmacion(casa.estadoActual, casa.estadoNuevo, casa.pagadoHastaNuevo, { reanudada, reabierto })}</Typography>
           </Box>
         ))}
         {nuevos.map((c) => (
@@ -352,7 +383,7 @@ export function TagsDeLaCasa({ casa, titularId, creados }: { casa: CasaDelTicket
               <Typography component="span">nuevo</Typography>
               <EstadoCobranza estado={casa.estadoNuevo} suspension={casa.suspensionNueva} />
             </Box>
-            <Typography variant="body2" color="text.secondary">{textoDeTagEnConfirmacion(null, casa.estadoNuevo, casa.pagadoHastaNuevo)}</Typography>
+            <Typography variant="body2" color="text.secondary">{textoDeTagEnConfirmacion(null, casa.estadoNuevo, casa.pagadoHastaNuevo, { reabierto })}</Typography>
           </Box>
         ))}
       </Box>

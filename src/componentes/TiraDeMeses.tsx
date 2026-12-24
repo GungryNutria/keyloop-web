@@ -15,7 +15,8 @@ interface Props {
   suspension?: Suspension | null
   /** Meses que este ticket va a cobrar. */
   porCobrar?: { desde: string; hasta: string } | null
-  /** Spec 019 (UX-1): la suspensión vigente; sus meses sin pagar (de `desde` al mes en curso) van rayados en violeta y no son atraso. */
+  /** Spec 019 (UX-1): la suspensión vigente; sus meses sin pagar (de `desde` al mes en curso) van rayados en violeta y no son atraso. Spec 036: si el ticket
+   * cobra ese mes, gana el azul. */
   suspendido?: Suspendido | null
   /** Spec 024 (D-9): solo vencidos + anualidad. La tira crece hacia atrás hasta el primer mes de `porCobrar`; los demás cobros no tienen diseño para eso. */
   crecer?: boolean
@@ -36,7 +37,7 @@ export function TiraDeMeses({ pagadoHasta, hoy, estado, suspension, porCobrar, s
   const celda = (mes: string) => {
     const pagado = pagadoHasta !== null && aIndice(mes) <= aIndice(pagadoHasta)
     const cobra = !!porCobrar && aIndice(mes) >= aIndice(porCobrar.desde) && aIndice(mes) <= aIndice(porCobrar.hasta)
-    const pausado = !pagado && !!suspendido?.desde && aIndice(mes) >= aIndice(suspendido.desde) && aIndice(mes) <= aIndice(hoy)
+    const pausado = !pagado && !cobra && !!suspendido?.desde && aIndice(mes) >= aIndice(suspendido.desde) && aIndice(mes) <= aIndice(hoy)
     const enAtraso = !pagado && !cobra && !pausado && aIndice(mes) <= aIndice(hoy)
     return (
       <Box

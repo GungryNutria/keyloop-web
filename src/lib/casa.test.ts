@@ -43,6 +43,9 @@ describe('cobro por casa (spec 008)', () => {
   it('cada TAG de la casa en la Confirmación dice qué pasa en la carga', () => {
     expect(textoDeTagEnConfirmacion('MOROSO', 'OK', '2027-02')).toBe('Pagado hasta feb 2027 · sigue en la carga')
     expect(textoDeTagEnConfirmacion('SUSPENDER', 'OK', '2027-02')).toBe('Pagado hasta feb 2027 · vuelve a la siguiente carga')
+    // Spec 036
+    expect(textoDeTagEnConfirmacion('MOROSO', 'OK', '2027-02', { reanudada: true })).toBe('Pagado hasta feb 2027 · vuelve a la siguiente carga')
+    expect(textoDeTagEnConfirmacion('MOROSO', 'OK', '2027-02', { reanudada: true, reabierto: true })).toBe('Pagado hasta feb 2027')
     expect(textoDeTagEnConfirmacion(null, 'OK', '2027-02')).toBe('Pagado hasta feb 2027 · entra en la siguiente carga')
     expect(textoDeTagEnConfirmacion('SUSPENDER', 'SUSPENDER', '2026-08')).toBe('Pagado hasta ago 2026 · sale en la siguiente carga')
   })
