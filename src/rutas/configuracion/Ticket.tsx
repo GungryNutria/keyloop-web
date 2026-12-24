@@ -9,12 +9,11 @@ import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Panel } from '../../componentes/Panel'
 import { imprimirPdf } from '../../lib/impresion'
-import { celularValido, limpiarCelular } from '../../lib/validar'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe, useConfiguracion } from './datos'
 
-// FX-8.1 y FX-9 (REQ-34, AC-32, AC-UX-16): el espacio publicitario y el teléfono de emergencia del ticket, con
-// la vista previa en vivo del rollo. Los límites son los de la API: 6 renglones de 40 caracteres.
+// FX-8.1 y FX-9 (REQ-34, AC-32, AC-UX-16): el espacio publicitario del ticket, con la vista previa en vivo del rollo. El teléfono de
+// emergencia es fijo y lo imprime la API: aquí no se captura ni se manda. Los límites son los de la API: 6 renglones de 40 caracteres.
 const RENGLONES = 6
 const CARACTERES = 40
 const ESPERA_MS = 400
@@ -27,65 +26,60 @@ function ajustar(texto: string): string {
   return texto.replace(FUERA_DE_LATIN1, '').replace(/\r\n?/g, '\n').split('\n').slice(0, RENGLONES).map((r) => r.slice(0, CARACTERES)).join('\n')
 }
 const renglonesUsados = (texto: string) => (texto.trim() === '' ? 0 : texto.trimEnd().split('\n').length)
-const soloDigitos = (t: string) => limpiarCelular(t).replace(/-/g, '')
 
 /** PDF de 80 mm del ticket de muestra con lo que se está escribiendo; no guarda nada. Espera ESPERA_MS al teclear. */
-function useVistaPrevia(texto: string, telefono: string | null) {
+function useVistaPrevia(texto: string) {
   const [url, setUrl] = useState<string | null>(null)
-  const [pdf, setPdf] = useState<{ blob: Blob; clave: string } | null>(null)
+  const [pdf, setPdf] = useState<{ blob: Blob; texto: string } | null>(null)
   const [estado, setEstado] = useState<'cargando' | 'listo' | 'error'>('cargando')
   const [intento, setIntento] = useState(0)
   const vigente = useRef<string | null>(null)
-  const clave = JSON.stringify([texto, telefono])
   useEffect(() => {
     const control = new AbortController()
     const t = setTimeout(() => {
       setEstado('cargando')
-      exigir(api.POST('/api/v1/configuracion/ticket/vista-previa', { body: { textoPublicitario: texto.trim() === '' ? null : texto.trimEnd(), telefonoEmergencia: telefono }, parseAs: 'blob', signal: control.signal }))
+      exigir(api.POST('/api/v1/configuracion/ticket/vista-previa', { body: { textoPublicitario: texto.trim() === '' ? null : texto.trimEnd() }, parseAs: 'blob', signal: control.signal }))
         .then((blob) => {
           if (vigente.current) URL.revokeObjectURL(vigente.current)
           vigente.current = URL.createObjectURL(blob as unknown as Blob)
-          setPdf({ blob: blob as unknown as Blob, clave })
+          setPdf({ blob: blob as unknown as Blob, texto })
           setUrl(vigente.current)
           setEstado('listo')
         })
         .catch(() => { if (!control.signal.aborted) setEstado('error') })
     }, ESPERA_MS)
     return () => { clearTimeout(t); control.abort() }
-  }, [texto, telefono, clave, intento])
+  }, [texto, intento])
   useEffect(() => () => { if (vigente.current) URL.revokeObjectURL(vigente.current) }, [])
   // Solo hay PDF imprimible cuando es el de lo que está escrito ahora, no el de la versión anterior que aún se ve.
-  const imprimible = estado === 'listo' && pdf?.clave === clave ? pdf.blob : null
+  const imprimible = estado === 'listo' && pdf?.texto === texto ? pdf.blob : null
   return { url, imprimible, estado, reintentar: () => setIntento((i) => i + 1) }
 }
 
-function FormTicket({ textoGuardado, telefonoGuardado }: { textoGuardado: string; telefonoGuardado: string }) {
+function FormTicket({ textoGuardado }: { textoGuardado: string }) {
   const clientes = useQueryClient()
   const avisar = useAviso()
   const idContador = useId()
   const [texto, setTexto] = useState(textoGuardado)
-  const [telefono, setTelefono] = useState(telefonoGuardado)
   const [sinImprimir, setSinImprimir] = useState(false)
-  const digitos = soloDigitos(telefono)
-  const telefonoMalo = digitos !== '' && !celularValido(digitos)
   const usados = renglonesUsados(texto)
   const lleno = texto.split('\n').length >= RENGLONES
-  const cambia = texto.trimEnd() !== textoGuardado || digitos !== telefonoGuardado
-  const vista = useVistaPrevia(texto, telefonoMalo || digitos === '' ? null : digitos)
+  const cambia = texto.trimEnd() !== textoGuardado
+  const vista = useVistaPrevia(texto)
 
   const guardar = useMutation({
-    mutationFn: () => exigir(api.PATCH('/api/v1/configuracion', { body: { textoPublicitario: texto.trim() === '' ? '' : texto.trimEnd(), telefonoEmergencia: digitos === '' ? null : digitos } })),
+    mutationFn: () => exigir(api.PATCH('/api/v1/configuracion', { body: { textoPublicitario: texto.trim() === '' ? '' : texto.trimEnd() } })),
     onSuccess: () => { void clientes.invalidateQueries({ queryKey: ['configuracion'] }); avisar('Guardado. Aplica a los tickets siguientes.') },
   })
   const imprimirPrueba = () => {
     if (vista.imprimible) imprimirPdf(vista.imprimible).catch(() => avisar('No se pudo mandar la prueba a imprimir.'))
   }
-  const descartar = () => { setTexto(textoGuardado); setTelefono(telefonoGuardado); guardar.reset() }
+  const descartar = () => { setTexto(textoGuardado); guardar.reset() }
   const error = mensajeDe(guardar.error)
 
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
-      <Panel titulo="Espacio y teléfono del ticket">
+      <Panel titulo="Espacio publicitario del ticket">
         <Campo
           etiqueta="Espacio publicitario (opcional)"
           multiline
@@ -104,23 +98,9 @@ function FormTicket({ textoGuardado, telefonoGuardado }: { textoGuardado: string
           ].filter(Boolean).join(' ')}
         </Typography>
 
-        {/* La ayuda del teléfono va igual que los demás textos de ayuda del formulario: letra body2, sin sangría y a todo el ancho. */}
-        <Box sx={{ mt: 3, '& .MuiInputBase-root': { maxWidth: 280 }, '& .MuiFormHelperText-root': { mx: 0, mt: 1, typography: 'body2' } }}>
-          <Campo
-            etiqueta="Teléfono de emergencia (opcional)"
-            type="tel"
-            autoComplete="off"
-            value={telefono}
-            error={telefonoMalo}
-            helperText={telefonoMalo ? 'El teléfono tiene 10 dígitos.' : '10 dígitos. Vacío, el ticket no imprime ese bloque.'}
-            onChange={(e) => { setTelefono(e.target.value.replace(/[^\d\s-]/g, '')); guardar.reset() }}
-            slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 14 } }}
-          />
-        </Box>
-
         {error && <Typography role="alert" sx={{ mt: 3, color: 'error.main' }}>{error}</Typography>}
         <Box sx={{ display: 'flex', gap: 2, mt: 4 }}>
-          <Button variant="contained" disabled={!cambia || telefonoMalo || guardar.isPending} onClick={() => guardar.mutate()}>Guardar</Button>
+          <Button variant="contained" disabled={!cambia || guardar.isPending} onClick={() => guardar.mutate()}>Guardar</Button>
           <Button variant="outlined" disabled={!cambia || guardar.isPending} onClick={descartar}>Descartar</Button>
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Los cambios aplican a los tickets que se impriman después. Solo cambian esta privada.</Typography>
@@ -161,5 +141,5 @@ export function Ticket() {
   const config = useConfiguracion()
   if (config.isPending) return <Cargando />
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
-  return <FormTicket key={config.dataUpdatedAt} textoGuardado={config.data.textoPublicitario ?? ''} telefonoGuardado={config.data.telefonoEmergencia ?? ''} />
+  return <FormTicket key={config.dataUpdatedAt} textoGuardado={config.data.textoPublicitario ?? ''} />
 }
