@@ -2,8 +2,9 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { api } from '../../api/cliente'
+import { ErrorDeApi } from '../../api/errores'
 import { useAviso } from '../../componentes/Avisos'
 import { BotonDirecto, ErrorDeAccion } from '../../componentes/AccionDirecta'
 import { Campo } from '../../componentes/Campo'
@@ -19,21 +20,32 @@ const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVarian
 /** Con `ticket`, el releído de la API; con `motivo`, el que se mandó y la respuesta dijo que quedó aprobado. */
 type Resultado = { anulado: true; ticket: TicketDetalle } | { anulado: true; motivo: string } | { anulado: false }
 
+/** La API contestó que no (4xx): repetir la consulta da lo mismo. Red caída, 5xx, 408 y 429 sí pueden cambiar solos. */
+const esRechazo = (e: Error | null): boolean => e instanceof ErrorDeApi && e.estado >= 400 && e.estado < 500 && e.estado !== 408 && e.estado !== 429
+
 /**
  * Lo que le pasa a cada TAG si se anula (`GET /tickets/:id/regresos`): la web no lo calcula, porque solo sabe qué TAGs creó el ticket cuando
- * se acaba de cobrar. Si no se puede leer, se dice y se reintenta solo.
+ * se acaba de cobrar. Si no se puede leer, se dice y se reintenta solo; si la API dice que no se puede anular, ya no se pregunta.
  */
-function Efecto({ t }: { t: TicketDetalle }) {
+function useEfecto(t: TicketDetalle) {
   const previa = useQuery({
     queryKey: ['regresos-de-anular', t.id],
     queryFn: () => exigir(api.GET('/api/v1/tickets/{id}/regresos', { params: { path: { id: t.id } } })),
     gcTime: 0,
-    refetchInterval: (q) => (q.state.status === 'error' ? 5_000 : false),
+    refetchInterval: (q) => (q.state.status === 'error' && !esRechazo(q.state.error) ? 5_000 : false),
   })
-  if (previa.isPending) return <Cargando filas={2} />
-  if (!previa.data) return <Typography role="status">{mensajeDe(previa.error)}</Typography>
+  // Al reintentar sin datos, TanStack borra el error y regresa a `isPending`: se conserva el último, para que el mensaje no parpadee.
+  const [ultimo, setUltimo] = useState<Error | null>(null)
+  if (previa.error && previa.error !== ultimo) setUltimo(previa.error)
+  else if (previa.isSuccess && ultimo) setUltimo(null)
+  const fallo = previa.isSuccess ? null : previa.error ?? ultimo
+  return { regresos: previa.data?.regresos, fallo, rechazo: esRechazo(fallo) ? mensajeDe(fallo) : null }
+}
+
+function Efecto({ t, efecto: { regresos, fallo, rechazo } }: { t: TicketDetalle; efecto: ReturnType<typeof useEfecto> }) {
+  if (fallo && (rechazo || !regresos)) return <Typography role="status">{mensajeDe(fallo)}</Typography>
+  if (!regresos) return <Cargando filas={2} />
   const casa = textoDeRegresoDeCasa(t.renglones)
-  const { regresos } = previa.data
   if (!casa && regresos.length === 0) return null
   return (
     <>
@@ -43,6 +55,31 @@ function Efecto({ t }: { t: TicketDetalle }) {
         {regresos.map((r) => <li key={r.tagId}><span style={MONO}>{r.numero}</span>{textoDeRegreso(r).slice(r.numero.length)}</li>)}
       </Box>
     </>
+  )
+}
+
+/** El formulario abierto: al cerrarlo se olvida la vista previa. */
+function Formulario({ t, ref, motivo, onMotivo, enviando, enDuda, error, onCerrar, onEnviar }: {
+  t: TicketDetalle; ref: Ref<HTMLDivElement>; motivo: string; onMotivo: (m: string) => void
+  enviando: boolean; enDuda: boolean; error: unknown; onCerrar: () => void; onEnviar: () => void
+}) {
+  const efecto = useEfecto(t)
+  // Con un envío en duda manda la relectura del ticket: el rechazo puede ser porque ya quedó anulado.
+  const noSePuede = efecto.rechazo !== null && !enDuda
+  return (
+    <Box ref={ref} component="section" aria-label={`Anular el ticket ${t.folio}`} onKeyDown={(e: KeyboardEvent) => { if (e.key === 'Escape') onCerrar() }}
+      sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 4, boxShadow: 8 }}>
+      <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 2 }}>Anular el ticket {t.folio}</Typography>
+      {/* Si el envío ya dice lo mismo, no se repite. */}
+      {!(error && efecto.rechazo === mensajeDe(error)) && <Efecto t={t} efecto={efecto} />}
+      {noSePuede ? <Box sx={{ my: 2.5 }} /> : <Typography variant="body2" color="text.secondary" sx={{ my: 2.5 }}>El ticket deja de contar. No se puede deshacer.</Typography>}
+      <Campo etiqueta="Motivo (obligatorio)" autoFocus multiline minRows={2} placeholder="Por qué se anula" value={motivo} onChange={(e) => onMotivo(e.target.value)} />
+      {!!error && <Box sx={{ mt: 2.5 }}><ErrorDeAccion error={error} titulo="No se anuló el ticket." detalle={mensajeDe(error)} noSeRepite="No se anulará dos veces." /></Box>}
+      <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', mt: 2.5 }}>
+        <Button variant="outlined" onClick={onCerrar} disabled={enviando}>Volver</Button>
+        <BotonDirecto color="error" enviando={enviando} textoEnviando="Anulando…" enDuda={enDuda} disabled={!motivo.trim() || noSePuede} onClick={onEnviar}>Anular ticket</BotonDirecto>
+      </Box>
+    </Box>
   )
 }
 
@@ -95,18 +132,7 @@ export function AnularTicket({ t, onAnulado, children }: { t: TicketDetalle; onA
       {!abierto && <Button variant="outlined" onClick={() => setAbierto(true)}>Anular ticket</Button>}
       {children}
       {abierto && (
-        <Box ref={formulario} component="section" aria-label={`Anular el ticket ${t.folio}`} onKeyDown={(e: KeyboardEvent) => { if (e.key === 'Escape') cerrar() }}
-          sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 4, boxShadow: 8 }}>
-          <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 2 }}>Anular el ticket {t.folio}</Typography>
-          <Efecto t={t} />
-          <Typography variant="body2" color="text.secondary" sx={{ my: 2.5 }}>El ticket deja de contar. No se puede deshacer.</Typography>
-          <Campo etiqueta="Motivo (obligatorio)" autoFocus multiline minRows={2} placeholder="Por qué se anula" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-          {error && <Box sx={{ mt: 2.5 }}><ErrorDeAccion error={error} titulo="No se anuló el ticket." detalle={mensajeDe(error)} noSeRepite="No se anulará dos veces." /></Box>}
-          <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', mt: 2.5 }}>
-            <Button variant="outlined" onClick={cerrar} disabled={enviando}>Volver</Button>
-            <BotonDirecto color="error" enviando={enviando} textoEnviando="Anulando…" enDuda={enDuda} disabled={!motivo.trim()} onClick={() => enviar(motivo.trim())}>Anular ticket</BotonDirecto>
-          </Box>
-        </Box>
+        <Formulario ref={formulario} t={t} motivo={motivo} onMotivo={setMotivo} enviando={enviando} enDuda={enDuda} error={error} onCerrar={cerrar} onEnviar={() => enviar(motivo.trim())} />
       )}
     </>
   )
