@@ -17,6 +17,7 @@ import { Cargando, ErrorConReintento, SinPermiso } from '../../componentes/Estad
 import { VacioDeDato } from '../../componentes/FaltaDato'
 import { Panel } from '../../componentes/Panel'
 import { Tecla } from '../../componentes/Tecla'
+import { crearCandado } from '../../lib/candado'
 import { textoDeRelacion } from '../../lib/accesoPadres'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
@@ -111,13 +112,17 @@ export function Alta() {
   }
   const cobrable = !SIN_COBRO.includes(tipo) && tagsLlenos.length > 0
 
+  // `POST /titulares` no lleva llave: cada envío de más sería otro titular. Un clic, un envío; y sin red falla en el momento.
+  const [candado] = useState(crearCandado)
   const guardar = useMutation({
+    networkMode: 'always',
     mutationFn: () => {
       const a = alta()
       return exigir(api.POST('/api/v1/titulares', { body: { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}), ...(a.tags.length ? { tags: a.tags } : {}) } }))
     },
     // Sin TAG la ficha lo avisa y deja el foco en Agregar TAG (FX-9, AC-UX-78).
     onSuccess: (f) => navegar(`/titular/${f.id}`, { replace: true, state: { sinTag: tagsLlenos.length === 0 } }),
+    onError: () => candado.soltar(),
   })
 
   async function siguiente(e?: FormEvent) {
@@ -213,7 +218,7 @@ export function Alta() {
       ) : cobrable ? (
         <Button variant="contained" onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Cobrar el alta <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : (
-        <Button variant="contained" disabled={guardar.isPending} onClick={() => guardar.mutate()} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+        <Button variant="contained" disabled={guardar.isPending} onClick={() => { if (candado.tomar()) guardar.mutate() }} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       )}
       <Button variant="outlined" onClick={() => (paso === 1 ? navegar('/') : setPaso(paso - 1))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{paso === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
     </Box>
