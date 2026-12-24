@@ -159,7 +159,7 @@ test.describe('Cobro, Confirmación y fichas (spec 008, pantallas 4 a 6)', () =>
     await calculado(page)
     // El borrador: la cuota de la casa (sin mensualidad por TAG de los cubiertos, R-4) y el plástico como extra.
     expect(api.borradores.at(-1)).toEqual({
-      titularId: 'maria', alta: { tags: [{ numero: '10000999' }] }, metodo: 'efectivo', renglones: [], extras: { nuevoTag: 1 }, cuotaCasa: { meses: 3 },
+      titularId: 'maria', alta: { tags: [{ numero: '10000999' }] }, metodo: 'efectivo', renglones: [], extras: { nuevoTag: 1 }, cuotaCasa: { desde: '2026-12', meses: 3 },
     })
     expect(api.borradores.every((b) => (b.renglones as unknown[]).length === 0)).toBe(true)
     await sinViolacionesGraves(page)
@@ -169,7 +169,7 @@ test.describe('Cobro, Confirmación y fichas (spec 008, pantallas 4 a 6)', () =>
     await confirmar(page).click()
     await expect(page).toHaveURL(/\/ticket\/t1/)
     expect(api.tickets).toEqual([{
-      titularId: 'maria', alta: { tags: [{ numero: '10000999' }] }, metodo: 'efectivo', renglones: [], extras: { nuevoTag: 1 }, cuotaCasa: { meses: 3 }, totalEsperadoCentavos: 200000,
+      titularId: 'maria', alta: { tags: [{ numero: '10000999' }] }, metodo: 'efectivo', renglones: [], extras: { nuevoTag: 1 }, cuotaCasa: { desde: '2026-12', meses: 3 }, totalEsperadoCentavos: 200000,
     }])
     const ticket = page.getByRole('region', { name: 'Ticket 101' })
     await expect(ticket).toContainText('3 cuotas de la casa UNO-A-101 · dic 2026–feb 2027')

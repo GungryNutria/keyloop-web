@@ -7,7 +7,7 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
@@ -250,15 +250,28 @@ interface EntradaCobro {
   vigencia: string
   /** La propuesta se está releyendo o no se pudo releer: hasta saber si cambió (otra caja ya cobró) no se confirma. */
   porReleer: boolean
+  /** Lo pagado cambió desde que se armó el ticket (otra caja cobró o se anuló): se avisa y se relee. */
+  onPagadoCambio: (e: ErrorDeApi) => void
+  /** Ya se avisó: el método se elige otra vez, aunque la privada tenga uno solo, para que nadie confirme sin ver lo que queda. */
+  avisado: boolean
+  /** Se está enviando o no se sabe si se guardó: lo que se muestra no debe cambiar. */
+  onDuda: (enDuda: boolean) => void
   /** Spec 008: la casa del residente en una privada por casa (su cuota en lugar de las tarjetas de sus TAGs). */
   casa?: CasaDelCobro
 }
 
 const vehiculoDeTag = (v: { descripcion: string | null; placas: string | null } | null | undefined) => [v?.descripcion, v?.placas].filter(Boolean).join(' · ')
+/** Un ticket tal como se mandó: para reintentarlo igual. */
+interface Envio { borrador: Borrador; total: number; clave: string }
+
+/** El primer mes por cobrar ya no es el que se ve: otra caja lo cobró, o se anuló un ticket y quedó un hueco. */
+const yaNoCoincide = (e: unknown): e is ErrorDeApi => e instanceof ErrorDeApi && (e.error.codigo === 'MES_YA_PAGADO' || e.error.codigo === 'ESQUEMA_INVALIDO')
+const OTRA_CAJA = 'Otra caja ya cobró esos meses. Revisa lo que queda por cobrar antes de confirmar.'
+
 const CAMBIO_DE_CASA = new Set(['MODALIDAD_CAMBIO', 'TAG_CUBIERTO_POR_CASA', 'CUOTA_CASA_NO_APLICA'])
 const MARCO ={ display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', bgcolor: 'action.hover' } as const
 
-function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, vigencia, porReleer, casa }: EntradaCobro) {
+function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, vigencia, porReleer, onPagadoCambio, avisado, onDuda, casa }: EntradaCobro) {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   const clientes = useQueryClient()
@@ -305,7 +318,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const metodos = config.data?.metodosPago.activos ?? []
   // Spec 034 (R1): sin preselección; solo si la privada acepta un único método, ese queda elegido.
   // Si el que eligió la cajera se desactiva a medio cobro, tiene que elegir otra vez: nunca se cambia por otro sin que lo pida.
-  const metodo: MetodoPago | null = metodoElegido ? (metodos.includes(metodoElegido) ? metodoElegido : null) : metodos.length === 1 ? metodos[0]! : null
+  const metodo: MetodoPago | null = metodoElegido ? (metodos.includes(metodoElegido) ? metodoElegido : null) : metodos.length === 1 && !avisado ? metodos[0]! : null
   // La vista previa exige un método. En la API el total es el mismo con cualquiera de los de la caja (solo `en_linea` cambia la
   // anualidad y la caja no lo ofrece), así que antes de elegir se calcula con el de omisión. Al elegir otro se recalcula, y
   // Confirmar espera ese total.
@@ -390,7 +403,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         return [...vencidas, {
           ...tag,
           esquema: f.esquema,
-          ...(f.esquema === 'mensual' ? { meses: f.meses } : {}),
+          // El primer mes que ve la cajera: si otra caja ya lo cobró, la API lo rechaza (409 MES_YA_PAGADO) en vez de cobrar los que siguen.
+          // Un TAG nuevo no lo lleva: nadie más pudo pagarlo, y su mes lo pone la API. La anualidad en la caja no lo acepta (lo ignora).
+          ...(f.esquema === 'mensual' ? { ...(f.tagId && f.desdeMes ? { desde: f.desdeMes } : {}), meses: f.meses } : {}),
           ...(f.esquema === 'ciclo' && f.vigenteHasta ? { vigenteHasta: f.vigenteHasta } : {}),
         }]
       }),
@@ -407,10 +422,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
           }
         : {}),
       ...(ajuste ? { ajuste: { montoCentavos: ajuste, ...(motivo.trim() ? { motivo: motivo.trim() } : {}) } } : {}),
-      // El primer mes lo pone la API (el siguiente al pagado por la casa): solo viajan los meses.
-      ...(mesesCuota > 0 ? { cuotaCasa: { meses: mesesCuota } } : {}),
+      // Una casa sin pagos en un alta nueva toma el mes de la API: el de la pantalla sale de la configuración, que puede ser vieja.
+      ...(mesesCuota > 0 ? { cuotaCasa: { ...(casa && (casa.pagadoHasta !== null || titularId) ? { desde: casa.desdeMes } : {}), meses: mesesCuota } } : {}),
     }
-  }, [titularId, alta, metodoDeCalculo, filas, nuevoTag, portaTag, portaGratis, portasAlta, reponiendo, ajuste, motivo, mesesCuota])
+  }, [titularId, alta, metodoDeCalculo, filas, nuevoTag, portaTag, portaGratis, portasAlta, reponiendo, ajuste, motivo, mesesCuota, casa])
   const borrador = useMemo<Borrador>(() => (cuerpoDescuento ? { ...sinDescuento, descuento: cuerpoDescuento } : sinDescuento), [sinDescuento, cuerpoDescuento])
 
   // La cuenta la hace siempre el servidor; se pide 150 ms después del último cambio.
@@ -425,16 +440,52 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     if (v.portaTagGratis !== undefined) setPortaGratisVista(v.portaTagGratis)
     return v
   }
+  const confirmar = useMutation({
+    // Sin red también se intenta (y falla): en pausa, TanStack lo mandaría solo al volver la red, aunque la cajera ya hubiera salido.
+    networkMode: 'always',
+    mutationFn: ({ borrador, total, clave }: Envio) => exigir(api.POST('/api/v1/tickets', {
+      body: { ...borrador, totalEsperadoCentavos: total },
+      headers: { 'Idempotency-Key': clave },
+    })),
+    onSuccess: (t) => {
+      if (titularId) void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
+      void clientes.invalidateQueries({ queryKey: ['busqueda'] })
+      // Spec 008 (P-7): un ticket que solo vende plástico no trae `casa`; la Confirmación necesita cómo queda la casa para decir si el TAG entra en la carga.
+      const casa = vista?.casa ? { estadoNuevo: vista.casa.estadoNuevo, pagadoHastaNuevo: vista.casa.pagadoHastaNuevo } : null
+      navegar(`/ticket/${t.id}`, { replace: true, state: { tagsCreados: t.tagsCreados, solicitudDescuentoId: t.solicitudDescuentoId, solicitudDescuentoEstado: t.solicitudDescuentoEstado, casa } })
+    },
+    onError: (e) => {
+      if (yaNoCoincide(e)) onPagadoCambio(e)
+      // El total cambió mientras se armaba (precio nuevo): se vuelve a calcular y el cajero lo ve antes de confirmar.
+      if (e instanceof ErrorDeApi && e.error.codigo === 'TOTAL_CAMBIO') void clientes.invalidateQueries({ queryKey: ['vista-previa', JSON.stringify(pedido)] })
+      // Spec 008: la modalidad o la cobertura de la casa cambió desde que se armó el ticket; se vuelven a leer la configuración y la
+      // propuesta (el formulario se rearma con la casa vigente) y el mensaje de la API dice qué pasó.
+      if (e instanceof ErrorDeApi && CAMBIO_DE_CASA.has(e.error.codigo)) {
+        void clientes.invalidateQueries({ queryKey: ['configuracion'] })
+        void clientes.invalidateQueries({ queryKey: ['propuesta', titularId] })
+      }
+    },
+  })
+  const errorConfirmar = confirmar.error instanceof ErrorDeApi ? confirmar.error : null
+  const enviado = confirmar.variables && JSON.stringify(confirmar.variables.borrador) === actual ? confirmar.variables : null
+  // Sin respuesta no se sabe si el ticket se guardó: reintentar manda el mismo cuerpo con la misma llave, y la API devuelve el que ya hizo.
+  const reintento = errorConfirmar && (errorConfirmar.estado === 0 || errorConfirmar.estado >= 500) ? enviado : null
+  // Mientras tanto no se recalcula ni se rearma: el propio ticket habría cambiado lo que debe el titular.
+  const enDuda = confirmar.isPending || reintento !== null
+  useEffect(() => { onDuda(enDuda) }, [enDuda, onDuda])
+
   // Hasta que los números de los TAGs nuevos estén completos y libres no hay total (la consulta no sale y no se muestra el anterior).
   const vistaPrevia = useQuery({
     queryKey: ['vista-previa', JSON.stringify(pedido)],
     queryFn: () => pedirVistaPrevia(pedido),
     placeholderData: keepPreviousData,
-    enabled: (filas.length > 0 || nuevoTag || portaTag || portasAlta > 0 || Object.keys(reponiendo).length > 0 || mesesCuota > 0) && !sinCalculo,
+    enabled: (filas.length > 0 || nuevoTag || portaTag || portasAlta > 0 || Object.keys(reponiendo).length > 0 || mesesCuota > 0) && !sinCalculo && !enDuda,
     retry: false,
   })
   const calculando = JSON.stringify(pedido) !== actual || vistaPrevia.isFetching || porReleer
   const vista = sinCalculo ? undefined : vistaPrevia.data
+  const errorDeVista = vistaPrevia.error
+  useEffect(() => { if (yaNoCoincide(errorDeVista)) onPagadoCambio(errorDeVista) }, [errorDeVista, onPagadoCambio])
   // Mockup 06: si un cambio deja el descuento arriba del tope (422), el talón y las tarjetas siguen mostrando lo que se
   // cobra (vista previa sin el descuento); el total queda en "—" porque la API no acepta este cobro hasta editar o quitar.
   const excede = vistaPrevia.isError && !!pedido.descuento && avisoDeExceso(vistaPrevia.error) !== null
@@ -446,37 +497,6 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     retry: false,
   })
   const vistaRenglones = vista ?? (excede ? vistaSinDescuento.data : undefined)
-
-  // Una llave de idempotencia por ticket: si se pierde la respuesta, el reintento no duplica (AC-UX-7).
-  const llave = useRef<{ cuerpo: string; clave: string } | null>(null)
-  const confirmar = useMutation({
-    mutationFn: () => {
-      const cuerpo = JSON.stringify({ ...borrador, total: vista?.totalCentavos })
-      if (llave.current?.cuerpo !== cuerpo) llave.current = { cuerpo, clave: crypto.randomUUID() }
-      return exigir(api.POST('/api/v1/tickets', {
-        body: { ...borrador, totalEsperadoCentavos: vista!.totalCentavos },
-        headers: { 'Idempotency-Key': llave.current.clave },
-      }))
-    },
-    onSuccess: (t) => {
-      if (titularId) void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
-      void clientes.invalidateQueries({ queryKey: ['busqueda'] })
-      // Spec 008 (P-7): un ticket que solo vende plástico no trae `casa`; la Confirmación necesita cómo queda la casa para decir si el TAG entra en la carga.
-      const casa = vista?.casa ? { estadoNuevo: vista.casa.estadoNuevo, pagadoHastaNuevo: vista.casa.pagadoHastaNuevo } : null
-      navegar(`/ticket/${t.id}`, { replace: true, state: { tagsCreados: t.tagsCreados, solicitudDescuentoId: t.solicitudDescuentoId, solicitudDescuentoEstado: t.solicitudDescuentoEstado, casa } })
-    },
-    onError: (e) => {
-      // El total cambió mientras se armaba (precio nuevo): se vuelve a calcular y el cajero lo ve antes de confirmar.
-      if (e instanceof ErrorDeApi && e.error.codigo === 'TOTAL_CAMBIO') void vistaPrevia.refetch()
-      // Spec 008: la modalidad o la cobertura de la casa cambió desde que se armó el ticket; se vuelven a leer la configuración y la
-      // propuesta (el formulario se rearma con la casa vigente) y el mensaje de la API dice qué pasó.
-      if (e instanceof ErrorDeApi && CAMBIO_DE_CASA.has(e.error.codigo)) {
-        void clientes.invalidateQueries({ queryKey: ['configuracion'] })
-        void clientes.invalidateQueries({ queryKey: ['propuesta', titularId] })
-      }
-    },
-  })
-  const errorConfirmar = confirmar.error instanceof ErrorDeApi ? confirmar.error : null
 
   const total = vista?.totalCentavos
   // FX-4 paso 7: salir sin confirmar dice que el TAG nuevo no se registrará.
@@ -490,6 +510,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
 
   // Con un número vacío o inválido no se guarda: el foco va al primer campo pendiente y el mensaje dice qué falta (FX-4 paso 4).
   const intentarConfirmar = () => {
+    if (reintento) { confirmar.mutate(reintento); return }
     if (incompleto || faltaVehiculo) {
       setIntento(true)
       // El primer campo pendiente en el orden de las tarjetas: el número y, después, la marca del vehículo nuevo.
@@ -507,7 +528,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     }
     // El foco va al grupo y no a un botón: un segundo Enter no debe elegir un método sin querer.
     if (!metodo) { grupoMetodo.current?.focus(); return }
-    if (vista && !calculando && !vistaPrevia.isError && !confirmar.isPending) confirmar.mutate()
+    if (vista && !calculando && !vistaPrevia.isError && !confirmar.isPending) {
+      // Una llave de idempotencia por ticket: si se pierde la respuesta, el reintento no duplica (AC-UX-7).
+      confirmar.mutate({ borrador, total: vista.totalCentavos, clave: enviado?.total === vista.totalCentavos ? enviado.clave : crypto.randomUUID() })
+    }
   }
   const cancelar = () => navegar(titularId ? `/titular/${titularId}` : '/')
 
@@ -833,7 +857,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         vista={vistaRenglones}
         sinTotal={!vista}
         ayudaNumero={incompleto}
-        cargando={calculando}
+        cargando={calculando && !reintento}
         error={vistaPrevia.isError ? (cuerpoDescuento ? avisoDeExceso(vistaPrevia.error) : null) ?? mensajeDe(vistaPrevia.error) : null}
         metodo={metodo}
         onConfirmar={intentarConfirmar}
@@ -878,7 +902,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             </Typography>
             {sinFactura && <Typography variant="body2" color="text.secondary" sx={{ '@media (max-height: 359.95px)': { display: 'none' } }}>{sinFactura}</Typography>}
           </Box>
-          <Button variant="contained" aria-describedby={metodo ? undefined : 'metodo-falta'} disabled={!metodo || (!vista && !incompleto && !faltaVehiculo) || calculando || confirmar.isPending || vistaPrevia.isError} onClick={intentarConfirmar} sx={{ minHeight: 48, minWidth: 140, flexShrink: 0 }}>
+          <Button variant="contained" aria-describedby={metodo ? undefined : 'metodo-falta'} disabled={!metodo || (!vista && !incompleto && !faltaVehiculo) || (calculando && !reintento) || confirmar.isPending || vistaPrevia.isError} onClick={intentarConfirmar} sx={{ minHeight: 48, minWidth: 140, flexShrink: 0 }}>
             {confirmar.isPending ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : errorDeRed ? 'Reintentar' : 'Confirmar'}
           </Button>
         </Box>
@@ -888,12 +912,21 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   )
 }
 
+/** El último dato leído; con `conservar`, el que había aunque llegue otro. `de`: de quién es, para no mostrar el de otro titular. */
+function useConservado<T>(dato: T | undefined, de: string | undefined, conservar: boolean): T | undefined {
+  const [x, setX] = useState({ dato, de })
+  const usar = x.de !== de || (!conservar && x.dato !== dato)
+  if (usar) setX({ dato, de })
+  return usar ? dato : x.dato
+}
+
 // FX-8 y capturas 13 a 15: un ticket es de un solo titular; ya trae sus TAGs que deben con los meses propuestos.
 // También cobra el alta (REQ-54): llega con `state.alta` desde el alta guiada o desde "Agregar TAG".
 export function Cobro() {
   const { id } = useParams()
   const { state } = useLocation() as { state: { alta?: AltaPayload; reponer?: string } | null }
   const alta = state?.alta
+  const clientes = useQueryClient()
   const config = useConfiguracion()
   // "Agregar TAG" también pide la propuesta: lo vencido del titular (spec 026) y, en una privada por casa, la cuota de su casa (spec
   // 008). El alta de un residente nuevo lee la casa de su unidad.
@@ -923,8 +956,24 @@ export function Cobro() {
 
   // Al volver la red se relee todo. Solo la primera carga puede dejar la pantalla sin formulario (`isLoadingError`): si falla una relectura,
   // lo capturado se queda, con el error arriba y sin poder confirmar.
-  const porReleer = propuesta.isFetching || propuesta.isRefetchError
-  const avisoDeRelectura = propuesta.isRefetchError && <Box sx={{ mb: 3 }}><ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} /></Box>
+  const porReleer = propuesta.isFetching || propuesta.isRefetchError || (!!unidadAlta && (unidad.isFetching || unidad.isRefetchError))
+  const [pagadoCambio, setPagadoCambio] = useState<{ de: string | undefined; texto: string } | null>(null)
+  const de = id ?? unidadAlta
+  const avisado = pagadoCambio !== null && pagadoCambio.de === de
+  const onPagadoCambio = useCallback((e: ErrorDeApi) => {
+    setPagadoCambio({ de, texto: e.error.codigo === 'MES_YA_PAGADO' ? OTRA_CAJA : e.message })
+    for (const queryKey of [['propuesta'], ['unidad']]) void clientes.invalidateQueries({ queryKey })
+  }, [clientes, de])
+  const [enDuda, setEnDuda] = useState(false)
+  const propuesto = useConservado(propuesta.data, id, enDuda)
+  const deLaUnidad = useConservado(unidad.data, unidadAlta, enDuda)
+  const avisos = (
+    <>
+      {avisado && <Typography role="alert" color="error" sx={{ mb: 3, fontWeight: 600 }}>{pagadoCambio.texto}</Typography>}
+      {propuesta.isRefetchError && <Box sx={{ mb: 3 }}><ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} /></Box>}
+      {unidad.isRefetchError && <Box sx={{ mb: 3 }}><ErrorConReintento error={unidad.error} onReintentar={() => void unidad.refetch()} /></Box>}
+    </>
+  )
 
   if (esSinTarifa(tarifa.error)) return <SinPrecios />
   if (alta) {
@@ -935,17 +984,17 @@ export function Cobro() {
     if (unidadAlta && unidad.isLoadingError) return <ErrorConReintento error={unidad.error} onReintentar={() => void unidad.refetch()} />
     const hoy = config.data.periodoEnCurso
     const vigencia = vigenciaDelCiclo(ciclo.data?.ciclo, config.data.hoy)
-    const casa = propuesta.data?.cuotaCasa ? casaDePropuesta(propuesta.data.cuotaCasa, true)
-      : unidadAlta && unidad.data ? casaDeUnidad(unidad.data, hoy, tarifa.data?.mensualUnidad ?? 0) : undefined
+    const casa = propuesto?.cuotaCasa ? casaDePropuesta(propuesto.cuotaCasa, true)
+      : unidadAlta && deLaUnidad ? casaDeUnidad(deLaUnidad, hoy, tarifa.data?.mensualUnidad ?? 0) : undefined
     // En una casa los TAGs del alta son solo el plástico: no llevan mensualidad propia (422 TAG_CUBIERTO_POR_CASA).
     const nuevas: Fila[] = casa ? [] : alta.tags.map((t, i) => filaNueva({ clave: `alta-${i}`, altaIndice: i, numero: t.numero }, tipo, hoy, vigencia))
-    const vencidas = conPropuesta && propuesta.data ? renglonesVencidos(propuesta.data.renglones, ficha.data?.tags ?? [], hoy).map(filaDe) : []
-    // Si al releer la propuesta cambia lo que debe (o la privada pasó a cobrar por casa), el ticket se rearma; si no, conserva lo capturado.
-    const trae = conPropuesta ? [casa?.clave, casa?.desdeMes, casa?.meses, ...vencidas.map((f) => `${f.tagId} ${f.desdeMes} ${f.meses}`)].join('|') : undefined
+    const vencidas = conPropuesta && propuesto ? renglonesVencidos(propuesto.renglones, ficha.data?.tags ?? [], hoy).map(filaDe) : []
+    // Si al releer cambia lo que debe (o la privada pasó a cobrar por casa), el ticket se rearma; si no, conserva lo capturado.
+    const trae = [casa?.clave, casa?.desdeMes, casa?.meses, ...vencidas.map((f) => `${f.tagId} ${f.desdeMes} ${f.meses}`)].join('|')
     return (
       <>
-        {avisoDeRelectura}
-        <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia} porReleer={porReleer} casa={casa} />
+        {avisos}
+        <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda} casa={casa} />
       </>
     )
   }
@@ -953,12 +1002,12 @@ export function Cobro() {
   if (propuesta.isPending || config.isPending || ficha.isPending) return <Cargando />
   if (propuesta.isLoadingError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
   if (config.isLoadingError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
-  const p = propuesta.data
+  const p = propuesto ?? propuesta.data
   // La llave es el contenido y no cuándo se leyó: releer lo mismo conserva lo capturado; si cambió lo que se cobra, el ticket se rearma.
   return (
     <>
-      {avisoDeRelectura}
-      <FormCobro key={JSON.stringify(p)} titularId={id} nombre={p.nombre} filas={filasDe(p.renglones, state?.reponer)} avisos={p.avisos} reponerInicial={state?.reponer} tipo={tipo} ficha={ficha.data} hoy={config.data.periodoEnCurso} vigencia={vigenciaDelCiclo(ciclo.data?.ciclo, config.data.hoy)} porReleer={porReleer}
+      {avisos}
+      <FormCobro key={JSON.stringify(p)} titularId={id} nombre={p.nombre} filas={filasDe(p.renglones, state?.reponer)} avisos={p.avisos} reponerInicial={state?.reponer} tipo={tipo} ficha={ficha.data} hoy={config.data.periodoEnCurso} vigencia={vigenciaDelCiclo(ciclo.data?.ciclo, config.data.hoy)} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda}
         casa={p.cuotaCasa ? casaDePropuesta(p.cuotaCasa, !!state?.reponer) : undefined} />
     </>
   )
