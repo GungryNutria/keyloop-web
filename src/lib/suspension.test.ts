@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  avisoDeResolucion, avisoDeSuspendido, ayudaDeMetodo, cobrosQueReciben, cobrosRetenidos, cuerpoDeAprobar, decisionDeReembolso, decisionInicial, errorDeParte, erroresDeDecision, hayErrores, mesesNoUsados,
+  avisoDeResolucion, avisoDeSuspendido, ayudaDeMetodo, cobrosQueReciben, cobrosRetenidos, cuerpoDeAprobar, decisionDeReembolso, decisionInicial, errorDeParte, erroresDeDecision, excesosDeDecision, hayErrores, mesesNoUsados,
   metodoPorOmision, montosDeDecision, MOTIVO_RETENIDO, razonNoSuspende, rangoSinConteo, resumenDeReembolso, textoDeAprobacion, textoDeAprobar, textoDeReembolsosDelDia, textoReanudar,
   textoDeSuspender, textoSolicitar, textoSuspender, tituloDeRetenido, topeExacto, ultimoMesEnLinea, type MetodoDePago, type RenglonSugerido, type SugeridoPartido, type Trozo,
 } from './suspension'
@@ -123,6 +123,9 @@ describe('cada parte, de $0.00 a su tope', () => {
     expect(erroresDeDecision(d, A)).toEqual({ caja: null, metodo: null, enLinea: null })
     expect(erroresDeDecision({ ...d, caja: 30001 }, A).caja).toBe('No puede pasar de $300.00.')
     expect(erroresDeDecision({ ...d, enLinea: 90001 }, A).enLinea).toBe('No puede pasar de $900.00.')
+    // Mientras se escribe solo se dice lo que pasa del tope; lo que falta espera a que se confirme.
+    expect(excesosDeDecision({ ...d, caja: 30001, enLinea: 90001 }, A)).toEqual({ caja: 'No puede pasar de $300.00.', metodo: null, enLinea: 'No puede pasar de $900.00.' })
+    for (const x of [d, { ...d, caja: null }, { ...d, metodo: null }, { ...d, reembolsar: false, caja: 30001 }]) expect(hayErrores(excesosDeDecision(x, A))).toBe(false)
     expect(erroresDeDecision({ ...d, enLinea: null }, A).enLinea).toMatch(/^Escribe el monto/)
     expect(hayErrores(erroresDeDecision({ ...d, enLinea: 90001 }, A))).toBe(true)
     expect(hayErrores(erroresDeDecision(d, A))).toBe(false)

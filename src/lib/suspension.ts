@@ -132,6 +132,14 @@ export function erroresDeDecision(d: DecisionReembolso, s: SugeridoPartido | nul
   return { caja, metodo, enLinea }
 }
 
+/** Lo que pasa del tope: se dice mientras se escribe, sin esperar a que se confirme. */
+export function excesosDeDecision(d: DecisionReembolso, s: SugeridoPartido | null | undefined): ErroresDeReembolso {
+  const e = erroresDeDecision(d, s)
+  const caja = (d.caja ?? 0) > (s?.cajaCentavos ?? 0) ? e.caja : null
+  const enLinea = (d.enLinea ?? 0) > (s?.enLineaCentavos ?? 0) ? e.enLinea : null
+  return { caja, metodo: null, enLinea }
+}
+
 export const SIN_ERRORES: ErroresDeReembolso = { caja: null, metodo: null, enLinea: null }
 
 export const hayErrores = (e: ErroresDeReembolso): boolean => !!(e.caja || e.metodo || e.enLinea)

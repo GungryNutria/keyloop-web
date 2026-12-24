@@ -1,0 +1,178 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { ApiFalsa, CONTRASENA } from './api-falsa'
+
+// Una pulsación o un clic nunca resuelve una solicitud distinta de la que se eligió: al aprobar la primera, la lista se recorre y la
+// siguiente queda bajo el foco y bajo el cursor. API simulada y datos ficticios; se cuentan las peticiones que salen y a qué id.
+
+const APROBAR = /^Aprobar/
+/** Las tres pendientes, de la más antigua a la más nueva: así las muestra la bandeja. */
+const [A, B, C] = ['ss-1', 'ss-2', 'ss-3'] as const
+
+interface Escenario { api: ApiFalsa; salieron: string[]; detalle: Locator; bandeja: Locator; lista: Locator }
+
+async function abrir(page: Page, { usuario = 'super.norte', demora = 0, ids = [A, B, C] as string[] } = {}): Promise<Escenario> {
+  const api = new ApiFalsa()
+  api.solicitudesPendientes = 0
+  // La API entrega de la más nueva a la más antigua.
+  api.suspensiones = [...ids].reverse().map((id) => ({
+    id, tagId: `t-${id}`, tagNumero: `9000000${id.slice(-1)}`, titularId: 'maria', titularNombre: 'María Ejemplo', pagadoHasta: '2027-03', motivo: 'Prueba', por: { id: 'u1', nombre: 'caja.norte' },
+    en: '2026-12-05T16:00:00.000Z', estado: 'pendiente', resueltaPor: null, motivoRechazo: null, reembolso: null,
+  }))
+  for (const x of api.suspensiones) {
+    api.sugeridos[x.tagId] = {
+      desde: '2027-01', hasta: '2027-03', meses: 3, mesesSinTicket: 0, centavos: 27000, cajaCentavos: 27000, enLineaCentavos: 0,
+      desglose: [{ ticketId: 't0', folio: 100, en: '2026-10-05T16:00:00.000Z', tipo: 'mensual', desde: '2027-01', hasta: '2027-03', meses: 3, porMesCentavos: 9000, subtotalCentavos: 27000, metodo: 'efectivo', retenido: false, motivoRetenido: null }],
+    }
+  }
+  await api.instalar(page)
+  if (demora) await page.route('**/api/v1/solicitudes/*/aprobar', async (r) => { await new Promise((ok) => setTimeout(ok, demora)); await r.fallback() })
+  const salieron: string[] = []
+  page.on('request', (r) => {
+    const m = /\/solicitudes\/([^/]+)\/(aprobar|rechazar)$/.exec(new URL(r.url()).pathname)
+    if (m) salieron.push(`${m[2]} ${m[1]}`)
+  })
+  await page.goto('/entrar')
+  await page.getByLabel('Usuario').fill(usuario)
+  await page.getByLabel('Contraseña').fill(CONTRASENA)
+  await page.getByRole('button', { name: /^Entrar/ }).click()
+  if (usuario === 'admin.demo') await page.getByRole('button', { name: 'Entrar a Demo Norte' }).click()
+  await expect(page).toHaveURL('/')
+  await page.goto('/solicitudes')
+  const e = {
+    api, salieron, detalle: page.getByRole('region', { name: 'Detalle de la solicitud' }), bandeja: page.getByRole('group', { name: 'Por autorizar' }),
+    lista: page.getByRole('listbox', { name: 'Solicitudes pendientes' }),
+  }
+  if (ids.length) await expect(e.lista.getByRole('option')).toHaveCount(ids.length)
+  // Más que la espera al abrir: aquí se prueba lo que pasa después.
+  await page.waitForTimeout(600)
+  return e
+}
+
+/** Pasa el tiempo suficiente para que saliera cualquier petición de más. */
+async function soloSalio(page: Page, e: Escenario, esperado: string[]) {
+  await page.waitForTimeout(700)
+  expect(e.salieron).toEqual(esperado)
+}
+
+test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () => {
+  for (const ms of [100, 250, 600]) {
+    test(`dos Enter en Aprobar separados ${ms} ms aprueban solo la primera`, async ({ page }) => {
+      const e = await abrir(page)
+      await e.detalle.getByRole('button', { name: APROBAR }).focus()
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(ms)
+      await page.keyboard.press('Enter')
+      await soloSalio(page, e, [`aprobar ${A}`])
+      await expect(e.lista.getByRole('option')).toHaveCount(2)
+      await expect(e.bandeja).toBeFocused()
+    })
+  }
+
+  test('dos Enter en la lista, a 250 ms, aprueban solo la primera (administrador)', async ({ page }) => {
+    const e = await abrir(page, { usuario: 'admin.demo' })
+    await expect(e.lista).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(250)
+    await page.keyboard.press('Enter')
+    await soloSalio(page, e, [`aprobar ${A}`])
+  })
+
+  test('dos Enter con la API lenta: la respuesta llega entre los dos', async ({ page }) => {
+    const e = await abrir(page, { demora: 200 })
+    await e.detalle.getByRole('button', { name: APROBAR }).focus()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(260)
+    await page.keyboard.press('Enter')
+    await soloSalio(page, e, [`aprobar ${A}`])
+  })
+
+  test('dos Espacio, a 250 ms, aprueban solo la primera', async ({ page }) => {
+    const e = await abrir(page)
+    await e.detalle.getByRole('button', { name: APROBAR }).focus()
+    await page.keyboard.press('Space')
+    await page.waitForTimeout(250)
+    await page.keyboard.press('Space')
+    await soloSalio(page, e, [`aprobar ${A}`])
+  })
+
+  for (const donde of ['Aprobar', 'la lista'] as const) {
+    test(`Enter sostenido en ${donde} aprueba solo la primera`, async ({ page }) => {
+      const e = await abrir(page)
+      await (donde === 'Aprobar' ? e.detalle.getByRole('button', { name: APROBAR }) : e.lista).focus()
+      // Cada `down` sin `up` es una repetición (`event.repeat`), como la tecla oprimida.
+      for (let i = 0; i < 30; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(33) }
+      await page.keyboard.up('Enter')
+      await soloSalio(page, e, [`aprobar ${A}`])
+    })
+  }
+
+  for (const ms of [100, 250, 400]) {
+    test(`doble clic en Aprobar, a ${ms} ms, aprueba solo la primera`, async ({ page }) => {
+      // Cabe todo: sin desplazamiento, el Aprobar de la siguiente queda justo bajo el cursor.
+      await page.setViewportSize({ width: 1366, height: 1600 })
+      const e = await abrir(page)
+      const boton = e.detalle.getByRole('button', { name: APROBAR })
+      await boton.scrollIntoViewIfNeeded()
+      const caja = (await boton.boundingBox())!
+      await page.mouse.move(caja.x + 20, caja.y + caja.height / 2)
+      await page.mouse.down(); await page.mouse.up()
+      await page.waitForTimeout(ms)
+      await page.mouse.down({ clickCount: 2 }); await page.mouse.up({ clickCount: 2 })
+      await soloSalio(page, e, [`aprobar ${A}`])
+    })
+  }
+
+  test('Confirmar rechazo con doble Enter y con doble clic rechaza solo la primera', async ({ page }) => {
+    const e = await abrir(page)
+    const confirmar = e.detalle.getByRole('button', { name: 'Confirmar rechazo' })
+    await e.detalle.getByRole('textbox', { name: 'Rechazar siempre pide motivo' }).fill('No procede')
+    await confirmar.focus()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(250)
+    await page.keyboard.press('Enter')
+    await soloSalio(page, e, [`rechazar ${A}`])
+    await expect(e.bandeja).toBeFocused()
+    await e.detalle.getByRole('textbox', { name: 'Rechazar siempre pide motivo' }).fill('No procede')
+    await confirmar.dblclick({ delay: 20 })
+    await soloSalio(page, e, [`rechazar ${A}`, `rechazar ${B}`])
+  })
+
+  test('el resultado se anuncia y la siguiente se resuelve a propósito solo con el teclado', async ({ page }) => {
+    const e = await abrir(page)
+    await page.keyboard.press('Enter')
+    await expect(e.bandeja).toBeFocused()
+    await expect(page.getByRole('status').filter({ hasText: 'Suspensión aprobada · reembolso $270.00 en efectivo.' })).toBeVisible()
+    await page.waitForTimeout(600)
+    // Tab regresa a la lista, con la siguiente.
+    await page.keyboard.press('Tab')
+    await expect(e.lista).toBeFocused()
+    await page.keyboard.press('Enter')
+    await soloSalio(page, e, [`aprobar ${A}`, `aprobar ${B}`])
+    // La flecha también.
+    await page.keyboard.press('ArrowDown')
+    await expect(e.lista).toBeFocused()
+    await page.keyboard.press('Enter')
+    await soloSalio(page, e, [`aprobar ${A}`, `aprobar ${B}`, `aprobar ${C}`])
+    // Sin pendientes, el foco sigue en un lugar con nombre.
+    await expect(page.getByText(/^No hay solicitudes por autorizar/)).toBeVisible()
+    await expect(e.bandeja).toBeFocused()
+  })
+
+  test('si otra persona resuelve la que se está viendo, el Enter y el clic que iban para ella no caen en la siguiente', async ({ page }) => {
+    test.setTimeout(60_000)
+    const e = await abrir(page)
+    await e.lista.getByRole('option').nth(1).click()
+    await expect(e.detalle).toContainText('90000002')
+    const otra = e.api.suspensiones.find((x) => x.id === B)!
+    otra.estado = 'aprobada'
+    const boton = e.detalle.getByRole('button', { name: APROBAR })
+    await boton.scrollIntoViewIfNeeded()
+    const caja = (await boton.boundingBox())!
+    await e.lista.focus()
+    // La bandeja se relee sola cada 30 s.
+    await expect(e.lista.getByRole('option')).toHaveCount(2, { timeout: 35_000 })
+    await page.mouse.click(caja.x + 20, caja.y + caja.height / 2)
+    await page.keyboard.press('Enter')
+    await soloSalio(page, e, [])
+  })
+})

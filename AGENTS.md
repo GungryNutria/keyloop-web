@@ -86,6 +86,7 @@ El e2e corre solo en local (`npm run test:e2e` o `npx playwright test e2e/<spec>
 - El CI (`ci.yml`) solo corre en PR hacia `develop` y `main`, no hacia `release/*` → Do instead: abre primero el PR a `develop`.
 - `setSearchParams` repinta en segundo plano: dos cambios seguidos parten de la misma URL y el segundo borra el primero → Do instead: en filtros pasa `{ flushSync: true }` (`HistorialDeSolicitudes.tsx`).
 - En la caja el método de pago no viene elegido y sin él Confirmar está deshabilitado (spec 034, R1) → Do instead: en e2e elige con `elegirMetodo` (`e2e/metodo.ts`) antes de confirmar; antes de elegir, la vista previa se calcula con el método de omisión porque en la API el total es el mismo con cualquiera de la caja: si eso cambia en keyloop-api, `metodoDeCalculo` de `Cobro.tsx` deja de valer. Alt M con el foco en un botón del método pasa el foco al grupo: si no, Enter regresa al método enfocado.
+- «Por autorizar» cambia sola lo que muestra (se resolvió la anterior, la resolvió otra persona, cambió el sugerido) y un Enter o un doble clic aprobaba la siguiente → Do instead: tras resolver, el foco va al grupo «Por autorizar», nunca a la lista ni a Aprobar, y todo control que resuelva de inmediato pasa por `esMismoImpulso` (`rutas/solicitudes/cambioSinElegir.ts`). En e2e, tras un cambio que no elegiste, espera `MISMO_IMPULSO_MS` antes de aprobar.
 
 ## Review
 - Textos de UI en español y sin datos reales; pantallas nuevas con diseño aprobado.

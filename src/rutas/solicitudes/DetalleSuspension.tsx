@@ -38,7 +38,8 @@ export function tituloDeSuspension(s: Solicitud, conSugerido: boolean): string {
   return sugerido.centavos > 0 ? `${base} · sugerido ${formatoMoneda(sugerido.centavos)}` : `${base} · sin reembolso sugerido`
 }
 
-const claveDelSugerido = (s: SugeridoPartido | null | undefined) => (s ? `${s.centavos}|${s.cajaCentavos}|${s.enLineaCentavos}` : '')
+/** Cambia si cambia el sugerido o su reparto. */
+export const claveDelSugerido = (s: SugeridoPartido | null | undefined) => (s ? `${s.centavos}|${s.cajaCentavos}|${s.enLineaCentavos}` : '')
 
 /**
  * La decisión de quien aprueba (UX-6, T-0 019): por omisión Reembolsar con cada parte en su tope y el método según cómo se pagó en la
