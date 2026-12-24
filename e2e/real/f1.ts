@@ -62,6 +62,27 @@ export async function altaCobrada(page: Page) {
   return { nombre, tag, folio }
 }
 
+/**
+ * Un proveedor propio de la prueba con TAGs pagados hasta donde se pida: el alta siempre deja pagado el mes en curso, así que lo vencido
+ * solo entra por la importación. Deja la sesión en admin.demo.
+ */
+export async function importarProveedor(page: Page, pagados: string[]) {
+  await entrarComo(page, 'admin.demo', 'Demo Norte')
+  const s = sufijo()
+  const nombre = `Proveedor ${s}`
+  const tags = pagados.map((_, i) => numeroTag(String(2 + i)))
+  const importar = async (archivo: string, filas: string, n: number) => {
+    await page.goto('/configuracion/importar')
+    await page.getByTestId('archivo-importacion').setInputFiles({ name: archivo, mimeType: 'text/csv', buffer: Buffer.from(filas) })
+    await page.getByRole('button', { name: /^Importar \d+ filas? válidas?/ }).click()
+    await page.getByRole('button', { name: 'Importar', exact: true }).click()
+    await expect(page.getByRole('status').filter({ hasText: `Se guardaron ${n} filas nuevas` })).toBeVisible()
+  }
+  await importar('titulares.csv', `clave_externa,tipo,nombre,celular,razon_social\nM${s},proveedor,${nombre},5555500313,Prueba SA\n`, 1)
+  await importar('tags.csv', `numero,titular,pagado_hasta,estatus\n${tags.map((t, i) => `${t},M${s},${pagados[i]},OK\n`).join('')}`, tags.length)
+  return { nombre, tags }
+}
+
 export async function abrirFicha(page: Page, nombre: string) {
   await buscador(page).click()
   await buscador(page).fill(nombre)
