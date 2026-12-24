@@ -86,6 +86,18 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
     await soloSalio(page, e, [`aprobar ${A}`])
   })
 
+  // Los dos llegan antes del repintado: ni `disabled` ni `isPending` alcanzan a frenar el segundo, que diría que ya la resolvió alguien más.
+  test('dos clics seguidos mandan una sola resolución, al aprobar y al rechazar', async ({ page }) => {
+    const e = await abrir(page)
+    await e.detalle.getByRole('button', { name: APROBAR }).evaluate((b: HTMLElement) => { b.click(); b.click() })
+    await soloSalio(page, e, [`aprobar ${A}`])
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(e.lista.getByRole('option')).toHaveCount(2)
+    await e.detalle.getByLabel('Rechazar siempre pide motivo').fill('Prueba')
+    await e.detalle.getByRole('button', { name: 'Confirmar rechazo' }).evaluate((b: HTMLElement) => { b.click(); b.click() })
+    await soloSalio(page, e, [`aprobar ${A}`, `rechazar ${B}`])
+  })
+
   test('dos Espacio, a 250 ms, aprueban solo la primera', async ({ page }) => {
     const e = await abrir(page)
     await e.detalle.getByRole('button', { name: APROBAR }).focus()
