@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { entrarComo, sinViolacionesGraves } from './f1'
+import { abrirCancelar, entrarComo, sinViolacionesGraves } from './f1'
 import { elegirMetodo } from '../metodo'
 
 // T-25 contra la API real con F1: alta guiada que termina en el cobro, unidad, reposición y estado de TAG.
@@ -69,6 +69,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     const nuevo = numeroTag('8')
     await page.getByLabel(new RegExp(`Número del TAG nuevo que repone al ${tag}`)).fill(nuevo)
     await expect(page.getByRole('status', { name: /^Total \$/ })).toBeVisible()
+    await elegirMetodo(page)
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await page.getByRole('button', { name: /^Confirmar/ }).click()
     const que = page.getByRole('region', { name: 'Qué pasó con cada TAG' })
@@ -152,15 +153,15 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await expect(page.getByRole('table', { name: 'TAGs del titular' })).toContainText(tag)
 
     await expect(page.getByRole('button', { name: /^(Sacar|Reintegrar) el TAG/ })).toHaveCount(0)
-    await page.getByRole('button', { name: `Cancelar el TAG ${tag}` }).click()
+    await abrirCancelar(page, tag)
     const dialogo = page.getByRole('dialog', { name: `Cancelar el TAG ${tag}` })
     await expect(dialogo.getByLabel('Motivo (obligatorio)')).toBeFocused() // el foco no está en la acción
     await expect(dialogo.getByRole('button', { name: 'Cancelar TAG' })).toBeDisabled()
     await sinViolacionesGraves(page)
     await dialogo.getByLabel('Motivo (obligatorio)').fill('Sale de turno')
     await dialogo.getByRole('button', { name: 'Cancelar TAG' }).click()
-    // Un TAG cancelado sale de "TAGs" y pasa a "TAGs dados de baja" (003/REQ-21); de ahí se reactiva (spec 017, S-4).
-    await page.getByRole('button', { name: /^TAGs dados de baja/ }).click()
+    // Un TAG cancelado sale de "TAGs" y pasa a "Dados de baja (N)" (003/REQ-21); de ahí se reactiva (spec 017, S-4).
+    await page.getByRole('button', { name: /^Dados de baja/ }).click()
     await page.getByRole('button', { name: `Reactivar el TAG ${tag}` }).click()
     await page.getByRole('dialog').getByLabel('Motivo (obligatorio)').fill('Regresa de turno')
     await page.getByRole('dialog').getByRole('button', { name: 'Reactivar TAG' }).click()
@@ -175,7 +176,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await page.keyboard.press('Enter')
     await expect(page.getByRole('button', { name: 'Agregar TAG' })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Reponer el TAG/ }).first()).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Cancelar el TAG/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Más acciones del TAG/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Editar' })).toHaveCount(0)
   })
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { entrarComo, sinViolacionesGraves, unico } from './f1'
+import { altaCobrada, cambiarA, entrarComo, sinViolacionesGraves, unico } from './f1'
 
 test.describe('T-27: administración con la API real', () => {
   test('AC-56: el cajero no ve Configuración y por enlace directo recibe Sin permiso', async ({ page }) => {
@@ -10,23 +10,37 @@ test.describe('T-27: administración con la API real', () => {
   })
 
   test('AC-UX-45/56: precios con confirmación antes y después; con tickets emitidos la API pide fecha posterior', async ({ page }) => {
-    await entrarComo(page, 'admin.demo', 'Demo Norte')
-    await page.getByRole('link', { name: 'Configuración' }).click()
-    await expect(page.getByRole('heading', { name: 'Configuración · Precios' })).toBeVisible()
-    const campo = page.getByLabel('Proveedor · mensualidad')
-    const antes = await campo.inputValue()
-    const nuevo = antes === '$117.00' ? '118' : '117'
-    await campo.fill(nuevo) // AC-UX-16: 118 se muestra $118.00 al salir
-    await campo.blur()
-    await expect(campo).toHaveValue(`$${nuevo}.00`)
-    await page.getByRole('button', { name: 'Revisar cambio' }).click()
+    // En una base recién sembrada todavía no hay una tarifa de hoy con tickets, y «desde ahora» sí se guarda: entonces la prueba cobra un
+    // alta con ella y vuelve a intentar. No depende de lo que hayan hecho otras.
+    test.setTimeout(90_000)
     const confirmar = page.getByRole('region', { name: /Confirmar cambio/ })
-    await expect(confirmar).toContainText(`${antes} → $${nuevo}.00`)
-    await expect(confirmar).toContainText('Los tickets ya emitidos no cambian')
-    await sinViolacionesGraves(page)
-    // Con tickets emitidos (la E2E de cobro los crea), "desde ahora" no se permite: se ve el mensaje de la API.
-    await confirmar.getByRole('button', { name: /Guardar/ }).click()
-    await expect(confirmar.getByRole('alert')).toContainText('elige una fecha posterior')
+    const enUso = confirmar.getByRole('alert')
+    const guardarDesdeAhora = async () => {
+      await page.getByRole('link', { name: 'Configuración' }).click()
+      await expect(page.getByRole('heading', { name: 'Configuración · Precios' })).toBeVisible()
+      const campo = page.getByLabel('Proveedor · mensualidad')
+      const antes = await campo.inputValue()
+      const nuevo = antes === '$117.00' ? '118' : '117'
+      await campo.fill(nuevo) // AC-UX-16: 118 se muestra $118.00 al salir
+      await campo.blur()
+      await expect(campo).toHaveValue(`$${nuevo}.00`)
+      await page.getByRole('button', { name: 'Revisar cambio' }).click()
+      await expect(confirmar).toContainText(`${antes} → $${nuevo}.00`)
+      await expect(confirmar).toContainText('Los tickets ya emitidos no cambian')
+      await sinViolacionesGraves(page)
+      await confirmar.getByRole('button', { name: /Guardar/ }).click()
+      await expect(enUso.or(page.getByText('Precios guardados'))).toBeVisible()
+    }
+    await entrarComo(page, 'admin.demo', 'Demo Norte')
+    await guardarDesdeAhora()
+    if (!(await enUso.isVisible())) {
+      await cambiarA(page, 'caja.norte')
+      await altaCobrada(page)
+      await cambiarA(page, 'admin.demo', 'Demo Norte')
+      await guardarDesdeAhora()
+    }
+    // Con tickets emitidos, "desde ahora" no se permite: se ve el mensaje de la API.
+    await expect(enUso).toContainText('elige una fecha posterior')
     // Con una fecha posterior sí guarda; esa versión queda programada y el precio vigente no cambia.
     await confirmar.getByRole('button', { name: 'Volver' }).click()
     await page.getByLabel('Aplica desde (opcional)').fill(`${2040 + (Date.now() % 50)}-01-01`)
@@ -35,11 +49,12 @@ test.describe('T-27: administración con la API real', () => {
     await expect(page.getByText('Precios guardados')).toBeVisible()
   })
 
-  test('Precios: una anualidad de 13 meses se rechaza antes de enviar', async ({ page }) => {
+  test('Precios: la anualidad ya no se captura aquí y se dice que va en Promos (spec 024); un precio vacío no se puede revisar', async ({ page }) => {
     await entrarComo(page, 'admin.demo', 'Demo Norte')
     await page.goto('/configuracion/precios')
-    await page.getByLabel(/Anualidad · meses que se cobran de 12/).fill('13')
-    await expect(page.getByText('Escribe un número entero de 1 a 12.')).toBeVisible()
+    await expect(page.getByText('La anualidad cobra los 12 meses. El mes de regalo se activa en Promos.')).toBeVisible()
+    await expect(page.getByLabel(/Anualidad/)).toHaveCount(0)
+    await page.getByLabel('Proveedor · mensualidad').fill('')
     await expect(page.getByRole('button', { name: 'Revisar cambio' })).toBeDisabled()
   })
 

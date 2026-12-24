@@ -70,8 +70,14 @@ export async function abrirFicha(page: Page, nombre: string) {
   await expect(page.getByRole('table', { name: 'TAGs del titular' })).toBeVisible()
 }
 
-export async function cambiarA(page: Page, usuario: string) {
+/** «Cancelar TAG» vive en el menú de la fila (spec 019); deja abierto su diálogo. */
+export async function abrirCancelar(page: Page, tag: string) {
+  await page.getByRole('button', { name: `Más acciones del TAG ${tag}` }).click()
+  await page.getByRole('menuitem', { name: 'Cancelar TAG' }).click()
+}
+
+export async function cambiarA(page: Page, usuario: string, privada?: string) {
   await page.getByRole('button', { name: 'Salir' }).click()
-  await entrarComo(page, usuario)
+  await entrarComo(page, usuario, privada)
 }
 
