@@ -59,6 +59,7 @@ test('si la respuesta se pierde, reintentar devuelve el mismo ticket', async ({ 
   await expect(reintentar).toBeEnabled()
   await reintentar.click()
   await expect(page).toHaveURL(new RegExp(`/ticket/${guardado!.id}$`))
+  await expect(page.getByRole('heading', { name: /^Folio \d+/ })).toBeVisible()
   await abrirFicha(page, nombre)
   await expect(page.getByRole('table', { name: 'TAGs del titular' }).getByRole('row', { name: new RegExp(tags[0]!) })).toContainText('dic 2026')
 })
