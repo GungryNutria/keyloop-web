@@ -478,6 +478,10 @@ test.describe('reglas', () => {
     await expect(page.getByRole('note').filter({ hasText: 'La casa UNO-A-101 está suspendida desde oct 2026' })).toContainText('Sigue suspendida: no se cobra en este ticket.')
     await expect(cuota(page)).toHaveCount(0)
     await expect(confirmar(page)).toBeDisabled()
+    // Un TAG nuevo de esa casa se puede vender: solo el plástico.
+    await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
+    await expect(page.getByText('Se cobra solo el plástico. Su casa sigue suspendida: no entra en la carga hasta que se reanude.')).toBeVisible()
+    await page.getByRole('button', { name: 'Quitar el TAG nuevo 1 del ticket' }).click()
     await page.getByRole('button', { name: 'Volver a agregar' }).click()
     await expect(cuota(page)).toBeFocused()
     await total(page, '$600.00')

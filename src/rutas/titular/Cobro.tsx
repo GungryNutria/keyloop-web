@@ -851,7 +851,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                   <Box sx={{ mt: 1 }}>
                     <CubiertoPorCasa />
                     <Typography variant="body2" sx={{ mt: 1 }}>
-                      {casaQuitada ? 'Se cobra solo el plástico. Nace suspendido como su casa y no entra en la carga hasta que se reanude.' : textoDeTagNuevoEnCasa(vistaRenglones?.casa?.estadoNuevo ?? casa.estadoActual, vistaRenglones?.casa ? vistaRenglones.casa.pagadoHastaNuevo : casa.pagadoHasta)}
+                      {casaQuitada ? 'Se cobra solo el plástico. Su casa sigue suspendida: no entra en la carga hasta que se reanude.' : textoDeTagNuevoEnCasa(vistaRenglones?.casa?.estadoNuevo ?? casa.estadoActual, vistaRenglones?.casa ? vistaRenglones.casa.pagadoHastaNuevo : casa.pagadoHasta)}
                     </Typography>
                   </Box>
                 ) : f.esquema === 'ciclo' ? (
