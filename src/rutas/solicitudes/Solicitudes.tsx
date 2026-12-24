@@ -21,10 +21,12 @@ import { ErrorDeApi } from '../../api/errores'
 import { avisoDeResolucion, CAMBIO_DEL_SUGERIDO, cuerpoDeAprobar, erroresDeDecision, hayErrores, montosDeDecision, SIN_ERRORES, textoDeAprobar } from '../../lib/suspension'
 import { HistorialDeSolicitudes, MarcaAutomatica } from './HistorialDeSolicitudes'
 import { ReembolsoAprobado } from './ReembolsoAprobado'
-import { AlAprobar, DatosDeSuspension, enfocarErrorDeReembolso, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
+import { AlAprobar, claveDelSugerido, DatosDeSuspension, enfocarErrorDeReembolso, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
+import { useCambioSinElegir } from './cambioSinElegir'
 import { hace, refrescarTrasAplicar, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
+const OCULTO = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const
 const marco = { display: 'inline-flex', alignItems: 'center', gap: 0.5, minHeight: 24, px: 1.5, border: 1, borderColor: 'text.secondary', borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', alignSelf: 'flex-start' } as const
 
 /** Título por tipo: el `switch` es exhaustivo, así que un tipo nuevo del contrato no compila hasta tener su texto. */
@@ -89,25 +91,31 @@ export function Solicitudes({ sesion }: { sesion: SesionVista }) {
 function Bandeja({ sesion }: { sesion: SesionVista }) {
   const lista = useSolicitudes({ estado: 'pendiente' }, { cada: 30_000 })
   // Las más antiguas primero (FX-11 paso 4); la API las entrega de la más nueva a la más vieja.
-  const orden = [...(lista.data?.items ?? [])].reverse()
+  // Lo que se acaba de resolver sale en ese momento: mientras se relee la lista no se vuelve a ofrecer.
+  const [resueltas, setResueltas] = useState<ReadonlySet<string>>(new Set())
+  const orden = (lista.data?.items ?? []).filter((s) => !resueltas.has(s.id)).reverse()
   const tickets = useTicketsDe(orden)
   const [elegida, setElegida] = useState<string | null>(null)
+  const [anuncio, setAnuncio] = useState('')
+  // Otra persona la resolvió antes: el aviso queda aquí porque el detalle de esa solicitud ya no se muestra.
+  const [yaResuelta, setYaResuelta] = useState<string | null>(null)
+  const quitar = (id: string) => setResueltas((r) => new Set(r).add(id))
+  const bandeja = useRef<HTMLDivElement>(null)
   const caja = useRef<HTMLDivElement>(null)
   const actual = orden.find((s) => s.id === elegida) ?? orden[0]
   const hay = orden.length > 0
 
-  useEffect(() => { if (hay) caja.current?.focus() }, [hay])
-
-  if (lista.isPending) return <Cargando />
-  if (lista.isError) return <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} />
-  if (!hay) return <Typography role="status" color="text.secondary">No hay solicitudes por autorizar en {sesion.privadaActiva?.nombre}.</Typography>
+  // La lista toma el foco solo al abrir: una solicitud que llega después no se lo quita a nadie.
+  const cargada = lista.data !== undefined
+  useEffect(() => { if (cargada) caja.current?.focus() }, [cargada])
+  const esMismoImpulso = useCambioSinElegir({ id: cargada ? actual?.id ?? '' : null, version: claveDelSugerido(actual?.suspension?.sugerido), elegida, destino: bandeja, lista: caja })
 
   // La API dice si este usuario la puede autorizar (AC-UX-37): ni lo que pidió ni lo que cobró.
   const noAutoriza = (s: Solicitud) => !s.autorizable
   const i = actual ? orden.indexOf(actual) : 0
   const mover = (d: number) => setElegida(orden[Math.min(orden.length - 1, Math.max(0, i + d))]!.id)
 
-  return (
+  const tablero = (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start', maxWidth: 1200 }}>
       <Box component="section" aria-label="Solicitudes pendientes" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3 }}>
         <Typography variant="body2" color="text.secondary" id="bandeja-ayuda" sx={{ mb: 1 }}>Las más antiguas primero. Flechas mueven, Enter aprueba, R rechaza.</Typography>
@@ -121,7 +129,11 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
           onKeyDown={(e: KeyboardEvent) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); mover(1) }
             else if (e.key === 'ArrowUp') { e.preventDefault(); mover(-1) }
-            else if (e.key === 'Enter' && actual && !noAutoriza(actual)) { e.preventDefault(); document.getElementById('aprobar-solicitud')?.click() }
+            else if (e.key === 'Enter' && actual && !noAutoriza(actual)) {
+              e.preventDefault()
+              // Un Enter oprimido o repetido (también el que abrió esta pantalla) no aprueba.
+              if (!e.repeat && !esMismoImpulso(e.timeStamp, true)) document.getElementById('aprobar-solicitud')?.click()
+            }
             else if ((e.key === 'r' || e.key === 'R') && actual && !noAutoriza(actual)) { e.preventDefault(); document.getElementById('rechazo-motivo')?.focus() }
           }}
           sx={{ outline: 'none', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}
@@ -160,12 +172,50 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
           })}
         </Box>
       </Box>
-      {actual && <Detalle key={actual.id} s={actual} ticket={tickets.get(actual.ticketId ?? '')} ajena={noAutoriza(actual)} onResuelta={() => caja.current?.focus()} onReleer={() => void lista.refetch()} />}
+      {actual && <Detalle key={actual.id} s={actual} ticket={tickets.get(actual.ticketId ?? '')} ajena={noAutoriza(actual)} esMismoImpulso={esMismoImpulso} onIntento={() => { setAnuncio(''); setYaResuelta(null) }} onAnuncio={setAnuncio} onResuelta={quitar} onYaResuelta={(id, mensaje) => { quitar(id); setYaResuelta(mensaje) }} onReleer={() => void lista.refetch()} />}
+    </Box>
+  )
+  return (
+    // Tras resolver, el foco queda aquí y no en la lista ni en Aprobar, que ya son de la siguiente: Enter no hace nada. Las flechas (o Tab)
+    // regresan a la lista para resolver la que sigue a propósito. R no se atiende aquí: quien escribía el motivo de la anterior cuando
+    // cambió seguiría escribiendo en el de la nueva.
+    <Box
+      ref={bandeja}
+      role="group"
+      tabIndex={-1}
+      aria-label={VISTA.autorizar}
+      onKeyDown={(e: KeyboardEvent) => {
+        if (e.target !== e.currentTarget || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
+        e.preventDefault()
+        caja.current?.focus()
+      }}
+      sx={{ position: 'relative', outline: 'none', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}
+    >
+      <Box role="status" sx={OCULTO}>{anuncio}</Box>
+      {yaResuelta && <Typography role="alert" color="error" sx={{ mb: 2 }}>{yaResuelta}</Typography>}
+      {lista.isPending ? <Cargando />
+        : lista.isError ? <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} />
+        : hay ? tablero
+        : <Typography role="status" color="text.secondary">No hay solicitudes por autorizar en {sesion.privadaActiva?.nombre}.</Typography>}
     </Box>
   )
 }
 
-function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; ticket?: TicketDetalle; ajena: boolean; onResuelta: () => void; onReleer: () => void }) {
+function Detalle({ s, ticket, ajena, esMismoImpulso, onIntento, onAnuncio, onResuelta, onYaResuelta, onReleer }: {
+  s: Solicitud
+  ticket?: TicketDetalle
+  ajena: boolean
+  /** ¿La pulsación iba para la solicitud que estaba antes que esta? Si lo era, reinicia la espera. */
+  esMismoImpulso: (en: number) => boolean
+  /** Antes de mandar: se quita lo que decía el intento anterior (dos anuncios iguales seguidos no se leerían). */
+  onIntento: () => void
+  /** Para el lector de pantalla, cuando no sale un aviso visible. */
+  onAnuncio: (texto: string) => void
+  onResuelta: (id: string) => void
+  /** La API contestó que otra persona ya la resolvió. */
+  onYaResuelta: (id: string, mensaje: string) => void
+  onReleer: () => void
+}) {
   const clientes = useQueryClient()
   const avisar = useAviso()
   const [motivo, setMotivo] = useState('')
@@ -175,9 +225,16 @@ function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; tic
   const [intento, setIntento] = useState(false)
   const montos = montosDeDecision(decision, sugerido)
   const resolver = {
+    onMutate: onIntento,
     onSuccess: () => {
       refrescarTrasAplicar(clientes)
-      onResuelta()
+      onResuelta(s.id)
+    },
+    // 409 SOLICITUD_RESUELTA: sale de la lista y se relee ya, sin esperar los 30 s; el mensaje dice de cuál se trata.
+    onError: (e: Error) => {
+      if (!(e instanceof ErrorDeApi) || e.error.codigo !== 'SOLICITUD_RESUELTA') return
+      refrescarTrasAplicar(clientes)
+      onYaResuelta(s.id, `${titulo(s, ticket?.totalCentavos)}: ${mensajeDe(e)}`)
     },
   }
   const aprobar = useMutation({
@@ -185,24 +242,33 @@ function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; tic
       params: { path: { id: s.id } },
       body: cuerpoDeAprobar(s.tipo, decision, sugerido),
     })),
+    onMutate: resolver.onMutate,
     onSuccess: () => {
       resolver.onSuccess()
       if (s.tipo === 'gasto_cancelacion' && s.gasto) avisar(`Gasto ${s.gasto.folio} cancelado.`)
-      if (s.tipo === 'suspension') avisar(avisoDeResolucion({ aprobada: true, montoCentavos: montos.caja, metodo: decision.metodo, enLineaCentavos: montos.enLinea }))
+      else if (s.tipo === 'suspension') avisar(avisoDeResolucion({ aprobada: true, montoCentavos: montos.caja, metodo: decision.metodo, enLineaCentavos: montos.enLinea }))
+      else onAnuncio('Solicitud aprobada.')
     },
     // 409 SUGERIDO_CAMBIO o 422 REEMBOLSO_REQUERIDO/REEMBOLSO_EXCEDE: el sugerido (o su reparto entre caja y tarjeta) se recalculó; se
     // relee la bandeja y la decisión arranca con el nuevo.
-    onError: (e) => { if (e instanceof ErrorDeApi && CAMBIO_DEL_SUGERIDO.has(e.error.codigo)) onReleer() },
+    onError: (e) => {
+      resolver.onError(e)
+      if (e instanceof ErrorDeApi && CAMBIO_DEL_SUGERIDO.has(e.error.codigo)) onReleer()
+    },
   })
   const rechazar = useMutation({
     mutationFn: () => exigir(api.POST('/api/v1/solicitudes/{id}/rechazar', { params: { path: { id: s.id } }, body: { motivo: motivo.trim() } })),
+    onMutate: resolver.onMutate,
     onSuccess: () => {
       resolver.onSuccess()
       if (s.tipo === 'suspension') avisar(avisoDeResolucion({ aprobada: false, montoCentavos: 0 }))
+      else onAnuncio('Solicitud rechazada.')
     },
+    onError: resolver.onError,
   })
   const errores = s.tipo === 'suspension' && intento ? erroresDeDecision(decision, sugerido) : SIN_ERRORES
-  const alAprobar = () => {
+  const alAprobar = (en: number) => {
+    if (esMismoImpulso(en)) return
     if (s.tipo === 'suspension') {
       setIntento(true)
       const e = erroresDeDecision(decision, sugerido)
@@ -261,11 +327,11 @@ function Detalle({ s, ticket, ajena, onResuelta, onReleer }: { s: Solicitud; tic
           <Box sx={{ display: 'flex', gap: 3, mb: 3, alignItems: 'center', flexWrap: 'wrap' }}>
             {s.tipo === 'activacion_reposicion'
               ? <Typography>Se resuelve desde la ficha del TAG (Activar)</Typography>
-              : <Button id="aprobar-solicitud" variant="contained" disabled={ocupado} onClick={alAprobar} sx={{ gap: 2 }}>{textoAprobar} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>}
+              : <Button id="aprobar-solicitud" variant="contained" disabled={ocupado} onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault() }} onClick={(e) => alAprobar(e.timeStamp)} sx={{ gap: 2 }}>{textoAprobar} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>}
             <Button variant="outlined" color="error" disabled={ocupado} onClick={() => document.getElementById('rechazo-motivo')?.focus()} sx={{ gap: 2 }}>Rechazar <Tecla>R</Tecla></Button>
           </Box>
           <Campo etiqueta="Rechazar siempre pide motivo" id="rechazo-motivo" multiline minRows={2} placeholder="Por qué se rechaza" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-          <Button variant="outlined" disabled={!motivo.trim() || ocupado} onClick={() => rechazar.mutate()} sx={{ mt: 2 }}>Confirmar rechazo</Button>
+          <Button variant="outlined" disabled={!motivo.trim() || ocupado} onClick={(e) => { if (!esMismoImpulso(e.timeStamp)) rechazar.mutate() }} sx={{ mt: 2 }}>Confirmar rechazo</Button>
         </>
       )}
       {error && <Typography role="alert" color="error" sx={{ mt: 2 }}>{error}</Typography>}

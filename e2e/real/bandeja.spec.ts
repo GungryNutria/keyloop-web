@@ -20,6 +20,8 @@ async function pedirAnulacion(page: Page, folio: number, motivo: string) {
 
 test.describe('T-26: bandeja, anulación y activación de reposición (API real)', () => {
   test('AC-UX-37/38/19: solicitar la anulación, rechazarla con motivo, pedirla de nuevo y aprobarla', async ({ page }) => {
+    // Cinco sesiones y varias pasadas de axe: en paralelo ronda los 30 s.
+    test.setTimeout(60_000)
     await entrarComo(page, 'caja.norte')
     const { nombre, tag, folio } = await altaCobrada(page)
     await abrirFicha(page, nombre)
@@ -67,7 +69,7 @@ test.describe('T-26: bandeja, anulación y activación de reposición (API real)
     await buscador(page).fill(nombre)
     await expect(page.getByRole('listbox', { name: 'Resultados' }).getByRole('option').first()).toBeVisible()
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('table', { name: 'Últimos tickets' })).toContainText('ANULADO')
+    await expect(page.getByRole('list', { name: 'Últimos tickets' })).toContainText('ANULADO')
     await page.getByRole('button', { name: `Ver ticket ${folio}` }).click()
     const nota = page.getByRole('note').filter({ hasText: 'ANULADO' })
     await expect(nota).toContainText('Solicitó caja.norte')
@@ -111,7 +113,7 @@ test.describe('T-26: bandeja, anulación y activación de reposición (API real)
     await expect(page.getByRole('option', { name: new RegExp(`Anulación del ticket ${folio}`) })).toHaveCount(0)
     await abrirFicha(page, nombre)
     await expect(page.getByRole('table', { name: 'TAGs del titular' }).getByRole('row', { name: new RegExp(tag) })).not.toContainText('CANCELADO')
-    await page.getByRole('button', { name: /^TAGs dados de baja/ }).click()
+    await page.getByRole('button', { name: /^Dados de baja/ }).click()
     await expect(page.getByText(nuevo).last()).toBeVisible()
   })
 
