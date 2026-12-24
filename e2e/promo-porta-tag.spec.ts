@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { elegirMetodo } from './metodo'
 
 // Spec 033 (T-2, AC-15 a AC-23): promo «Porta TAG gratis» en Configuración y en la caja, con la API simulada (contrato keyloop-api
 // PR #127, 674b13d). Datos ficticios; precios: mes $90, TAG $200, porta TAG $30. Solo local (el e2e no corre en Actions).
@@ -117,6 +118,7 @@ for (const ancho of [1366, 360] as const) {
       await importesEnteros(page)
       await captura(page, '05-talon-gratis-y-suelto')
 
+      await elegirMetodo(page)
       await confirmar(page).click()
       await expect(page).toHaveURL(/\/ticket\/t1/)
       expect((api.tickets[0] as { extras: unknown }).extras).toEqual({ nuevoTag: 1, portaTagNuevo: 1, portaTag: 1 })
@@ -165,6 +167,7 @@ test('AC-19: configuración vieja que dice vigente; la vista previa la corrige y
   await expect(casilla(page, 1)).not.toBeChecked()
   await expect(talon(page)).not.toContainText('Porta tag')
   await calculado(page)
+  await elegirMetodo(page)
   await confirmar(page).click()
   await expect(page).toHaveURL(/\/ticket\/t1/)
   expect((api.tickets[0] as { extras: unknown }).extras).toEqual({ nuevoTag: 1 })
@@ -176,6 +179,7 @@ test('AC-20: la promo se apaga antes de confirmar: 409, se recalcula y no se con
   await expect(talon(page)).toContainText('Porta tag (promo)$0.00')
   await calculado(page)
   api.promoPorta = { activa: false, inicio: null, fin: null }
+  await elegirMetodo(page)
   await confirmar(page).click()
   await expect(talon(page).getByRole('alert')).toContainText('El total cambió.')
   await expect(casilla(page, 1)).not.toBeChecked()

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { elegirMetodo } from './metodo'
 
 // SPEC 004, T-6 (AC-8, R-5): "Agregar TAG" elige por TAG Sin vehículo, uno del titular o un vehículo nuevo.
 // El vehículo nuevo viaja en el borrador del ticket (`alta.vehiculos` + `tags[i].vehiculoIndice`); cancelar no crea nada.
@@ -62,6 +63,7 @@ test('AC-8: POST /tickets lleva alta.vehiculos=[{marcaModelo}] y tags[0].vehicul
   await page.getByRole('button', { name: /^Cobrar/ }).click()
   await expect(page).toHaveURL(/\/titular\/maria\/cobrar$/)
   expect(api.tickets).toHaveLength(0)
+  await elegirMetodo(page)
   await confirmar(page).click()
   await expect(page).toHaveURL(/\/ticket\/t1/)
   const cuerpo = api.tickets[0] as { titularId: string; alta: { vehiculos: unknown[]; tags: unknown[] } }
@@ -79,6 +81,7 @@ test('AC-8: con placas solas también vale; Sin vehículo no manda vehículos', 
   await grupo(page, 2).getByLabel('Número de TAG 2 (8 dígitos)').fill('10000889')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/titular\/maria\/cobrar$/)
+  await elegirMetodo(page)
   await confirmar(page).click()
   await expect(page).toHaveURL(/\/ticket\/t1/)
   const cuerpo = api.tickets[0] as { alta: { vehiculos: unknown[]; tags: unknown[] } }

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { entrarComo, sinViolacionesGraves } from './f1'
+import { elegirMetodo } from '../metodo'
 
 // T-24 contra la API real con F1: búsqueda, ficha, cobro y confirmación. Cada corrida cobra de verdad
 // (avanza el pagado hasta de María Ejemplo), así que las pruebas no dependen de importes exactos.
@@ -57,7 +58,7 @@ test.describe('T-24: búsqueda, ficha, cobro y confirmación (API real)', () => 
     await sinViolacionesGraves(page)
   })
 
-  test('RNF-4/AC-32: cobro típico en 4 interacciones (abrir, cobrar, confirmar, siguiente)', async ({ page }) => {
+  test('RNF-4/AC-32: cobro típico en 5 interacciones (abrir, cobrar, método, confirmar, siguiente)', async ({ page }) => {
     await entrarComo(page, 'caja.norte')
     await buscador(page).fill('ejemplo') // escribir no cuenta como interacción de cobro
     await expect(page.getByRole('option').first()).toBeVisible()
@@ -66,14 +67,15 @@ test.describe('T-24: búsqueda, ficha, cobro y confirmación (API real)', () => 
     await page.keyboard.press('F2') // 2: cobrar
     await expect(page.getByRole('heading', { name: 'Cobro', level: 1 })).toBeVisible()
     await expect.poll(() => totalDe(page)).toBeGreaterThan(0)
+    await page.keyboard.press('Alt+KeyM') // 3: método (spec 034: no viene elegido)
     // Espera a que termine la transición de color del botón antes de medir contraste.
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toHaveCSS('background-color', 'rgb(56, 88, 144)')
     await sinViolacionesGraves(page)
-    await page.keyboard.press('Enter') // 3: confirmar
+    await page.keyboard.press('Enter') // 4: confirmar
     await expect(page.getByRole('heading', { name: /^Folio \d+/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Siguiente/ })).toBeFocused() // AC-UX-23
     await expect(page.getByRole('button', { name: /^Reimprimir/ })).toBeVisible()
-    await page.keyboard.press('Enter') // 4: siguiente
+    await page.keyboard.press('Enter') // 5: siguiente
     await expect(page).toHaveURL('/')
     await expect(buscador(page)).toBeFocused()
   })
@@ -122,6 +124,7 @@ test.describe('T-24: búsqueda, ficha, cobro y confirmación (API real)', () => 
       if (cortar) return ruta.abort('connectionfailed')
       return ruta.continue()
     })
+    await elegirMetodo(page)
     await page.getByRole('button', { name: 'Confirmar' }).click()
     await expect(page.getByRole('alert')).toContainText('No se registró el ticket')
     await expect(page.getByRole('heading', { name: 'Cobro', level: 1 })).toBeVisible()

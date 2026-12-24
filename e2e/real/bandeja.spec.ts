@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { abrirFicha, altaCobrada, buscador, cambiarA, entrarComo, numeroTag, sinViolacionesGraves } from './f1'
+import { elegirMetodo } from '../metodo'
 
 // T-26 contra la API real con F1: solicitar la anulación de un ticket, la bandeja del supervisor
 // (aprobar, rechazar con motivo), la anulación de una reposición y "Ver ticket" desde la ficha.
@@ -82,6 +83,7 @@ test.describe('T-26: bandeja, anulación y activación de reposición (API real)
     const nuevo = numeroTag('6')
     await page.getByRole('button', { name: `Reponer el TAG ${tag}` }).click()
     await page.getByLabel(new RegExp(`Número del TAG nuevo que repone al ${tag}`)).fill(nuevo)
+    await elegirMetodo(page)
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await page.getByRole('button', { name: /^Confirmar/ }).click()
     const que = page.getByRole('region', { name: 'Qué pasó con cada TAG' })

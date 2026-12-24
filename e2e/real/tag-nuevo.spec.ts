@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { abrirFicha, altaCobrada, cambiarA, entrarComo, numeroTag } from './f1'
+import { elegirMetodo } from '../metodo'
 
 // T-23 contra la API real con F1: TAG nuevo con número en el cobro de un titular existente (AC-21, AC-22, AC-27).
 
@@ -24,6 +25,7 @@ test.describe('T-23: TAG nuevo (API real)', () => {
     await campo.press('Enter')
     await expect(page.getByRole('alert').filter({ hasText: 'Escriba el número del TAG nuevo' })).toBeVisible()
     await campo.fill('1234567')
+    await elegirMetodo(page)
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await campo.press('Enter')
     await expect(page.getByRole('alert').filter({ hasText: 'Faltan dígitos' })).toBeVisible()

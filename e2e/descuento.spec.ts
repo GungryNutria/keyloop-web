@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { elegirMetodo } from './metodo'
 
 // Spec 006 (AC-4, AC-5): descuento libre en el cobro, aviso en la confirmación, solicitud en la bandeja y sin la pestaña
 // Descuentos. API simulada: María Ejemplo debe 10000001 ($90.00, 1 mes) y 10000002 ($270.00, 3 meses); total $360.00.
@@ -72,6 +73,7 @@ test.describe('Spec 006: descuento libre en el cobro', () => {
     await expect(grupoDescuento(page).getByRole('button', { name: /^Editar descuento/ })).toBeVisible()
     await captura(page, '05-cobro-con-descuento')
 
+    await elegirMetodo(page)
     await talon(page).getByRole('button', { name: 'Confirmar' }).click()
     await expect(page).toHaveURL(/\/ticket\/t1$/)
     expect((api.tickets[0] as { descuento: unknown }).descuento).toEqual({

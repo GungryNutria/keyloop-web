@@ -310,6 +310,8 @@ export class ApiFalsa {
   /** Spec 033 (keyloop-api PR #127, 674b13d): «Porta TAG gratis». Nace apagada (R5); `regaladosMes` es el conteo de su tarjeta. */
   promoPorta: { activa: boolean; inicio: string | null; fin: string | null } = { activa: false, inicio: null, fin: null }
   regaladosMes = 0
+  /** Métodos de la caja de la privada (GET /configuracion). */
+  metodosPago: { activos: string[]; porOmision: string } = { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' }
   /** Si es true, POST /tickets compara `totalEsperadoCentavos` y responde 409 TOTAL_CAMBIO, como la API. */
   revisaTotal = false
   /** Cuerpos recibidos por PUT /promos/porta_tag_gratis, en orden. */
@@ -747,7 +749,7 @@ export class ApiFalsa {
   private configuracion() {
     return {
       privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', ...this.cobranza, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: this.ticketConfig.textoPublicitario, telefonoEmergencia: this.ticketConfig.telefonoEmergencia,
-      categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' },
+      categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: this.metodosPago,
       logo: { origen: 'ninguno' }, zonaHoraria: 'America/Monterrey', hoy: this.hoyPrivada, periodoEnCurso: periodoDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo),
       diasParaPagar: this.cobranza.diasParaPagar ?? 0, corteDelPeriodo: corteDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo, this.cobranza.diasParaPagar ?? 0),
       modalidadCobro: this.modalidad, ...this.recordatorios, recordatoriosDisponibles: this.recordatoriosDisponibles,
