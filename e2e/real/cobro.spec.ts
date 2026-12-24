@@ -126,7 +126,7 @@ test.describe('T-24: búsqueda, ficha, cobro y confirmación (API real)', () => 
     })
     await elegirMetodo(page)
     await page.getByRole('button', { name: 'Confirmar' }).click()
-    await expect(page.getByRole('alert')).toContainText('No se registró el ticket')
+    await expect(page.getByRole('alert')).toContainText('No sabemos si el ticket se guardó. Toca Reintentar: si ya se hizo, se abre ese mismo y no se cobra dos veces.')
     await expect(page.getByRole('heading', { name: 'Cobro', level: 1 })).toBeVisible()
     cortar = false
     await page.getByRole('button', { name: 'Reintentar' }).click()

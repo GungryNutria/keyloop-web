@@ -7,6 +7,7 @@ import { elegirMetodo } from './metodo'
 // confirmar el ticket. API simulada y datos ficticios; hoy es 24 dic 2026. Con CAPTURAS_036=<carpeta> guarda cada pantalla a 1366 y 360 px.
 
 const MOTIVO = 'Regresó a la privada'
+const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se hizo, se abre ese mismo y no se cobra dos veces.'
 const ANCHOS = [1366, 360] as const
 type Caso = 'tag' | 'adeudo' | 'casa' | 'escolar'
 
@@ -537,12 +538,63 @@ test.describe('reglas', () => {
     await elegirMetodo(page)
     api.pierdeTicket = true
     await confirmar(page).click()
-    await expect(page.getByRole('alert')).toContainText('No se registró el ticket.')
+    await expect(page.getByRole('alert')).toContainText(SIN_SABER)
     api.pierdeTicket = false
     await page.getByRole('button', { name: /^Reintentar/ }).click()
     await expect(page).toHaveURL(/\/ticket\/t1$/)
     expect(api.tickets).toHaveLength(1)
     await expect(page.getByText('Reactivado')).toBeVisible()
+  })
+
+  for (const ancho of ANCHOS) {
+    test(`a ${ancho} px, con un cobro del que no se supo, cambiar algo no dice «ya se había reactivado»: solo queda Reintentar`, async ({ page }) => {
+      const api = await escena(page, 'tag', { ancho })
+      await reanudar(page, 'tag')
+      await elegirMetodo(page)
+      // El ticket sí se guardó y reactivó el TAG, pero la respuesta no llegó.
+      api.pierdeTicket = true
+      await confirmar(page).click()
+      await expect(page.getByRole('alert')).toContainText(SIN_SABER)
+      await expect(page.getByRole('button', { name: /^Reintentar/ })).toHaveCount(1)
+      api.pierdeTicket = false
+      // La vista previa de los 2 meses contesta YA_REANUDADO por ese mismo cobro.
+      const rechazo = page.waitForResponse((r) => r.url().endsWith('/cobro/vista-previa') && r.status() === 409)
+      await tarjeta(page).getByRole('button', { name: 'Un mes más para 10000001' }).click()
+      expect(((await (await rechazo).json()) as { codigo: string }).codigo).toBe('YA_REANUDADO')
+      await expect(page.getByRole('alert')).toHaveCount(1)
+      await expect(page.getByRole('alert')).toContainText(SIN_SABER)
+      await expect(page.getByText('ya se había reactivado')).toHaveCount(0)
+      await expect(actualizar(page)).toHaveCount(0)
+      await expect(confirmar(page)).toBeDisabled()
+      await revisar(page, '15b-aviso-envio-dudoso')
+      await page.getByRole('button', { name: 'Reintentar' }).click()
+      await expect(page).toHaveURL(/\/ticket\/t1$/)
+      await expect(page.getByText('Reactivado')).toBeVisible()
+      expect(api.tickets).toHaveLength(1)
+    })
+  }
+
+  test('si el envío del que no se supo no se guardó y otra caja lo reactivó, Reintentar lo dice y pide actualizar', async ({ page }) => {
+    const api = await escena(page, 'tag')
+    await reanudar(page, 'tag')
+    await elegirMetodo(page)
+    api.redCaida = true
+    await confirmar(page).click()
+    await expect(page.getByRole('alert')).toContainText(SIN_SABER)
+    api.redCaida = false
+    Object.assign(primerTag(api), { suspendido: null, pagadoHasta: '2026-12', estadoCobranza: 'OK' })
+    api.deudaDePropuesta = [{ tagId: 'tm1', estado: 'OK', desde: '2027-01', meses: 1 }]
+    await page.getByRole('button', { name: /^Reintentar/ }).click()
+    await expect(page.getByRole('alert')).toContainText('El TAG 10000001 ya se había reactivado. Este cobro no se hizo.')
+    await expect(actualizar(page)).toBeFocused()
+    await actualizar(page).click()
+    // Confirmar no quedó muerto: el candado se soltó y el cobro de ahora sí sale.
+    await expect(tarjeta(page)).toContainText('ene 2027')
+    await elegirMetodo(page)
+    await expect(confirmar(page)).toBeEnabled()
+    await confirmar(page).click()
+    await expect(page).toHaveURL(/\/ticket\/t1$/)
+    expect(api.tickets).toHaveLength(1)
   })
 
   for (const [como, disparar] of [
@@ -553,8 +605,6 @@ test.describe('reglas', () => {
     })],
   ] as const) {
     test(`${como} en Confirmar: un solo envío y un solo ticket`, async ({ page }) => {
-      // Defecto conocido de `Cobro.tsx`: hoy manda dos. Lo corrige el candado de `fix/cobro-desde`; al integrarlo, quitar esta línea.
-      test.fail()
       const api = await escena(page, 'tag')
       await reanudar(page, 'tag')
       await elegirMetodo(page)

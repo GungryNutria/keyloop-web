@@ -22,6 +22,7 @@ import { avisoDeResolucion, CAMBIO_DEL_SUGERIDO, cuerpoDeAprobar, erroresDeDecis
 import { HistorialDeSolicitudes, MarcaAutomatica } from './HistorialDeSolicitudes'
 import { ReembolsoAprobado } from './ReembolsoAprobado'
 import { AlAprobar, claveDelSugerido, DatosDeSuspension, enfocarErrorDeReembolso, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
+import { crearCandado } from '../../lib/candado'
 import { useCambioSinElegir } from './cambioSinElegir'
 import { hace, refrescarTrasAplicar, regresosAparte, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
 
@@ -224,6 +225,8 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onIntento, onAnuncio, onRes
   const [decision, setDecision] = useDecisionReembolso(sugerido)
   const [intento, setIntento] = useState(false)
   const montos = montosDeDecision(decision, sugerido)
+  // Dos clics antes del repintado mandaban dos veces, y el segundo decía que la había resuelto otra persona.
+  const [candado] = useState(crearCandado)
   const resolver = {
     onMutate: onIntento,
     onSuccess: () => {
@@ -232,6 +235,7 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onIntento, onAnuncio, onRes
     },
     // 409 SOLICITUD_RESUELTA: sale de la lista y se relee ya, sin esperar los 30 s; el mensaje dice de cuál se trata.
     onError: (e: Error) => {
+      candado.soltar()
       if (!(e instanceof ErrorDeApi) || e.error.codigo !== 'SOLICITUD_RESUELTA') return
       refrescarTrasAplicar(clientes)
       onYaResuelta(s.id, `${titulo(s, ticket?.totalCentavos)}: ${mensajeDe(e)}`)
@@ -274,7 +278,7 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onIntento, onAnuncio, onRes
       const e = erroresDeDecision(decision, sugerido)
       if (hayErrores(e)) { enfocarErrorDeReembolso(e); return }
     }
-    aprobar.mutate()
+    if (candado.tomar()) aprobar.mutate()
   }
   const textoAprobar = s.tipo !== 'suspension' ? 'Aprobar' : textoDeAprobar(montos.total)
   const error = mensajeDe(aprobar.error) ?? mensajeDe(rechazar.error)
@@ -331,7 +335,7 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onIntento, onAnuncio, onRes
             <Button variant="outlined" color="error" disabled={ocupado} onClick={() => document.getElementById('rechazo-motivo')?.focus()} sx={{ gap: 2 }}>Rechazar <Tecla>R</Tecla></Button>
           </Box>
           <Campo etiqueta="Rechazar siempre pide motivo" id="rechazo-motivo" multiline minRows={2} placeholder="Por qué se rechaza" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-          <Button variant="outlined" disabled={!motivo.trim() || ocupado} onClick={(e) => { if (!esMismoImpulso(e.timeStamp)) rechazar.mutate() }} sx={{ mt: 2 }}>Confirmar rechazo</Button>
+          <Button variant="outlined" disabled={!motivo.trim() || ocupado} onClick={(e) => { if (!esMismoImpulso(e.timeStamp) && candado.tomar()) rechazar.mutate() }} sx={{ mt: 2 }}>Confirmar rechazo</Button>
         </>
       )}
       {error && <Typography role="alert" color="error" sx={{ mt: 2 }}>{error}</Typography>}
