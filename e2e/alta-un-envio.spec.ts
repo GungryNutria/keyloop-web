@@ -3,6 +3,8 @@ import { ApiFalsa, CONTRASENA } from './api-falsa'
 
 // Guardar un alta sin cobro: `POST /titulares` no lleva llave, así que cada envío de más es otro titular. Se cuentan los envíos.
 
+const SIN_SABER = 'No sabemos si se guardó. Busca al titular antes de guardar otra vez.'
+
 async function hastaGuardar(page: Page) {
   const api = new ApiFalsa()
   await api.instalar(page)
@@ -39,7 +41,7 @@ test('sin red falla en el momento, no sale solo al volver la conexión, y Guarda
   api.sinRed = /POST .*\/titulares$/
   await page.context().setOffline(true)
   await guardar.click()
-  await expect(page.getByRole('alert')).toContainText('No se pudo conectar con el servidor.')
+  await expect(page.getByRole('alert')).toHaveText(SIN_SABER)
   api.sinRed = null
   await page.context().setOffline(false)
   await page.waitForTimeout(700)
@@ -49,5 +51,27 @@ test('sin red falla en el momento, no sale solo al volver la conexión, y Guarda
   await expect(page).toHaveURL(/\/titular\/nuevo-/)
   await page.waitForTimeout(500)
   expect(envios).toHaveLength(2)
+  expect(api.altas).toHaveLength(1)
+})
+
+for (const [caso, estado, codigo, mensaje, esperado] of [
+  ['un 503 del servidor', 503, null, '', SIN_SABER],
+  ['un 500 de la API', 500, 'ERROR_INTERNO', 'Ocurrió un error inesperado.', SIN_SABER],
+  ['un rechazo de la API', 409, 'TAG_DUPLICADO', 'El TAG 10000001 ya existe.', 'El TAG 10000001 ya existe.'],
+] as const) {
+  test(`con ${caso}, el alta dice lo que se sabe`, async ({ page }) => {
+    const { envios, guardar } = await hastaGuardar(page)
+    await page.route('**/api/v1/titulares', (r) => (r.request().method() === 'POST' ? r.fulfill(codigo ? { status: estado, json: { codigo, mensaje } } : { status: estado, body: 'x' }) : r.fallback()))
+    await guardar.click()
+    await expect(page.getByRole('alert').first()).toHaveText(esperado)
+    expect(envios).toHaveLength(1)
+  })
+}
+
+test('si se guardó pero la respuesta no llegó, manda a buscar al titular', async ({ page }) => {
+  const { api, guardar } = await hastaGuardar(page)
+  api.pierdeRespuesta = /POST .*\/titulares$/
+  await guardar.click()
+  await expect(page.getByRole('alert')).toHaveText(SIN_SABER)
   expect(api.altas).toHaveLength(1)
 })
