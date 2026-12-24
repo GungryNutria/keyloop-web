@@ -265,7 +265,8 @@ const vehiculoDeTag = (v: { descripcion: string | null; placas: string | null } 
 interface Envio { borrador: Borrador; total: number; clave: string }
 
 /** El primer mes por cobrar ya no es el que se ve: otra caja lo cobró, o se anuló un ticket y quedó un hueco. */
-const yaNoCoincide = (e: unknown): e is ErrorDeApi => e instanceof ErrorDeApi && (e.error.codigo === 'MES_YA_PAGADO' || e.error.codigo === 'ESQUEMA_INVALIDO')
+const NO_COINCIDE = new Set(['MES_YA_PAGADO', 'MESES_CAMBIARON', 'ESQUEMA_INVALIDO'])
+const yaNoCoincide = (e: unknown): e is ErrorDeApi => e instanceof ErrorDeApi && NO_COINCIDE.has(e.error.codigo)
 const OTRA_CAJA = 'Otra caja ya cobró esos meses. Revisa lo que queda por cobrar antes de confirmar.'
 
 const CAMBIO_DE_CASA = new Set(['MODALIDAD_CAMBIO', 'TAG_CUBIERTO_POR_CASA', 'CUOTA_CASA_NO_APLICA'])
@@ -403,9 +404,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         return [...vencidas, {
           ...tag,
           esquema: f.esquema,
-          // El primer mes que ve la cajera: si otra caja ya lo cobró, la API lo rechaza (409 MES_YA_PAGADO) en vez de cobrar los que siguen.
-          // Un TAG nuevo no lo lleva: nadie más pudo pagarlo, y su mes lo pone la API. La anualidad en la caja no lo acepta (lo ignora).
-          ...(f.esquema === 'mensual' ? { ...(f.tagId && f.desdeMes ? { desde: f.desdeMes } : {}), meses: f.meses } : {}),
+          // El primer mes que ve la cajera: si otra caja ya lo cobró, la API lo rechaza (409 MES_YA_PAGADO; con la spec 036, MESES_CAMBIARON)
+          // en vez de cobrar los que siguen. Un TAG nuevo no lo lleva: nadie más pudo pagarlo, y su mes lo pone la API. La API anterior a la
+          // 036 ignora el de la anualidad.
+          ...(f.tagId && f.esquema === 'mensual' && f.desdeMes ? { desde: f.desdeMes } : f.tagId && f.esquema === 'anual' && f.anualidad ? { desde: f.anualidad.desde } : {}),
+          ...(f.esquema === 'mensual' ? { meses: f.meses } : {}),
           ...(f.esquema === 'ciclo' && f.vigenteHasta ? { vigenteHasta: f.vigenteHasta } : {}),
         }]
       }),
@@ -422,8 +425,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
           }
         : {}),
       ...(ajuste ? { ajuste: { montoCentavos: ajuste, ...(motivo.trim() ? { motivo: motivo.trim() } : {}) } } : {}),
-      // Una casa sin pagos en un alta nueva toma el mes de la API: el de la pantalla sale de la configuración, que puede ser vieja.
-      ...(mesesCuota > 0 ? { cuotaCasa: { ...(casa && (casa.pagadoHasta !== null || titularId) ? { desde: casa.desdeMes } : {}), meses: mesesCuota } } : {}),
+      ...(mesesCuota > 0 ? { cuotaCasa: { ...(casa ? { desde: casa.desdeMes } : {}), meses: mesesCuota } } : {}),
     }
   }, [titularId, alta, metodoDeCalculo, filas, nuevoTag, portaTag, portaGratis, portasAlta, reponiendo, ajuste, motivo, mesesCuota, casa])
   const borrador = useMemo<Borrador>(() => (cuerpoDescuento ? { ...sinDescuento, descuento: cuerpoDescuento } : sinDescuento), [sinDescuento, cuerpoDescuento])
@@ -618,6 +620,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
 
   const sinFactura = metodo && `${METODO[metodo] ?? metodo} · sin factura`
   const errorDeRed = errorConfirmar?.estado === 0
+  // El de los meses que cambiaron ya sale arriba (`onPagadoCambio`).
+  const errorVisible = errorConfirmar && NO_COINCIDE.has(errorConfirmar.error.codigo) ? null : errorConfirmar
   return (
     <>
     <Box ref={contenedor} tabIndex={-1} sx={{ outline: 'none', display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 360px', lg: 'minmax(0, 1fr) 420px' }, gap: 4, alignItems: 'start' }}>
@@ -863,7 +867,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         onConfirmar={intentarConfirmar}
         confirmando={confirmar.isPending}
         onCancelar={cancelar}
-        errorConfirmar={errorConfirmar}
+        errorConfirmar={errorVisible}
         compacto={bajoMd}
         numeroNuevoTag={alta ? alta.tags.map((t) => t.numero).join(', ') : nuevos.map((f) => f.numero).join(', ')}
         numerosReposicion={Object.keys(reponiendo).map(numeroDeTag)}
@@ -887,9 +891,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     )}
     {bajoMd && (
       <BarraDeAccion aria-label="Total y confirmar">
-        {errorConfirmar && (
+        {errorVisible && (
           <Typography role="alert" color="error" variant="body2" sx={{ mb: 2 }}>
-            {errorDeRed ? 'No se registró el ticket. Falló la conexión y no se creó folio. Tus TAGs, meses y extras siguen en pantalla.' : errorConfirmar.message}
+            {errorDeRed ? 'No se registró el ticket. Falló la conexión y no se creó folio. Tus TAGs, meses y extras siguen en pantalla.' : errorVisible.message}
           </Typography>
         )}
         {incompleto && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{AYUDA_NUMERO}</Typography>}
@@ -959,10 +963,12 @@ export function Cobro() {
   const porReleer = propuesta.isFetching || propuesta.isRefetchError || (!!unidadAlta && (unidad.isFetching || unidad.isRefetchError))
   const [pagadoCambio, setPagadoCambio] = useState<{ de: string | undefined; texto: string } | null>(null)
   const de = id ?? unidadAlta
+  // El primer mes de una casa sin pagos sale de la configuración: se espera la de ahora, no la guardada (el periodo pudo cambiar).
+  const esperaConfig = !!unidadAlta && !config.isFetchedAfterMount
   const avisado = pagadoCambio !== null && pagadoCambio.de === de
   const onPagadoCambio = useCallback((e: ErrorDeApi) => {
     setPagadoCambio({ de, texto: e.error.codigo === 'MES_YA_PAGADO' ? OTRA_CAJA : e.message })
-    for (const queryKey of [['propuesta'], ['unidad']]) void clientes.invalidateQueries({ queryKey })
+    for (const queryKey of [['propuesta'], ['unidad'], ['configuracion']]) void clientes.invalidateQueries({ queryKey })
   }, [clientes, de])
   const [enDuda, setEnDuda] = useState(false)
   const propuesto = useConservado(propuesta.data, id, enDuda)
@@ -978,7 +984,7 @@ export function Cobro() {
   if (esSinTarifa(tarifa.error)) return <SinPrecios />
   if (alta) {
     const conPropuesta = !!alta.titularId
-    if (config.isPending || (idFicha && ficha.isPending) || (conPropuesta && propuesta.isPending) || esperaCiclo || (unidadAlta && (unidad.isPending || tarifa.isPending))) return <Cargando />
+    if (config.isPending || (idFicha && ficha.isPending) || (conPropuesta && propuesta.isPending) || esperaCiclo || esperaConfig || (unidadAlta && (unidad.isPending || tarifa.isPending))) return <Cargando />
     if (config.isLoadingError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
     if (conPropuesta && propuesta.isLoadingError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
     if (unidadAlta && unidad.isLoadingError) return <ErrorConReintento error={unidad.error} onReintentar={() => void unidad.refetch()} />

@@ -295,6 +295,8 @@ export class ApiFalsa {
   pagadoEnOtraCaja: Record<string, string> = {}
   /** Se llama al guardar un ticket (p. ej., para cambiar la propuesta). */
   alCobrar: () => void = () => undefined
+  /** La API de la spec 036 (T1): POST /tickets exige `desde` (422 DESDE_REQUERIDO) y lo compara con el mes que toca (409 MESES_CAMBIARON). */
+  api036 = false
   /** `Idempotency-Key` ya usadas: la misma llave devuelve el mismo ticket, sin volver a validar. */
   private llavesUsadas = new Set<string>()
   /** Solicitudes pendientes que ve la bandeja. */
@@ -1716,6 +1718,8 @@ export class ApiFalsa {
       if (this.redCaida) return ruta.abort('failed')
       const llave = req.headers()['idempotency-key'] ?? ''
       if (this.llavesUsadas.has(llave)) return this.json(ruta, 201, { ...this.detalleDeTicket('t1', 101), tagsCreados: [], descuento: null, solicitudDescuentoId: null, solicitudDescuentoEstado: null })
+      const error036 = this.api036 ? this.errorDeDesde(req.postDataJSON() as CuerpoCobro) : null
+      if (error036) return this.json(ruta, error036.estado, error036.cuerpo)
       const errorPagado = this.errorDeYaPagado(req.postDataJSON() as CuerpoCobro)
       if (errorPagado) return this.json(ruta, 409, errorPagado)
       const errorVehiculos = this.errorDeVehiculos(req.postDataJSON() as CuerpoCobro)
@@ -1846,6 +1850,22 @@ export class ApiFalsa {
     if (r) return no(r.desde!, { tagId: r.tagId })
     const casa = b.cuotaCasa?.desde
     return casa && this.pagadoCasa && casa <= this.pagadoCasa ? no(casa, { unidadId: 'u101' }) : null
+  }
+
+  /** `exigirDesde` y `verificarMesQueToca` de la spec 036. El mes que toca es el de la propuesta o, si otra caja cobró, el siguiente. */
+  private errorDeDesde(b: CuerpoCobro): { estado: number; cuerpo: object } | null {
+    const conMeses = (b.renglones ?? []).filter((r) => r.esquema !== 'ciclo')
+    const faltan = [...conMeses.flatMap((r, i) => (r.tagId && !r.desde ? [`renglones.${i}.desde`] : [])), ...(b.cuotaCasa && !b.cuotaCasa.desde ? ['cuotaCasa.desde'] : [])]
+    if (faltan.length) return { estado: 422, cuerpo: { codigo: 'DESDE_REQUERIDO', mensaje: 'Recarga la página para cobrar.', campos: faltan.map((campo) => ({ campo, codigo: 'requerido', mensaje: 'Falta el mes desde el que se cobra.' })) } }
+    const cambio = (esperado: string, recibido: string) => (esperado === recibido ? null
+      : { estado: 409, cuerpo: { codigo: 'MESES_CAMBIARON', mensaje: 'Los meses por cobrar cambiaron. Este cobro no se hizo.', detalles: { esperado, recibido } } })
+    for (const r of conMeses.filter((x) => x.tagId)) {
+      const pagado = this.pagadoEnOtraCaja[r.tagId!]
+      const p = this.renglonesDePropuesta().find((x) => x.tagId === r.tagId)
+      const e = cambio(pagado ? deIndice(aIndice(pagado) + 1) : (r.esquema === 'anual' ? p?.anualidad?.desde : p?.desdeMes) ?? r.desde!, r.desde!)
+      if (e) return e
+    }
+    return b.cuotaCasa ? cambio(this.pagadoCasa ? deIndice(aIndice(this.pagadoCasa) + 1) : this.periodo(), b.cuotaCasa.desde!) : null
   }
 
   /** El tipo del titular al que se le cobra: el del alta o el de su ficha. */
