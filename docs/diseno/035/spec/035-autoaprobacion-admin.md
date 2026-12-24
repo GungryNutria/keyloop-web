@@ -59,7 +59,7 @@ El resto del bloque de reembolso (topes, método, retenidos, resumen) conserva l
 | 02, bajo el folio | Descuento de {monto} aprobado. |
 | 04, aviso breve | Ticket {n} anulado. |
 | 04, recuadro | ANULADO · Anuló {nombre} · {fecha y hora} · Motivo: {motivo} |
-| 06, aviso breve | TAG {n} suspendido · reembolso {monto} en efectivo. / … por transferencia. / … en línea. / TAG {n} suspendido sin reembolso. |
+| 06, aviso breve | TAG {n} suspendido · reembolso {monto} en efectivo. / … por transferencia. / … de lo pagado en línea. / TAG {n} suspendido sin reembolso. |
 | 08, aviso breve | Gasto {n} cancelado. |
 | Ajuste, aviso breve | Saldo ajustado: {monto}. (hoy) |
 | Mientras se envía | Anulando… · Suspendiendo… · Cancelando… (botón deshabilitado) |
@@ -111,7 +111,7 @@ Sin conexión no afirma que no pasó nada: la respuesta pudo perderse después d
 - **Anular:** «Anular ticket» abre el formulario y el foco va al motivo. Ahí Enter hace salto de línea. El botón rojo sigue deshabilitado sin motivo, así que dos Enter seguidos no anulan.
 - **Suspender y gasto:** foco inicial en el motivo. Enter dentro de un monto no envía.
 - **Escape** cierra sin hacer nada, salvo mientras se envía.
-- **Foco al terminar:** anular, a «Siguiente» o «Volver»; suspender, al título «TAGs»; gasto, al título de la lista.
+- **Foco al terminar:** anular, al recuadro ANULADO (con foco visible; se anuncia), no a «Siguiente» ni «Volver»: un Enter oprimido o repetido sacaría del ticket; suspender, al título «TAGs»; gasto, al título de la lista.
 - **Foco en error:** se queda en el botón y el recuadro se anuncia con `role="alert"`. Si falta un dato, va al campo.
 - El botón se bloquea al primer envío. No hay atajos nuevos.
 - 44 px o más a 360. Contraste AA revisado con axe en los 38 frames.

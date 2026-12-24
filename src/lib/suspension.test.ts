@@ -269,8 +269,8 @@ describe('spec 035: la suspensión de un administrador', () => {
     const con = (caja: number, metodo: 'efectivo' | 'transferencia' | null, enLinea: number) => avisoDeSuspendido(tag, { caja, metodo, enLinea })
     expect(con(105000, 'efectivo', 0)).toBe('TAG 0005 1147 suspendido · reembolso $1,050.00 en efectivo.')
     expect(con(105000, 'transferencia', 0)).toBe('TAG 0005 1147 suspendido · reembolso $1,050.00 por transferencia.')
-    expect(con(0, null, 30000)).toBe('TAG 0005 1147 suspendido · reembolso $300.00 en línea.')
-    expect(con(5000, 'efectivo', 30000)).toBe('TAG 0005 1147 suspendido · reembolso $50.00 en efectivo y $300.00 en línea.')
+    expect(con(0, null, 30000)).toBe('TAG 0005 1147 suspendido · reembolso $300.00 de lo pagado en línea.')
+    expect(con(5000, 'efectivo', 30000)).toBe('TAG 0005 1147 suspendido · reembolso $50.00 en efectivo y $300.00 de lo pagado en línea.')
     expect(con(0, null, 0)).toBe('TAG 0005 1147 suspendido sin reembolso.')
     expect(avisoDeSuspendido(casa, { caja: 0, metodo: null, enLinea: 0 })).toBe('Casa SM-12 suspendida sin reembolso.')
     // Sin saber qué se reembolsó, no se inventa.

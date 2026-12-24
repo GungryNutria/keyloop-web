@@ -298,7 +298,7 @@ export function avisoDeSuspendido(o: Objetivo, r: ReembolsoHecho | null): string
   if (!r) return `${base}. Consulta el reembolso en el Historial de Solicitudes.`
   const partes = [
     r.caja > 0 ? `${formatoMoneda(r.caja)} ${r.metodo === 'transferencia' ? 'por transferencia' : 'en efectivo'}` : null,
-    r.enLinea > 0 ? `${formatoMoneda(r.enLinea)} en línea` : null,
+    r.enLinea > 0 ? `${formatoMoneda(r.enLinea)} de lo pagado en línea` : null,
   ].filter(Boolean)
   return partes.length > 0 ? `${base} · reembolso ${partes.join(' y ')}.` : `${base} sin reembolso.`
 }

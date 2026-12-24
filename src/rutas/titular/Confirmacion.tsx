@@ -53,7 +53,16 @@ export function Confirmacion() {
   const clientes = useQueryClient()
   // Spec 035: el administrador anula directo (AnularTicket); los demás roles, la solicitud de siempre.
   const esAdmin = useSesion().data?.usuario.rol === 'administrador'
-  const principal = useRef<HTMLButtonElement>(null)
+  // Tras anular, el foco va al recuadro ANULADO y no a «Volver»/«Siguiente»: un Enter oprimido o repetido lo sacaría del ticket. En un
+  // efecto, porque el recuadro aparece al repintar.
+  const anulado = useRef<HTMLDivElement>(null)
+  const enfocarAnulado = useRef(false)
+  const estadoDelTicket = ticket.data?.estado
+  useEffect(() => {
+    if (!enfocarAnulado.current || estadoDelTicket !== 'anulado') return
+    enfocarAnulado.current = false
+    anulado.current?.focus()
+  }, [estadoDelTicket])
   const pendiente = useSolicitudes({ estado: 'pendiente' }).data?.items.find((x) => x.ticketId === id && x.tipo === 'anulacion')
   const [anulando, setAnulando] = useState(false)
   const [motivo, setMotivo] = useState('')
@@ -108,18 +117,21 @@ export function Confirmacion() {
         <Box sx={{ p: 4 }}>
           <Ruta tramos={titular.id && titular.nombre ? [{ etiqueta: 'Caja', a: '/' }, { etiqueta: titular.nombre, a: `/titular/${titular.id}` }, { etiqueta: `Ticket ${t.folio}` }] : [{ etiqueta: 'Caja', a: '/' }, { etiqueta: `Ticket ${t.folio}` }]} />
           {t.estado === 'anulado' && (
-            <Box role="note" sx={{ border: 2, borderColor: 'error.main', borderRadius: 1, p: 2, mb: 2, display: 'inline-block' }}>
-              <Typography variant="h2" component="p" color="error" sx={{ fontSize: 20, fontWeight: 700 }}>ANULADO</Typography>
-              <Typography variant="body2">
-                {t.anuladoPor && t.anuladoPor.id === t.anuladoAutorizoPor?.id ? <>Anuló {t.anuladoPor.nombre}{t.anuladoEn ? ' · ' : ''}</> : (
-                  <>
-                    {t.anuladoPor && <>Solicitó {t.anuladoPor.nombre} · </>}
-                    {t.anuladoAutorizoPor && <>autorizó {t.anuladoAutorizoPor.nombre} · </>}
-                  </>
-                )}
-                {t.anuladoEn ? formatoFechaHora(t.anuladoEn) : ''}
-              </Typography>
-              <Typography variant="body2">Motivo: {t.anuladoMotivo}</Typography>
+            <Box ref={anulado} role="note" tabIndex={-1} aria-labelledby="ticket-anulado" aria-describedby="ticket-anulado-detalle"
+              sx={{ border: 2, borderColor: 'error.main', borderRadius: 1, p: 2, mb: 2, display: 'inline-block', '&:focus': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>
+              <Typography id="ticket-anulado" variant="h2" component="p" color="error" sx={{ fontSize: 20, fontWeight: 700 }}>ANULADO</Typography>
+              <Box id="ticket-anulado-detalle">
+                <Typography variant="body2">
+                  {t.anuladoPor && t.anuladoPor.id === t.anuladoAutorizoPor?.id ? <>Anuló {t.anuladoPor.nombre}{t.anuladoEn ? ' · ' : ''}</> : (
+                    <>
+                      {t.anuladoPor && <>Solicitó {t.anuladoPor.nombre} · </>}
+                      {t.anuladoAutorizoPor && <>autorizó {t.anuladoAutorizoPor.nombre} · </>}
+                    </>
+                  )}
+                  {t.anuladoEn ? formatoFechaHora(t.anuladoEn) : ''}
+                </Typography>
+                <Typography variant="body2">Motivo: {t.anuladoMotivo}</Typography>
+              </Box>
             </Box>
           )}
           {pendiente && (
@@ -226,7 +238,7 @@ export function Confirmacion() {
         {/* Foco inicial en "Siguiente" (FX-8 paso 8, AC-UX-23): Enter y listo. */}
         {!bajoMd && (
           <>
-            <Button ref={principal} variant="contained" autoFocus {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ gap: 2, height: 40 }}>
+            <Button variant="contained" autoFocus {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ gap: 2, height: 40 }}>
               {nuevo ? 'Siguiente' : 'Volver'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
             </Button>
             <Button variant="outlined" onClick={imprimir} sx={{ gap: 2 }}>
@@ -236,7 +248,7 @@ export function Confirmacion() {
           </>
         )}
         {esAdmin && t.estado === 'vigente' && !pendiente && (
-          <AnularTicket key={t.id} t={t} onAnulado={() => principal.current?.focus()}>{enLinea && <AvisoAnulacionEnLinea />}</AnularTicket>
+          <AnularTicket key={t.id} t={t} onAnulado={() => { enfocarAnulado.current = true }}>{enLinea && <AvisoAnulacionEnLinea />}</AnularTicket>
         )}
         {!esAdmin && t.estado === 'vigente' && !pendiente && !anulando && (
           <Button variant="outlined" onClick={() => setAnulando(true)}>Solicitar anulación</Button>
@@ -293,7 +305,7 @@ export function Confirmacion() {
       <BarraDeAccion aria-label="Acciones del ticket">
         <Box sx={{ display: 'grid', gap: 2 }}>
           {/* Foco inicial en "Siguiente" (FX-8 paso 8, AC-UX-23). */}
-          <Button ref={principal} variant="contained" autoFocus fullWidth {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ minHeight: 48 }}>{nuevo ? 'Siguiente' : 'Volver'}</Button>
+          <Button variant="contained" autoFocus fullWidth {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ minHeight: 48 }}>{nuevo ? 'Siguiente' : 'Volver'}</Button>
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
             <Button variant="outlined" onClick={imprimir}>Imprimir</Button>
             <Button variant="outlined" onClick={descargarPdf}>Descargar PDF</Button>

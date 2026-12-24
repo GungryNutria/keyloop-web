@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import type { components } from '../src/api/tipos'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { elegirMetodo } from './metodo'
 
 // Spec 035 (docs/diseno/035): lo que pide un administrador queda aprobado al hacerlo, sin diálogos ni pasos nuevos, y el Historial de
 // Solicitudes. API simulada y datos ficticios. Con CAPTURAS_035=<carpeta> guarda cada pantalla a 1366 y 360, con el número de su frame.
@@ -116,6 +117,7 @@ for (const [ancho, alto] of MEDIDAS) {
       await d.getByRole('button', { name: 'Aplicar descuento' }).click()
       await expect(page.getByRole('region', { name: 'Vista previa del cobro' })).toContainText('Se aprueba al cobrar.')
       await expect(page.getByText(/revisión/)).toHaveCount(0)
+      await elegirMetodo(page)
       await page.getByRole('button', { name: 'Confirmar' }).click()
       await expect(page).toHaveURL(/\/ticket\/t1$/)
       await expect(page.getByText('Descuento de $50.00 aprobado.')).toBeVisible()
@@ -154,13 +156,18 @@ for (const [ancho, alto] of MEDIDAS) {
       await revisar(page, '10-error-anular')
 
       api.falloDeAnular = null
-      await page.keyboard.press('Enter')
+      // Con éxito, un Enter oprimido o repetido se queda en el ticket: el foco va al recuadro, no a «Volver».
+      await enterSostenido(page)
       await expect(page.getByText('Ticket 100 anulado.')).toBeVisible()
+      await enterSostenido(page)
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(/\/ticket\/t0$/)
       const ticket = page.getByRole('region', { name: 'Ticket 100' })
       await expect(ticket.getByRole('note')).toContainText(/ANULADO\s*Anuló admin\.demo · .*Motivo: Se cobró al titular equivocado/)
       await expect(ticket).not.toContainText('Pagado hasta')
       await expect(page.getByRole('button', { name: 'Anular ticket' })).toHaveCount(0)
-      await expect(page.getByRole('button', { name: /^Volver/ })).toBeFocused()
+      await expect(ticket.getByRole('note', { name: 'ANULADO' })).toBeFocused()
       expect(api.anulaciones).toHaveLength(2)
       await revisar(page, '04-anulado')
     })
@@ -193,12 +200,18 @@ for (const [ancho, alto] of MEDIDAS) {
       await revisar(page, '11-error-dia-cerrado')
 
       api.cierres.pop()
-      await enviar.click()
+      await enviar.focus()
+      await enterSostenido(page)
       await expect(page.getByText('TAG 10000001 suspendido · reembolso $1,050.00 en efectivo.')).toBeVisible()
       await expect(d).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'Reanudar el TAG 10000001' })).toBeVisible()
       await expect(page.getByRole('heading', { name: /^TAGs \(/ })).toBeFocused()
       expect(api.solicitudesSuspension.at(-1)).toEqual({ id: 'tm1', cuerpo: { motivo: 'Vendió el coche', reembolso: { montoCentavos: 105000, metodo: 'efectivo', sugeridoCentavos: 105000, enLineaCentavos: 0 } } })
+      // El título recibe el foco: repetir Enter no abre ni manda nada.
+      await enterSostenido(page)
+      await expect(page).toHaveURL(/\/titular\/maria$/)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      expect(api.solicitudesSuspension).toHaveLength(2)
       expect(api.reembolsos).toHaveLength(1)
       await revisar(page, '06-suspendido')
     })
@@ -239,9 +252,13 @@ for (const [ancho, alto] of MEDIDAS) {
       await expect(d.getByRole('button', { name: 'Reintentar' })).toBeFocused()
       await revisar(page, '12-error-conexion')
       api.sinRed = null
-      await page.keyboard.press('Enter')
+      await enterSostenido(page)
       await expect(page.getByText('Gasto 84 cancelado.')).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Gastos del día (2)' })).toBeFocused()
+      await enterSostenido(page)
+      await expect(page).toHaveURL(/\/corte$/)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      expect(api.cancelacionesGasto).toHaveLength(1)
       await expect(page.getByRole('button', { name: 'Cancelar el gasto 84' })).toHaveCount(0)
       await revisar(page, '08-gasto-cancelado')
     })
@@ -287,6 +304,7 @@ for (const [ancho, alto] of MEDIDAS) {
       await page.getByRole('option', { name: 'Rechazadas' }).click()
       await expect(page.getByRole('checkbox', { name: 'Solo aprobadas automáticamente' })).not.toBeChecked()
       await expect(page.getByText('Ninguna solicitud coincide con estos filtros.')).toBeVisible()
+      await expect(page.getByRole('listbox')).toHaveCount(0) // el menú del filtro termina de cerrarse antes de medir contraste
       await revisar(page, '19-historial-vacio')
       await page.getByRole('button', { name: 'Quitar filtros' }).click()
       await expect(page).toHaveURL(/\?vista=historial$/)

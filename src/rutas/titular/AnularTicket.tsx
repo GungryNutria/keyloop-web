@@ -48,7 +48,7 @@ function Efecto({ t }: { t: TicketDetalle }) {
 
 /**
  * Spec 035 (frames 03, 04, 10 y 12): el administrador anula al confirmar, con el formulario de hoy. Que quedó anulado lo dice el `estado` de
- * la respuesta o el ticket releído; sin una de las dos no se afirma. `children` va entre el botón y el formulario, como hoy.
+ * la respuesta o el ticket releído; sin una de las dos no se afirma. `onAnulado` pide el foco para el recuadro ANULADO. `children` va entre el botón y el formulario, como hoy.
  */
 export function AnularTicket({ t, onAnulado, children }: { t: TicketDetalle; onAnulado: () => void; children?: ReactNode }) {
   const clientes = useQueryClient()

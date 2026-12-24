@@ -131,7 +131,7 @@ export function detalleDelResultado(s: Solicitud): string | null {
   if (s.tipo !== 'suspension') return null
   const formas = [
     s.reembolso && s.reembolso.montoCentavos > 0 ? (s.reembolso.metodo === 'efectivo' ? 'en efectivo' : 'por transferencia') : null,
-    s.devolucionesEnLinea.length > 0 ? 'en línea' : null,
+    s.devolucionesEnLinea.length > 0 ? 'de lo pagado en línea' : null,
   ].filter(Boolean)
   return formas.length > 0 ? `Reembolso ${formas.join(' y ')}` : 'Sin reembolso'
 }
