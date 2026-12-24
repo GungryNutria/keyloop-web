@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 import { MISMO_IMPULSO_MS } from '../../lib/impulso'
 
 /** La hora con el reloj de los eventos: se compara con `event.timeStamp`. */
@@ -25,7 +25,6 @@ export function useCambioSinElegir({ id, version, elegida, destino, lista }: {
   const cambio = useRef(-Infinity)
   const abierta = useRef(-Infinity)
   const cuadro = useRef(0)
-  useEffect(() => () => cancelAnimationFrame(cuadro.current), [])
   useLayoutEffect(() => {
     // `Infinity`: todavía no se pinta, así que ninguna pulsación es para eso. El segundo cuadro empieza cuando el primero ya se pintó.
     const esperarPintado = (marca: RefObject<number>) => {
