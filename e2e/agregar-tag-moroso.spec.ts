@@ -50,7 +50,7 @@ test.describe('Agregar TAG a un titular con pagos vencidos', () => {
       // 1 + 3 + 1 meses de $90.00 y el TAG de $200.00: el total es el de la vista previa.
       await conMetodo(page, '$650.00')
       await expect(page.getByRole('alert')).toHaveCount(0)
-      expect(renglones(api)).toEqual([{ tagId: 'tm1', esquema: 'mensual', meses: 1 }, { tagId: 'tm2', esquema: 'mensual', meses: 3 }, NUEVO_1_MES])
+      expect(renglones(api)).toEqual([{ tagId: 'tm1', esquema: 'mensual', desde: '2026-11', meses: 1 }, { tagId: 'tm2', esquema: 'mensual', desde: '2026-09', meses: 3 }, NUEVO_1_MES])
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
       const r = await new AxeBuilder({ page }).analyze()
       expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
@@ -103,7 +103,7 @@ test.describe('Agregar TAG a un titular con pagos vencidos', () => {
       await expect(subtitulo(page)).toHaveText(`${BASE} Ya trae su TAG que debe, con los meses propuestos.`)
       await expect(tarjeta(page, '10000001')).toHaveCount(0)
       await conMetodo(page, '$560.00')
-      expect(renglones(api)).toEqual([{ tagId: 'tm2', esquema: 'mensual', meses: 3 }, NUEVO_1_MES])
+      expect(renglones(api)).toEqual([{ tagId: 'tm2', esquema: 'mensual', desde: '2026-10', meses: 3 }, NUEVO_1_MES])
     })
     test(`sin nada vencido y un TAG ${cual}: el cobro sigue llevando solo el nuevo`, async ({ page }) => {
       const api = await abrir(page, (a) => { a.deudaDePropuesta = [otro] })
@@ -122,7 +122,7 @@ test.describe('Agregar TAG a un titular con pagos vencidos', () => {
     await agregarTag(page)
     await expect(tarjeta(page, '10000001')).toHaveCount(0)
     await conMetodo(page, '$560.00')
-    expect(renglones(api)).toEqual([{ tagId: 'tm2', esquema: 'mensual', meses: 3 }, NUEVO_1_MES])
+    expect(renglones(api)).toEqual([{ tagId: 'tm2', esquema: 'mensual', desde: '2026-10', meses: 3 }, NUEVO_1_MES])
   })
 
   test('con la promo del porta TAG, el gratis es solo el del TAG nuevo', async ({ page }) => {

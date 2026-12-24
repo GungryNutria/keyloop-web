@@ -85,8 +85,8 @@ test('dos TAGs nuevos con su propio vehículo nuevo: el POST /tickets lleva alta
     },
     metodo: 'efectivo',
     renglones: [
-      { tagId: 'tm1', esquema: 'mensual', meses: 1 },
-      { tagId: 'tm2', esquema: 'mensual', meses: 3 },
+      { tagId: 'tm1', esquema: 'mensual', desde: '2026-11', meses: 1 },
+      { tagId: 'tm2', esquema: 'mensual', desde: '2026-09', meses: 3 },
       { tagIndiceAlta: 0, esquema: 'mensual', meses: 1 },
       { tagIndiceAlta: 1, esquema: 'mensual', meses: 1 },
       { tagIndiceAlta: 2, esquema: 'mensual', meses: 1 },

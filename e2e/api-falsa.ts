@@ -289,6 +289,16 @@ export class ApiFalsa {
   tickets: unknown[] = []
   /** Si es true, POST /tickets falla como una red caída. */
   redCaida = false
+  /** POST /tickets guarda el ticket, pero la respuesta se pierde. */
+  pierdeTicket = false
+  /** Lo que ya pagó cada TAG (`tm1`…) en otra caja: con un `desde` de esos meses, 409 MES_YA_PAGADO. La casa usa `pagadoCasa`. */
+  pagadoEnOtraCaja: Record<string, string> = {}
+  /** Se llama al guardar un ticket (p. ej., para cambiar la propuesta). */
+  alCobrar: () => void = () => undefined
+  /** La API de la spec 036 (T1): POST /tickets exige `desde` (422 DESDE_REQUERIDO) y lo compara con el mes que toca (409 MESES_CAMBIARON). */
+  api036 = false
+  /** `Idempotency-Key` ya usadas: la misma llave devuelve el mismo ticket, sin volver a validar. */
+  private llavesUsadas = new Set<string>()
   /** Solicitudes pendientes que ve la bandeja. */
   solicitudesPendientes = 1
   /** Tipo de la solicitud pendiente: `activacion_reposicion` es de legado (la API ya no la aprueba). */
@@ -1730,6 +1740,12 @@ export class ApiFalsa {
     }
     if (camino === '/api/v1/tickets' && metodo === 'POST') {
       if (this.redCaida) return ruta.abort('failed')
+      const llave = req.headers()['idempotency-key'] ?? ''
+      if (this.llavesUsadas.has(llave)) return this.json(ruta, 201, { ...this.detalleDeTicket('t1', 101), tagsCreados: [], descuento: null, solicitudDescuentoId: null, solicitudDescuentoEstado: null })
+      const error036 = this.api036 ? this.errorDeDesde(req.postDataJSON() as CuerpoCobro) : null
+      if (error036) return this.json(ruta, error036.estado, error036.cuerpo)
+      const errorPagado = this.errorDeYaPagado(req.postDataJSON() as CuerpoCobro)
+      if (errorPagado) return this.json(ruta, 409, errorPagado)
       const errorVehiculos = this.errorDeVehiculos(req.postDataJSON() as CuerpoCobro)
       if (errorVehiculos) return this.json(ruta, 400, errorVehiculos)
       const errorPorta = this.errorDePortaTag(req.postDataJSON() as CuerpoCobro)
@@ -1747,6 +1763,9 @@ export class ApiFalsa {
       const errorDescuento = this.errorDeDescuento(cuerpo)
       if (errorDescuento) return this.json(ruta, 422, errorDescuento)
       this.cobrado = cuerpo
+      this.llavesUsadas.add(llave)
+      this.alCobrar()
+      if (this.pierdeTicket) return ruta.abort('failed')
       const tagsCreados = [
         ...(cuerpo.alta?.tags ?? []).map((t, i) => ({ tagId: `n${i}`, numero: t.numero, origen: 'nuevo', reemplazaA: null, pagadoHasta: '2026-11' })),
         ...(cuerpo.extras?.reposicion ?? []).map((r, i) => ({ tagId: `r${i}`, numero: r.numeroNuevo, origen: 'reposicion', reemplazaA: { tagId: r.tagAnteriorId, numero: r.tagAnteriorId === 'tm2' ? '10000002' : '10000001' }, pagadoHasta: '2026-10' })),
@@ -1819,6 +1838,8 @@ export class ApiFalsa {
     if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') {
       const cuerpo = req.postDataJSON() as CuerpoCobro
       this.borradores.push(cuerpo as Record<string, unknown>)
+      const errorPagado = this.errorDeYaPagado(cuerpo)
+      if (errorPagado) return this.json(ruta, 409, errorPagado)
       const errorVehiculos = this.errorDeVehiculos(cuerpo)
       if (errorVehiculos) return this.json(ruta, 400, errorVehiculos)
       const errorPorta = this.errorDePortaTag(cuerpo)
@@ -1844,6 +1865,31 @@ export class ApiFalsa {
       : this.estadosDePropuesta
       ? this.estadosDePropuesta.map((e, i) => renglon(`tm${i + 1}`, `1000000${i + 1}`, e, e === 'OK' ? '2026-12' : '2026-11', 1))
       : [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)]
+  }
+
+  /** `verificarConsecutivo` (core/ticket.ts): un `desde` que ya se pagó. Sin `desde`, la API cobra los meses que siguen. */
+  private errorDeYaPagado(b: CuerpoCobro) {
+    const no = (mes: string, detalles: object) => ({ codigo: 'MES_YA_PAGADO', mensaje: 'Ese mes ya está pagado.', detalles: { ...detalles, mes } })
+    const r = (b.renglones ?? []).find((x) => x.tagId && x.desde && x.desde <= (this.pagadoEnOtraCaja[x.tagId] ?? ''))
+    if (r) return no(r.desde!, { tagId: r.tagId })
+    const casa = b.cuotaCasa?.desde
+    return casa && this.pagadoCasa && casa <= this.pagadoCasa ? no(casa, { unidadId: 'u101' }) : null
+  }
+
+  /** `exigirDesde` y `verificarMesQueToca` de la spec 036. El mes que toca es el de la propuesta o, si otra caja cobró, el siguiente. */
+  private errorDeDesde(b: CuerpoCobro): { estado: number; cuerpo: object } | null {
+    const conMeses = (b.renglones ?? []).filter((r) => r.esquema !== 'ciclo')
+    const faltan = [...conMeses.flatMap((r, i) => (r.tagId && !r.desde ? [`renglones.${i}.desde`] : [])), ...(b.cuotaCasa && !b.cuotaCasa.desde ? ['cuotaCasa.desde'] : [])]
+    if (faltan.length) return { estado: 422, cuerpo: { codigo: 'DESDE_REQUERIDO', mensaje: 'Recarga la página para cobrar.', campos: faltan.map((campo) => ({ campo, codigo: 'requerido', mensaje: 'Falta el mes desde el que se cobra.' })) } }
+    const cambio = (esperado: string, recibido: string) => (esperado === recibido ? null
+      : { estado: 409, cuerpo: { codigo: 'MESES_CAMBIARON', mensaje: 'Los meses por cobrar cambiaron. Este cobro no se hizo.', detalles: { esperado, recibido } } })
+    for (const r of conMeses.filter((x) => x.tagId)) {
+      const pagado = this.pagadoEnOtraCaja[r.tagId!]
+      const p = this.renglonesDePropuesta().find((x) => x.tagId === r.tagId)
+      const e = cambio(pagado ? deIndice(aIndice(pagado) + 1) : (r.esquema === 'anual' ? p?.anualidad?.desde : p?.desdeMes) ?? r.desde!, r.desde!)
+      if (e) return e
+    }
+    return b.cuotaCasa ? cambio(this.pagadoCasa ? deIndice(aIndice(this.pagadoCasa) + 1) : this.periodo(), b.cuotaCasa.desde!) : null
   }
 
   /** El tipo del titular al que se le cobra: el del alta o el de su ficha. */

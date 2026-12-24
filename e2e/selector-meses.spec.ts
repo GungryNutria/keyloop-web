@@ -178,7 +178,7 @@ test.describe('Anualidad con adeudo (REQ-59)', () => {
     const cuerpo = (await pedido).postDataJSON() as { renglones: { tagId: string; esquema: string; desde?: string; meses?: number }[] }
     expect(cuerpo.renglones.filter((r) => r.tagId === 'tm2')).toEqual([
       { tagId: 'tm2', esquema: 'mensual', desde: '2026-09', meses: 2 },
-      { tagId: 'tm2', esquema: 'anual' },
+      { tagId: 'tm2', esquema: 'anual', desde: '2026-11' },
     ])
     const t2 = tarjeta(page, '10000002')
     await expect(t2).toContainText('sep 2026 a oct 2026 vencidos + anualidad nov 2026 a oct 2027 · Pagado hasta oct 2027')
