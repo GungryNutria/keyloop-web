@@ -304,7 +304,8 @@ for (const [ancho, alto] of MEDIDAS) {
       await page.getByRole('option', { name: 'Rechazadas' }).click()
       await expect(page.getByRole('checkbox', { name: 'Solo aprobadas automáticamente' })).not.toBeChecked()
       await expect(page.getByText('Ninguna solicitud coincide con estos filtros.')).toBeVisible()
-      await expect(page.getByRole('listbox')).toHaveCount(0) // el menú del filtro termina de cerrarse antes de medir contraste
+      // El menú del filtro se desvanece ya oculto para `getByRole`: se espera a que salga del DOM antes de medir contraste.
+      await expect(page.locator('.MuiPopover-root')).toHaveCount(0)
       await revisar(page, '19-historial-vacio')
       await page.getByRole('button', { name: 'Quitar filtros' }).click()
       await expect(page).toHaveURL(/\?vista=historial$/)
