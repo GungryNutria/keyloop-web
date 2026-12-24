@@ -25,6 +25,16 @@ export interface Manejadores {
   onCancelar: (t: TagVista) => void
 }
 
+interface PropsAcciones {
+  t: TagVista
+  supervisa: boolean
+  /** Spec 035: el administrador suspende directo ("Suspender"); los demás lo solicitan. */
+  directo: boolean
+  pendiente: boolean
+  periodoEnCurso: string
+  m: Manejadores
+}
+
 /** Qué ofrece cada ranura (UX-2): la tabla y la tarjeta lo dibujan distinto, pero deciden igual. */
 function ranuras(t: TagVista, supervisa: boolean, pendiente: boolean, periodoEnCurso: string) {
   const activo = t.estadoAdmin === 'activo'
@@ -52,14 +62,14 @@ function MenuDelTag({ t, onCancelar, tarjeta }: { t: TagVista; onCancelar: () =>
 }
 
 /** "Solicitar suspensión": con adeudo o con una solicitud pendiente queda `aria-disabled`, enfocable y con su porqué (nunca `disabled`). */
-function Solicitar({ t, razon, tarjeta, onSolicitar }: { t: TagVista; razon: ReturnType<typeof razonNoSuspende>; tarjeta: boolean; onSolicitar: () => void }) {
+function Solicitar({ t, razon, tarjeta, directo, onSolicitar }: { t: TagVista; razon: ReturnType<typeof razonNoSuspende>; tarjeta: boolean; directo: boolean; onSolicitar: () => void }) {
   const describe = razon === 'PENDIENTE' ? idPendiente(t.id) : razon === 'TIENE_ADEUDO' ? idSinSuspender(t.id) : undefined
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Button variant={tarjeta ? 'outlined' : 'text'} size={tarjeta ? 'medium' : 'small'} fullWidth={tarjeta} aria-label={`Solicitar suspensión del TAG ${t.numero}`} {...atributoSolicitar(t.id)}
+      <Button variant={tarjeta ? 'outlined' : 'text'} size={tarjeta ? 'medium' : 'small'} fullWidth={tarjeta} aria-label={directo ? `Suspender el TAG ${t.numero}` : `Solicitar suspensión del TAG ${t.numero}`} {...atributoSolicitar(t.id)}
         {...(razon ? { 'aria-disabled': true, 'aria-describedby': describe } : { onClick: onSolicitar })}
         sx={{ whiteSpace: 'nowrap', ...(tarjeta ? { minHeight: 44 } : { px: 1 }), ...(razon ? { ...DESHABILITADO, ...(tarjeta ? { borderColor: 'action.disabledBackground', '&:hover': { bgcolor: 'transparent', borderColor: 'action.disabledBackground' } } : {}) } : {}) }}>
-        Solicitar suspensión
+        {directo ? 'Suspender' : 'Solicitar suspensión'}
       </Button>
       {razon === 'TIENE_ADEUDO' && <Typography id={idSinSuspender(t.id)} component="span" sx={{ ...NOTA, display: 'block', px: tarjeta ? 0 : 1, mt: tarjeta ? 1 : 0 }}>Primero paga su adeudo{tarjeta ? '.' : ''}</Typography>}
     </Box>
@@ -70,7 +80,7 @@ function Solicitar({ t, razon, tarjeta, onSolicitar }: { t: TagVista; razon: Ret
  * Acciones de un TAG en la tabla (UX-2): 3 ranuras fijas de 78 · 164 · 30 px, para que las columnas no bailen entre filas. 1: Reponer;
  * 2: Solicitar suspensión, Reanudar (supervisor), "Lo reanuda un supervisor" (cajero) o "Con la casa"; 3: ⋮ con "Cancelar TAG".
  */
-export function AccionesDelTagEnTabla({ t, supervisa, pendiente, periodoEnCurso, m }: { t: TagVista; supervisa: boolean; pendiente: boolean; periodoEnCurso: string; m: Manejadores }) {
+export function AccionesDelTagEnTabla({ t, supervisa, directo, pendiente, periodoEnCurso, m }: PropsAcciones) {
   const r = ranuras(t, supervisa, pendiente, periodoEnCurso)
   const s = r.segunda
   return (
@@ -79,7 +89,7 @@ export function AccionesDelTagEnTabla({ t, supervisa, pendiente, periodoEnCurso,
       <Box sx={{ minWidth: 0 }}>
         {s?.tipo === 'texto' && <Typography component="span" sx={{ ...NOTA, fontSize: 13, px: 1 }}>{s.texto}</Typography>}
         {s?.tipo === 'reanudar' && <Button variant="text" size="small" aria-label={`Reanudar el TAG ${t.numero}`} onClick={() => m.onReanudar(t)} sx={{ px: 1 }}>Reanudar</Button>}
-        {s?.tipo === 'solicitar' && <Solicitar t={t} razon={s.razon} tarjeta={false} onSolicitar={() => m.onSolicitar(t)} />}
+        {s?.tipo === 'solicitar' && <Solicitar t={t} razon={s.razon} tarjeta={false} directo={directo} onSolicitar={() => m.onSolicitar(t)} />}
       </Box>
       <Box>{r.menu && <MenuDelTag t={t} tarjeta={false} onCancelar={() => m.onCancelar(t)} />}</Box>
     </Box>
@@ -87,7 +97,7 @@ export function AccionesDelTagEnTabla({ t, supervisa, pendiente, periodoEnCurso,
 }
 
 /** Acciones de un TAG en la tarjeta (UX-2, frame 08): [Reponer o Reanudar][⋮] y, debajo, "Solicitar suspensión" a todo el ancho. */
-export function AccionesDelTagEnTarjeta({ t, supervisa, pendiente, periodoEnCurso, m }: { t: TagVista; supervisa: boolean; pendiente: boolean; periodoEnCurso: string; m: Manejadores }) {
+export function AccionesDelTagEnTarjeta({ t, supervisa, directo, pendiente, periodoEnCurso, m }: PropsAcciones) {
   const r = ranuras(t, supervisa, pendiente, periodoEnCurso)
   const s = r.segunda
   const principal = r.reponer
@@ -104,7 +114,7 @@ export function AccionesDelTagEnTarjeta({ t, supervisa, pendiente, periodoEnCurs
         </Box>
       )}
       {s?.tipo === 'texto' && <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>{s.texto}</Typography>}
-      {s?.tipo === 'solicitar' && <Solicitar t={t} razon={s.razon} tarjeta onSolicitar={() => m.onSolicitar(t)} />}
+      {s?.tipo === 'solicitar' && <Solicitar t={t} razon={s.razon} tarjeta directo={directo} onSolicitar={() => m.onSolicitar(t)} />}
     </Box>
   )
 }

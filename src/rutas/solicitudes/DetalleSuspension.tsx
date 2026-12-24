@@ -38,12 +38,14 @@ export function tituloDeSuspension(s: Solicitud, conSugerido: boolean): string {
   return sugerido.centavos > 0 ? `${base} · sugerido ${formatoMoneda(sugerido.centavos)}` : `${base} · sin reembolso sugerido`
 }
 
+const claveDelSugerido = (s: SugeridoPartido | null | undefined) => (s ? `${s.centavos}|${s.cajaCentavos}|${s.enLineaCentavos}` : '')
+
 /**
  * La decisión de quien aprueba (UX-6, T-0 019): por omisión Reembolsar con cada parte en su tope y el método según cómo se pagó en la
  * caja; sin sugerido, Sin reembolso. Si el sugerido cambia (409 `SUGERIDO_CAMBIO` o 422 y la bandeja se relee), vuelve a arrancar.
  */
 export function useDecisionReembolso(sugerido: SugeridoPartido | null | undefined) {
-  const clave = sugerido ? `${sugerido.centavos}|${sugerido.cajaCentavos}|${sugerido.enLineaCentavos}` : ''
+  const clave = claveDelSugerido(sugerido)
   const [d, setD] = useState(() => decisionInicial(sugerido))
   const [visto, setVisto] = useState(clave)
   if (visto !== clave) {
@@ -52,6 +54,9 @@ export function useDecisionReembolso(sugerido: SugeridoPartido | null | undefine
   }
   return [d, setD] as const
 }
+
+/** Lleva el foco al primer dato que falta o no vale del bloque de reembolso. */
+export const enfocarErrorDeReembolso = (e: ErroresDeReembolso) => document.getElementById(e.caja ? 'monto-caja' : e.metodo ? 'metodo-efectivo' : 'monto-en-linea')?.focus()
 
 /** "Mariana Robles Ibarra · CR-114 · Nissan Versa ABC-123": la unidad y el vehículo salen de la ficha del titular. */
 function Encabezado({ x }: { x: Suspension }) {
@@ -77,12 +82,23 @@ function subtotales(s: SugeridoPartido): [string, number, boolean][] {
   ]
 }
 
-function Desglose({ x }: { x: Suspension }) {
+type Sugerido = NonNullable<Suspension['sugerido']>
+
+/** El `dd` de "Meses no usados": "ene–mar 2027 (3 meses)" y que el periodo en curso cuenta como usado. */
+export function MesesNoUsados({ sugerido: s, periodoEnCurso }: { sugerido: Sugerido | null | undefined; periodoEnCurso: string }) {
+  return (
+    <>
+      <Typography>{s && s.meses > 0 && s.desde && s.hasta ? `${rangoSinConteo(s.desde, s.hasta)} (${s.meses} ${s.meses === 1 ? 'mes' : 'meses'})` : 'Ninguno'}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>{formatoMes(periodoEnCurso)}, el periodo en curso, cuenta como usado.</Typography>
+    </>
+  )
+}
+
+export function Desglose({ sugerido: s, pagadoHasta }: { sugerido: Sugerido | null | undefined; pagadoHasta: string | null }) {
   const bajoSm = useBajoSm()
-  const s = x.sugerido
   if (!s || s.meses === 0) return <Typography>No tiene meses pagados por adelantado.</Typography>
   if (s.desglose.length === 0) {
-    return <Typography>Pagado hasta {x.pagadoHasta ? formatoMes(x.pagadoHasta) : '—'} desde la importación de datos: no hay ticket en el sistema. Sugerido: <b>{formatoMoneda(0)}</b>.</Typography>
+    return <Typography>Pagado hasta {pagadoHasta ? formatoMes(pagadoHasta) : '—'} desde la importación de datos: no hay ticket en el sistema. Sugerido: <b>{formatoMoneda(0)}</b>.</Typography>
   }
   if (bajoSm) {
     return (
@@ -147,7 +163,6 @@ const ListaDeTarjetasSimple = ({ children }: { children: ReactNode }) => <Box co
 export function DatosDeSuspension({ s }: { s: Solicitud }) {
   const x = s.suspension
   if (!x) return null
-  const sug = x.sugerido
   const dt = { color: 'text.secondary' } as const
   return (
     <>
@@ -160,13 +175,10 @@ export function DatosDeSuspension({ s }: { s: Solicitud }) {
         <Typography component="dt" sx={dt}>Pagado hasta</Typography>
         <Typography component="dd">{x.pagadoHasta ? formatoMes(x.pagadoHasta) : 'Sin pagos'}</Typography>
         <Typography component="dt" sx={dt}>Meses no usados</Typography>
-        <Box component="dd">
-          <Typography>{sug && sug.meses > 0 && sug.desde && sug.hasta ? `${rangoSinConteo(sug.desde, sug.hasta)} (${sug.meses} ${sug.meses === 1 ? 'mes' : 'meses'})` : 'Ninguno'}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>{formatoMes(x.periodoEnCurso)}, el periodo en curso, cuenta como usado.</Typography>
-        </Box>
+        <Box component="dd"><MesesNoUsados sugerido={x.sugerido} periodoEnCurso={x.periodoEnCurso} /></Box>
       </Box>
       <Typography sx={{ fontWeight: 700, mb: 1 }}>Desglose por ticket</Typography>
-      <Desglose x={x} />
+      <Desglose sugerido={x.sugerido} pagadoHasta={x.pagadoHasta} />
       <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Lo pagado en la caja (efectivo, tarjeta o transferencia) se devuelve desde la caja; lo pagado en línea se devuelve aparte, nunca en efectivo: si fue por SPEI, la oficina hace una transferencia; si fue con tarjeta, vuelve a la misma tarjeta por Openpay.</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ my: 2 }}>
         {x.objetivo === 'tag'
@@ -260,8 +272,14 @@ function Resumen({ trozos }: { trozos: ReturnType<typeof resumenDeReembolso> }) 
  * "Al aprobar" (UX-6, T-0 019): Reembolsar con dos partes, cada una con su monto editable a la baja hasta su tope (la de caja con su
  * método) o Sin reembolso (las dos en 0). Con sugerido 0, Reembolsar va deshabilitada y con su porqué. `errores` se pintan al aprobar.
  */
-export function AlAprobar({ s, d, onCambio, errores }: { s: Solicitud; d: DecisionReembolso; onCambio: (d: DecisionReembolso) => void; errores: ErroresDeReembolso }) {
-  const sug = s.suspension?.sugerido
+export function AlAprobar({ sugerido: sug, titulo = 'Al aprobar', d, onCambio, errores }: {
+  sugerido: Sugerido | null | undefined
+  /** Spec 035: "Reembolso" en el formulario del administrador. */
+  titulo?: string
+  d: DecisionReembolso
+  onCambio: (d: DecisionReembolso) => void
+  errores: ErroresDeReembolso
+}) {
   const sugerido = sug?.centavos ?? 0
   const sinReembolso = sugerido === 0
   const retenidos = sug ? cobrosRetenidos(sug.desglose) : []
@@ -272,7 +290,7 @@ export function AlAprobar({ s, d, onCambio, errores }: { s: Solicitud; d: Decisi
   const ultimo = sug ? ultimoMesEnLinea(sug.desglose) : null
   return (
     <Box sx={{ mb: 3 }}>
-      <Typography id="al-aprobar" sx={{ fontWeight: 700, mb: 1 }}>Al aprobar</Typography>
+      <Typography id="al-aprobar" sx={{ fontWeight: 700, mb: 1 }}>{titulo}</Typography>
       <RadioGroup aria-labelledby="al-aprobar" value={d.reembolsar ? 'reembolsar' : 'sin'} onChange={(_, v) => { if (!(sinReembolso && v === 'reembolsar')) onCambio({ ...d, reembolsar: v === 'reembolsar' }) }} sx={{ gap: 1.5 }}>
         <Box sx={{ ...OPCION, ...(d.reembolsar ? ELEGIDA : {}), ...(sinReembolso ? { opacity: 0.6 } : {}) }}>
           {/* UX-6: con sugerido 0, deshabilitada pero enfocable (`aria-disabled`, nunca `disabled`) para que su porqué se lea con el foco. */}
@@ -284,8 +302,9 @@ export function AlAprobar({ s, d, onCambio, errores }: { s: Solicitud; d: Decisi
               <Parte titulo="En caja" sub="lo que se pagó en la caja">
                 {sug.cajaCentavos > 0 ? (
                   <>
+                    {/* `key`: con otro sugerido la decisión vuelve a arrancar; los dos campos también, para que digan lo que se manda. */}
                     <Box sx={CAMPO_ANGOSTO}>
-                      <CampoMonto key={sug.cajaCentavos} id="monto-caja" etiqueta={`Monto en caja (hasta ${formatoMoneda(sug.cajaCentavos)})`} valor={d.caja} onCambio={(caja) => onCambio({ ...d, caja })}
+                      <CampoMonto key={claveDelSugerido(sug)} id="monto-caja" etiqueta={`Monto en caja (hasta ${formatoMoneda(sug.cajaCentavos)})`} valor={d.caja} onCambio={(caja) => onCambio({ ...d, caja })}
                         error={!!errores.caja} helperText={errores.caja ?? 'Puedes bajarlo hasta $0.00; no subirlo.'} />
                     </Box>
                     {(d.caja ?? 0) > 0 && <Metodo valor={d.metodo} porOmision={metodoPorOmision(sug.desglose)} error={errores.metodo} onCambio={(metodo) => onCambio({ ...d, metodo })} />}
@@ -296,7 +315,7 @@ export function AlAprobar({ s, d, onCambio, errores }: { s: Solicitud; d: Decisi
                 {sug.enLineaCentavos > 0 ? (
                   <>
                     <Box sx={CAMPO_ANGOSTO}>
-                      <CampoMonto key={sug.enLineaCentavos} id="monto-en-linea" etiqueta={`Monto en línea (hasta ${formatoMoneda(sug.enLineaCentavos)})`} valor={d.enLinea} onCambio={(enLinea) => onCambio({ ...d, enLinea })}
+                      <CampoMonto key={claveDelSugerido(sug)} id="monto-en-linea" etiqueta={`Monto en línea (hasta ${formatoMoneda(sug.enLineaCentavos)})`} valor={d.enLinea} onCambio={(enLinea) => onCambio({ ...d, enLinea })}
                         error={!!errores.enLinea} helperText={errores.enLinea ?? `Puedes bajarlo hasta $0.00; no subirlo.${ultimo ? ` Si lo bajas, se devuelve empezando por el último mes (${formatoMes(ultimo)}) hacia atrás.` : ''}`} />
                     </Box>
                     <Typography variant="body2" color="text.secondary" sx={AYUDA}>

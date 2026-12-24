@@ -20,12 +20,14 @@ import { ENTRA_AL_REABRIR } from '../../lib/accesoPadres'
 import { casaDebe, textoDeTagEnConfirmacion } from '../../lib/casa'
 import { textoDeCobranza } from '../../lib/estadoCobranza'
 import { useBajoMd } from '../../lib/medidas'
+import { cobranza } from '../../tema/tokens'
 import { cobradoEnLinea, etiquetaDeMetodo } from '../../lib/metodoPago'
 import { MarcaEnLinea } from '../../componentes/MarcaEnLinea'
-import { exigir } from '../../sesion/sesion'
+import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { claveSolicitudes, textoDeRegreso, useSolicitudes } from '../solicitudes/datos'
 import { useAtajo } from '../shell/Shell'
+import { AnularTicket } from './AnularTicket'
 import { AutorEnLinea, AvisoAnulacionEnLinea } from './CobroEnLinea'
 import { useFicha, useTicket, type TicketCreado } from './datos'
 
@@ -38,7 +40,7 @@ export function Confirmacion() {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   const ticket = useTicket(id)
-  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados']; solicitudDescuentoId?: string | null; casa?: { estadoNuevo: string; pagadoHastaNuevo: string | null } | null } | null }
+  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados']; solicitudDescuentoId?: string | null; solicitudDescuentoEstado?: TicketCreado['solicitudDescuentoEstado']; casa?: { estadoNuevo: string; pagadoHastaNuevo: string | null } | null } | null }
   // Con `state` el ticket acaba de cobrarse (imprime solo); sin él es "Ver ticket" desde la ficha.
   const nuevo = state !== null
   // Qué pasó con cada TAG sale de la respuesta del cobro: solo se conoce al llegar de cobrar (REQ-26, REQ-28).
@@ -49,6 +51,9 @@ export function Confirmacion() {
   const destinoDeCarga = (tagId: string) => !ficha.isSuccess || ficha.isFetching ? ''
     : ` · ${ficha.data.tags.find((x) => x.id === tagId)?.accesoPadresSuspendido === true ? ENTRA_AL_REABRIR : 'entra en la siguiente carga'}`
   const clientes = useQueryClient()
+  // Spec 035: el administrador anula directo (AnularTicket); los demás roles, la solicitud de siempre.
+  const esAdmin = useSesion().data?.usuario.rol === 'administrador'
+  const principal = useRef<HTMLButtonElement>(null)
   const pendiente = useSolicitudes({ estado: 'pendiente' }).data?.items.find((x) => x.ticketId === id && x.tipo === 'anulacion')
   const [anulando, setAnulando] = useState(false)
   const [motivo, setMotivo] = useState('')
@@ -83,11 +88,14 @@ export function Confirmacion() {
   useAtajo('conf-reimprimir', imprimir)
 
   if (ticket.isPending) return <Cargando />
-  if (ticket.isError) return <ErrorConReintento error={ticket.error} onReintentar={() => void ticket.refetch()} />
+  // Con el ticket ya leído, una relectura que falla no lo quita de la pantalla (spec 035: al anular ya se pinta ANULADO).
+  if (!ticket.data) return <ErrorConReintento error={ticket.error} onReintentar={() => void ticket.refetch()} />
   const t = ticket.data
   const titular = t.titular as { id?: string; nombre?: string }
   // Spec 006 (mockups 09 y 10): el cobro con descuento libre dejó una solicitud de revisión; se avisa al llegar de cobrar.
   const avisoDescuento = nuevo && !!state?.solicitudDescuentoId && t.descuentoCentavos > 0
+  // Spec 035 (decisión 10): anulado, ya no son ciertos «Qué pasó con cada TAG» ni «Pagado hasta … · ahora …».
+  const sinEfecto = esAdmin && t.estado === 'anulado'
   const describe = avisoDescuento ? { 'aria-describedby': 'aviso-descuento' } : {}
   // Spec 020 F2 (frame 10): el ticket lo cobró la pasarela, sin cajero.
   const enLinea = cobradoEnLinea(t)
@@ -103,8 +111,12 @@ export function Confirmacion() {
             <Box role="note" sx={{ border: 2, borderColor: 'error.main', borderRadius: 1, p: 2, mb: 2, display: 'inline-block' }}>
               <Typography variant="h2" component="p" color="error" sx={{ fontSize: 20, fontWeight: 700 }}>ANULADO</Typography>
               <Typography variant="body2">
-                {t.anuladoPor && <>Solicitó {t.anuladoPor.nombre} · </>}
-                {t.anuladoAutorizoPor && <>autorizó {t.anuladoAutorizoPor.nombre} · </>}
+                {t.anuladoPor && t.anuladoPor.id === t.anuladoAutorizoPor?.id ? <>Anuló {t.anuladoPor.nombre}{t.anuladoEn ? ' · ' : ''}</> : (
+                  <>
+                    {t.anuladoPor && <>Solicitó {t.anuladoPor.nombre} · </>}
+                    {t.anuladoAutorizoPor && <>autorizó {t.anuladoAutorizoPor.nombre} · </>}
+                  </>
+                )}
                 {t.anuladoEn ? formatoFechaHora(t.anuladoEn) : ''}
               </Typography>
               <Typography variant="body2">Motivo: {t.anuladoMotivo}</Typography>
@@ -121,14 +133,18 @@ export function Confirmacion() {
             <Typography variant="cifra" component="h1" sx={{ fontSize: 40 }}>Folio {t.folio}</Typography>
             <Typography variant="body2" color="text.secondary">{formatoFechaHora(t.fecha)}</Typography>
           </Box>
-          {avisoDescuento && (
+          {avisoDescuento && (state?.solicitudDescuentoEstado === 'aprobada' ? (
+            <Typography id="aviso-descuento" role="status" variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, my: 2 }}>
+              <CheckIcon aria-hidden="true" sx={{ fontSize: 18, color: cobranza.ok.ink }} />Descuento de {formatoMoneda(t.descuentoCentavos)} aprobado.
+            </Typography>
+          ) : (
             <Box id="aviso-descuento" role="status" sx={{ border: 2, borderColor: 'primary.main', borderRadius: 1.5, p: 2, my: 2 }}>
               <Typography sx={{ fontWeight: 700 }}>Se envió la solicitud de descuento a revisión.</Typography>
               <Typography variant="body2">El cobro quedó completo con el descuento de {formatoMoneda(t.descuentoCentavos)}. Aprobarla o rechazarla no cambia este ticket.</Typography>
             </Box>
-          )}
+          ))}
           <Typography sx={{ my: 2, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>{titular.nombre}{enLinea && <MarcaEnLinea />}</Typography>
-          {(t.casa ? creados.filter((c) => c.origen !== 'nuevo') : creados).length > 0 && (
+          {!sinEfecto && (t.casa ? creados.filter((c) => c.origen !== 'nuevo') : creados).length > 0 && (
             <Box component="section" aria-label="Qué pasó con cada TAG" sx={{ borderTop: 1, borderBottom: 1, borderColor: 'hairline', py: 2, my: 2, display: 'grid', gap: 1.5 }}>
               <Typography variant="subtitle2" component="h2">Qué pasó con cada TAG</Typography>
               {(t.casa ? creados.filter((c) => c.origen !== 'nuevo') : creados).flatMap((c) => {
@@ -166,13 +182,13 @@ export function Confirmacion() {
                   <span>{textoDeRenglon(r)}</span>
                   <span style={{ ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(r.importeCentavos)}</span>
                 </Box>
-                {tag && (
+                {tag && !sinEfecto && (
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
                     <Typography variant="body2" color="text.secondary">Pagado hasta {formatoMes(tag.pagadoHastaNuevo)} · ahora</Typography>
                     <EstadoCobranza estado={tag.estadoNuevo} suspension={tag.suspensionNueva} />
                   </Box>
                 )}
-                {r.tipo === 'cuota_unidad' && t.casa && (
+                {r.tipo === 'cuota_unidad' && t.casa && !sinEfecto && (
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
                     <Typography variant="body2" color="text.secondary">
                       Casa: {t.casa.pagadoHastaAnterior ? `pagado hasta ${formatoMes(t.casa.pagadoHastaAnterior)}` : 'sin pagos'} → {t.casa.pagadoHastaNuevo ? formatoMes(t.casa.pagadoHastaNuevo) : '—'} · ahora
@@ -180,7 +196,7 @@ export function Confirmacion() {
                     <EstadoCobranza estado={t.casa.estadoNuevo} suspension={t.casa.suspensionNueva} />
                   </Box>
                 )}
-                {r.tipo === 'nuevo_tag' && t.casa && <Typography variant="body2" color="text.secondary">Plástico · cubierto por la casa</Typography>}
+                {r.tipo === 'nuevo_tag' && t.casa && !sinEfecto && <Typography variant="body2" color="text.secondary">Plástico · cubierto por la casa</Typography>}
               </Box>
             )
           })}
@@ -197,7 +213,7 @@ export function Confirmacion() {
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{etiquetaDeMetodo(t.metodo)} · sin factura</Typography>
           {enLinea && <AutorEnLinea fecha={t.fecha} />}
           {/* Spec 008 (frame 18): después del total, cómo quedan los TAGs con la casa. */}
-          {t.casa && <TagsDeLaCasa casa={t.casa} titularId={titular.id} creados={creados.filter((c) => c.origen === 'nuevo')} />}
+          {t.casa && !sinEfecto && <TagsDeLaCasa casa={t.casa} titularId={titular.id} creados={creados.filter((c) => c.origen === 'nuevo')} />}
         </Box>
       </Box>
 
@@ -210,7 +226,7 @@ export function Confirmacion() {
         {/* Foco inicial en "Siguiente" (FX-8 paso 8, AC-UX-23): Enter y listo. */}
         {!bajoMd && (
           <>
-            <Button variant="contained" autoFocus {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ gap: 2, height: 40 }}>
+            <Button ref={principal} variant="contained" autoFocus {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ gap: 2, height: 40 }}>
               {nuevo ? 'Siguiente' : 'Volver'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
             </Button>
             <Button variant="outlined" onClick={imprimir} sx={{ gap: 2 }}>
@@ -219,11 +235,14 @@ export function Confirmacion() {
             <Button variant="text" onClick={descargarCarta}>Descargar PDF carta</Button>
           </>
         )}
-        {t.estado === 'vigente' && !pendiente && !anulando && (
+        {esAdmin && t.estado === 'vigente' && !pendiente && (
+          <AnularTicket key={t.id} t={t} onAnulado={() => principal.current?.focus()}>{enLinea && <AvisoAnulacionEnLinea />}</AnularTicket>
+        )}
+        {!esAdmin && t.estado === 'vigente' && !pendiente && !anulando && (
           <Button variant="outlined" onClick={() => setAnulando(true)}>Solicitar anulación</Button>
         )}
-        {enLinea && t.estado === 'vigente' && <AvisoAnulacionEnLinea />}
-        {anulando && (
+        {(!esAdmin || pendiente) && enLinea && t.estado === 'vigente' && <AvisoAnulacionEnLinea />}
+        {!esAdmin && anulando && (
           <Box component="section" aria-label={`Solicitar anulación del ticket ${t.folio}`} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, boxShadow: 8 }}>
             <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 1 }}>Solicitar anulación del ticket {t.folio}</Typography>
             {t.casa ? (
@@ -274,7 +293,7 @@ export function Confirmacion() {
       <BarraDeAccion aria-label="Acciones del ticket">
         <Box sx={{ display: 'grid', gap: 2 }}>
           {/* Foco inicial en "Siguiente" (FX-8 paso 8, AC-UX-23). */}
-          <Button variant="contained" autoFocus fullWidth {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ minHeight: 48 }}>{nuevo ? 'Siguiente' : 'Volver'}</Button>
+          <Button ref={principal} variant="contained" autoFocus fullWidth {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ minHeight: 48 }}>{nuevo ? 'Siguiente' : 'Volver'}</Button>
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
             <Button variant="outlined" onClick={imprimir}>Imprimir</Button>
             <Button variant="outlined" onClick={descargarPdf}>Descargar PDF</Button>
