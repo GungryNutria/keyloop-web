@@ -31,7 +31,7 @@ import type { Objetivo } from '../../lib/suspension'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { MISMO_IMPULSO_MS } from '../../lib/impulso'
 import { vigenciaDelCiclo } from '../../lib/cicloEscolar'
-import { useBajoMd, useSuspendidoCorto } from '../../lib/medidas'
+import { useAnchoMinimo, useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { exigir, useSesion } from '../../sesion/sesion'
 import { AvisoSuspendido, tituloCasaSuspendida, tituloTagSuspendido } from './AvisoSuspendido'
@@ -167,7 +167,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
       <Box aria-hidden="true" sx={{ height: 8, bgcolor: 'rgba(32, 56, 96, 0.12)', backgroundImage: 'repeating-linear-gradient(45deg, rgba(32,56,96,0.25) 0 1px, transparent 1px 4px)' }} />
       <Box sx={{ p: 4 }} aria-busy={cargando}>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Vista previa del cobro</Typography>
-        {error && <Typography role="alert" color="error" sx={{ mb: 2 }}>{error}</Typography>}
+        {error && <Typography role={compacto ? undefined : 'alert'} color="error" sx={{ mb: 2 }}>{error}</Typography>}
         {vista?.renglones.map((r, i) => (
           <Box key={i} sx={{ mb: 2 }}>
             {/* El importe nunca se parte (360 px): la descripción es la que pasa a otra línea, como en la Confirmación. */}
@@ -323,7 +323,8 @@ const MARCO ={ display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5
 function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, vigencia, porReleer, onPagadoCambio, avisado, onDuda, casa, motivoReanudar, sinAcceso, onActualizar, actualizando = false }: EntradaCobro) {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
-  const suspendidoCorto = useSuspendidoCorto()
+  // Spec 036: por debajo de 1280 px, el TAG que se reactiva lleva el vehículo y «Suspendido › Al corriente» (sin el mes) bajo el número.
+  const suspendidoCorto = !useAnchoMinimo(1280)
   const clientes = useQueryClient()
   const tarifa = useTarifa()
   const config = useConfiguracion()
@@ -691,6 +692,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Si la vista previa ya dice lo mismo, no se repite.
   const yaDicho = deLoEnviado && (!enviado || errorDeVista?.message === errorConfirmar.message)
   const errorVisible = porActualizar ?? (errorConfirmar && (NO_COINCIDE.has(errorConfirmar.error.codigo) || yaDicho) ? null : errorConfirmar)
+  const textoDeVista = errorDeVista && !porActualizar ? (cuerpoDescuento ? avisoDeExceso(errorDeVista) : null) ?? mensajeDe(errorDeVista) : null
   const actualizar = porActualizar && onActualizar ? () => onActualizar(porActualizar) : null
   const quitar = (f: Fila, i: number) => {
     setFilas((fs) => fs.filter((_, k) => k !== i))
@@ -790,6 +792,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             const hasta = f.esquema === 'mensual' && f.desdeMes && f.meses > 0 ? sumarMeses(f.desdeMes, f.meses - 1) : null
             const { reanuda } = f
             const minimo = reanuda && f.desdeMes ? minimoParaReanudar(f.desdeMes, hoy) : 1
+            const enDosRenglones = !!reanuda && suspendidoCorto
             const idNota = `nota-reanudar-${f.clave}`
             // Lo que debía antes de suspenderse se ve como atraso, aunque la API ya calcule el estado sin la suspensión.
             const tira = <TiraDeMeses pagadoHasta={reanuda ? pagadoAntesDeSuspender(reanuda) : tag?.pagadoHastaAnterior ?? null} hoy={hoy} estado={reanuda ? 'SUSPENDER' : f.estadoActual} suspension={f.suspensionActual} suspendido={reanuda} porCobrar={f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : f.esquema === 'anual' ? porCobrarAnual(f) : reanuda && f.esquema === 'ciclo' && f.vigenteHasta.slice(0, 7) >= hoy ? { desde: hoy, hasta: f.vigenteHasta.slice(0, 7) } : null} crecer={f.esquema === 'anual'} />
@@ -814,11 +817,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                 sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, scrollMarginBottom: '200px' }}
               >
                 {/* Encabezado de la tarjeta: el importe cambia con los meses y no debe hacer que algo salte de renglón (REQ-17). */}
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', md: 'auto minmax(0, 1fr) auto' }, columnGap: 2, rowGap: 1, alignItems: 'center' }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', md: enDosRenglones ? 'minmax(0, 1fr) auto' : 'auto minmax(0, 1fr) auto' }, columnGap: 2, rowGap: 1, alignItems: 'center' }}>
                   {f.nuevo ? <span>TAG nuevo</span> : repone ? <span>Reposición de <span style={MONO}>{f.numero}</span></span> : <span style={MONO}>{f.numero}</span>}
-                  <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', minWidth: 0, ...(reanuda ? { '& .MuiChip-root': { flexShrink: 0 }, ...(suspendidoCorto ? { flexWrap: 'wrap', rowGap: 1 } : {}) } : {}), gridRow: { xs: 2, md: 1 }, gridColumn: { xs: '1 / -1', md: 2 } }}>
+                  <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', minWidth: 0, ...(reanuda ? { '& .MuiChip-root': { flexShrink: 0 }, ...(enDosRenglones ? { flexWrap: 'wrap', rowGap: 1 } : {}) } : {}), gridRow: { xs: 2, md: enDosRenglones ? 2 : 1 }, gridColumn: { xs: '1 / -1', md: enDosRenglones ? '1 / -1' : 2 } }}>
                     {f.nuevo && <Box component="span" sx={MARCO}>Nuevo</Box>}
-                    {vehiculo && <Typography variant="body2" noWrap title={vehiculo} sx={{ minWidth: 0, flex: reanuda && suspendidoCorto ? '1 0 100%' : '0 1 auto' }}>{vehiculo}</Typography>}
+                    {vehiculo && <Typography variant="body2" noWrap title={vehiculo} sx={{ minWidth: 0, flex: enDosRenglones ? '1 0 100%' : '0 1 auto' }}>{vehiculo}</Typography>}
                     {!f.nuevo && (repone
                       ? <Typography variant="body2" color="text.secondary" noWrap sx={{ flex: '0 0 auto' }}>{tag?.pagadoHastaAnterior ? `Pagado hasta ${formatoMes(tag.pagadoHastaAnterior)}` : 'Sin pago'}</Typography>
                       : <>
@@ -961,7 +964,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         sinTotal={!vista}
         ayudaNumero={incompleto}
         cargando={calculando && !reintento}
-        error={errorDeVista && !porActualizar ? (cuerpoDescuento ? avisoDeExceso(errorDeVista) : null) ?? mensajeDe(errorDeVista) : null}
+        error={textoDeVista}
         metodo={metodo}
         onConfirmar={intentarConfirmar}
         confirmando={confirmar.isPending}
@@ -993,9 +996,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     )}
     {bajoMd && (
       <BarraDeAccion aria-label="Total y confirmar">
-        {errorVisible && (
+        {/* También lo de la vista previa: deshabilita Confirmar y el talón queda lejos. Aquí es donde se anuncia. */}
+        {(textoDeVista || errorVisible) && (
           <Typography role="alert" color="error" variant="body2" sx={{ mb: 2 }}>
-            {errorDeRed ? 'No se registró el ticket. Falló la conexión y no se creó folio. Tus TAGs, meses y extras siguen en pantalla.' : errorVisible.message}
+            {textoDeVista ?? (errorDeRed ? 'No se registró el ticket. Falló la conexión y no se creó folio. Tus TAGs, meses y extras siguen en pantalla.' : errorVisible!.message)}
           </Typography>
         )}
         {actualizar && <Box sx={{ mb: 2, mt: -2 }}><BotonActualizar onActualizar={actualizar} actualizando={actualizando} /></Box>}

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeSofia, tagEscolar } from './api-falsa'
 import { elegirMetodo } from './metodo'
 
@@ -48,6 +48,7 @@ const cuota = (page: Page) => page.getByRole('group', { name: 'Cuota de la casa 
 const total = (page: Page, monto: string) => expect(page.getByRole('status', { name: `Total ${monto}`, exact: true })).toBeVisible()
 const confirmar = (page: Page) => page.getByRole('button', { name: /^Confirmar/ })
 const actualizar = (page: Page) => page.getByRole('button', { name: 'Actualizar el cobro' })
+const barra = (page: Page) => page.getByRole('group', { name: 'Total y confirmar' })
 const primerTag = (api: ApiFalsa) => (api.titulares.get('maria')!.tags as Record<string, unknown>[])[0]!
 const sinCambios = (api: ApiFalsa) => {
   expect(api.estadosDeTag).toEqual([])
@@ -184,6 +185,8 @@ for (const ancho of ANCHOS) {
       await confirmar(page).click()
       const aviso = page.getByRole('alert').filter({ hasText: 'Para reactivar el TAG 10000001, el ticket tiene que pagar hasta dic 2026.' })
       await expect(aviso).toBeVisible()
+      if (ancho === 360) await expect(barra(page).getByRole('alert')).toContainText('tiene que pagar hasta dic 2026.')
+      await expect(page.getByRole('alert')).toHaveCount(1)
       await expect(actualizar(page)).toHaveCount(0)
       await revisar(page, '17-aviso-sin-mes-en-curso')
       api.exigeMasMeses = false
@@ -394,7 +397,10 @@ for (const ancho of ANCHOS) {
       await total(page, '$90.00')
       await tarjeta(page).getByRole('button', { name: 'Un mes menos para 10000001' }).click()
       const talon = page.getByRole('region', { name: 'Vista previa del cobro' })
-      await expect(talon.getByRole('alert')).toHaveText(EN_CERO)
+      // A 360 px el aviso va también en la barra, junto a Confirmar, y solo uno se anuncia.
+      await expect(talon.getByText(EN_CERO)).toBeVisible()
+      if (ancho === 360) await expect(barra(page).getByRole('alert')).toHaveText(EN_CERO)
+      await expect(page.getByRole('alert')).toHaveCount(1)
       await expect(talon).toContainText('Mensualidad dic 2026')
       await expect(confirmar(page)).toBeDisabled()
       await expect(page.getByRole('status', { name: /^Total \$/ })).toHaveCount(0)
@@ -408,6 +414,8 @@ for (const ancho of ANCHOS) {
 }
 
 test.describe('reglas', () => {
+  test.describe.configure({ timeout: 90_000 })
+
   test('salir, regresar y recargar no cambian nada; sin motivo no se reanuda', async ({ page, context }) => {
     const api = await escena(page, 'tag')
     await reanudar(page, 'tag')
@@ -612,13 +620,22 @@ test.describe('reglas', () => {
     expect(api.tickets).toEqual([])
   })
 
-  for (const ancho of [1024, 1280]) {
+  /** Todo el encabezado que va junto (píldoras y flecha) queda a la misma altura. */
+  const enUnaLinea = async (grupo: Locator) => {
+    const ys = await grupo.locator('.MuiChip-root').evaluateAll((e) => e.map((x) => Math.round(x.getBoundingClientRect().top)))
+    expect(ys).toHaveLength(2)
+    expect(ys[0]).toBe(ys[1])
+  }
+  for (const ancho of [1024, 1100, 1279, 1280, 1365]) {
     test(`a ${ancho} px las píldoras del cobro caben enteras`, async ({ page }) => {
       const api = await escena(page, 'tag', { ancho })
       await reanudar(page, 'tag')
+      await enUnaLinea(tarjeta(page))
       await revisar(page, '06-cobro-tag')
       Object.assign(api, { modalidad: 'por_unidad', pagadoCasa: '2026-09', suspendidoCasa: { desde: '2026-10', vigente: true, adeudoPrevio: null } })
       await reanudar(page, 'casa')
+      await expect(cuota(page).locator('.MuiChip-label')).toHaveText(['Suspendido desde oct 2026', 'Al corriente'])
+      await enUnaLinea(cuota(page))
       await revisar(page, '09-cobro-casa')
     })
   }

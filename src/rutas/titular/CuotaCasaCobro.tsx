@@ -8,7 +8,7 @@ import { EstadoCobranza } from '../../componentes/Indicadores'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import type { Suspension } from '../../lib/estadoCobranza'
 import { formatoMes, formatoMoneda } from '../../lib/formato'
-import { useSuspendidoCorto } from '../../lib/medidas'
+import { useAnchoMinimo, useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { minimoParaReanudar, notaDelCobro, pagadoAntesDeSuspender, type Reanuda } from '../../lib/reanudar'
 import { NotaReanudar } from './NotaReanudar'
@@ -61,9 +61,11 @@ export function CuotaCasaCobro({ id, casa, meses, hoy, despues, importe, exigeCu
   onReponer: (tagId: string) => void
 }) {
   const conCuota = meses > 0
-  const corto = useSuspendidoCorto()
+  const bajoMd = useBajoMd()
+  const cabeEnUno = useAnchoMinimo(1366)
   const { reanuda } = casa
-  const enDosRenglones = !!reanuda && corto
+  // Spec 036: con «Suspendido desde oct 2026 › Al corriente» el encabezado solo cabe en un renglón desde 1366 px.
+  const enDosRenglones = !!reanuda && !cabeEnUno
   const minimo = reanuda ? minimoParaReanudar(casa.desdeMes, hoy) : 1
   const hasta = conCuota ? sumarMeses(casa.desdeMes, meses - 1) : null
   const idNota = `nota-cuota-${casa.clave}`
@@ -89,7 +91,7 @@ export function CuotaCasaCobro({ id, casa, meses, hoy, despues, importe, exigeCu
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', md: enDosRenglones ? 'minmax(0, 1fr) auto' : 'auto minmax(0, 1fr) auto' }, columnGap: 2, rowGap: 1, alignItems: 'center' }}>
         <span>Cuota de la casa <span style={MONO}>{casa.clave}</span></span>
         <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap', justifyContent: enDosRenglones ? undefined : { md: 'flex-end' }, gridRow: { xs: 2, md: enDosRenglones ? 2 : 1 }, gridColumn: { xs: '1 / -1', md: enDosRenglones ? '1 / -1' : 2 } }}>
-          <EstadoCobranza estado={casa.estadoActual} suspension={casa.suspensionActual} suspendido={reanuda && { desde: corto ? null : reanuda.desde }} />
+          <EstadoCobranza estado={casa.estadoActual} suspension={casa.suspensionActual} suspendido={reanuda && { desde: bajoMd ? null : reanuda.desde }} />
           {conCuota && despues && <><span aria-hidden="true">›</span><EstadoCobranza estado={despues.estadoNuevo} suspension={despues.suspensionNueva} /></>}
         </Box>
         <span style={{ ...MONO, whiteSpace: 'nowrap', gridRow: 1, gridColumn: -2 }}>{conCuota && importe != null ? formatoMoneda(importe) : '—'}</span>
