@@ -17,6 +17,7 @@ import { Cargando, ErrorConReintento, SinPermiso } from '../../componentes/Estad
 import { VacioDeDato } from '../../componentes/FaltaDato'
 import { Panel } from '../../componentes/Panel'
 import { Tecla } from '../../componentes/Tecla'
+import { enDuda } from '../../lib/accionDirecta'
 import { crearCandado } from '../../lib/candado'
 import { textoDeRelacion } from '../../lib/accesoPadres'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
@@ -205,7 +206,8 @@ export function Alta() {
 
   if (!sesion || (rol !== 'cajero' && rol !== 'supervisor' && rol !== 'administrador')) return <SinPermiso pantalla="Dar de alta" rol={rol ?? 'cajero'} />
   const aCobro = () => navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador: { tipo, d, unidad, vehiculos, tags } } } })
-  const error = mensajeDe(guardar.error)
+  // Sin llave de idempotencia, guardar otra vez a ciegas puede repetir al titular.
+  const error = guardar.error instanceof ErrorDeApi && enDuda(guardar.error) ? 'No sabemos si se guardó. Busca al titular antes de guardar otra vez.' : mensajeDe(guardar.error)
   // En un escolar el correo va al final (frame 16): la relación queda junto a los datos de la escuela.
   const correo = (
     <Campo etiqueta="Correo (opcional)" id="alta-correo" value={d.correo} onChange={poner('correo')} placeholder="nombre@correo.example" error={!!errores['alta-correo']} helperText={errores['alta-correo']} />
