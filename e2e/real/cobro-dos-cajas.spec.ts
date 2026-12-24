@@ -32,8 +32,10 @@ test('la segunda caja no cobra meses que no vio', async ({ page, browser }) => {
   const respuesta = page.waitForResponse((r) => r.url().endsWith('/api/v1/tickets') && r.request().method() === 'POST')
   await confirmar(page).click()
   const r = await respuesta
-  expect([r.status(), ((await r.json()) as { codigo?: string }).codigo]).toEqual([409, 'MES_YA_PAGADO'])
-  await expect(page.getByRole('alert').filter({ hasText: 'Otra caja ya cobró esos meses. Revisa lo que queda por cobrar antes de confirmar.' })).toBeVisible()
+  // MES_YA_PAGADO hasta la spec 035; la API de la 036 responde MESES_CAMBIARON en la caja.
+  expect(r.status()).toBe(409)
+  expect(['MES_YA_PAGADO', 'MESES_CAMBIARON']).toContain(((await r.json()) as { codigo?: string }).codigo)
+  await expect(page.getByRole('alert').filter({ hasText: /Otra caja ya cobró esos meses\.|Los meses por cobrar cambiaron\./ })).toBeVisible()
   await expect(page.getByRole('group', { name: `TAG ${tags[0]}`, exact: true })).toContainText('ene 2027')
   await expect(confirmar(page)).toBeDisabled()
 })

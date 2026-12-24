@@ -28,7 +28,7 @@ import { useAviso } from '../../componentes/Avisos'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { Ruta } from '../../componentes/Ruta'
 import { exigir, useSesion } from '../../sesion/sesion'
-import { mensajeDe, useAccesoPadres, useConfiguracion } from '../configuracion/datos'
+import { esSinTarifa, mensajeDe, useAccesoPadres, useConfiguracion, useTarifa } from '../configuracion/datos'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoAdministrativo, EstadoCobranza, MarcaAccesoPadres, MarcaSuspensionPendiente } from '../../componentes/Indicadores'
@@ -38,6 +38,7 @@ import { Tecla } from '../../componentes/Tecla'
 import { TiraDeMeses } from '../../componentes/TiraDeMeses'
 import { ENTRA_AL_REABRIR, esPadreDeFamilia } from '../../lib/accesoPadres'
 import { suspendidoVigente } from '../../lib/estadoCobranza'
+import { precioDelServicio } from '../../lib/reanudar'
 import { formatoAdeudo, formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { useAnchoMinimo, useBajoMd, useBajoSm } from '../../lib/medidas'
 import { colores } from '../../tema/tokens'
@@ -169,6 +170,7 @@ export function FichaTitular() {
     onSuccess: (nueva) => clientes.setQueryData(['titular', id], nueva),
   })
   const config = useConfiguracion()
+  const tarifa = useTarifa()
   // Spec 028: solo un escolar necesita saber si el acceso está suspendido. Si no se puede leer, la ficha queda como antes.
   const acceso = useAccesoPadres(ficha.data?.tipo === 'escolar')
   // Spec 008: en una privada por casa, la unidad dice qué TAGs cubre la casa (también los de otros residentes).
@@ -199,6 +201,9 @@ export function FichaTitular() {
   const accesoSuspendido = f.tipo === 'escolar' && acceso.data?.suspendido === true
   /** Padre con el acceso suspendido: aunque pague o se active, no entra hasta que se reabra. */
   const sinAcceso = accesoSuspendido && esPadreDeFamilia(f)
+
+  // Spec 036: con tarifa en $0 no hay ticket que lo reactive. Mientras no se sepa el precio, se cobra: la API es la que decide.
+  const cobrable = tarifa.data ? precioDelServicio(f.tipo, tarifa.data) > 0 : !esSinTarifa(tarifa.error)
 
   const puedeCompletar = f.estado === 'activo'
   // REQ-21: "TAGs" lleva los activos y los pendientes de activar; los cancelados (incluidos los sacados migrados, D-8) van aparte.
@@ -250,7 +255,7 @@ export function FichaTitular() {
   }
   const accionesDe = (t: TagVista, enTarjeta: boolean) => {
     if (!activo) return null
-    const props = { t, supervisa, directo: esAdmin, pendiente: pendientes.tags.has(t.id), periodoEnCurso: hoy, m: manejadores }
+    const props = { t, supervisa, directo: esAdmin, pendiente: pendientes.tags.has(t.id), cobrable, periodoEnCurso: hoy, m: manejadores }
     return enTarjeta ? <AccionesDelTagEnTarjeta {...props} /> : <AccionesDelTagEnTabla {...props} />
   }
   const estadoDe = (t: TagVista, enTabla: boolean) => (
@@ -567,8 +572,8 @@ export function FichaTitular() {
           onCerrar={() => setSuspension(null)} onEnviada={() => { setSuspension(null); enfocarSolicitar(suspension.tag.id) }} />
       )}
       {suspension?.tipo === 'reanudar' && suspension.tag.suspendido && (
-        <DialogoReanudar objetivo={{ tipo: 'tag', id: suspension.tag.id, numero: suspension.tag.numero, pagadoHasta: suspension.tag.pagadoHasta }} desde={suspension.tag.suspendido.desde}
-          periodoEnCurso={hoy} titularId={id} sinAcceso={sinAcceso} onCerrar={() => setSuspension(null)} />
+        <DialogoReanudar objetivo={{ tipo: 'tag', id: suspension.tag.id, numero: suspension.tag.numero, pagadoHasta: suspension.tag.pagadoHasta }} suspendido={suspension.tag.suspendido}
+          periodoEnCurso={hoy} titularId={cobrable && !suspension.tag.sinCobro ? id : null} escolar={f.tipo === 'escolar'} onCerrar={() => setSuspension(null)} />
       )}
       {typeof accion === 'object' && accion !== null && (
         <DialogoMotivo

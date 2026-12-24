@@ -72,8 +72,9 @@ export function CuotaDeLaCasa({ casa, hoy, titulares, cierre, conClave, accion, 
       <Box sx={{ borderTop: 1, borderColor: 'hairline', px: 4, py: 2 }}>
         <Box sx={{ display: { xs: 'block', md: 'none' }, mb: 2 }}>{tira}</Box>
         <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(4, auto)' }, justifyContent: 'start', columnGap: 6, rowGap: 1.5 }}>
+          {/* A 360 px «Suspendido desde oct 2026» no cabe junto a «Estado»: baja a su renglón. */}
           {datos.map(([k, v]) => (
-            <Box key={k} sx={{ display: { xs: 'flex', md: 'block' }, gap: 3, alignItems: 'center' }}>
+            <Box key={k} sx={{ display: { xs: 'flex', md: 'block' }, alignItems: 'center', flexWrap: k === 'Estado' ? 'wrap' : undefined, columnGap: 3, rowGap: 0.5 }}>
               <Typography component="dt" variant="body2" color="text.secondary" sx={{ width: { xs: 112, md: 'auto' }, flexShrink: 0 }}>{k}</Typography>
               <Box component="dd" sx={{ m: 0, mt: { md: 0.5 } }}>{v}</Box>
             </Box>

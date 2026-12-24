@@ -29,8 +29,10 @@ interface Props {
   onAnualidad: () => void
   /** Nombres de − y + si no son "Un mes menos/más para <numero>" (la cuota de la casa, spec 008). */
   etiquetas?: { menos: string; mas: string }
-  /** Id de la nota que explica por qué − no baja (P-6). */
+  /** Id de la nota que explica por qué no se baja de `minimo` (P-6 y spec 036). */
   describeMenos?: string
+  /** Los meses que el ticket tiene que pagar por lo menos (spec 036: hasta el mes en curso, si reactiva). */
+  minimo?: number
 }
 
 const BOTON = { width: { xs: 44, md: 36 }, minWidth: 0, height: { xs: 44, md: 36 }, p: 0, flexShrink: 0 } as const
@@ -38,10 +40,10 @@ const PRESIONADO = { bgcolor: 'primary.main', color: 'primary.contrastText', bor
 
 // FX-3 (spec 003): el grupo de control no se mueve. Medidas fijas (ancho y alto), sin condicionales por valor;
 // lo único que crece es el detalle, en su propio renglón y con alto fijo (corta dentro de él).
-export function SelectorMeses({ numero, conAnualidad, meses, anual, periodo, vencidas, tira, onMeses, onAnualidad, etiquetas, describeMenos }: Props) {
+export function SelectorMeses({ numero, conAnualidad, meses, anual, periodo, vencidas, tira, onMeses, onAnualidad, etiquetas, describeMenos, minimo = 1 }: Props) {
   const enTope = meses >= TOPE_MESES
   const atajo = (n: number) => (
-    <Button key={n} variant="outlined" aria-pressed={!anual && meses === n} onClick={() => onMeses(n)} sx={{ ...BOTON, ...(!anual && meses === n ? PRESIONADO : {}) }}>
+    <Button key={n} variant="outlined" aria-pressed={!anual && meses === n} disabled={n < minimo} aria-describedby={n < minimo ? describeMenos : undefined} onClick={() => onMeses(n)} sx={{ ...BOTON, ...(!anual && meses === n ? PRESIONADO : {}) }}>
       {n}
     </Button>
   )
@@ -53,7 +55,7 @@ export function SelectorMeses({ numero, conAnualidad, meses, anual, periodo, ven
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 3, rowGap: 2, mt: 2 }}>
         <Box role="group" aria-label={`Meses de ${numero}`} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <Typography variant="body2" color="text.secondary" sx={{ display: { xs: 'none', md: 'block' }, width: 48 }}>Meses</Typography>
-          <Button variant="outlined" aria-label={etiquetas?.menos ?? `Un mes menos para ${numero}`} aria-describedby={describeMenos} disabled={anual || meses <= 1} onClick={() => onMeses(meses - 1)} sx={BOTON}>−</Button>
+          <Button variant="outlined" aria-label={etiquetas?.menos ?? `Un mes menos para ${numero}`} aria-describedby={describeMenos} disabled={anual || meses <= minimo} onClick={() => onMeses(meses - 1)} sx={BOTON}>−</Button>
           <Typography component="span" sx={{ width: '9ch', textAlign: 'center', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{textoMeses(anual ? 12 : meses)}</Typography>
           <Button variant="outlined" aria-label={etiquetas?.mas ?? `Un mes más para ${numero}`} disabled={anual || enTope} onClick={() => onMeses(meses + 1)} sx={BOTON}>+</Button>
         </Box>

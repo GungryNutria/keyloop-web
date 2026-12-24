@@ -176,44 +176,34 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
     expect(api.aprobacionesSuspension).toEqual([{ id: 'ss-1', cuerpo: { reembolso: { montoCentavos: 0, sugeridoCentavos: 0, enLineaCentavos: 0 } } }])
   })
 
-  test('el cajero no reanuda: "Lo reanuda un supervisor" en el TAG y "La reanuda un supervisor" en la casa (review W1)', async ({ page }) => {
+  test('spec 036: el cajero ve Reanudar, igual que el supervisor, en el TAG y en la casa', async ({ page }) => {
     test.setTimeout(90_000)
     await page.setViewportSize({ width: 1366, height: 768 })
     const api = new ApiFalsa()
     escenario(api)
     Object.assign((api.titulares.get('maria')!.tags as Record<string, unknown>[])[0]!, { suspendido: { desde: '2026-12', vigente: true, adeudoPrevio: null } })
     await api.instalar(page)
+    for (const usuario of ['caja.norte', 'super.norte']) {
+      api.modalidad = 'por_tag'
+      api.suspendidoCasa = null
+      await entrar(page, api, usuario)
+      await page.goto('/titular/maria')
+      const fila = page.getByRole('table', { name: 'TAGs del titular' }).getByRole('row', { name: /10000001/ })
+      await expect(fila).toContainText('Suspendido desde dic 2026')
+      await expect(fila.getByRole('button', { name: 'Reanudar el TAG 10000001' })).toBeVisible()
+      await expect(fila).not.toContainText('Lo reanuda un supervisor')
+      // El menú ⋮ (Cancelar TAG) sigue siendo de quien supervisa.
+      await expect(fila.getByRole('button', { name: 'Más acciones del TAG 10000001' })).toHaveCount(usuario === 'caja.norte' ? 0 : 1)
 
-    // TAG suspendido (por TAG).
-    await entrar(page, api, 'caja.norte')
-    await page.goto('/titular/maria')
-    let fila = page.getByRole('table', { name: 'TAGs del titular' }).getByRole('row', { name: /10000001/ })
-    await expect(fila).toContainText('Suspendido desde dic 2026')
-    await expect(fila).toContainText('Lo reanuda un supervisor')
-    await expect(fila.getByRole('button', { name: /^Reanudar/ })).toHaveCount(0)
-    await entrar(page, api, 'super.norte')
-    await page.goto('/titular/maria')
-    fila = page.getByRole('table', { name: 'TAGs del titular' }).getByRole('row', { name: /10000001/ })
-    await expect(fila.getByRole('button', { name: 'Reanudar el TAG 10000001' })).toBeVisible()
-    await expect(fila).not.toContainText('Lo reanuda un supervisor')
-
-    // Casa suspendida (por casa): en la ficha y en la Unidad.
-    api.modalidad = 'por_unidad'
-    api.suspendidoCasa = { desde: '2026-12', vigente: true, adeudoPrevio: null }
-    await entrar(page, api, 'caja.norte')
-    for (const ruta of ['/titular/maria', '/unidad/u101']) {
-      await page.goto(ruta)
-      const casa = page.getByRole('region', { name: /Cuota de la casa/ })
-      await expect(casa).toContainText('La reanuda un supervisor')
-      await expect(casa.getByRole('button', { name: /^Reanudar casa/ })).toHaveCount(0)
-    }
-    await sinViolacionesGraves(page)
-    await entrar(page, api, 'super.norte')
-    for (const ruta of ['/titular/maria', '/unidad/u101']) {
-      await page.goto(ruta)
-      const casa = page.getByRole('region', { name: /Cuota de la casa/ })
-      await expect(casa.getByRole('button', { name: 'Reanudar casa UNO-A-101' })).toBeVisible()
-      await expect(casa).not.toContainText('La reanuda un supervisor')
+      api.modalidad = 'por_unidad'
+      api.suspendidoCasa = { desde: '2026-12', vigente: true, adeudoPrevio: null }
+      for (const ruta of ['/titular/maria', '/unidad/u101']) {
+        await page.goto(ruta)
+        const casa = page.getByRole('region', { name: /Cuota de la casa/ })
+        await expect(casa.getByRole('button', { name: 'Reanudar casa UNO-A-101' })).toBeVisible()
+        await expect(casa).not.toContainText('La reanuda un supervisor')
+      }
+      await sinViolacionesGraves(page)
     }
   })
 })
