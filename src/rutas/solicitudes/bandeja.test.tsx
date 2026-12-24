@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AvisosProvider } from '../../componentes/Avisos'
@@ -12,6 +12,9 @@ import { Solicitudes } from './Solicitudes'
 
 // La bandeja cambia sola lo que muestra (se resolvió la anterior, cambió el sugerido, acaba de abrir): la pulsación que iba para lo de
 // antes no aprueba lo nuevo. API simulada y datos ficticios.
+
+// Con la suite completa en paralelo, repintar puede pasar del segundo por omisión.
+configure({ asyncUtilTimeout: 4_000 })
 
 type Respuesta = { estado?: number; cuerpo: unknown }
 const api = vi.hoisted(() => ({ pendientes: [] as unknown[], aprobar: (() => ({ cuerpo: {} })) as () => { estado?: number; cuerpo: unknown }, aprobadas: [] as string[], lecturas: 0 }))
@@ -55,6 +58,14 @@ async function abrir() {
   return screen.findByRole('listbox', { name: 'Solicitudes pendientes' })
 }
 const pasar = () => act(() => new Promise((ok) => setTimeout(ok, MISMO_IMPULSO_MS + 50)))
+/** La hora de los eventos. La de antes de una acción nunca es posterior al cambio que esa acción provoca: con la máquina cargada, tampoco. */
+const ahora = () => new Event('ahora').timeStamp
+/** Un clic o una tecla que se pulsó a la hora `en`, sin depender de cuánto tarde la prueba en llegar aquí. */
+function pulsar(tipo: 'click' | 'keyDown', el: Element, en: number, datos?: object) {
+  const e = createEvent[tipo](el, datos)
+  Object.defineProperty(e, 'timeStamp', { value: en })
+  fireEvent(el, e)
+}
 const aprobar = () => screen.getByRole('button', { name: /^Aprobar/ })
 const bandeja = () => screen.getByRole('group', { name: 'Por autorizar' })
 
@@ -69,9 +80,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('Por autorizar: una pulsación, una solicitud', () => {
   it('al abrir, el mismo Enter que trajo a la pantalla no aprueba; después sí, si no viene oprimido', async () => {
+    const t = ahora()
     const lista = await abrir()
     expect(document.activeElement).toBe(lista)
-    fireEvent.keyDown(lista, { key: 'Enter' })
+    pulsar('keyDown', lista, t + 250, { key: 'Enter' })
     await pasar()
     fireEvent.keyDown(lista, { key: 'Enter', repeat: true })
     expect(api.aprobadas).toEqual([])
@@ -89,6 +101,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
   it.each(['aprobar', 'rechazar'])('409 SOLICITUD_RESUELTA al %s: se relee ya, se conserva el aviso y la siguiente queda protegida', async (accion) => {
     await abrir()
     const relecturas = api.lecturas
+    const t = ahora()
     api.aprobar = () => { api.pendientes = [anulacion('s2', 102)]; return { estado: 409, cuerpo: { codigo: 'SOLICITUD_RESUELTA', mensaje: 'La solicitud ya se resolvió.' } } }
     if (accion === 'aprobar') fireEvent.click(aprobar())
     else {
@@ -99,7 +112,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
     expect(screen.getAllByRole('option').map((o) => o.id)).toEqual(['sol-s2'])
     expect(document.activeElement).toBe(bandeja())
     await waitFor(() => expect(api.lecturas).toBeGreaterThan(relecturas))
-    fireEvent.click(aprobar())
+    pulsar('click', aprobar(), t + 250)
     await pasar()
     expect(api.aprobadas).toEqual(['s1'])
     // El siguiente intento quita el aviso de la anterior.
@@ -111,12 +124,13 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
 
   it('al aprobar, sale de la lista en ese momento, se anuncia, y el clic seguido no aprueba la siguiente; uno posterior sí', async () => {
     await abrir()
+    const t = ahora()
     fireEvent.click(aprobar())
     await waitFor(() => expect(document.activeElement).toBe(bandeja()))
     // La API todavía la devuelve: no se vuelve a ofrecer.
     expect(screen.getAllByRole('option').map((o) => o.id)).toEqual(['sol-s2'])
     expect(screen.getByText('Solicitud aprobada.').getAttribute('role')).toBe('status')
-    fireEvent.click(aprobar())
+    pulsar('click', aprobar(), t + 250)
     await pasar()
     expect(api.aprobadas).toEqual(['s1'])
     fireEvent.click(aprobar())
@@ -151,27 +165,26 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
 
   it('una ráfaga no atraviesa la espera: cada clic que no cuenta la reinicia', async () => {
     await abrir()
+    const t = ahora()
     fireEvent.click(aprobar())
     await waitFor(() => expect(document.activeElement).toBe(bandeja()))
-    for (let i = 0; i < 4; i++) {
-      await act(() => new Promise((ok) => setTimeout(ok, 300)))
-      fireEvent.click(aprobar())
-    }
+    for (let i = 1; i <= 7; i++) pulsar('click', aprobar(), t + 300 * i)
+    await act(() => Promise.resolve())
     expect(api.aprobadas).toEqual(['s1'])
-    await pasar()
-    fireEvent.click(aprobar())
+    pulsar('click', aprobar(), Math.max(ahora(), t + 300 * 7) + MISMO_IMPULSO_MS)
     await waitFor(() => expect(api.aprobadas).toEqual(['s1', 's2']))
   })
 
   it('R en el grupo no lleva al motivo de la siguiente, y Confirmar rechazo también espera', async () => {
     await abrir()
+    const t = ahora()
     fireEvent.click(aprobar())
     await waitFor(() => expect(document.activeElement).toBe(bandeja()))
     fireEvent.keyDown(bandeja(), { key: 'r' })
     expect(document.activeElement).toBe(bandeja())
     fireEvent.change(screen.getByRole('textbox', { name: 'Rechazar siempre pide motivo' }), { target: { value: 'No procede' } })
     const confirmar = screen.getByRole('button', { name: 'Confirmar rechazo' })
-    fireEvent.click(confirmar)
+    pulsar('click', confirmar, t + 250)
     await pasar()
     expect(api.aprobadas).toEqual(['s1'])
     fireEvent.click(confirmar)
@@ -190,8 +203,9 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
     api.pendientes = [suspension(27000)]
     await abrir()
     api.aprobar = () => { api.pendientes = [suspension(18000)]; return { estado: 409, cuerpo: { codigo: 'SUGERIDO_CAMBIO', mensaje: 'El reembolso sugerido cambió.' } } }
+    const t = ahora()
     fireEvent.click(aprobar())
-    fireEvent.click(await screen.findByRole('button', { name: /^Aprobar y reembolsar \$180\.00/ }))
+    pulsar('click', await screen.findByRole('button', { name: /^Aprobar y reembolsar \$180\.00/ }), t + 250)
     await pasar()
     expect(api.aprobadas).toEqual(['x1'])
   })
