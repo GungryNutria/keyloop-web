@@ -100,7 +100,7 @@ Sin conexión no afirma que no pasó nada: la respuesta pudo perderse después d
 4. **El descuento no mueve nada del cobro.** Se quita el recuadro azul y queda una línea; el foco y la impresión no cambian.
 5. **Reposición:** hoy se activa al cobrarla y no crea solicitud. No necesita pantalla. Deshacerla es anular su ticket (03).
 6. **La marca es neutra** (contorno en tinta, ícono y texto): no es un error. En «Mis solicitudes» sustituye a «La aprobó {nombre}».
-7. **La propia que ya estaba pendiente y se aprueba a mano no lleva la marca**, porque no fue automática. El Historial muestra el mismo nombre en «Pidió» y en «Aprobada».
+7. **La marca sale de `autoaprobada` de la API: aprobada y resuelta por quien la pidió.** Por eso también la lleva la propia que ya estaba pendiente y el administrador aprueba a mano. La bitácora sí las distingue.
 8. **Historial:** la última resuelta primero, 25 por página. Las fechas filtran por resolución. Los filtros y la página van en la URL. Marcar la casilla pone Resultado en «Aprobadas»; elegir «Rechazadas» la desmarca.
 9. **Monto por tipo:** descuento, total del ticket anulado, reembolso total de la suspensión, gasto o ajuste con signo. Sin monto, «—».
 
@@ -111,7 +111,7 @@ Sin conexión no afirma que no pasó nada: la respuesta pudo perderse después d
 - **Anular:** «Anular ticket» abre el formulario y el foco va al motivo. Ahí Enter hace salto de línea. El botón rojo sigue deshabilitado sin motivo, así que dos Enter seguidos no anulan.
 - **Suspender y gasto:** foco inicial en el motivo. Enter dentro de un monto no envía.
 - **Escape** cierra sin hacer nada, salvo mientras se envía.
-- **Foco al terminar:** anular, a «Siguiente» o «Volver»; suspender, al título «TAGs»; gasto, al título de la lista.
+- **Foco al terminar:** anular, al recuadro ANULADO (con foco visible; se anuncia), no a «Siguiente» ni «Volver»: un Enter oprimido o repetido sacaría del ticket; suspender, al título «TAGs»; gasto, al título de la lista.
 - **Foco en error:** se queda en el botón y el recuadro se anuncia con `role="alert"`. Si falta un dato, va al campo.
 - El botón se bloquea al primer envío. No hay atajos nuevos.
 - 44 px o más a 360. Contraste AA revisado con axe en los 38 frames.
@@ -122,7 +122,7 @@ Lo que hoy existe sale de `SolicitudDto`. Falta:
 1. **Efecto de anular antes de anular.** `regresos` solo llega al crear la solicitud o en las pendientes. La web lo arma con `state.tagsCreados`, que se pierde al abrir el ticket después: ahí no diría que un TAG se cancela.
 2. **Reembolso sugerido antes de suspender.** `sugerido` solo llega al crear la solicitud o en las pendientes.
 3. **Una sola llamada para suspender** con justificación y reembolso, con `SUGERIDO_CAMBIO` si cambió.
-4. **La marca** en `SolicitudDto` (por ejemplo, `automatica`). No basta comparar los nombres: ver la decisión 7.
+4. **La marca** en `SolicitudDto` (por ejemplo, `automatica`). La web no compara nombres: usa el dato de la API (decisión 7).
 5. **Saber que quedó hecho:** la respuesta de cada acción debe decir si se aprobó, para no depender solo del rol en la web.
 6. **Ajuste del administrador:** hoy se aplica sin crear solicitud. Para salir en el Historial debe guardarla.
 7. **Historial:** filtros por tipo, resueltas, rango de `resueltaEn` y marca; orden por resolución; total de filas filtradas. Hoy solo hay `estado`, `mias`, `pagina` y `tamano`, y se ordena por creación.

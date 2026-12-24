@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AvisosProvider } from '../../componentes/Avisos'
 import type { SesionVista } from '../../sesion/sesion'
@@ -114,7 +114,7 @@ describe('anular un ticket', () => {
   }
   const confirmar = () => screen.getByRole('button', { name: 'Anular ticket' })
 
-  it('AC-10 y AC-12: un clic, una llamada; ANULADO sin recargar aunque la relectura falle, con el foco en Volver', async () => {
+  it('AC-10 y AC-12: un clic, una llamada; ANULADO sin recargar aunque la relectura falle, con el foco en el recuadro', async () => {
     const formulario = await abrir()
     await within(formulario).findByText('Al anularlo:')
     expect(within(formulario).getAllByRole('listitem').map((x) => x.textContent)).toEqual([
@@ -131,7 +131,7 @@ describe('anular un ticket', () => {
     expect(mandadas(ANULAR)).toEqual([{ ruta: ANULAR, cuerpo: { motivo: 'Titular equivocado' } }])
     expect(screen.queryByRole('region', { name: 'Anular el ticket 1357' })).toBeNull()
     expect(screen.queryByText(/Pagado hasta .* ahora/)).toBeNull()
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Volver/ }))
+    expect(document.activeElement).toBe(screen.getByRole('note', { name: 'ANULADO' }))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -408,6 +408,27 @@ describe('Solicitudes', () => {
     expect(misma).not.toContain(MARCA)
     expect(misma).toContain('La aprobó Elena Prueba')
     expect(otra).toContain('La aprobó Luis Prueba')
+  })
+
+  it('AC-14: entre Por autorizar y Mis solicitudes la URL no cambia; «Atrás» del Historial vuelve a donde estaba', async () => {
+    api.rutas['GET /solicitudes/historial'] = () => ({ cuerpo: { total: 0, pagina: 1, tamano: 25, items: [] } })
+    const router = createMemoryRouter([{ path: '/', element: 'Caja' }, { path: '/solicitudes', element: <Solicitudes sesion={sesion('supervisor')} /> }], { initialEntries: ['/', '/solicitudes'] })
+    const clientes = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    clientes.setQueryData(['sesion'], sesion('supervisor'))
+    render(<QueryClientProvider client={clientes}><ThemeProvider theme={tema}><AvisosProvider><RouterProvider router={router} /></AvisosProvider></ThemeProvider></QueryClientProvider>)
+    const entradas: string[] = []
+    router.subscribe((x) => { entradas.push(`${x.historyAction} ${x.location.pathname}${x.location.search}`) })
+    const ir = (name: string) => fireEvent.click(screen.getByRole('tab', { name }))
+    ir('Mis solicitudes')
+    ir('Por autorizar')
+    ir('Mis solicitudes')
+    expect(entradas).toEqual([])
+    ir('Historial')
+    await screen.findByText('Aquí aparecen al aprobarse o rechazarse.')
+    await act(() => router.navigate(-1))
+    expect(screen.getByRole('tab', { name: 'Mis solicitudes' }).getAttribute('aria-selected')).toBe('true')
+    await act(() => router.navigate(-1))
+    expect(await screen.findByText('Caja')).toBeTruthy()
   })
 
   it('AC-18: filas del Historial, filtros y página en la URL', async () => {

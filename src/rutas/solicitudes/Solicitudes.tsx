@@ -63,9 +63,10 @@ export function Solicitudes({ sesion }: { sesion: SesionVista }) {
   const [params, setParams] = useSearchParams()
   const [lista, setLista] = useState<'autorizar' | 'mias'>(supervisa ? 'autorizar' : 'mias')
   const vista: Vista = supervisa && params.get('vista') === 'historial' ? 'historial' : lista
+  // Entre «Por autorizar» y «Mis solicitudes» la URL no cambia: «Atrás» sale de Solicitudes, como siempre.
   const irA = (v: Vista) => {
     if (v !== 'historial') setLista(v)
-    setParams(v === 'historial' ? { vista: v } : {})
+    if (v === 'historial' || vista === 'historial') setParams(v === 'historial' ? { vista: v } : {})
   }
   const privada = sesion.privadaActiva?.nombre ?? ''
   return (
