@@ -16,7 +16,7 @@ export const useTarifa = () => useQuery({ queryKey: ['tarifa'], queryFn: () => e
 export const useConfiguracion = () => useQuery({ queryKey: ['configuracion'], queryFn: () => exigir(api.GET('/api/v1/configuracion')) })
 export const claveCicloActual = ['ciclo-actual'] as const
 /** Spec 028 (S9 a S11): el único ciclo de la privada, o `ciclo: null`. Su `id` cambia en cada guardado: no se conserva. */
-export const useCicloActual = () => useQuery({ queryKey: claveCicloActual, queryFn: () => exigir(api.GET('/api/v1/ciclos/actual')) })
+export const useCicloActual = (habilitado = true) => useQuery({ queryKey: claveCicloActual, enabled: habilitado, queryFn: () => exigir(api.GET('/api/v1/ciclos/actual')) })
 export const claveAccesoPadres = ['acceso-padres'] as const
 /** Spec 028: estado del acceso de padres; lo leen los tres roles (`afecta` es nulo para el cajero). */
 export const useAccesoPadres = (habilitado = true) =>

@@ -397,7 +397,6 @@ export function FichaTitular() {
               ))}
             </ListaDeTarjetas>
           ) : (
-          <>
           <Table aria-label="TAGs del titular" sx={{ '& .MuiTableCell-root': { px: 2 }, '& .MuiTableCell-root:not(:nth-of-type(2)):not(:nth-of-type(3))': { whiteSpace: 'nowrap' } }}>
             <TableHead>
               <TableRow>
@@ -439,10 +438,10 @@ export function FichaTitular() {
               ))}
             </TableBody>
           </Table>
-          {tagsDeBaja.length > 0 && <CuerpoDadosDeBaja tags={tagsDeBaja} enTarjetas={false} abierta={bajasAbiertas} conTitulo onReactivar={supervisa && activo ? (t) => setAccion({ tag: t, tipo: 'reactivar' }) : undefined} />}
-          </>
           )
         )}
+        {/* Fuera de la tabla: sin ningún TAG vigente también se ven, y de ahí se reactiva el único cancelado. */}
+        {!tagsEnTarjetas && tagsDeBaja.length > 0 && <CuerpoDadosDeBaja tags={tagsDeBaja} enTarjetas={false} abierta={bajasAbiertas} conTitulo onReactivar={supervisa && activo ? (t) => setAccion({ tag: t, tipo: 'reactivar' }) : undefined} />}
       </Seccion>
 
       {tagsEnTarjetas && tagsDeBaja.length > 0 && <TagsDadosDeBaja tags={tagsDeBaja} enTarjetas onReactivar={supervisa && activo ? (t) => setAccion({ tag: t, tipo: 'reactivar' }) : undefined} />}

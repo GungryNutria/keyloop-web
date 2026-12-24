@@ -184,6 +184,7 @@ const IVA_BP = 1600
 const aIndice = (mes: string) => Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7)) - 1
 const deIndice = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
 const PRECIO_MES = 9000
+const PRECIO_CICLO = 120000
 
 /** Un gasto de la API simulada: el `GastoDto` más el día local, la llave de idempotencia y la solicitud de cancelación abierta. */
 export interface GastoFalso {
@@ -300,6 +301,8 @@ export class ApiFalsa {
   nombreDeCobro: string | null = null
   /** Estados de cobranza de los TAGs de la propuesta (tm1, tm2, tm3); `null` es MOROSO y SUSPENDER. Los OK traen el mes siguiente. */
   estadosDePropuesta: string[] | null = null
+  /** Los renglones de la propuesta tal cual (tm1, tm2, tm3), con su primer mes sin pagar; manda sobre `estadosDePropuesta`. */
+  deudaDePropuesta: { tagId: string; estado: string; desde: string; meses: number }[] | null = null
   /**
    * Spec 024 (keyloop-api PR #99, cb4e7a1): la promo del mes de regalo de la privada. Por omisión activa y sin fechas (Q1: las privadas
    * que cobraban 11 arrancan así), y con ella la anualidad de la vista previa cobra 11. `aplicaHoy` se calcula con `hoyPrivada`.
@@ -1669,7 +1672,7 @@ export class ApiFalsa {
       return this.json(ruta, 200, this.promoPortaDto())
     }
     if (camino === '/api/v1/tarifas/vigente') {
-      return this.json(ruta, 200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: PRECIO_MES, mensualProveedor: PRECIO_MES, mensualPersonalEspecial: 0, cicloEscolar: 0, nuevoTag: 20000, reposicion: 15000, portaTag: 3000, anualidadMesesCobrados: 12, ivaBp: IVA_BP, mensualUnidad: this.cuotaCasa })
+      return this.json(ruta, 200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: PRECIO_MES, mensualProveedor: PRECIO_MES, mensualPersonalEspecial: 0, cicloEscolar: PRECIO_CICLO, nuevoTag: 20000, reposicion: 15000, portaTag: 3000, anualidadMesesCobrados: 12, ivaBp: IVA_BP, mensualUnidad: this.cuotaCasa })
     }
     const estadoDeTag = /^\/api\/v1\/tags\/([^/]+)\/estado$/.exec(camino)
     if (estadoDeTag && metodo === 'POST') {
@@ -1731,6 +1734,9 @@ export class ApiFalsa {
       if (errorVehiculos) return this.json(ruta, 400, errorVehiculos)
       const errorPorta = this.errorDePortaTag(req.postDataJSON() as CuerpoCobro)
       if (errorPorta) return this.json(ruta, 400, errorPorta)
+      const borrador = req.postDataJSON() as CuerpoCobro
+      const errorServicio = this.errorDeEsquema(borrador) ?? this.errorDeAdeudo(borrador) ?? this.errorSinServicio(borrador)
+      if (errorServicio) return this.json(ruta, 422, errorServicio)
       this.tickets.push(req.postDataJSON())
       const cuerpo = req.postDataJSON() as CuerpoCobro
       // Spec 033: la promo pudo apagarse desde la vista previa; el total que vio la caja ya no es el del cobro.
@@ -1803,16 +1809,12 @@ export class ApiFalsa {
         },
       })
     }
+    if (camino === '/api/v1/cobro/propuesta' && this.titulares.get(url.searchParams.get('titularId') ?? '')?.tipo === 'escolar') {
+      const f = this.titulares.get(url.searchParams.get('titularId')!)!
+      return this.json(ruta, 200, { titularId: f.id, nombre: f.nombre, renglones: this.renglonesEscolares(f), avisos: [] })
+    }
     if (camino === '/api/v1/cobro/propuesta') {
-      const renglon = (tagId: string, numero: string, estadoActual: string, desdeMes: string, meses: number) => ({
-        tagId, numero, estadoActual, suspensionActual: suspensionDe(estadoActual, meses), esquema: 'mensual', desdeMes, meses, vigenteHastaSugerida: null, rango: { min: desdeMes, max: '2027-11' },
-        // Hoy es nov 2026: la anualidad arranca este mes y, si hay atraso, lo vencido va antes (REQ-59).
-        anualidad: this.sinAnualidad ? null : { vencidas: desdeMes < '2026-11' ? { desde: desdeMes, meses: 2 } : null, desde: '2026-11', hasta: '2027-10' },
-      })
-      const renglones = this.estadosDePropuesta
-        ? this.estadosDePropuesta.map((e, i) => renglon(`tm${i + 1}`, `1000000${i + 1}`, e, e === 'OK' ? '2026-12' : '2026-11', 1))
-        : [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)]
-      return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones, avisos: this.avisosDePropuesta })
+      return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones: this.renglonesDePropuesta(), avisos: this.avisosDePropuesta })
     }
     if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') {
       const cuerpo = req.postDataJSON() as CuerpoCobro
@@ -1823,10 +1825,103 @@ export class ApiFalsa {
       if (errorPorta) return this.json(ruta, 400, errorPorta)
       const errorCasa = this.errorDeCasa(cuerpo)
       if (errorCasa) return this.json(ruta, 422, errorCasa)
+      const errorServicio = this.errorDeEsquema(cuerpo) ?? this.errorDeAdeudo(cuerpo) ?? this.errorSinServicio(cuerpo)
+      if (errorServicio) return this.json(ruta, 422, errorServicio)
       const errorDescuento = this.errorDeDescuento(cuerpo)
       return errorDescuento ? this.json(ruta, 422, errorDescuento) : this.json(ruta, 200, { ...this.vistaPrevia(cuerpo), portaTagGratis: this.promoVigente(this.promoPorta) })
     }
     return undefined
+  }
+
+  /** Los renglones de GET /cobro/propuesta de María en una privada por TAG. */
+  private renglonesDePropuesta() {
+    const renglon = (tagId: string, numero: string, estadoActual: string, desdeMes: string, meses: number) => ({
+      tagId, numero, estadoActual, suspensionActual: suspensionDe(estadoActual, meses), esquema: 'mensual', desdeMes, meses, vigenteHastaSugerida: null, rango: { min: desdeMes, max: '2027-11' },
+      // Hoy es nov 2026: la anualidad arranca este mes y, si hay atraso, lo vencido va antes (REQ-59).
+      anualidad: this.sinAnualidad ? null : { vencidas: desdeMes < '2026-11' ? { desde: desdeMes, meses: 2 } : null, desde: '2026-11', hasta: '2027-10' },
+    })
+    return this.deudaDePropuesta ? this.deudaDePropuesta.map((r) => renglon(r.tagId, `1000000${r.tagId.slice(-1)}`, r.estado, r.desde, r.meses))
+      : this.estadosDePropuesta
+      ? this.estadosDePropuesta.map((e, i) => renglon(`tm${i + 1}`, `1000000${i + 1}`, e, e === 'OK' ? '2026-12' : '2026-11', 1))
+      : [renglon('tm1', '10000001', 'MOROSO', '2026-11', 1), renglon('tm2', '10000002', 'SUSPENDER', '2026-09', 3)]
+  }
+
+  /** El tipo del titular al que se le cobra: el del alta o el de su ficha. */
+  private tipoDelCobro(b: CuerpoCobro) {
+    return String(b.alta?.titular?.tipo ?? this.titulares.get(b.titularId ?? '')?.tipo ?? 'residente')
+  }
+
+  /** La propuesta de un escolar (core/propuesta.ts): por ciclo, con el fin del ciclo solo si contiene el inicio de la nueva vigencia. */
+  private renglonesEscolares(f: Ficha) {
+    const activos = (f.tags as ReturnType<typeof tagEscolar>[]).filter((t) => t.estadoAdmin === 'activo')
+    const debe = (e: string) => e === 'MOROSO' || e === 'SUSPENDER' || e === 'SIN_PAGO'
+    const filas = activos.map((t) => ({ t, estado: this.estadoDe(t.pagadoHasta) }))
+    return (filas.some((x) => debe(x.estado)) ? filas.filter((x) => debe(x.estado)) : filas).map(({ t, estado }) => {
+      const { inicio, min, max } = this.rangoEscolar(t.pagadoHasta)
+      return {
+        tagId: t.id, numero: t.numero, estadoActual: estado, suspensionActual: suspensionDe(estado, 3), esquema: 'ciclo', desdeMes: null, meses: 0, rango: { min, max }, anualidad: null, pagadoHasta: t.pagadoHasta,
+        vigenteHastaSugerida: this.ciclo && this.ciclo.inicio <= inicio && inicio <= this.ciclo.fin ? this.ciclo.fin : null,
+      }
+    })
+  }
+
+  /** `rangoVigenciaEscolar` (core/precios.ts): de mañana, o el día siguiente a lo pagado, a 12 meses del inicio. */
+  private rangoEscolar(pagadoHasta: string | null) {
+    const masDias = (f: string, n: number) => new Date(Date.parse(`${f}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+    // Con día de inicio 1, lo pagado vence el día 1 del mes siguiente (spec 007, D-8).
+    const vence = pagadoHasta ? `${deIndice(aIndice(pagadoHasta) + 1)}-01` : null
+    const inicio = vence && vence >= this.hoyPrivada ? masDias(vence, 1) : this.hoyPrivada
+    return { inicio, min: masDias(vence && vence > this.hoyPrivada ? vence : this.hoyPrivada, 1), max: `${Number(inicio.slice(0, 4)) + 1}${inicio.slice(4)}` }
+  }
+
+  /** Como core/ticket.ts: un escolar se cobra por ciclo, con «Vigente hasta» en su rango; los demás, nunca por ciclo. */
+  private errorDeEsquema(b: CuerpoCobro) {
+    const escolar = this.tipoDelCobro(b) === 'escolar'
+    for (const r of b.renglones ?? []) {
+      const detalles = r.tagId ? { tagId: r.tagId } : { tagIndiceAlta: r.tagIndiceAlta }
+      if (escolar && r.esquema !== 'ciclo') return { codigo: 'ESQUEMA_INVALIDO', mensaje: 'Un escolar se cobra por ciclo escolar, no por mes.', detalles }
+      if (!escolar && r.esquema === 'ciclo') return { codigo: 'ESQUEMA_INVALIDO', mensaje: 'El ciclo escolar aplica solo a escolares.', detalles }
+      if (r.esquema !== 'ciclo') continue
+      const tag = (this.titulares.get(b.titularId ?? '')?.tags as ReturnType<typeof tagEscolar>[] | undefined)?.find((t) => t.id === r.tagId)
+      const { min, max } = this.rangoEscolar(tag?.pagadoHasta ?? null)
+      if (!r.vigenteHasta || r.vigenteHasta < min || r.vigenteHasta > max) return { codigo: 'VIGENCIA_INVALIDA', mensaje: `"Vigente hasta" debe estar entre ${min} y ${max}.`, detalles: { ...detalles, min, max } }
+    }
+    return null
+  }
+
+  /** Spec 032 (R1): cada TAG del alta lleva su servicio, salvo el que cubre la casa y el de un tipo sin cobro. */
+  private errorSinServicio(b: CuerpoCobro) {
+    if (this.modalidad === 'por_unidad' || ['visita_programada', 'personal_especial'].includes(this.tipoDelCobro(b))) return null
+    const faltan = (b.alta?.tags ?? []).flatMap((t, i) => ((b.renglones ?? []).some((r) => r.tagIndiceAlta === i) ? [] : [{ tagIndiceAlta: i, numero: t.numero }]))
+    return faltan.length === 0 ? null : {
+      codigo: 'TAG_NUEVO_SIN_MES', detalles: { tags: faltan },
+      mensaje: `Un TAG nuevo se da de alta con al menos un mes de servicio: agrega a este cobro la mensualidad, la anualidad o el ciclo escolar del TAG ${faltan[0]!.numero}.`,
+    }
+  }
+
+  /**
+   * Spec 026 (keyloop-api, core/adeudo-vencido.ts): con altas a un titular existente, el cobro paga todo lo vencido. No cuenta quien
+   * solo debe el periodo en curso dentro de su plazo ni el TAG que nunca ha pagado. Solo por TAG.
+   */
+  private errorDeAdeudo(b: CuerpoCobro) {
+    const escolar = this.tipoDelCobro(b) === 'escolar' ? this.titulares.get(b.titularId ?? '') : undefined
+    if (this.modalidad === 'por_unidad' || (b.titularId !== 'maria' && !escolar) || !b.alta?.tags?.length) return null
+    const h = aIndice(this.periodo())
+    const deuda = escolar
+      ? this.renglonesEscolares(escolar).map((r) => ({ ...r, desdeMes: r.pagadoHasta ? deIndice(aIndice(r.pagadoHasta) + 1) : this.periodo() }))
+      : this.renglonesDePropuesta()
+    const adeudos = deuda.flatMap((r) => {
+      const desde = aIndice(r.desdeMes)
+      if (r.estadoActual === 'SIN_PAGO' || (r.estadoActual !== 'SUSPENDER' && desde >= h)) return []
+      const hasta = Math.max(desde, h - 1)
+      const pagado = (b.renglones ?? []).filter((x) => x.tagId === r.tagId)
+      return pagado.some((x) => x.esquema === 'anual' || x.esquema === 'ciclo' || desde + (x.meses ?? 1) - 1 >= hasta) ? []
+        : [{ tipo: 'tag', tagId: r.tagId, numero: r.numero, desde: deIndice(desde), hasta: deIndice(hasta), meses: hasta - desde + 1 }]
+    })
+    return adeudos.length === 0 ? null : {
+      codigo: 'ADEUDO_VENCIDO', detalles: { adeudos },
+      mensaje: `Tiene pagos vencidos: para dar de alta otro TAG, incluye en este cobro lo que debe (${adeudos.map((a) => `TAG ${a.numero} (${a.meses} ${a.meses === 1 ? 'mes' : 'meses'})`).join('; ')}).`,
+    }
   }
 
   /** Como `promoVigente` de keyloop-api (core/promos.ts): encendida y con hoy entre inicio y fin, los dos bordes incluidos. */
@@ -1859,13 +1954,21 @@ export class ApiFalsa {
       const delAlta = b.alta?.tags?.[r.tagIndiceAlta ?? -1]?.numero
       // B-1: un TAG del alta sin los 8 dígitos se calcula igual y el renglón sale "sin número".
       const sinNumero = delAlta !== undefined && !/^\d{8}$/.test(delAlta)
-      const numero = numeros[r.tagId ?? ''] ?? (sinNumero ? null : delAlta ?? null)
+      const deLaFicha = (this.titulares.get(b.titularId ?? '')?.tags as { id: string; numero: string }[] | undefined)?.find((t) => t.id === r.tagId)?.numero
+      const numero = numeros[r.tagId ?? ''] ?? deLaFicha ?? (sinNumero ? null : delAlta ?? null)
       if (r.esquema === 'anual') {
         // Spec 024: con la promo vigente se cubren 12 y se cobran 11; `mesesRegalo` = cubiertos − cobrados (RenglonVistaDto).
         const cobrados = this.promoVigente() ? 11 : 12
         return {
           tipo: 'anual', tagId: r.tagId ?? null, numero, desdeMes: '2026-11', hastaMes: '2027-10', mesesCubiertos: 12, mesesCobrados: cobrados, mesesRegalo: 12 - cobrados, cantidadRegalo: 0,
           vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: cobrados * PRECIO_MES, sinNumero,
+        }
+      }
+      if (r.esquema === 'ciclo') {
+        const hasta = (r.vigenteHasta ?? this.hoyPrivada).slice(0, 7)
+        return {
+          tipo: 'ciclo', tagId: r.tagId ?? null, numero, desdeMes: this.periodo(), hastaMes: hasta, mesesCubiertos: aIndice(hasta) - aIndice(this.periodo()) + 1, mesesCobrados: 1, mesesRegalo: 0, cantidadRegalo: 0,
+          vigenteHasta: r.vigenteHasta ?? null, cantidad: 1, precioUnitarioCentavos: PRECIO_CICLO, importeCentavos: PRECIO_CICLO, sinNumero,
         }
       }
       return {
@@ -1899,7 +2002,7 @@ export class ApiFalsa {
     return {
       renglones,
       ...(casa ? { casa } : {}),
-      tags: mensuales.filter((r) => r.numero && mensuales.findLast((x) => x.numero === r.numero) === r).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', suspensionActual: null, suspensionNueva: null, pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' ? r.hastaMes : '2026-11' })),
+      tags: mensuales.filter((r) => r.numero && mensuales.findLast((x) => x.numero === r.numero) === r).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', suspensionActual: null, suspensionNueva: null, pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' || r.tipo === 'ciclo' ? r.hastaMes : '2026-11' })),
       subtotalCentavos: sinIva - descuento, ajusteCentavos: 0, descuentoCentavos: descuento, extrasCentavos: extras, totalSinIvaCentavos: sinIva - descuento, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva - descuento + iva,
     }
   }
@@ -1955,8 +2058,8 @@ interface CuerpoCobro {
   totalEsperadoCentavos?: number
   titularId?: string
   cuotaCasa?: { meses: number; desde?: string }
-  alta?: { vehiculos?: { marcaModelo?: string; placas?: string }[]; tags?: { numero: string; vehiculoId?: string; vehiculoIndice?: number }[] }
-  renglones?: { tagId?: string; tagIndiceAlta?: number; esquema?: string; desde?: string; meses?: number }[]
+  alta?: { titular?: { tipo?: string }; vehiculos?: { marcaModelo?: string; placas?: string }[]; tags?: { numero: string; vehiculoId?: string; vehiculoIndice?: number }[] }
+  renglones?: { tagId?: string; tagIndiceAlta?: number; esquema?: string; desde?: string; meses?: number; vigenteHasta?: string }[]
   extras?: { nuevoTag?: number; portaTag?: number; portaTagNuevo?: number; reposicion?: { tagAnteriorId: string; numeroNuevo: string }[] }
   descuento?: { alcance: 'total' | 'tags'; montoCentavos?: number; tags?: { tagId?: string; tagIndiceAlta?: number; montoCentavos: number }[]; motivo?: string }
 }

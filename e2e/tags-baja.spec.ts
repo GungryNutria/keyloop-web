@@ -7,11 +7,11 @@ import { ApiFalsa, CONTRASENA, fichaDeMaria } from './api-falsa'
 const ESCRITORIO = { width: 1366, height: 768 }
 const MOVIL_390 = { width: 390, height: 844 }
 
-async function entrar(page: Page) {
+async function entrar(page: Page, usuario = 'super.norte') {
   const api = new ApiFalsa()
   await api.instalar(page)
   await page.goto('/entrar')
-  await page.getByLabel('Usuario').fill('super.norte')
+  await page.getByLabel('Usuario').fill(usuario)
   await page.getByLabel('Contraseña').fill(CONTRASENA)
   await page.keyboard.press('Enter')
   await expect(page.getByRole('navigation', { name: 'Principal' })).toBeVisible()
@@ -85,6 +85,30 @@ test.describe('TAGs dados de baja en la ficha (REQ-21)', () => {
     await expect(boton).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByRole('table', { name: 'TAGs dados de baja' })).toContainText('Reemplazado por 10000777')
   })
+
+  for (const usuario of ['super.norte', 'caja.norte']) {
+    test(`sin TAGs vigentes, el único cancelado también se ve${usuario === 'super.norte' ? ' y el supervisor lo reactiva' : '; el cajero, sin acciones'}`, async ({ page }) => {
+      const api = await entrar(page, usuario)
+      const cancelado = { ...base, id: 't9', numero: '10000009', pagadoHasta: '2026-12', estadoCobranza: 'AVISAR', mesesAtraso: 0, estadoAdmin: 'cancelado', vehiculo: null, motivoEstado: 'Sale de turno', bajaEn: '2026-12-05T16:00:00.000Z' }
+      await abrir(page, api, { ...fichaDeMaria(), tags: [cancelado] } as never)
+      await expect(page.getByText('Sin TAG: no se cobra hasta que tenga uno.')).toBeVisible()
+      const bajas = page.getByRole('table', { name: 'TAGs dados de baja' })
+      await expect(bajas).toHaveCount(0)
+      await page.getByRole('button', { name: 'Dados de baja (1)' }).click()
+      const fila = bajas.getByRole('row', { name: /10000009/ })
+      await expect(fila).toContainText('CANCELADO')
+      const r = await new AxeBuilder({ page }).analyze()
+      expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
+      if (process.env.CAPTURAS_026) await page.screenshot({ path: `${process.env.CAPTURAS_026}/bajas-${usuario}.png` })
+      if (usuario === 'caja.norte') { await expect(fila.getByRole('button')).toHaveCount(0); return }
+      await fila.getByRole('button', { name: 'Reactivar el TAG 10000009' }).click()
+      const dialogo = page.getByRole('dialog', { name: 'Reactivar el TAG 10000009' })
+      await dialogo.getByLabel('Motivo (obligatorio)').fill('Regresa de turno')
+      await dialogo.getByRole('button', { name: 'Reactivar TAG' }).click()
+      await expect(page.getByRole('table', { name: 'TAGs del titular' })).toContainText('10000009')
+      expect(api.estadosDeTag).toMatchObject([{ id: 't9', cuerpo: { accion: 'reactivar', motivo: 'Regresa de turno' } }])
+    })
+  }
 
   test('un titular sin TAGs dados de baja no muestra la sección', async ({ page }) => {
     const api = await entrar(page)

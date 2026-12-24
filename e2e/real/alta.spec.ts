@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { abrirCancelar, entrarComo, sinViolacionesGraves } from './f1'
+import { abrirCancelar, abrirFicha, altaCobrada, cambiarA, entrarComo, importarTitular, sinViolacionesGraves } from './f1'
 import { elegirMetodo } from '../metodo'
 
 // T-25 contra la API real con F1: alta guiada que termina en el cobro, unidad, reposición y estado de TAG.
@@ -181,10 +181,11 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
   })
 
   test('Agregar TAG a un titular existente: los números van al cobro, que los da de alta', async ({ page }) => {
+    test.setTimeout(60_000)
     await entrarComo(page, 'caja.norte')
-    await buscador(page).fill('ejemplo')
-    await expect(page.getByRole('option').first()).toBeVisible()
-    await page.keyboard.press('Enter')
+    // Un titular propio y al corriente: con uno compartido, el cobro depende de si otra prueba ya le cobró lo vencido.
+    const { nombre } = await altaCobrada(page)
+    await abrirFicha(page, nombre)
     await page.getByRole('button', { name: 'Agregar TAG' }).click()
     const tag = numeroTag('6')
     await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(tag)
@@ -194,5 +195,41 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await page.getByRole('button', { name: /^Confirmar/ }).click()
     await expect(page.getByRole('heading', { name: /^Folio \d+/ })).toBeVisible()
+  })
+
+  test('Spec 026: Agregar TAG a un titular con un TAG vencido y otro al corriente trae solo el vencido y lo cobra junto con el nuevo', async ({ page }) => {
+    test.setTimeout(90_000)
+    const { nombre, tags: [vencido, alCorriente] } = await importarTitular(page, ['2026-09', '2026-12'])
+    await cambiarA(page, 'caja.norte')
+    const llegarAlCobro = async () => {
+      await abrirFicha(page, nombre)
+      await page.getByRole('button', { name: 'Agregar TAG' }).click()
+      await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(nuevo)
+      await page.getByRole('button', { name: /^Cobrar/ }).click()
+      await expect(page.getByText('Un ticket es de un solo titular. Ya trae su TAG que debe, con los meses propuestos.')).toBeVisible()
+    }
+    const nuevo = numeroTag('6')
+    await llegarAlCobro()
+    const confirmar = page.getByRole('button', { name: /^Confirmar/ })
+    await expect(page.getByRole('group', { name: `TAG ${alCorriente}`, exact: true })).toHaveCount(0)
+    await elegirMetodo(page)
+    await expect(confirmar).toBeEnabled()
+    // Sin lo vencido, la API lo rechaza.
+    await page.getByRole('button', { name: `Quitar el TAG ${vencido} del ticket` }).click()
+    await expect(page.getByRole('alert')).toContainText('Tiene pagos vencidos: para dar de alta otro TAG, incluye en este cobro lo que debe')
+    await expect(confirmar).toBeDisabled()
+    await page.getByRole('button', { name: /^Cancelar/ }).click()
+    await llegarAlCobro()
+    await elegirMetodo(page)
+    await expect(confirmar).toBeEnabled()
+    await confirmar.click()
+    await expect(page.getByRole('heading', { name: /^Folio \d+/ })).toBeVisible()
+    const que = page.getByRole('region', { name: 'Qué pasó con cada TAG' })
+    await expect(que).toContainText(nuevo)
+    // El mismo ticket pagó lo vencido.
+    await abrirFicha(page, nombre)
+    const fila = page.getByRole('table', { name: 'TAGs del titular' }).getByRole('row', { name: new RegExp(vencido!) })
+    await expect(fila).toContainText('dic 2026')
+    await expect(fila).toContainText('Al corriente')
   })
 })
