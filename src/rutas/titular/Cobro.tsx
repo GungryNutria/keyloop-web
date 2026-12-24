@@ -27,11 +27,12 @@ import { casaDebe, esPorCasa, textoDeTagNuevoEnCasa } from '../../lib/casa'
 import { etiquetaDeCobranza, textoDeCobranza, type Suspension } from '../../lib/estadoCobranza'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { MISMO_IMPULSO_MS } from '../../lib/impulso'
+import { vigenciaDelCiclo } from '../../lib/cicloEscolar'
 import { useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { exigir, useSesion } from '../../sesion/sesion'
 import { AvisoSuspendido, tituloCasaSuspendida, tituloTagSuspendido } from './AvisoSuspendido'
-import { esSinTarifa, mensajeDe, useConfiguracion, useTarifa, type MetodoPago } from '../configuracion/datos'
+import { esSinTarifa, mensajeDe, useCicloActual, useConfiguracion, useTarifa, type MetodoPago } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type TagConVehiculo } from '../alta/datos'
@@ -103,6 +104,16 @@ const filaDe = (r: Propuesta['renglones'][number]): Fila => {
 /** Spec 024 (D-9): con anualidad, la tira raya también los meses vencidos que el ticket cobra antes de ella (frame 10). */
 const porCobrarAnual = (f: Pick<Fila, 'anualidad' | 'vencidas'>) =>
   f.anualidad && f.vencidas ? { desde: f.vencidas.desde, hasta: f.anualidad.hasta } : f.anualidad
+
+/**
+ * La fila de un TAG nuevo: un mes o, si el titular es escolar, su ciclo (la API no le cobra por mes: 422 ESQUEMA_INVALIDO). Sin ciclo en
+ * curso `vigencia` llega vacía y la cajera escribe «Vigente hasta».
+ */
+const filaNueva = (f: Pick<Fila, 'clave' | 'altaIndice' | 'numero'>, tipo: string | undefined, hoy: string, vigencia: string): Fila => ({
+  ...f, tagId: null, estadoActual: 'SIN_PAGO', suspensionActual: null, vencidas: null,
+  ...(tipo === 'escolar' ? { original: 'ciclo', esquema: 'ciclo', desdeMes: null, meses: 0, vigenteHasta: vigencia, anualidad: null }
+    : { original: 'mensual', esquema: 'mensual', desdeMes: hoy, meses: 1, vigenteHasta: '', anualidad: tipo === 'residente' ? { desde: hoy, hasta: sumarMeses(hoy, 11) } : null }),
+})
 
 const DEBEN = ['MOROSO', 'SUSPENDER', 'SIN_PAGO']
 // REQ-49: desde "Reponer" el ticket trae solo los TAGs que deben. El TAG que se repone conserva su tarjeta (ahí se escribe el
@@ -235,6 +246,8 @@ interface EntradaCobro {
   ficha?: Ficha
   /** Periodo en curso de la privada ("AAAA-MM"), de `config.periodoEnCurso`: ancla los meses al día de inicio, no al reloj de la caja (spec 007, R-7). */
   hoy: string
+  /** «Vigente hasta» que se propone a un TAG nuevo de un escolar (`vigenciaDelCiclo`). */
+  vigencia: string
   /** Spec 008: la casa del residente en una privada por casa (su cuota en lugar de las tarjetas de sus TAGs). */
   casa?: CasaDelCobro
 }
@@ -243,7 +256,7 @@ const vehiculoDeTag = (v: { descripcion: string | null; placas: string | null } 
 const CAMBIO_DE_CASA = new Set(['MODALIDAD_CAMBIO', 'TAG_CUBIERTO_POR_CASA', 'CUOTA_CASA_NO_APLICA'])
 const MARCO ={ display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', bgcolor: 'action.hover' } as const
 
-function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, casa }: EntradaCobro) {
+function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, vigencia, casa }: EntradaCobro) {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   const clientes = useQueryClient()
@@ -572,8 +585,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     // En una casa el TAG nuevo es solo el plástico (sin meses propios); si la casa no tiene pagos, el ticket lleva 1 mes de cuota (P-6).
     if (casa && casa.pagadoHasta === null && mesesCuota === 0) cambiarCuota(1)
     setFilas((fs) => [...fs, {
-      clave, tagId: null, altaIndice: null, numero: '', estadoActual: 'SIN_PAGO', suspensionActual: null, original: 'mensual', esquema: 'mensual', desdeMes: hoy, meses: casa ? 0 : 1,
-      vigenteHasta: '', anualidad: tipo === 'residente' ? { desde: hoy, hasta: sumarMeses(hoy, 11) } : null, vencidas: null, nuevo: { vehiculo: '', marcaModelo: '', placas: '', porta: null },
+      ...filaNueva({ clave, altaIndice: null, numero: '' }, tipo, hoy, vigencia), ...(casa ? { meses: 0 } : {}), nuevo: { vehiculo: '', marcaModelo: '', placas: '', porta: null },
     }])
   }
   const cambiarNuevo = (i: number, cambio: Partial<NonNullable<Fila['nuevo']>>) => setFilas((fs) => fs.map((f, k) => (k === i ? { ...f, nuevo: { ...f.nuevo!, ...cambio } } : f)))
@@ -901,32 +913,33 @@ export function Cobro() {
   const idFicha = alta ? (alta.titular ? undefined : alta.titularId) : id
   const ficha = useFicha(idFicha ?? '', !!idFicha)
   const tipo = alta?.titular?.tipo ?? ficha.data?.tipo
+  // Se espera antes de armar el ticket: así la fecha que escriba la cajera nunca se pisa. Si falla, la escribe ella.
+  const ciclo = useCicloActual(tipo === 'escolar')
+  const esperaCiclo = tipo === 'escolar' && ciclo.isPending
 
   if (esSinTarifa(tarifa.error)) return <SinPrecios />
   if (alta) {
     const conPropuesta = !!alta.titularId
-    if (config.isPending || (idFicha && ficha.isPending) || (conPropuesta && propuesta.isPending) || (unidadAlta && (unidad.isPending || tarifa.isPending))) return <Cargando />
+    if (config.isPending || (idFicha && ficha.isPending) || (conPropuesta && propuesta.isPending) || esperaCiclo || (unidadAlta && (unidad.isPending || tarifa.isPending))) return <Cargando />
     if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
     if (conPropuesta && propuesta.isError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
     if (unidadAlta && unidad.isError) return <ErrorConReintento error={unidad.error} onReintentar={() => void unidad.refetch()} />
     const hoy = config.data.periodoEnCurso
+    const vigencia = vigenciaDelCiclo(ciclo.data?.ciclo, config.data.hoy)
     const casa = propuesta.data?.cuotaCasa ? casaDePropuesta(propuesta.data.cuotaCasa, true)
       : unidadAlta && unidad.data ? casaDeUnidad(unidad.data, hoy, tarifa.data?.mensualUnidad ?? 0) : undefined
     // En una casa los TAGs del alta son solo el plástico: no llevan mensualidad propia (422 TAG_CUBIERTO_POR_CASA).
-    const nuevas: Fila[] = casa ? [] : alta.tags.map((t, i) => ({
-      clave: `alta-${i}`, tagId: null, altaIndice: i, numero: t.numero, estadoActual: 'SIN_PAGO', suspensionActual: null, original: 'mensual', esquema: 'mensual',
-      desdeMes: hoy, meses: 1, vigenteHasta: '', anualidad: tipo === 'residente' ? { desde: hoy, hasta: sumarMeses(hoy, 11) } : null, vencidas: null,
-    }))
+    const nuevas: Fila[] = casa ? [] : alta.tags.map((t, i) => filaNueva({ clave: `alta-${i}`, altaIndice: i, numero: t.numero }, tipo, hoy, vigencia))
     const vencidas = conPropuesta && propuesta.data ? renglonesVencidos(propuesta.data.renglones, ficha.data?.tags ?? [], hoy).map(filaDe) : []
     // Si al releer la propuesta cambia lo que debe (o la privada pasó a cobrar por casa), el ticket se rearma; si no, conserva lo capturado.
     const trae = conPropuesta ? [casa?.clave, casa?.desdeMes, casa?.meses, ...vencidas.map((f) => `${f.tagId} ${f.desdeMes} ${f.meses}`)].join('|') : undefined
-    return <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} casa={casa} />
+    return <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia} casa={casa} />
   }
   if (!id) return <Navigate to="/" replace />
-  if (propuesta.isPending || config.isPending || ficha.isPending) return <Cargando />
+  if (propuesta.isPending || config.isPending || ficha.isPending || esperaCiclo) return <Cargando />
   if (propuesta.isError) return <ErrorConReintento error={propuesta.error} onReintentar={() => void propuesta.refetch()} />
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   const p = propuesta.data
-  return <FormCobro key={propuesta.dataUpdatedAt} titularId={id} nombre={p.nombre} filas={filasDe(p.renglones, state?.reponer)} avisos={p.avisos} reponerInicial={state?.reponer} tipo={tipo} ficha={ficha.data} hoy={config.data.periodoEnCurso}
+  return <FormCobro key={propuesta.dataUpdatedAt} titularId={id} nombre={p.nombre} filas={filasDe(p.renglones, state?.reponer)} avisos={p.avisos} reponerInicial={state?.reponer} tipo={tipo} ficha={ficha.data} hoy={config.data.periodoEnCurso} vigencia={vigenciaDelCiclo(ciclo.data?.ciclo, config.data.hoy)}
     casa={p.cuotaCasa ? casaDePropuesta(p.cuotaCasa, !!state?.reponer) : undefined} />
 }

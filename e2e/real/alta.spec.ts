@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { abrirCancelar, abrirFicha, altaCobrada, cambiarA, entrarComo, importarProveedor, sinViolacionesGraves } from './f1'
+import { abrirCancelar, abrirFicha, altaCobrada, cambiarA, entrarComo, importarTitular, sinViolacionesGraves } from './f1'
 import { elegirMetodo } from '../metodo'
 
 // T-25 contra la API real con F1: alta guiada que termina en el cobro, unidad, reposición y estado de TAG.
@@ -199,7 +199,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
 
   test('Spec 026: Agregar TAG a un titular con un TAG vencido y otro al corriente trae solo el vencido y lo cobra junto con el nuevo', async ({ page }) => {
     test.setTimeout(90_000)
-    const { nombre, tags: [vencido, alCorriente] } = await importarProveedor(page, ['2026-09', '2026-12'])
+    const { nombre, tags: [vencido, alCorriente] } = await importarTitular(page, ['2026-09', '2026-12'])
     await cambiarA(page, 'caja.norte')
     const llegarAlCobro = async () => {
       await abrirFicha(page, nombre)
