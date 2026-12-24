@@ -24,7 +24,7 @@ import { ReembolsoAprobado } from './ReembolsoAprobado'
 import { AlAprobar, claveDelSugerido, DatosDeSuspension, enfocarErrorDeReembolso, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
 import { crearCandado } from '../../lib/candado'
 import { useCambioSinElegir } from './cambioSinElegir'
-import { hace, refrescarTrasAplicar, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
+import { hace, refrescarTrasAplicar, regresosAparte, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const OCULTO = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const
@@ -291,9 +291,9 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onIntento, onAnuncio, onRes
       {s.tipo === 'anulacion' && ticket && (
         <>
           <Typography>Folio {s.ticketFolio} · {nombreDe(ticket)} · {formatoMoneda(ticket.totalCentavos)} · {formatoFechaHora(ticket.fecha)}</Typography>
-          {textoDeRegresoDeCasa(ticket.renglones) && <Typography>{textoDeRegresoDeCasa(ticket.renglones)}</Typography>}
+          {textoDeRegresoDeCasa(s.regresoCasa) && <Typography>{textoDeRegresoDeCasa(s.regresoCasa)}</Typography>}
           {s.regresos.length > 0
-            ? s.regresos.map((r) => <Typography key={r.tagId}><span style={MONO}>{r.numero}</span>{textoDeRegreso(r).slice(r.numero.length)}</Typography>)
+            ? regresosAparte(s).map((r) => <Typography key={r.tagId}><span style={MONO}>{r.numero}</span>{textoDeRegreso(r).slice(r.numero.length)}</Typography>)
             : ticket.tags.map((t) => (
               <Typography key={t.numero}><span style={MONO}>{t.numero}</span> regresa a pagado hasta {t.pagadoHastaAnterior ? t.pagadoHastaAnterior.slice(0, 7) : 'sin pago'}</Typography>
             ))}

@@ -1,8 +1,7 @@
-import { ENTRA_AL_REABRIR } from './accesoPadres'
 import { formatoAdeudo, formatoMes, formatoMoneda } from './formato'
 import { aIndice, sumarMeses } from './meses'
 
-// Spec 019 (T-0 complementario y diseño rev. 2): reglas y textos sin DOM de la solicitud de suspensión, Reanudar y el reembolso.
+// Spec 019 (T-0 complementario y diseño rev. 2): reglas y textos sin DOM de la solicitud de suspensión y el reembolso (reanudar: `reanudar.ts`).
 // La regla del adeudo es la de keyloop-api (`core/suspendido.ts#tieneAdeudo`); la web solo la usa para deshabilitar el botón: la API
 // la vuelve a validar (422 `TIENE_ADEUDO`).
 
@@ -53,16 +52,6 @@ export function textoSolicitar(o: Objetivo, pagadoHasta: string | null, periodoE
     nota: sobrantes
       ? { fuerte: `Está pagado hasta ${formatoMes(pagadoHasta!)}.`, resto: `Quien aprueba decide si se le reembolsan los meses no usados (${rangoSinConteo(sobrantes.desde, sobrantes.hasta)}). Si no hay reembolso, esos meses se pierden.` }
       : { fuerte: 'Mientras esté suspendido no genera cobro.', resto: '' },
-  }
-}
-
-/** UX-4: título, párrafo y nota del diálogo "Reanudar" (borrón y cuenta nueva). `sinAcceso` (spec 028): padre con el acceso suspendido. */
-export function textoReanudar(o: Objetivo, desde: string, periodoEnCurso: string, sinAcceso = false) {
-  return {
-    titulo: `Reanudar ${nombreDe(o)}`,
-    desde: `Está suspendid${o.tipo === 'tag' ? 'o' : 'a'} desde ${formatoMes(desde)}. Al reanudar es `,
-    resto: ': no debe los meses suspendidos ni lo que pagó antes cuenta a su favor.',
-    nota: { fuerte: `Se le cobra ${formatoMes(periodoEnCurso)}, el periodo en curso, al reanudar.`, resto: `Queda Al corriente y ${sinAcceso ? ENTRA_AL_REABRIR : 'entra en la siguiente carga al panel'}, aunque ya haya pasado el día 25: no queda Moroso.` },
   }
 }
 

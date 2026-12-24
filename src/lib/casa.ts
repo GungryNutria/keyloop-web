@@ -47,12 +47,17 @@ export function textoDeTagNuevoEnCasa(estadoNuevo: string, pagadoHastaNuevo: str
   return `Se cobra solo el plástico. Nace pagado hasta ${formatoMes(pagadoHastaNuevo)} con su casa y entra en la siguiente carga.`
 }
 
-/** "Pagado hasta feb 2027 · sigue en la carga" de cada TAG de la casa en la Confirmación (spec 008, pantalla 5). */
-export function textoDeTagEnConfirmacion(estadoAntes: string | null, estadoAhora: string, pagadoHasta: string | null): string {
+/**
+ * "Pagado hasta feb 2027 · sigue en la carga" de cada TAG de la casa en la Confirmación (spec 008, pantalla 5). Spec 036: si el ticket
+ * reactivó la casa (`reanudada`), sus TAGs estaban fuera de la carga aunque no debieran; y al reabrir un ticket (`reabierto`) la carga ya
+ * no se menciona, porque pudo cambiar.
+ */
+export function textoDeTagEnConfirmacion(estadoAntes: string | null, estadoAhora: string, pagadoHasta: string | null, { reanudada = false, reabierto = false } = {}): string {
   const hasta = pagadoHasta ? `Pagado hasta ${formatoMes(pagadoHasta)}` : 'Sin pagos'
+  if (reabierto) return hasta
   const entra = entraConEstado(estadoAhora)
   const carga = estadoAntes === null
     ? (entra ? 'entra en la siguiente carga' : 'no entra en la siguiente carga')
-    : entra ? (entraConEstado(estadoAntes) ? 'sigue en la carga' : 'vuelve a la siguiente carga') : 'sale en la siguiente carga'
+    : entra ? (entraConEstado(estadoAntes) && !reanudada ? 'sigue en la carga' : 'vuelve a la siguiente carga') : 'sale en la siguiente carga'
   return `${hasta} · ${carga}`
 }

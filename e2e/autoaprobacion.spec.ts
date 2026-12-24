@@ -69,9 +69,9 @@ function pagadoPorAdelantado(api: ApiFalsa) {
   api.sugeridos.tm1 = SUGERIDO
 }
 const EFECTO: components['schemas']['RegresoDto'][] = [
-  { tagId: 'tm1', numero: '10000001', efecto: 'regresa_pagado', pagadoHasta: '2026-10', estadoAdminNuevo: null },
-  { tagId: 'r0', numero: '10000333', efecto: 'se_cancela', pagadoHasta: null, estadoAdminNuevo: null },
-  { tagId: 'tm2', numero: '10000002', efecto: 'vuelve_a_estado', pagadoHasta: '2026-08', estadoAdminNuevo: 'activo' },
+  { tagId: 'tm1', numero: '10000001', efecto: 'regresa_pagado', pagadoHasta: '2026-10', estadoAdminNuevo: null, suspendidoDesde: null },
+  { tagId: 'r0', numero: '10000333', efecto: 'se_cancela', pagadoHasta: null, estadoAdminNuevo: null, suspendidoDesde: null },
+  { tagId: 'tm2', numero: '10000002', efecto: 'vuelve_a_estado', pagadoHasta: '2026-08', estadoAdminNuevo: 'activo', suspendidoDesde: null },
 ]
 
 const ANA = { id: 'u1', nombre: 'Ana Muestra' }
@@ -79,7 +79,7 @@ const LUIS = { id: 'u3', nombre: 'Luis Muestra' }
 const YO = { id: 'u4', nombre: 'admin.demo' }
 const resuelta = (x: Partial<Solicitud> & Pick<Solicitud, 'id' | 'tipo'>): Solicitud => ({
   estado: 'aprobada', ticketId: null, ticketFolio: null, ticketEstado: null, tagId: null, tagNumero: null, montoCentavos: null, descuento: null, gasto: null, cierreAjuste: null, suspension: null, reembolso: null,
-  devolucionesEnLinea: [], motivo: 'Mes equivocado', solicitadaPor: ANA, resueltaPor: LUIS, resueltaEn: '2026-12-05T18:00:00.000Z', motivoRechazo: null, creadaEn: '2026-12-05T17:00:00.000Z', regresos: [],
+  devolucionesEnLinea: [], motivo: 'Mes equivocado', solicitadaPor: ANA, resueltaPor: LUIS, resueltaEn: '2026-12-05T18:00:00.000Z', motivoRechazo: null, creadaEn: '2026-12-05T17:00:00.000Z', regresos: [], regresoCasa: null,
   autorizable: false, autoaprobada: false, ticketTotalCentavos: null, ...x,
 })
 /** Las seis del frame 17 y relleno hasta 132. */

@@ -46,6 +46,9 @@ export const cobranza = {
   suspendido: { bg: '#EDE7F6', ink: '#4527A0' },
 } as const satisfies Record<string, ParDeEstado>
 
+/** El borde de las notas violetas de lo suspendido (specs 019 y 036). */
+export const suspendidoBorde = '#B39DDB'
+
 /** Spec 019 (UX-1): la marca "Suspensión pendiente" (contorno punteado sobre fondo blanco); acompaña a la píldora, nunca la sustituye. */
 export const suspensionPendiente = { borde: '#7E57C2', ink: '#4527A0' } as const
 

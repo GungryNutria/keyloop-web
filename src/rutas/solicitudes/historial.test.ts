@@ -10,7 +10,7 @@ const persona = { id: 'u1', nombre: 'Ana Prueba' }
 const fila = (x: Partial<Fila>): Fila => ({
   id: 's1', tipo: 'anulacion', estado: 'aprobada', ticketId: null, ticketFolio: null, ticketEstado: null, tagId: null, tagNumero: null, montoCentavos: null, descuento: null, gasto: null,
   cierreAjuste: null, suspension: null, reembolso: null, devolucionesEnLinea: [], motivo: 'x', solicitadaPor: persona, resueltaPor: persona, resueltaEn: '2026-12-23T18:00:00.000Z', motivoRechazo: null,
-  creadaEn: '2026-12-23T18:00:00.000Z', regresos: [], autorizable: false, autoaprobada: false, ticketTotalCentavos: null, ...x,
+  creadaEn: '2026-12-23T18:00:00.000Z', regresos: [], regresoCasa: null, autorizable: false, autoaprobada: false, ticketTotalCentavos: null, ...x,
 })
 const url = (q: string) => new URLSearchParams(q)
 

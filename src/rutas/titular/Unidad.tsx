@@ -29,6 +29,7 @@ export function FichaUnidad() {
   if (unidad.isPending || (unidad.data?.casa && config.isPending)) return <Cargando />
   if (unidad.isError) return <ErrorConReintento error={unidad.error} onReintentar={() => void unidad.refetch()} />
   const u = unidad.data
+  const residentes = u.titulares.filter((t) => t.estado === 'activo' && t.tipo === 'residente')
   return (
     <Box sx={{ display: 'grid', gap: 4, maxWidth: 900 }}>
       <Box>
@@ -39,10 +40,11 @@ export function FichaUnidad() {
       {u.casa && config.data && (
         <CuotaDeLaCasa casa={u.casa} hoy={config.data.periodoEnCurso} conClave={false} titulares={titularesCubiertos(u)} cierre="Se cobra desde la ficha de cualquiera de sus residentes."
           pendiente={pendientes.casas.has(u.casa.unidadId)}
-          // Spec 019 (UX-5, frame 10): al reanudar se va al cobro del primer residente activo con TAGs cubiertos.
+          // Al reanudar se va al cobro del primer residente activo con TAGs cubiertos o, si ninguno tiene, del primer residente activo (spec 036:
+          // mientras haya uno, la casa solo se reanuda cobrando).
           accionEstado={<AccionEstadoCasa casa={u.casa} supervisa={rol === 'supervisor' || rol === 'administrador'} directo={rol === 'administrador'} pendiente={pendientes.casas.has(u.casa.unidadId)}
             periodoEnCurso={config.data.periodoEnCurso} tags={titularesCubiertos(u).length}
-            titularId={u.titulares.find((t) => t.estado === 'activo' && t.tags.some((g) => g.cubiertoPorCasa))?.id ?? null} />} />
+            titularId={(residentes.find((t) => t.tags.some((g) => g.cubiertoPorCasa)) ?? residentes[0])?.id ?? null} />} />
       )}
       {u.titulares.length === 0 && <Typography color="text.secondary">Esta unidad todavía no tiene titulares.</Typography>}
       {u.titulares.map((t) => (

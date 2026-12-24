@@ -509,6 +509,15 @@ export class ApiFalsa {
   efectoDeAnular: components['schemas']['RegresoDto'][] | null = null
   falloDeAnular: { estado: number; cuerpo: { codigo: string; mensaje: string } } | null = null
   resueltas: components['schemas']['SolicitudDto'][] = []
+  /** Spec 036: el ticket t1 tal como quedó al cobrar y lo que había antes (para anularlo). */
+  private vistaCobrada: ReturnType<ApiFalsa['vistaPrevia']> | null = null
+  private antesDeCobrar: { tags: { t: Record<string, unknown>; antes: Record<string, unknown> }[]; casa: components['schemas']['SuspendidoDto'] | null; pagadoCasa: string | null } | null = null
+  /** Spec 036: fuerza 422 `REANUDAR_SIN_MES` (la web no baja del mínimo, así que no lo provoca). */
+  exigeMasMeses = false
+  /** Precios que cambian respecto a los de siempre (GET /tarifas/vigente). */
+  tarifa: Record<string, number> = {}
+  /** Cuerpos de POST /unidades/:id/estado, en orden. */
+  estadosDeCasa: { id: string; cuerpo: unknown }[] = []
   /** Las consultas de GET /solicitudes/historial, en orden. */
   consultasHistorial: Record<string, string>[] = []
   /** "MÉTODO ruta" cuya petición no llega a la API (red caída). */
@@ -605,16 +614,17 @@ export class ApiFalsa {
   private conCasa(f: Ficha): Ficha {
     if (this.modalidad !== 'por_unidad' || f.id !== 'maria') return f
     const c = this.casaVista()
-    return { ...f, casa: c, tags: (f.tags as Record<string, unknown>[]).map((t) => ({ ...t, cubiertoPorCasa: true, pagadoHasta: c.pagadoHasta, estadoCobranza: c.estadoCobranza, suspension: c.suspension, mesesAtraso: c.mesesAtraso })) }
+    return { ...f, casa: c, tags: (f.tags as Record<string, unknown>[]).map((t) => ({ ...t, cubiertoPorCasa: true, pagadoHasta: c.pagadoHasta, estadoCobranza: c.estadoCobranza, suspension: c.suspension, mesesAtraso: c.mesesAtraso, ...(c.suspendido ? { suspendido: c.suspendido } : {}) })) }
   }
 
   /** Cómo queda la casa con la cuota del borrador (`casa` de la vista previa y del ticket). */
-  private casaResultado(cuota: { meses: number } | undefined) {
-    const p = this.pagadoCasa
+  private casaResultado(cuota: { meses: number; reanudar?: unknown } | undefined) {
+    const x = cuota?.reanudar ? this.reactivacionDeCasa() : null
+    const p = x ? x.recalculado : this.pagadoCasa
     const desde = p ? deIndice(aIndice(p) + 1) : this.periodo()
     const nuevo = cuota ? deIndice(aIndice(desde) + cuota.meses - 1) : p
     const suspension = (m: string | null) => suspensionDe(this.estadoDe(m), m === null ? 0 : aIndice(this.periodo()) - aIndice(m))
-    return { unidadId: 'u101', clave: 'UNO-A-101', estadoActual: this.estadoDe(p), estadoNuevo: this.estadoDe(nuevo), suspensionActual: suspension(p), suspensionNueva: suspension(nuevo), pagadoHastaAnterior: p, pagadoHastaNuevo: nuevo, tagsCubiertos: this.tagsCubiertos() }
+    return { unidadId: 'u101', clave: 'UNO-A-101', estadoActual: this.estadoDe(p), estadoNuevo: this.estadoDe(nuevo), suspensionActual: suspension(p), suspensionNueva: suspension(nuevo), pagadoHastaAnterior: p, pagadoHastaNuevo: nuevo, tagsCubiertos: this.tagsCubiertos(), reanuda: x?.reanuda ?? null }
   }
 
   /** 422 de la API en por casa: un TAG cubierto no paga mensualidad propia (R-4) y una casa sin pagos no compra TAGs sin cuota (P-6). */
@@ -1170,20 +1180,108 @@ export class ApiFalsa {
     const en = `${this.hoyPrivada}T18:00:00.000Z`
     return {
       estado: 'aprobada', ticketId: null, ticketFolio: null, ticketEstado: null, tagId: null, tagNumero: null, montoCentavos: null, descuento: null, gasto: null, cierreAjuste: null, suspension: null,
-      reembolso: null, devolucionesEnLinea: [], solicitadaPor: yo, resueltaPor: yo, resueltaEn: en, motivoRechazo: null, creadaEn: en, regresos: [], autorizable: false, autoaprobada: true,
+      reembolso: null, devolucionesEnLinea: [], solicitadaPor: yo, resueltaPor: yo, resueltaEn: en, motivoRechazo: null, creadaEn: en, regresos: [], regresoCasa: null, autorizable: false, autoaprobada: true,
       ticketTotalCentavos: null, ...x,
     }
   }
 
   private regresosDe(id: string): components['schemas']['RegresoDto'][] {
-    return this.efectoDeAnular ?? this.detalleDeTicket(id, 0).tags.map((t) => ({ tagId: t.tagId ?? t.numero, numero: t.numero, efecto: 'regresa_pagado', pagadoHasta: '2026-10', estadoAdminNuevo: null }))
+    const casa = this.detalleDeTicket(id, 0).casa
+    // Con la cuota que reactivó la casa, la API manda también los TAGs que cubre.
+    if (!this.efectoDeAnular && casa?.reanuda) return casa.tagsCubiertos.map((t) => ({ tagId: t.tagId, numero: t.numero, efecto: 'regresa_pagado', pagadoHasta: casa.reanuda!.pagadoHasta, estadoAdminNuevo: null, suspendidoDesde: casa.reanuda!.desde }))
+    if (this.efectoDeAnular) return this.efectoDeAnular
+    // Lo que el ticket dio de alta se cancela y lo que repuso vuelve a activo, como `calcularRegresos` de la API.
+    const b = id === 't1' ? this.cobrado : null
+    const repuestos = b?.extras?.reposicion ?? []
+    const numeroDe = (tagId: string) => (tagId === 'tm2' ? '10000002' : '10000001')
+    const cancela = [...(b?.alta?.tags ?? []).map((t) => t.numero), ...repuestos.map((r) => r.numeroNuevo)]
+    return [
+      ...cancela.map((numero) => ({ tagId: `c-${numero}`, numero, efecto: 'se_cancela' as const, pagadoHasta: null, estadoAdminNuevo: 'cancelado' as const, suspendidoDesde: null })),
+      ...repuestos.map((r) => ({ tagId: r.tagAnteriorId, numero: numeroDe(r.tagAnteriorId), efecto: 'vuelve_a_estado' as const, pagadoHasta: '2026-10', estadoAdminNuevo: 'activo' as const, suspendidoDesde: null })),
+      ...this.detalleDeTicket(id, 0).tags.filter((t) => !cancela.includes(t.numero) && !repuestos.some((r) => r.tagAnteriorId === t.tagId)).map((t) => ({
+        tagId: t.tagId ?? t.numero, numero: t.numero, efecto: 'regresa_pagado' as const, pagadoHasta: t.reanuda ? t.reanuda.pagadoHasta : '2026-10', estadoAdminNuevo: null, suspendidoDesde: t.reanuda?.desde ?? null,
+      })),
+    ]
+  }
+
+  /** `regresoCasa` (spec 036, T3): cómo queda la casa si se anula el ticket que pagó su cuota; nulo sin cuota. */
+  private regresoCasaDe(id: string): components['schemas']['RegresoCasaDto'] | null {
+    const c = this.detalleDeTicket(id, 0).casa
+    return c ? { unidadId: c.unidadId, clave: c.clave, pagadoHasta: c.reanuda ? c.reanuda.pagadoHasta : c.pagadoHastaAnterior, suspendidoDesde: c.reanuda?.desde ?? null } : null
+  }
+
+  // --- Spec 036 (analisis/2026-12-24-contrato-036.md): el ticket que paga un TAG o una casa suspendidos los reactiva ---
+
+  /** Lo que se reactivaría: lo guardado al suspender y el pagado hasta recalculado (`pagadoHastaAlReanudar`); nulo si ya no está suspendido. */
+  private reactivacion(pagado: string | null, suspendido: unknown) {
+    const s = suspendido as components['schemas']['SuspendidoDto'] | null | undefined
+    if (!s?.vigente) return null
+    const anterior = aIndice(this.periodo()) - 1
+    return {
+      reanuda: { desde: s.desde, pagadoHasta: pagado, adeudoPrevio: s.adeudoPrevio ?? null },
+      recalculado: deIndice(pagado === null || pagado >= s.desde ? anterior : aIndice(pagado) + aIndice(this.periodo()) - aIndice(s.desde)),
+    }
+  }
+
+  private reactivacionDeTag(tagId: string | undefined) {
+    const t = tagId ? this.tagDeFicha(tagId)?.t : undefined
+    return t ? this.reactivacion(t.pagadoHasta as string | null, t.suspendido) : null
+  }
+
+  private reactivacionDeCasa() {
+    return this.reactivacion(this.pagadoCasa, this.suspendidoCasa)
+  }
+
+  /** Los errores de la 036 en el orden de la API. */
+  private errorDeReanudar(b: CuerpoCobro): { estado: number; cuerpo: object } | null {
+    const no = (estado: number, codigo: string, mensaje: string, detalles: object) => ({ estado, cuerpo: { codigo, mensaje, detalles } })
+    const pedidos = [
+      ...(b.renglones ?? []).filter((r) => r.reanudar).map((r) => {
+        const numero = String(this.tagDeFicha(r.tagId!)?.t.numero)
+        const suyos = (b.renglones ?? []).filter((x) => x.tagId === r.tagId)
+        return { motivo: r.reanudar!.motivo, que: `El TAG ${numero}`, para: `el TAG ${numero}`, mes: `${r.esquema === 'ciclo' ? 'el ciclo' : 'el mes'} del TAG ${numero}`, id: { tagId: r.tagId }, x: this.reactivacionDeTag(r.tagId), desde: suyos[0]!.desde, meses: r.esquema === 'mensual' ? r.meses ?? 1 : 99 }
+      }),
+      ...(b.cuotaCasa?.reanudar ? [{ motivo: b.cuotaCasa.reanudar.motivo, que: 'La casa UNO-A-101', para: 'la casa UNO-A-101', mes: 'la cuota de la casa UNO-A-101', id: { unidadId: 'u101' }, x: this.reactivacionDeCasa(), desde: b.cuotaCasa.desde, meses: b.cuotaCasa.meses }] : []),
+    ]
+    for (const p of pedidos) {
+      if (!p.motivo?.trim()) return no(422, 'MOTIVO_REQUERIDO', 'Reanudar necesita un motivo.', {})
+      if (!p.x) return no(409, 'YA_REANUDADO', `${p.que} ya se había reactivado. Este cobro no se hizo.`, p.id)
+      const esperado = deIndice(aIndice(p.x.recalculado) + 1)
+      if (p.desde && p.desde !== esperado) return no(409, 'MESES_CAMBIARON', 'Los meses por cobrar cambiaron. Este cobro no se hizo.', { esperado, recibido: p.desde })
+      const servicio = this.vistaPrevia({ ...b, descuento: undefined }).renglones.filter((r) => ['mensual', 'anual', 'ciclo', 'cuota_unidad'].includes(r.tipo))
+      const [pagado, tope] = b.descuento?.alcance === 'tags'
+        ? [(b.descuento.tags ?? []).filter((t) => 'tagId' in p.id && t.tagId === p.id.tagId).reduce((a, t) => a + t.montoCentavos, 0), servicio.filter((r) => 'tagId' in p.id && r.tagId === p.id.tagId).reduce((a, r) => a + r.importeCentavos, 0)]
+        : [b.descuento?.montoCentavos ?? 0, servicio.reduce((a, r) => a + r.importeCentavos, 0)]
+      if (pagado > 0 && pagado >= tope) return no(422, 'REANUDAR_EN_CERO', `El descuento deja en $0.00 ${p.mes} y así no se puede reactivar. Baja el descuento.`, { ...p.id, maximoCentavos: tope - 1 })
+      if (this.exigeMasMeses || aIndice(esperado) + p.meses - 1 < aIndice(this.periodo())) return no(422, 'REANUDAR_SIN_MES', `Para reactivar ${p.para}, el ticket tiene que pagar hasta dic 2026.`, { ...p.id, periodo: this.periodo() })
+    }
+    return null
+  }
+
+  /** Al crear el ticket: quita la suspensión y deja pagado lo del ticket. La vista queda guardada, porque después ya no se puede recalcular. */
+  private reactivarCon(b: CuerpoCobro) {
+    if (!b.renglones?.some((r) => r.reanudar) && !b.cuotaCasa?.reanudar) return
+    const v = this.vistaPrevia(b)
+    this.vistaCobrada = v
+    this.antesDeCobrar = { tags: v.tags.filter((t) => t.reanuda).map((t) => ({ t: this.tagDeFicha(t.tagId!)!.t, antes: { ...this.tagDeFicha(t.tagId!)!.t } })), casa: this.suspendidoCasa, pagadoCasa: this.pagadoCasa }
+    for (const t of v.tags.filter((x) => x.reanuda)) Object.assign(this.tagDeFicha(t.tagId!)!.t, { suspendido: null, pagadoHasta: t.pagadoHastaNuevo, estadoCobranza: 'OK', suspension: null, mesesAtraso: 0 })
+    if (b.cuotaCasa?.reanudar) { this.suspendidoCasa = null; this.pagadoCasa = v.casa!.pagadoHastaNuevo }
+  }
+
+  /** Al anular el ticket que lo reactivó: vuelve a quedar suspendido, con el pagado hasta que tenía. */
+  private deshacerReactivacion() {
+    if (!this.antesDeCobrar) return
+    for (const { t, antes } of this.antesDeCobrar.tags) Object.assign(t, antes)
+    this.suspendidoCasa = this.antesDeCobrar.casa
+    this.pagadoCasa = this.antesDeCobrar.pagadoCasa
+    this.antesDeCobrar = null
   }
 
   private autoaprobacionApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
     const p = this.persona!
     const yo = { id: p.id, nombre: p.nombre }
     const previa = /^\/api\/v1\/tickets\/([^/]+)\/regresos$/.exec(url.pathname)
-    if (previa && metodo === 'GET') return this.json(ruta, 200, { regresos: this.regresosDe(previa[1]!) })
+    if (previa && metodo === 'GET') return this.json(ruta, 200, { regresos: this.regresosDe(previa[1]!), regresoCasa: this.regresoCasaDe(previa[1]!) })
     const anular = /^\/api\/v1\/tickets\/([^/]+)\/solicitar-anulacion$/.exec(url.pathname)
     if (anular && metodo === 'POST') {
       const id = anular[1]!
@@ -1192,12 +1290,13 @@ export class ApiFalsa {
       if (!b.motivo?.trim()) return this.json(ruta, 422, { codigo: 'MOTIVO_REQUERIDO', mensaje: 'La anulación necesita un motivo.' })
       if (this.falloDeAnular) return this.json(ruta, this.falloDeAnular.estado, this.falloDeAnular.cuerpo)
       if (this.ticketsAnulados[id]) return this.json(ruta, 422, { codigo: 'TICKET_NO_ANULABLE', mensaje: 'Solo se anulan tickets vigentes.' })
-      const regresos = this.regresosDe(id)
-      if (p.rol !== 'administrador') return this.json(ruta, 201, { solicitudId: 'sn-1', regresos, estado: 'pendiente' })
+      const [regresos, regresoCasa] = [this.regresosDe(id), this.regresoCasaDe(id)]
+      if (p.rol !== 'administrador') return this.json(ruta, 201, { solicitudId: 'sn-1', regresos, regresoCasa, estado: 'pendiente' })
       this.ticketsAnulados[id] = { motivo: b.motivo.trim(), por: yo, autorizo: yo }
       const folio = id === 't0' ? 100 : 101
+      if (id === 't1') this.deshacerReactivacion()
       this.resueltas.unshift(this.autoaprobada({ id: `sn-${id}`, tipo: 'anulacion', motivo: b.motivo.trim(), ticketId: id, ticketFolio: folio, ticketEstado: 'anulado', ticketTotalCentavos: this.detalleDeTicket(id, folio).totalCentavos }))
-      return this.json(ruta, 201, { solicitudId: `sn-${id}`, regresos, estado: 'aprobada' })
+      return this.json(ruta, 201, { solicitudId: `sn-${id}`, regresos, regresoCasa, estado: 'aprobada' })
     }
     const sugerido = /^\/api\/v1\/(?:tags|unidades)\/([^/]+)\/reembolso-sugerido$/.exec(url.pathname)
     if (sugerido && metodo === 'GET') {
@@ -1682,7 +1781,7 @@ export class ApiFalsa {
       return this.json(ruta, 200, this.promoPortaDto())
     }
     if (camino === '/api/v1/tarifas/vigente') {
-      return this.json(ruta, 200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: PRECIO_MES, mensualProveedor: PRECIO_MES, mensualPersonalEspecial: 0, cicloEscolar: PRECIO_CICLO, nuevoTag: 20000, reposicion: 15000, portaTag: 3000, anualidadMesesCobrados: 12, ivaBp: IVA_BP, mensualUnidad: this.cuotaCasa })
+      return this.json(ruta, 200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: PRECIO_MES, mensualProveedor: PRECIO_MES, mensualPersonalEspecial: 0, cicloEscolar: PRECIO_CICLO, nuevoTag: 20000, reposicion: 15000, portaTag: 3000, anualidadMesesCobrados: 12, ivaBp: IVA_BP, mensualUnidad: this.cuotaCasa, ...this.tarifa })
     }
     const estadoDeTag = /^\/api\/v1\/tags\/([^/]+)\/estado$/.exec(camino)
     if (estadoDeTag && metodo === 'POST') {
@@ -1702,6 +1801,12 @@ export class ApiFalsa {
         }
       }
       return this.json(ruta, 200, fichaDeMaria())
+    }
+    const estadoDeCasa = /^\/api\/v1\/unidades\/([^/]+)\/estado$/.exec(camino)
+    if (estadoDeCasa && metodo === 'POST') {
+      this.estadosDeCasa.push({ id: estadoDeCasa[1]!, cuerpo: req.postDataJSON() })
+      this.suspendidoCasa = null
+      return this.json(ruta, 200, this.casaVista())
     }
     if (camino === '/api/v1/solicitudes') {
       const gastos = this.solicitudesDeGasto(url.searchParams.get('estado') === 'pendiente', url.searchParams.get('mias') === 'true')
@@ -1744,6 +1849,8 @@ export class ApiFalsa {
       if (this.llavesUsadas.has(llave)) return this.json(ruta, 201, { ...this.detalleDeTicket('t1', 101), tagsCreados: [], descuento: null, solicitudDescuentoId: null, solicitudDescuentoEstado: null })
       const error036 = this.api036 ? this.errorDeDesde(req.postDataJSON() as CuerpoCobro) : null
       if (error036) return this.json(ruta, error036.estado, error036.cuerpo)
+      const errorReanudar = this.errorDeReanudar(req.postDataJSON() as CuerpoCobro)
+      if (errorReanudar) return this.json(ruta, errorReanudar.estado, errorReanudar.cuerpo)
       const errorPagado = this.errorDeYaPagado(req.postDataJSON() as CuerpoCobro)
       if (errorPagado) return this.json(ruta, 409, errorPagado)
       const errorVehiculos = this.errorDeVehiculos(req.postDataJSON() as CuerpoCobro)
@@ -1764,6 +1871,7 @@ export class ApiFalsa {
       if (errorDescuento) return this.json(ruta, 422, errorDescuento)
       this.cobrado = cuerpo
       this.llavesUsadas.add(llave)
+      this.reactivarCon(cuerpo)
       this.alCobrar()
       if (this.pierdeTicket) return ruta.abort('failed')
       const tagsCreados = [
@@ -1818,26 +1926,33 @@ export class ApiFalsa {
     if (camino === '/api/v1/cobro/propuesta' && this.modalidad === 'por_unidad') {
       // Spec 008 (R-5): los TAGs cubiertos no se proponen por TAG; se propone la cuota de la casa.
       const c = this.casaVista()
-      const p = c.pagadoHasta
+      const x = url.searchParams.get('reanudarCasa') === 'true' ? this.reactivacionDeCasa() : null
+      const p = x ? x.recalculado : c.pagadoHasta
+      // Spec 019: la casa suspendida no se propone, salvo que este cobro la reactive (036).
+      if (c.suspendido?.vigente && !x) {
+        return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones: [], avisos: [{ tagId: 'tm1', numero: '10000001', motivo: 'SUSPENDIDO' }, { tagId: 'tm2', numero: '10000002', motivo: 'SUSPENDIDO' }] })
+      }
       return this.json(ruta, 200, {
         titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones: [],
         avisos: [{ tagId: 'tm1', numero: '10000001', motivo: 'CUBIERTO_POR_CASA' }, { tagId: 'tm2', numero: '10000002', motivo: 'CUBIERTO_POR_CASA' }],
         cuotaCasa: {
-          unidadId: 'u101', clave: c.clave, pagadoHasta: p, estadoActual: c.estadoCobranza, suspensionActual: c.suspension, desdeMes: p ? deIndice(aIndice(p) + 1) : this.periodo(),
-          meses: p ? Math.max(1, aIndice(this.periodo()) - aIndice(p)) : 1, precioUnitarioCentavos: this.cuotaCasa, tagsCubiertos: this.tagsCubiertos(),
+          unidadId: 'u101', clave: c.clave, pagadoHasta: p, estadoActual: x ? this.estadoDe(p) : c.estadoCobranza, suspensionActual: c.suspension, desdeMes: p ? deIndice(aIndice(p) + 1) : this.periodo(),
+          meses: p ? Math.max(1, aIndice(this.periodo()) - aIndice(p)) : 1, precioUnitarioCentavos: this.cuotaCasa, tagsCubiertos: this.tagsCubiertos(), reanuda: x?.reanuda ?? null,
         },
       })
     }
     if (camino === '/api/v1/cobro/propuesta' && this.titulares.get(url.searchParams.get('titularId') ?? '')?.tipo === 'escolar') {
       const f = this.titulares.get(url.searchParams.get('titularId')!)!
-      return this.json(ruta, 200, { titularId: f.id, nombre: f.nombre, renglones: this.renglonesEscolares(f), avisos: [] })
+      return this.json(ruta, 200, { titularId: f.id, nombre: f.nombre, ...this.conReanudar(url, this.renglonesEscolares(f), []) })
     }
     if (camino === '/api/v1/cobro/propuesta') {
-      return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', renglones: this.renglonesDePropuesta(), avisos: this.avisosDePropuesta })
+      return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', ...this.conReanudar(url, this.renglonesDePropuesta(), this.avisosDePropuesta) })
     }
     if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') {
       const cuerpo = req.postDataJSON() as CuerpoCobro
       this.borradores.push(cuerpo as Record<string, unknown>)
+      const errorReanudar = this.errorDeReanudar(cuerpo)
+      if (errorReanudar) return this.json(ruta, errorReanudar.estado, errorReanudar.cuerpo)
       const errorPagado = this.errorDeYaPagado(cuerpo)
       if (errorPagado) return this.json(ruta, 409, errorPagado)
       const errorVehiculos = this.errorDeVehiculos(cuerpo)
@@ -1852,6 +1967,27 @@ export class ApiFalsa {
       return errorDescuento ? this.json(ruta, 422, errorDescuento) : this.json(ruta, 200, { ...this.vistaPrevia(cuerpo), portaTagGratis: this.promoVigente(this.promoPorta) })
     }
     return undefined
+  }
+
+  /** Spec 019 y 036: un TAG suspendido no se propone y sale como aviso, salvo el de `reanudarTagId`, que se propone para reactivarlo. */
+  private conReanudar(url: URL, renglones: object[], avisos: components['schemas']['AvisoPropuestaDto'][]) {
+    const f = this.titulares.get(url.searchParams.get('titularId') ?? 'maria')
+    const suspendidos = ((f?.tags ?? []) as { id: string; numero: string; suspendido?: { vigente: boolean } | null }[]).filter((t) => t.suspendido?.vigente)
+    const pedido = url.searchParams.get('reanudarTagId')
+    const x = this.reactivacionDeTag(pedido ?? undefined)
+    const t = x ? suspendidos.find((y) => y.id === pedido) : undefined
+    const otros = (renglones as { tagId: string }[]).filter((r) => !suspendidos.some((y) => y.id === r.tagId))
+    if (!x || !t) return { renglones: otros, avisos: [...avisos, ...suspendidos.filter((y) => !avisos.some((a) => a.tagId === y.id)).map((y) => ({ tagId: y.id, numero: y.numero, motivo: 'SUSPENDIDO' }))] }
+    const [desde, h] = [deIndice(aIndice(x.recalculado) + 1), this.periodo()]
+    const estado = this.estadoDe(x.recalculado)
+    const comun = { tagId: t.id, numero: t.numero, estadoActual: estado, suspensionActual: null, reanuda: x.reanuda }
+    const escolar = f!.tipo === 'escolar'
+    const { min, max } = this.rangoEscolar(x.recalculado)
+    const suyo = escolar
+      ? { ...comun, esquema: 'ciclo', desdeMes: null, meses: 0, vigenteHastaSugerida: this.ciclo?.fin ?? null, rango: { min, max }, anualidad: null }
+      : { ...comun, esquema: 'mensual', desdeMes: desde, meses: aIndice(h) - aIndice(desde) + 1, vigenteHastaSugerida: null, rango: null, anualidad: { vencidas: desde < h ? { desde, meses: aIndice(h) - aIndice(desde) } : null, desde: h, hasta: deIndice(aIndice(h) + 11) } }
+    const debe = (r: { tagId: string; estadoActual?: string }) => ['MOROSO', 'SUSPENDER', 'SIN_PAGO'].includes(r.estadoActual ?? '')
+    return { renglones: [suyo, ...otros.filter(debe)].sort((a, b) => a.tagId.localeCompare(b.tagId)), avisos: [...avisos, ...suspendidos.filter((y) => y.id !== t.id).map((y) => ({ tagId: y.id, numero: y.numero, motivo: 'SUSPENDIDO' }))] }
   }
 
   /** Los renglones de GET /cobro/propuesta de María en una privada por TAG. */
@@ -1873,7 +2009,7 @@ export class ApiFalsa {
     const r = (b.renglones ?? []).find((x) => x.tagId && x.desde && x.desde <= (this.pagadoEnOtraCaja[x.tagId] ?? ''))
     if (r) return no(r.desde!, { tagId: r.tagId })
     const casa = b.cuotaCasa?.desde
-    return casa && this.pagadoCasa && casa <= this.pagadoCasa ? no(casa, { unidadId: 'u101' }) : null
+    return casa && !b.cuotaCasa?.reanudar && this.pagadoCasa && casa <= this.pagadoCasa ? no(casa, { unidadId: 'u101' }) : null
   }
 
   /** `exigirDesde` y `verificarMesQueToca` de la spec 036. El mes que toca es el de la propuesta o, si otra caja cobró, el siguiente. */
@@ -1883,13 +2019,13 @@ export class ApiFalsa {
     if (faltan.length) return { estado: 422, cuerpo: { codigo: 'DESDE_REQUERIDO', mensaje: 'Recarga la página para cobrar.', campos: faltan.map((campo) => ({ campo, codigo: 'requerido', mensaje: 'Falta el mes desde el que se cobra.' })) } }
     const cambio = (esperado: string, recibido: string) => (esperado === recibido ? null
       : { estado: 409, cuerpo: { codigo: 'MESES_CAMBIARON', mensaje: 'Los meses por cobrar cambiaron. Este cobro no se hizo.', detalles: { esperado, recibido } } })
-    for (const r of conMeses.filter((x) => x.tagId)) {
+    for (const r of conMeses.filter((x) => x.tagId && !conMeses.some((y) => y.tagId === x.tagId && y.reanudar))) {
       const pagado = this.pagadoEnOtraCaja[r.tagId!]
       const p = this.renglonesDePropuesta().find((x) => x.tagId === r.tagId)
       const e = cambio(pagado ? deIndice(aIndice(pagado) + 1) : (r.esquema === 'anual' ? p?.anualidad?.desde : p?.desdeMes) ?? r.desde!, r.desde!)
       if (e) return e
     }
-    return b.cuotaCasa ? cambio(this.pagadoCasa ? deIndice(aIndice(this.pagadoCasa) + 1) : this.periodo(), b.cuotaCasa.desde!) : null
+    return b.cuotaCasa && !b.cuotaCasa.reanudar ? cambio(this.pagadoCasa ? deIndice(aIndice(this.pagadoCasa) + 1) : this.periodo(), b.cuotaCasa.desde!) : null
   }
 
   /** El tipo del titular al que se le cobra: el del alta o el de su ficha. */
@@ -1929,7 +2065,7 @@ export class ApiFalsa {
       if (!escolar && r.esquema === 'ciclo') return { codigo: 'ESQUEMA_INVALIDO', mensaje: 'El ciclo escolar aplica solo a escolares.', detalles }
       if (r.esquema !== 'ciclo') continue
       const tag = (this.titulares.get(b.titularId ?? '')?.tags as ReturnType<typeof tagEscolar>[] | undefined)?.find((t) => t.id === r.tagId)
-      const { min, max } = this.rangoEscolar(tag?.pagadoHasta ?? null)
+      const { min, max } = this.rangoEscolar(r.reanudar ? this.reactivacionDeTag(r.tagId)?.recalculado ?? null : tag?.pagadoHasta ?? null)
       if (!r.vigenteHasta || r.vigenteHasta < min || r.vigenteHasta > max) return { codigo: 'VIGENCIA_INVALIDA', mensaje: `"Vigente hasta" debe estar entre ${min} y ${max}.`, detalles: { ...detalles, min, max } }
     }
     return null
@@ -2006,7 +2142,7 @@ export class ApiFalsa {
         // Spec 024: con la promo vigente se cubren 12 y se cobran 11; `mesesRegalo` = cubiertos − cobrados (RenglonVistaDto).
         const cobrados = this.promoVigente() ? 11 : 12
         return {
-          tipo: 'anual', tagId: r.tagId ?? null, numero, desdeMes: '2026-11', hastaMes: '2027-10', mesesCubiertos: 12, mesesCobrados: cobrados, mesesRegalo: 12 - cobrados, cantidadRegalo: 0,
+          tipo: 'anual', tagId: r.tagId ?? null, numero, desdeMes: r.desde ?? '2026-11', hastaMes: sumar(r.desde ?? '2026-11', 11), mesesCubiertos: 12, mesesCobrados: cobrados, mesesRegalo: 12 - cobrados, cantidadRegalo: 0,
           vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: PRECIO_MES, importeCentavos: cobrados * PRECIO_MES, sinNumero,
         }
       }
@@ -2034,10 +2170,10 @@ export class ApiFalsa {
     const enCasa = this.modalidad === 'por_unidad' && b.titularId === 'maria'
     const casa = enCasa ? this.casaResultado(b.cuotaCasa) : null
     if (casa && b.cuotaCasa) {
-      const desde = this.pagadoCasa ? deIndice(aIndice(this.pagadoCasa) + 1) : this.periodo()
+      const desde = casa.pagadoHastaAnterior ? deIndice(aIndice(casa.pagadoHastaAnterior) + 1) : this.periodo()
       renglones.unshift({
         ...extra('cuota_unidad', this.cuotaCasa), cantidad: 1, desdeMes: desde, hastaMes: casa.pagadoHastaNuevo, mesesCubiertos: b.cuotaCasa.meses, mesesCobrados: b.cuotaCasa.meses,
-        importeCentavos: this.cuotaCasa * b.cuotaCasa.meses, unidadId: 'u101', unidadClave: 'UNO-A-101', pagadoHastaAnterior: this.pagadoCasa,
+        importeCentavos: this.cuotaCasa * b.cuotaCasa.meses, unidadId: 'u101', unidadClave: 'UNO-A-101', pagadoHastaAnterior: casa.pagadoHastaAnterior,
       } as unknown as (typeof renglones)[number])
     }
     const sinIva = renglones.reduce((a, r) => a + r.importeCentavos, 0)
@@ -2048,7 +2184,12 @@ export class ApiFalsa {
     return {
       renglones,
       ...(casa ? { casa } : {}),
-      tags: mensuales.filter((r) => r.numero && mensuales.findLast((x) => x.numero === r.numero) === r).map((r) => ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', suspensionActual: null, suspensionNueva: null, pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' || r.tipo === 'ciclo' ? r.hastaMes : '2026-11' })),
+      tags: mensuales.filter((r) => r.numero && mensuales.findLast((x) => x.numero === r.numero) === r).map((r) => {
+        const x = (b.renglones ?? []).some((y) => y.reanudar && y.tagId === r.tagId) ? this.reactivacionDeTag(r.tagId ?? undefined) : null
+        return x ? {
+          tagId: r.tagId, numero: r.numero!, estadoActual: this.estadoDe(x.recalculado), estadoNuevo: 'OK', suspensionActual: null, suspensionNueva: null, pagadoHastaAnterior: x.recalculado, pagadoHastaNuevo: r.hastaMes, reanuda: x.reanuda,
+        } : ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', suspensionActual: null, suspensionNueva: null, pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' || r.tipo === 'ciclo' ? r.hastaMes : '2026-11', reanuda: null })
+      }),
       subtotalCentavos: sinIva - descuento, ajusteCentavos: 0, descuentoCentavos: descuento, extrasCentavos: extras, totalSinIvaCentavos: sinIva - descuento, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva - descuento + iva,
     }
   }
@@ -2092,9 +2233,9 @@ export class ApiFalsa {
   private detalleDeTicket(id: string, folio: number) {
     const cuerpo = id === 't1' && this.cobrado ? this.cobrado : { renglones: [{ tagId: 'tm1', meses: 1 }] }
     // Spec 008: el ticket trae `casa` solo si llevó la cuota de la casa.
-    const { casa, ...vista } = this.vistaPrevia(cuerpo)
+    const { casa, ...vista } = (id === 't1' && this.vistaCobrada) || this.vistaPrevia(cuerpo)
     return {
-      ...vista, ...(casa && cuerpo.cuotaCasa ? { casa } : {}), id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z',
+      ...vista, ...(casa && cuerpo.cuotaCasa ? { casa } : {}), id, folio, estado: 'vigente', fecha: id === 't1' && this.vistaCobrada ? `${this.hoyPrivada}T17:05:00.000Z` : '2026-11-28T16:00:00.000Z',
       titular: (id === 't1' && this.titularDelTicket) || { id: 'maria', nombre: 'María Ejemplo' }, cajero: { id: 'u1', nombre: 'caja.norte' }, autor: 'usuario', metodo: 'efectivo', referencia: null, observaciones: null, anuladoEn: null, anuladoMotivo: null,
     }
   }
@@ -2103,9 +2244,9 @@ export class ApiFalsa {
 interface CuerpoCobro {
   totalEsperadoCentavos?: number
   titularId?: string
-  cuotaCasa?: { meses: number; desde?: string }
+  cuotaCasa?: { meses: number; desde?: string; reanudar?: { motivo: string } }
   alta?: { titular?: { tipo?: string }; vehiculos?: { marcaModelo?: string; placas?: string }[]; tags?: { numero: string; vehiculoId?: string; vehiculoIndice?: number }[] }
-  renglones?: { tagId?: string; tagIndiceAlta?: number; esquema?: string; desde?: string; meses?: number; vigenteHasta?: string }[]
+  renglones?: { tagId?: string; tagIndiceAlta?: number; esquema?: string; desde?: string; meses?: number; vigenteHasta?: string; reanudar?: { motivo: string } }[]
   extras?: { nuevoTag?: number; portaTag?: number; portaTagNuevo?: number; reposicion?: { tagAnteriorId: string; numeroNuevo: string }[] }
   descuento?: { alcance: 'total' | 'tags'; montoCentavos?: number; tags?: { tagId?: string; tagIndiceAlta?: number; montoCentavos: number }[]; motivo?: string }
 }

@@ -460,7 +460,9 @@ test.describe('Ficha (frames 10 a 14)', () => {
     await page.goto('/titular/sofia')
     const dialogo = page.getByRole('dialog')
     await page.getByRole('button', { name: 'Reanudar el TAG 00061187' }).click()
-    await expect(dialogo).toContainText('Queda Al corriente y entra al reabrir el acceso de padres, aunque')
+    // Spec 036: el diálogo ya no reactiva ni promete la carga; lo dice el cobro (reanudar-al-cobrar.spec.ts).
+    await expect(dialogo).toContainText('Se le cobra otra vez el ciclo escolar completo, aunque ya lo haya pagado.')
+    await expect(dialogo).not.toContainText('siguiente carga')
     await dialogo.getByRole('button', { name: 'Volver' }).click()
     await page.getByRole('button', { name: 'Activar el TAG 00061188' }).click()
     await expect(dialogo).toContainText('Queda activo y entra al reabrir el acceso de padres. Se cobra con normalidad.')
