@@ -1,7 +1,7 @@
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
-import type { ReactNode } from 'react'
-import { fuentes } from '../../../tema/tokens'
+import type { ReactNode, Ref } from 'react'
+import { colores, fuentes } from '../../../tema/tokens'
 
 // Piezas que comparten los bloques del reporte (diseño 03): cifras mono, tabla compacta, región desplazable y notas al pie.
 
@@ -32,16 +32,23 @@ export const TABLA = {
 } as const
 
 /** Región que se desplaza sola cuando la tabla no cabe (axe `scrollable-region-focusable`: enfocable y con nombre). */
-export function Desplazable({ nombre, children }: { nombre: string; children: ReactNode }) {
+export function Desplazable({ nombre, ref, children }: { nombre: string; ref?: Ref<HTMLDivElement>; children: ReactNode }) {
   return (
-    <Box role="region" aria-label={`${nombre}, desplazable`} tabIndex={0} sx={{ overflowX: 'auto', '&:focus-visible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 2 } }}>
+    <Box ref={ref} role="region" aria-label={`${nombre}, desplazable`} tabIndex={0} sx={{ overflowX: 'auto', '&:focus-visible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 2 } }}>
       {children}
     </Box>
   )
 }
 
 export function Nota({ children }: { children: ReactNode }) {
-  return <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>{children}</Typography>
+  return <Typography variant="body2" sx={{ mt: 2, color: 'text.secondary' }}>{children}</Typography>
+}
+
+export const CHIP = { display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap' } as const
+
+/** Marca de estado sin color propio: marco neutro ("Día sin cerrar", "Anulado"). */
+export function ChipNeutro({ children }: { children: ReactNode }) {
+  return <Box component="span" sx={{ ...CHIP, color: 'text.primary', border: 1, borderColor: colores.inputBorder }}>{children}</Box>
 }
 
 export const NOTA_REDONDEO = 'Los porcentajes se redondean por separado; su suma puede dar 99.9 % o 100.1 %.'
