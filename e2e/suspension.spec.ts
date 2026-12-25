@@ -196,7 +196,7 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
       await expect(fila.getByRole('button', { name: 'Más acciones del TAG 10000001' })).toHaveCount(usuario === 'caja.norte' ? 0 : 1)
 
       api.modalidad = 'por_unidad'
-      api.suspendidoCasa = { desde: '2026-12', vigente: true, adeudoPrevio: null }
+      api.suspendidoCasa = { desde: '2026-12', vigente: true, adeudoPrevio: null, pagadoHasta: null }
       for (const ruta of ['/titular/maria', '/unidad/u101']) {
         await page.goto(ruta)
         const casa = page.getByRole('region', { name: /Cuota de la casa/ })

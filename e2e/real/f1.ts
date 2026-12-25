@@ -66,7 +66,7 @@ export async function altaCobrada(page: Page) {
  * Un titular propio de la prueba (proveedor o escolar) con TAGs pagados hasta donde se pida: el alta siempre deja pagado el mes en curso, así que lo vencido
  * solo entra por la importación. Deja la sesión en admin.demo.
  */
-export async function importarTitular(page: Page, pagados: string[], tipo: 'proveedor' | 'escolar' = 'proveedor') {
+export async function importarTitular(page: Page, pagados: string[], tipo: 'proveedor' | 'escolar' | 'residente' = 'proveedor') {
   await entrarComo(page, 'admin.demo', 'Demo Norte')
   const s = sufijo()
   const nombre = `Importado ${s}`
@@ -78,7 +78,7 @@ export async function importarTitular(page: Page, pagados: string[], tipo: 'prov
     await page.getByRole('button', { name: 'Importar', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: `Se guardaron ${n} filas nuevas` })).toBeVisible()
   }
-  await importar('titulares.csv', `clave_externa,tipo,nombre,celular,razon_social\nM${s},${tipo},${nombre},5555500313,Prueba SA\n`, 1)
+  await importar('titulares.csv', `clave_externa,tipo,nombre,celular,razon_social,calle,interior\nM${s},${tipo},${nombre},5555500313,Prueba SA,${tipo === 'residente' ? `Calle Uno,${s}` : ','}\n`, 1)
   await importar('tags.csv', `numero,titular,pagado_hasta,estatus\n${tags.map((t, i) => `${t},M${s},${pagados[i]},OK\n`).join('')}`, tags.length)
   return { nombre, tags }
 }
@@ -102,3 +102,21 @@ export async function cambiarA(page: Page, usuario: string, privada?: string) {
   await entrarComo(page, usuario, privada)
 }
 
+/** Llama a la API con la sesión de la página. */
+export const pedir = (p: Page, metodo: string, ruta: string, cuerpo?: unknown) => p.evaluate(async ([m, r, c]) => {
+  const x = await fetch(`/api/v1${r}`, { method: m as string, headers: { 'Content-Type': 'application/json' }, ...(c ? { body: JSON.stringify(c) } : {}) })
+  return { estado: x.status, cuerpo: (await x.json().catch(() => null)) as Record<string, unknown> | null }
+}, [metodo, ruta, cuerpo] as const)
+
+/** Suspende como administrador el único TAG del titular. Deja la sesión en la caja. */
+export async function suspender(page: Page, nombre: string) {
+  await abrirFicha(page, nombre)
+  const titularId = page.url().split('/').at(-1)!
+  const ficha = await pedir(page, 'GET', `/titulares/${titularId}`)
+  const { id: tagId, numero: tag } = (ficha.cuerpo!.tags as { id: string; numero: string }[])[0]!
+  const r = await pedir(page, 'POST', `/tags/${tagId}/solicitar-suspension`, { motivo: 'Prueba de la 036', reembolso: { montoCentavos: 0, sugeridoCentavos: 0, enLineaCentavos: 0 } })
+  expect(r.estado, JSON.stringify(r.cuerpo)).toBe(201)
+  // Se pidió por fuera de la pantalla: su caché no lo sabe.
+  await page.goto('/')
+  return { nombre, tag, tagId, titularId }
+}
