@@ -3,24 +3,14 @@ import { useId } from 'react'
 import { formatoMoneda, formatoPorcentaje } from '../../lib/formato'
 import { sectores } from '../../lib/graficas'
 import { colores, fuentes } from '../../tema/tokens'
+import { MuestraDeMetodo, Rayado, RELLENO, type ClaveDeRelleno } from './rellenos'
 
 export interface SegmentoDePastel {
-  clave: 'efectivo' | 'tarjeta' | 'transferencia' | 'en_linea' | 'sin_metodo'
+  clave: ClaveDeRelleno
   etiqueta: string
   centavos: number
   porcentajeDecimas: number | null
 }
-
-// UX-D13: legibles en gris. La transferencia lleva rayado a 45°: nunca solo color. "Sin método asignado" (spec 014) va en blanco
-// con contorno, como en el PDF. "En línea" (spec 020 F2) va en el azul primario hasta que la T-7 cierre su diseño en el panel.
-const RELLENO = { efectivo: colores.rail, tarjeta: colores.railBlockBorder, transferencia: colores.hairline, en_linea: colores.primary, sin_metodo: colores.surface } as const
-const MUESTRA = {
-  efectivo: colores.rail,
-  tarjeta: colores.railBlockBorder,
-  transferencia: `repeating-linear-gradient(45deg, ${colores.hairline} 0 3px, ${colores.inkMuted} 3px 4px)`,
-  en_linea: colores.primary,
-  sin_metodo: colores.surface,
-} as const
 
 const R = 64
 const LADO = 2 * R + 8
@@ -60,10 +50,7 @@ export function Pastel({ titulo, periodo, segmentos, totalCentavos, nombre: nomb
       </Box>
       <svg role="img" aria-label={nombre} width={LADO} height={LADO} viewBox={`0 0 ${LADO} ${LADO}`} style={{ margin: '8px 0' }}>
         <defs>
-          <pattern id={idRayas} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="6" height="6" fill={colores.hairline} />
-            <line x1="0" y1="0" x2="0" y2="6" stroke={colores.inkMuted} strokeWidth="1.5" />
-          </pattern>
+          <Rayado id={idRayas} />
         </defs>
         {totalCentavos === 0 ? (
           <>
@@ -91,7 +78,7 @@ export function Pastel({ titulo, periodo, segmentos, totalCentavos, nombre: nomb
           {segmentos.map((s) => (
             <tr key={s.clave}>
               <td>
-                <Box component="span" aria-hidden="true" sx={{ display: 'inline-block', width: 11, height: 11, mr: 1, verticalAlign: '-1px', background: MUESTRA[s.clave], outline: `1px solid ${colores.inkMuted}`, outlineOffset: -1 }} />
+                <MuestraDeMetodo clave={s.clave} />
                 {s.etiqueta}
               </td>
               <Box component="td" sx={{ ...MONO, textAlign: 'right', whiteSpace: 'nowrap' }}>{formatoMoneda(s.centavos)}</Box>

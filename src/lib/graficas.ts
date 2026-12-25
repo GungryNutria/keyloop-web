@@ -73,3 +73,53 @@ export function columnas(barras: readonly BarraDeEntrada[], ancho: number, alto:
     }),
   }
 }
+
+export interface DiaDeEntrada<K extends string = string> {
+  dia: number
+  /** De abajo hacia arriba. */
+  segmentos: readonly PorcionDePastel<K>[]
+}
+
+export interface DiaDibujado<K extends string = string> {
+  dia: number
+  /** Centro de la columna. */
+  cx: number
+  /** Lo alto de la columna (y); la línea base si el día va en 0. */
+  tope: number
+  segmentos: { clave: K; y: number; alto: number }[]
+}
+
+export interface GeometriaPorDia<K extends string = string> {
+  /** Ancho que le toca a cada día del mes. */
+  paso: number
+  anchoBarra: number
+  dias: DiaDibujado<K>[]
+}
+
+/** Centro de la columna de un día en el eje del mes. */
+export const centroDelDia = (dia: number, izquierda: number, paso: number): number => redondo(izquierda + paso * (dia - 0.5))
+
+/**
+ * Columnas apiladas por día del mes (spec 037, R-1 y R-4): el eje reserva lugar para todos los días del mes, la escala es lineal sobre el
+ * día más alto y la barra mide el 62 % del paso. `arriba` es el espacio de la etiqueta girada sobre la columna más alta.
+ */
+export function columnasPorDia<K extends string>(
+  dias: readonly DiaDeEntrada<K>[],
+  { ancho, base, izquierda, arriba, diasDelMes }: { ancho: number; base: number; izquierda: number; arriba: number; diasDelMes: number },
+): GeometriaPorDia<K> {
+  const paso = (ancho - izquierda) / diasDelMes
+  const maximo = Math.max(0, ...dias.map((d) => d.segmentos.reduce((s, x) => s + x.centavos, 0)))
+  return {
+    paso,
+    anchoBarra: redondo(paso * 0.62),
+    dias: dias.map((d) => {
+      let y = base
+      const segmentos = d.segmentos.filter((s) => s.centavos > 0).map((s) => {
+        const alto = ((base - arriba) * s.centavos) / maximo
+        y -= alto
+        return { clave: s.clave, y: redondo(y), alto: redondo(alto) }
+      })
+      return { dia: d.dia, cx: centroDelDia(d.dia, izquierda, paso), tope: redondo(y), segmentos }
+    }),
+  }
+}

@@ -6,7 +6,7 @@ import { Link as EnlaceRuta } from 'react-router-dom'
 import { Panel } from '../../../componentes/Panel'
 import { formatoDecimas, formatoMoneda, formatoMonedaConSigno } from '../../../lib/formato'
 import { Desplazable, MONO, NUM, Nota, TABLA } from './piezas'
-import { textoDiferencia, type Reporte } from './textos'
+import { notaDeProductividad, textoDiferencia, type Reporte } from './textos'
 
 type Caja = NonNullable<Reporte['efectivoEnCaja']>
 
@@ -57,14 +57,18 @@ function EfectivoEnCaja({ caja, fecha }: { caja: Caja | null; fecha: string }) {
   )
 }
 
-/** B3 · Productividad del día (R-5, D-2, D-11, UX-D12): una fila con el denominador a la vista. */
+/**
+ * B3 · Productividad del día (R-5, D-2, UX-D12): una fila con el denominador a la vista. Spec 037 (sustituye a D-11): el promedio divide
+ * lo cobrado en caja entre las horas de la primera a la última con cobros en caja, vacías incluidas.
+ */
 function Productividad({ p }: { p: Reporte['productividad'] }) {
   const idTitulo = useId()
   const columnas: [string, string][] = [
     ['Clientes atendidos', String(p.clientesAtendidos)],
     ['Tickets', String(p.tickets)],
-    ['Horas con actividad', String(p.horasConActividad)],
-    ['Tickets por hora con actividad', formatoDecimas(p.ticketsPorHoraDecimas)],
+    // Una API anterior a la spec 037 no manda `horasDeReloj` y su promedio es por hora con actividad: se dice así.
+    p.horasDeReloj === undefined ? ['Horas con actividad', String(p.horasConActividad)] : ['Horas, de la primera a la última', String(p.horasDeReloj)],
+    [p.horasDeReloj === undefined ? 'Tickets por hora con actividad' : 'Tickets por hora', formatoDecimas(p.ticketsPorHoraDecimas)],
     ['Ticket promedio', formatoMoneda(p.ticketPromedioCentavos)],
   ]
   return (
@@ -75,7 +79,7 @@ function Productividad({ p }: { p: Reporte['productividad'] }) {
           <tbody><tr>{columnas.map(([k, v]) => <Box component="td" key={k} sx={NUM}>{v}</Box>)}</tr></tbody>
         </Box>
       </Desplazable>
-      <Nota>Tickets por hora con actividad = tickets ÷ horas de reloj (zona de la privada) con al menos un ticket vigente. Cliente atendido = titular distinto con un ticket vigente.</Nota>
+      <Nota>{notaDeProductividad(p)}</Nota>
     </Panel>
   )
 }
