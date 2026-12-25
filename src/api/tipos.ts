@@ -420,6 +420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/unidades/{id}/reanudar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UnidadesController_reanudar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titulares": {
         parameters: {
             query?: never;
@@ -670,6 +686,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["TagsController_estado_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tags/{id}/reanudar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TagsController_reanudar_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1796,38 +1828,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/unidades/{id}/reanudar": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["UnidadesController_reanudar_v1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/tags/{id}/reanudar": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["TagsController_reanudar_v1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2029,6 +2029,8 @@ export interface components {
             casasDisparejas: number;
         };
         ConfiguracionDto: {
+            /** @deprecated */
+            telefonoEmergencia: string | null;
             privadaId: string;
             nombre: string;
             mesesGracia: number;
@@ -2039,7 +2041,6 @@ export interface components {
             formatoTicket: "carta" | "80mm";
             textoAgradecimiento: string | null;
             textoPublicitario: string | null;
-            telefonoEmergencia: string | null;
             categoriasCarga: {
                 [key: string]: unknown;
             };
@@ -2070,6 +2071,8 @@ export interface components {
             };
         };
         EditarConfiguracionDto: {
+            /** @deprecated */
+            telefonoEmergencia?: string | null;
             mesesGracia?: number;
             diasAviso?: number;
             diaInicioPeriodo?: number;
@@ -2078,7 +2081,6 @@ export interface components {
             formatoTicket?: "carta" | "80mm";
             textoAgradecimiento?: string;
             textoPublicitario?: string;
-            telefonoEmergencia?: string | null;
             categoriasCarga?: components["schemas"]["CategoriasCargaDto"];
             topeVigenciaEscolarMeses?: number;
             metodosPago?: components["schemas"]["MetodosPagoDto"];
@@ -2230,6 +2232,9 @@ export interface components {
             accion: "suspender" | "reanudar";
             motivo?: string;
             desde?: string;
+        };
+        ReanudarDto: {
+            motivo?: string;
         };
         EditarUnidadDto: {
             /** Format: uuid */
@@ -2529,9 +2534,6 @@ export interface components {
             vehiculos?: components["schemas"]["VehiculoNuevoDto"][];
             tags: components["schemas"]["TagNuevoDto"][];
         };
-        ReanudarDto: {
-            motivo?: string;
-        };
         RenglonBorradorDto: {
             /** Format: uuid */
             tagId?: string;
@@ -2791,8 +2793,9 @@ export interface components {
             cargoServicioCentavos: number;
         };
         VistaPreviaTicketDto: {
-            textoPublicitario?: string | null;
+            /** @deprecated */
             telefonoEmergencia?: string | null;
+            textoPublicitario?: string | null;
         };
         ResultadoBusquedaDto: {
             /** @enum {string} */
@@ -3595,12 +3598,17 @@ export interface components {
             tickets: number;
             totalCentavos: number;
             ticketPromedioCentavos: number;
+            clientes: number;
         };
         ProductividadDto: {
             clientesAtendidos: number;
             tickets: number;
             totalCentavos: number;
             horasConActividad: number;
+            ticketsEnCaja: number;
+            horasDeReloj: number;
+            primeraHora: number | null;
+            ultimaHora: number | null;
             ticketsPorHoraDecimas: number;
             ticketPromedioCentavos: number;
             horas: components["schemas"]["HoraProductividadDto"][];
@@ -3649,6 +3657,46 @@ export interface components {
             items: components["schemas"]["GastoDelDiaDto"][];
             totalCentavos: number;
         };
+        PeriodoMesesDto: {
+            desde: string;
+            hasta: string;
+        };
+        TicketDelDiaDto: {
+            folio: number;
+            hora: string;
+            titularNombre: string;
+            periodos: components["schemas"]["PeriodoMesesDto"][];
+            conceptos: ("reposicion" | "porta_tag" | "nuevo_tag")[];
+            /** @enum {string} */
+            metodo: "tarjeta" | "efectivo" | "transferencia" | "en_linea";
+            totalCentavos: number;
+        };
+        IngresosDelDiaDto: {
+            tickets: components["schemas"]["TicketDelDiaDto"][];
+            totalCentavos: number;
+        };
+        DiaGastoDto: {
+            dia: number;
+            fecha: string;
+            centavos: number;
+            porcentajeDecimas: number | null;
+        };
+        GastoDiarioDto: {
+            dias: components["schemas"]["DiaGastoDto"][];
+            totalCentavos: number;
+        };
+        AjusteReporteDto: {
+            /** @enum {string} */
+            tipo: "ticket_anulado" | "gasto_cancelado" | "saldo_ajustado";
+            folio: number | null;
+            fechaOperacion: string;
+            fechaAjuste: string;
+            horaAjuste: string;
+            anteriorCentavos: number;
+            nuevoCentavos: number;
+            diferenciaCentavos: number;
+            motivo: string | null;
+        };
         ReporteCierreDto: {
             fecha: string;
             hoy: string;
@@ -3669,6 +3717,9 @@ export interface components {
             gastosYtdPorMes: components["schemas"]["GastosYtdDto"];
             gastosDelDia: components["schemas"]["GastosDelDiaDto"];
             reembolsosDelDia: components["schemas"]["ReembolsoDelDiaDto"][];
+            ingresosDelDia: components["schemas"]["IngresosDelDiaDto"];
+            gastoDiario: components["schemas"]["GastoDiarioDto"];
+            ajustes: components["schemas"]["AjusteReporteDto"][];
         };
         CorrerProyeccionDto: {
             /** @enum {string} */
@@ -4991,6 +5042,31 @@ export interface operations {
             };
         };
     };
+    UnidadesController_reanudar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReanudarDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnidadFichaDto"];
+                };
+            };
+        };
+    };
     TitularesController_crear_v1: {
         parameters: {
             query?: never;
@@ -5387,6 +5463,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CambiarEstadoTagDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagVistaDto"];
+                };
+            };
+        };
+    };
+    TagsController_reanudar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReanudarDto"];
             };
         };
         responses: {
@@ -7074,56 +7175,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PromoDto"];
-                };
-            };
-        };
-    };
-    UnidadesController_reanudar_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReanudarDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UnidadFichaDto"];
-                };
-            };
-        };
-    };
-    TagsController_reanudar_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReanudarDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TagVistaDto"];
                 };
             };
         };
