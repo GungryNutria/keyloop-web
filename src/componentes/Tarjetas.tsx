@@ -52,9 +52,11 @@ function Acciones({ acciones, de }: { acciones: AccionDeTarjeta[]; de: string })
   )
 }
 
-export function TarjetaDeLista({ titulo, indicadores, nota, extra, pares, acciones, pie }: {
+export function TarjetaDeLista({ titulo, tituloEnTexto, indicadores, nota, extra, pares, acciones, pie }: {
   /** El identificador (TAG, folio): va en monoespaciada. */
   titulo: string
+  /** El título es una frase ("Saldo del corte"), no un identificador: va en la letra de la interfaz y en negritas. */
+  tituloEnTexto?: boolean
   indicadores?: ReactNode
   /** Línea secundaria bajo el encabezado ("Reemplaza a 10000002"). */
   nota?: string
@@ -68,7 +70,7 @@ export function TarjetaDeLista({ titulo, indicadores, nota, extra, pares, accion
   return (
     <Box component="li" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-        <Box component="span" sx={MONO}>{titulo}</Box>
+        <Box component="span" sx={tituloEnTexto ? { fontWeight: 700 } : MONO}>{titulo}</Box>
         {indicadores && <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>{indicadores}</Box>}
       </Box>
       {nota && <Box sx={{ mt: 1, fontSize: 12, lineHeight: '16px', color: 'text.secondary' }}>{nota}</Box>}
@@ -76,7 +78,7 @@ export function TarjetaDeLista({ titulo, indicadores, nota, extra, pares, accion
       <Box component="dl" sx={{ m: 0, mt: 2, display: 'grid', gap: 1 }}>
         {pares.map(([etiqueta, valor, monto]) => (
           <Box key={etiqueta} sx={{ display: 'flex', justifyContent: 'space-between', gap: 3 }}>
-            <Box component="dt" sx={{ color: 'text.secondary' }}>{etiqueta}</Box>
+            <Box component="dt" sx={{ color: 'text.secondary', flexShrink: 0 }}>{etiqueta}</Box>
             <Box component="dd" sx={{ m: 0, textAlign: 'right', ...(monto ? MONO : {}) }}>{valor}</Box>
           </Box>
         ))}

@@ -12,11 +12,17 @@ import type { SesionVista } from '../../../sesion/sesion'
 import { colores } from '../../../tema/tokens'
 import { mensajeDe, useConfiguracion } from '../../configuracion/datos'
 import { esErrorDeFecha, mensajeDelPdf, useDescargarPdf, usePrecargarDia, useReporteCierre } from './datos'
+import { Ajustes } from './Ajustes'
 import { DelDia } from './DelDia'
 import { FormaDePago } from './FormaDePago'
+import { GastoDiario } from './GastoDiario'
 import { GastosDelDia } from './GastosDelDia'
 import { ReembolsosDelDia } from '../ReembolsosDelDia'
 import { GastosYtd } from './GastosYtd'
+import { GraficaDeRecaudacion } from './GraficaDeRecaudacion'
+import { IngresosDelDia } from './IngresosDelDia'
+import { CHIP, ChipNeutro } from './piezas'
+import { ProductividadPorHora } from './ProductividadPorHora'
 import { Recaudacion } from './Recaudacion'
 import { Resultados } from './Resultados'
 import { lineaDePeriodos, type Reporte } from './textos'
@@ -25,13 +31,11 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/
 // El campo de fecha dispara un cambio por cada dígito del año ("0002-12-14"): solo se pide un año completo.
 const completa = (v: string) => FECHA.test(v) && v >= '2000-01-01'
 
-const CHIP = { display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap' } as const
-
 /** UX-D14: "Día cerrado" en tinta rail sobre #E6ECF5; "Día sin cerrar" (texto exacto de AC-8) en marco neutro. */
 function EstadoDelDia({ reporte }: { reporte: Reporte }) {
   const caja = reporte.efectivoEnCaja
   return (
-    <Typography color="text.secondary" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+    <Typography sx={{ color: 'text.secondary', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
       {reporte.privada.nombre} ·{' '}
       {reporte.estado === 'cerrado' ? (
         <>
@@ -39,7 +43,7 @@ function EstadoDelDia({ reporte }: { reporte: Reporte }) {
           {caja && <Box component="span" sx={{ fontSize: 14 }}>por {caja.cerradoPor.nombre} · {caja.horaCierre}</Box>}
         </>
       ) : (
-        <Box component="span" sx={{ ...CHIP, color: 'text.primary', border: 1, borderColor: colores.inputBorder }}>Día sin cerrar</Box>
+        <ChipNeutro>Día sin cerrar</ChipNeutro>
       )}
     </Typography>
   )
@@ -122,7 +126,7 @@ export function ReporteCierre({ sesion }: { sesion: SesionVista }) {
       {reporte && (
         <>
           <EstadoDelDia reporte={reporte} />
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{lineaDePeriodos(reporte)}</Typography>
+          <Typography variant="body2" sx={{ mt: 0.5, color: 'text.secondary' }}>{lineaDePeriodos(reporte)}</Typography>
         </>
       )}
       <Controles
@@ -141,10 +145,17 @@ export function ReporteCierre({ sesion }: { sesion: SesionVista }) {
           <Resultados reporte={reporte} />
           <FormaDePago reporte={reporte} />
           <DelDia reporte={reporte} />
+          {/* Spec 037: una API anterior no manda estos campos; sus secciones no salen. */}
+          {reporte.productividad.horasDeReloj !== undefined && <ProductividadPorHora p={reporte.productividad} />}
+          <GraficaDeRecaudacion reporte={reporte} />
           <Recaudacion reporte={reporte} />
+          {reporte.gastoDiario && <GastoDiario gasto={reporte.gastoDiario} fecha={reporte.fecha} />}
           <GastosYtd reporte={reporte} />
+          {/* `key`: al cambiar de día la lista vuelve a empezar recortada. */}
+          {reporte.ingresosDelDia && <IngresosDelDia key={reporte.fecha} ingresos={reporte.ingresosDelDia} cargoServicioCentavos={reporte.resultados.dia.cargoServicio?.centavos ?? 0} />}
           <GastosDelDia gastos={reporte.gastosDelDia} />
           <ReembolsosDelDia reembolsos={reporte.reembolsosDelDia ?? []} rol={sesion.usuario.rol} />
+          {reporte.ajustes && <Ajustes ajustes={reporte.ajustes} fecha={reporte.fecha} />}
         </Box>
       )}
     </>
