@@ -31,7 +31,7 @@ interface PropsAcciones {
   /** Spec 035: el administrador suspende directo ("Suspender"); los demás lo solicitan. */
   directo: boolean
   pendiente: boolean
-  /** Spec 036: hay algo que cobrarle, así que cualquier rol lo reanuda cobrando; si no, es directo y solo de quien supervisa. */
+  /** Spec 036: hay algo que cobrarle, así que cualquier rol lo reanuda cobrando; si no, es directo y solo de quien supervisa, salvo con el mes en curso ya pagado. */
   cobrable: boolean
   periodoEnCurso: string
   m: Manejadores
@@ -43,7 +43,7 @@ function ranuras({ t, supervisa, pendiente, cobrable, periodoEnCurso }: PropsAcc
   const suspendido = !!suspendidoVigente(t.suspendido)
   const segunda = !activo || (t.sinCobro && !suspendido) ? null
     : t.cubiertoPorCasa ? { tipo: 'texto' as const, texto: 'Con la casa' }
-    : suspendido ? (supervisa || (cobrable && !t.sinCobro) ? { tipo: 'reanudar' as const } : { tipo: 'texto' as const, texto: 'Lo reanuda un supervisor' })
+    : suspendido ? (supervisa || t.suspendido?.pagadoAlReanudar || (cobrable && !t.sinCobro) ? { tipo: 'reanudar' as const } : { tipo: 'texto' as const, texto: 'Lo reanuda un supervisor' })
     : { tipo: 'solicitar' as const, razon: razonNoSuspende(t, periodoEnCurso, pendiente) }
   return { reponer: activo && !t.sinCobro && !suspendido, segunda, menu: supervisa && activo }
 }

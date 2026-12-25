@@ -514,6 +514,8 @@ export class ApiFalsa {
   exigeMasMeses = false
   /** Precios que cambian respecto a los de siempre (GET /tarifas/vigente). */
   tarifa: Record<string, number> = {}
+  /** Spec 036, mes ya pagado: cuerpos de POST /tags/:id/reanudar y /unidades/:id/reanudar, en orden. */
+  reanudados: { id: string; cuerpo: unknown }[] = []
   /** Cuerpos de POST /unidades/:id/estado, en orden. */
   estadosDeCasa: { id: string; cuerpo: unknown }[] = []
   /** Las consultas de GET /solicitudes/historial, en orden. */
@@ -1308,7 +1310,7 @@ export class ApiFalsa {
       if (this.suspendidoCasa?.vigente) return this.json(ruta, 422, { codigo: 'TRANSICION_INVALIDA', mensaje: 'Ya está suspendido.' })
       const rechazo = this.rechazoDeReembolso(casa[1]!, b.reembolso)
       if (rechazo) return this.json(ruta, rechazo.estado, rechazo.cuerpo)
-      this.suspendidoCasa = { desde: this.periodo(), vigente: true, adeudoPrevio: null }
+      this.suspendidoCasa = { desde: this.periodo(), vigente: true, adeudoPrevio: null, pagadoHasta: this.pagadoCasa }
       return this.json(ruta, 201, { solicitudId: 'sc-1', sugerido: this.sugeridos[casa[1]!] ?? null, estado: 'aprobada' })
     }
     if (url.pathname === '/api/v1/solicitudes/historial' && metodo === 'GET') {
@@ -1777,6 +1779,21 @@ export class ApiFalsa {
         }
       }
       return this.json(ruta, 200, fichaDeMaria())
+    }
+    // Como la API: con `pagadoAlReanudar` se reactiva sin ticket y queda pagado hasta ese mes; lo pagado por adelantado se pierde.
+    const reanudar = /^\/api\/v1\/(tags|unidades)\/([^/]+)\/reanudar$/.exec(camino)
+    if (reanudar && metodo === 'POST') {
+      const [, que, id] = reanudar
+      const cuerpo = req.postDataJSON() as { motivo?: string }
+      this.reanudados.push({ id: id!, cuerpo })
+      if (!cuerpo.motivo?.trim()) return this.json(ruta, 422, { codigo: 'MOTIVO_REQUERIDO', mensaje: 'El cambio de estado necesita un motivo.' })
+      const t = que === 'tags' ? this.tagDeFicha(id!)!.t : null
+      const s = (t ? t.suspendido : this.suspendidoCasa) as components['schemas']['SuspendidoDto'] | null
+      if (!s) return this.json(ruta, 409, { codigo: 'YA_REANUDADO', mensaje: `${t ? `El TAG ${String(t.numero)}` : 'La casa UNO-A-101'} ya se había reactivado.` })
+      if (!s.pagadoAlReanudar) return this.json(ruta, 422, { codigo: 'REANUDAR_AL_COBRAR', mensaje: 'Se reactiva al cobrar.' })
+      if (t) Object.assign(t, { suspendido: null, pagadoHasta: s.pagadoAlReanudar })
+      else { this.suspendidoCasa = null; this.pagadoCasa = s.pagadoAlReanudar }
+      return this.json(ruta, 200, t ?? { casa: this.casaVista() })
     }
     const estadoDeCasa = /^\/api\/v1\/unidades\/([^/]+)\/estado$/.exec(camino)
     if (estadoDeCasa && metodo === 'POST') {
