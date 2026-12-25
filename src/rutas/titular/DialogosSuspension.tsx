@@ -1,6 +1,7 @@
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { useAviso } from '../../componentes/Avisos'
@@ -10,14 +11,15 @@ import { textoSolicitar, type Objetivo } from '../../lib/suspension'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { claveSolicitudes } from '../solicitudes/datos'
+import { DialogoReanudarPagado } from './DialogoReanudarPagado'
 
 /** El TAG o la casa de la solicitud (spec 019): su id, cómo se nombra y su pagado hasta. */
 export type ObjetivoSuspension = Objetivo & { id: string; pagadoHasta: string | null }
 
-const NOTA = { mt: 2, px: 2, py: 1.5, border: 1, borderColor: 'text.primary', borderRadius: 1 } as const
+export const NOTA = { mt: 2, px: 2, py: 1.5, border: 1, borderColor: 'text.primary', borderRadius: 1 } as const
 
 /** La ficha, la unidad, la búsqueda y la bandeja cambian con una solicitud o una reanudación. */
-function useRefrescar() {
+export function useRefrescar() {
   const clientes = useQueryClient()
   return () => {
     for (const clave of [['titular'], ['unidad'], ['busqueda'], claveSolicitudes]) void clientes.invalidateQueries({ queryKey: clave })
@@ -76,16 +78,25 @@ export function DialogoSolicitarSuspension({ objetivo, periodoEnCurso, onCerrar,
 /**
  * Spec 036 (03 a 05 y 20): "Reanudar el TAG {n}" o "…la casa {clave}". No llama a la API: lleva al cobro con el motivo, y el ticket lo
  * reactiva al confirmarse. `titularId` nulo: no hay a quién cobrarle (tarifa o cuota en $0, casa sin residente activo) y se reactiva desde
- * aquí; solo se ofrece a supervisor y administrador.
+ * aquí; solo se ofrece a supervisor y administrador. Con `suspendido.pagadoAlReanudar` el mes en curso ya está pagado y los tres roles lo
+ * reactivan desde el diálogo (`DialogoReanudarPagado`).
  */
-export function DialogoReanudar({ objetivo, suspendido, periodoEnCurso, titularId, escolar, onCerrar }: {
+export function DialogoReanudar({ objetivo, suspendido, periodoEnCurso, titularId, residenteId, tags = null, escolar, onReanudada, onCerrar }: {
   objetivo: ObjetivoSuspension
-  suspendido: { desde: string; adeudoPrevio: Reanuda['adeudoPrevio'] }
+  suspendido: { desde: string; adeudoPrevio: Reanuda['adeudoPrevio']; pagadoAlReanudar?: string | null }
   periodoEnCurso: string
   titularId: string | null
+  /** El titular de la ficha, haya o no algo que cobrarle: con él se relee, y a su cobro se va si el mes ya no está pagado. */
+  residenteId: string | null
+  /** Los TAGs de la casa; `null` mientras no se sepa cuántos son. */
+  tags?: number | null
   escolar?: boolean
+  /** Se reactivó con el mes ya pagado: cierra y mueve el foco, porque el botón Reanudar ya no existe. */
+  onReanudada: () => void
   onCerrar: () => void
 }) {
+  // El de cuando se abrió: si la ficha se relee, el diálogo no cambia solo.
+  const [mesPagado] = useState(suspendido.pagadoAlReanudar ?? null)
   const navegar = useNavigate()
   const avisar = useAviso()
   const refrescar = useRefrescar()
@@ -102,8 +113,9 @@ export function DialogoReanudar({ objetivo, suspendido, periodoEnCurso, titularI
   })
   const irACobrar = (motivo: string) => {
     const reanudarAlCobrar: PorReanudar = objetivo.tipo === 'tag' ? { tagId: objetivo.id, motivo } : { casa: true, motivo }
-    navegar(`/titular/${titularId}/cobrar`, { state: { reanudar: reanudarAlCobrar } })
+    navegar(`/titular/${titularId ?? residenteId}/cobrar`, { state: { reanudar: reanudarAlCobrar } })
   }
+  if (mesPagado) return <DialogoReanudarPagado objetivo={objetivo} mes={mesPagado} tags={tags} titularId={residenteId} onIrACobrar={irACobrar} onReanudada={onReanudada} onCerrar={onCerrar} />
   const t = textoReanudar(objetivo, { ...suspendido, pagadoHasta: objetivo.pagadoHasta, periodoEnCurso, escolar, directo: !titularId })
   return (
     <DialogoMotivo

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { elegirMetodo } from '../metodo'
-import { abrirFicha, altaCobrada, cambiarA, entrarComo, importarTitular } from './f1'
+import { abrirFicha, cambiarA, entrarComo, importarTitular, pedir, suspender } from './f1'
 import { textoDePdf } from './pdf'
 
 // Spec 036 contra la API real con F1 (hoy, 5 dic 2026): reanudar solo surte efecto al confirmar el ticket. Cada prueba importa su titular, lo
@@ -10,28 +10,9 @@ const MOTIVO = 'Regresó a la privada'
 const confirmar = (p: Page) => p.getByRole('button', { name: /^Confirmar/ })
 const fila = (p: Page, tag: string) => p.getByRole('table', { name: 'TAGs del titular' }).getByRole('row', { name: new RegExp(tag) })
 
-/** Llama a la API con la sesión de la página. */
-const pedir = (p: Page, metodo: string, ruta: string, cuerpo?: unknown) => p.evaluate(async ([m, r, c]) => {
-  const x = await fetch(`/api/v1${r}`, { method: m as string, headers: { 'Content-Type': 'application/json' }, ...(c ? { body: JSON.stringify(c) } : {}) })
-  return { estado: x.status, cuerpo: (await x.json().catch(() => null)) as Record<string, unknown> | null }
-}, [metodo, ruta, cuerpo] as const)
-
-/** Suspende como administrador el único TAG del titular. Deja la sesión en la caja. */
-async function suspender(page: Page, nombre: string) {
-  await abrirFicha(page, nombre)
-  const titularId = page.url().split('/').at(-1)!
-  const ficha = await pedir(page, 'GET', `/titulares/${titularId}`)
-  const { id: tagId, numero: tag } = (ficha.cuerpo!.tags as { id: string; numero: string }[])[0]!
-  const r = await pedir(page, 'POST', `/tags/${tagId}/solicitar-suspension`, { motivo: 'Prueba de la 036', reembolso: { montoCentavos: 0, sugeridoCentavos: 0, enLineaCentavos: 0 } })
-  expect(r.estado, JSON.stringify(r.cuerpo)).toBe(201)
-  // Se pidió por fuera de la pantalla: su caché no lo sabe.
-  await page.goto('/')
-  return { nombre, tag, tagId, titularId }
-}
-
-/** Un proveedor pagado hasta nov 2026 y suspendido desde dic 2026. */
-async function suspendido(page: Page) {
-  const { nombre } = await importarTitular(page, ['2026-11'])
+/** Un titular pagado hasta nov 2026 y suspendido desde dic 2026. */
+async function suspendido(page: Page, tipo?: 'residente') {
+  const { nombre } = await importarTitular(page, ['2026-11'], tipo)
   return suspender(page, nombre)
 }
 
@@ -179,10 +160,7 @@ test('escolar: paga otra vez el ciclo completo, aunque ya lo tuviera pagado', as
 
 test('anualidad: reactiva con los 12 meses desde el mes en curso', async ({ page }) => {
   test.setTimeout(120_000)
-  // El alta deja pagado diciembre: suspendido desde diciembre, ese mes ya no cuenta y se cobra otra vez.
-  await entrarComo(page, 'admin.demo', 'Demo Norte')
-  const { nombre } = await altaCobrada(page)
-  const { tag, titularId } = await suspender(page, nombre)
+  const { nombre, tag, titularId } = await suspendido(page, 'residente')
   await cambiarA(page, 'caja.norte')
   await irACobrar(page, nombre, tag)
   const tarjeta = page.getByRole('group', { name: `TAG ${tag}`, exact: true })
@@ -191,7 +169,7 @@ test('anualidad: reactiva con los 12 meses desde el mes en curso', async ({ page
   await expect(confirmar(page)).toBeEnabled()
   const ticket = await cobrar(page)
   expect(ticket.renglones).toMatchObject([{ tipo: 'anual', numero: tag, desdeMes: '2026-12', hastaMes: '2027-11', mesesCubiertos: 12 }])
-  expect(ticket.tags).toMatchObject([{ reanuda: { desde: '2026-12', pagadoHasta: '2026-12' } }])
+  expect(ticket.tags).toMatchObject([{ reanuda: { desde: '2026-12', pagadoHasta: '2026-11' } }])
   expect(await tagDe(page, titularId)).toMatchObject({ pagadoHasta: '2027-11', suspendido: null })
 })
 

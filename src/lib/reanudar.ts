@@ -67,6 +67,46 @@ export function textoReanudar(x: Objetivo, { desde, pagadoHasta, adeudoPrevio, p
   return { titulo, fuerte: `Sigue suspendid${o(x)} hasta que confirmes el cobro.`, resto: 'Si sales sin cobrar, no cambia nada.', nota }
 }
 
+// ---------- El mes en curso ya está pagado (docs/diseno/036-mes-pagado): se reactiva desde el diálogo, sin ticket ----------
+
+/** «ene–nov 2027»: lo que pagó después de `mes` y se pierde al reanudar; `null` si no hay. */
+const adelantado = (mes: string, pagadoHasta: string | null): string | null =>
+  pagadoHasta !== null && aIndice(pagadoHasta) > aIndice(mes) ? rangoSinConteo(sumarMeses(mes, 1), pagadoHasta) : null
+const seLeVuelveACobrar = (mes: string) => `Desde ${formatoMes(sumarMeses(mes, 1))} se le vuelve a cobrar.`
+
+/**
+ * Diálogo «Reanudar» con `mes` (`suspendido.pagadoAlReanudar`) ya pagado (01 a 03). `pagadoHasta`: el de hoy, que puede ser posterior.
+ * `tags`: los de la casa, o `null` mientras no se sepa cuántos son.
+ */
+export function textoReanudarPagado(x: Objetivo, mes: string, pagadoHasta: string | null, tags: number | null) {
+  const casa = x.tipo === 'casa'
+  const conTags = !casa || tags === 0 ? '' : tags === null ? ' con sus TAGs' : tags === 1 ? ' con su TAG' : ` con sus ${tags} TAGs`
+  const entran = !casa ? 'Entra en la siguiente carga al panel.'
+    : tags === 0 ? '' : `${tags === null ? 'Sus TAGs entran' : tags === 1 ? 'Su TAG entra' : `Sus ${tags} TAGs entran`} en la siguiente carga al panel.`
+  const queda = `Queda pagad${o(x)} hasta ${formatoMes(mes)}.`
+  const perdidos = adelantado(mes, pagadoHasta)
+  const uno = pagadoHasta === sumarMeses(mes, 1)
+  return {
+    titulo: `Reanudar ${nombreDe(x)}`,
+    fuerte: `Ya tiene pagado ${formatoMes(mes)}: no se le cobra.`,
+    resto: `Se reactiva${conTags} al darle Reanudar.`,
+    nota: perdidos
+      ? { fuerte: uno ? `El mes que pagó por adelantado (${perdidos}) ya no vale.` : `Los meses que pagó por adelantado (${perdidos}) ya no valen.`, resto: `${queda} ${seLeVuelveACobrar(mes)}` }
+      : { fuerte: queda, resto: entran },
+  }
+}
+
+/** Aviso al reactivar sin cobrar (04 y 05). `tenia`: el pagado hasta que mostraba el diálogo al abrirse. */
+export const avisoDeReanudado = (x: Objetivo, mes: string, tenia: string | null): string =>
+  `Se reanudó ${nombreDe(x)}. Pagad${o(x)} hasta ${formatoMes(mes)}.${adelantado(mes, tenia) ? ` ${seLeVuelveACobrar(mes)}` : ''}`
+
+/** Otra caja lo reactivó antes (07): este motivo no se guardó, así que no dice «Se reanudó». `mes`: el releído, o `null` si no se pudo leer. */
+export const yaReactivado = (x: Objetivo, mes: string | null): string =>
+  `${conMayuscula(nombreDe(x))} ya se había reactivado.${mes ? ` Pagad${o(x)} hasta ${formatoMes(mes)}.` : ''}`
+
+/** Ya no está pagado (08). `mes`: el que está en curso, o `null` si no se pudo releer. */
+export const faltaPagar = (mes: string | null): string => `Falta pagar ${mes ? formatoMes(mes) : 'el mes en curso'}: se reactiva al cobrarlo.`
+
 /** Nota de la tarjeta en el cobro (06, 07, 09 y 21). */
 export function notaDelCobro(x: Objetivo, adeudo: Adeudo, periodoEnCurso: string, escolar = false): { fuerte: string; resto: string; detalle: string | null } {
   const detalle = escolar ? 'Paga otra vez el ciclo escolar completo.'

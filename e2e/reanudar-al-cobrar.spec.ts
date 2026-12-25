@@ -26,7 +26,7 @@ async function escena(page: Page, caso: Caso, { usuario = 'caja.norte', ancho = 
   if (caso === 'casa') {
     api.modalidad = 'por_unidad'
     api.pagadoCasa = '2026-09'
-    api.suspendidoCasa = { desde: '2026-10', vigente: true, adeudoPrevio: null }
+    api.suspendidoCasa = { desde: '2026-10', vigente: true, adeudoPrevio: null, pagadoHasta: '2026-09' }
   }
   if (caso === 'escolar') {
     api.titulares.set('sofia', fichaDeSofia('padre de familia', { nombre: 'Sofía Ejemplo', tags: [tagEscolar('ts1', '10000005', '2027-07', { vehiculo: { id: 'vs1', descripcion: 'Rio blanco', placas: 'AAA-000' }, suspendido: { desde: '2026-10', vigente: true, adeudoPrevio: null } })] }))
@@ -80,6 +80,8 @@ async function cobrar(page: Page, caso: Caso) {
 async function revisar(page: Page, nombre: string) {
   await expect.poll(() => page.evaluate(() => Array.from(document.querySelectorAll('.MuiDialog-container'), (e) => getComputedStyle(e).opacity).every((o) => o === '1'))).toBe(true)
   await page.waitForLoadState('networkidle')
+  // Un botón que se acaba de activar cambia de color en 250 ms: axe mediría un contraste que no es el suyo.
+  await expect.poll(() => page.evaluate(() => document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running'))).toBe(false)
   const { width, height } = page.viewportSize()!
   if (!(await page.getByRole('dialog').count())) {
     const alto = await page.evaluate(() => {

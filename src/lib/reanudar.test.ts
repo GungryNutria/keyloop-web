@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  cargaDeLaCasa, efectoDeReanudar, estabaSuspendido, leerPorReanudar, minimoParaReanudar, notaDelCobro, pagadoAntesDeSuspender, precioDelServicio, quedoSuspendido, sigueSuspendido, textoReanudar,
+  avisoDeReanudado, cargaDeLaCasa, efectoDeReanudar, estabaSuspendido, faltaPagar, leerPorReanudar, minimoParaReanudar, notaDelCobro, pagadoAntesDeSuspender, precioDelServicio, quedoSuspendido, sigueSuspendido, textoReanudar,
+  textoReanudarPagado, yaReactivado,
 } from './reanudar'
 
 // Spec 036 (docs/diseno/036): textos exactos de los mockups aprobados. Datos ficticios.
@@ -77,4 +78,33 @@ it('ticket y anulación', () => {
   expect(estabaSuspendido(CASA, '2026-10', cargaDeLaCasa(3))).toBe('Estaba suspendida desde oct 2026 · sus 3 TAGs entran en la siguiente carga')
   expect(quedoSuspendido(TAG)).toBe('El TAG 10000001 quedó suspendido.')
   expect(quedoSuspendido(CASA)).toBe('La casa UNO-A-101 quedó suspendida.')
+})
+
+describe('mes en curso ya pagado (docs/diseno/036-mes-pagado)', () => {
+  it('TAG: no se le cobra y entra en la siguiente carga', () => {
+    expect(textoReanudarPagado(TAG, H, '2026-12', null)).toEqual({
+      titulo: 'Reanudar el TAG 10000001', fuerte: 'Ya tiene pagado dic 2026: no se le cobra.', resto: 'Se reactiva al darle Reanudar.',
+      nota: { fuerte: 'Queda pagado hasta dic 2026.', resto: 'Entra en la siguiente carga al panel.' },
+    })
+  })
+  it('casa: cuenta sus TAGs solo si se saben', () => {
+    const de = (n: number | null) => { const t = textoReanudarPagado(CASA, H, '2026-12', n); return [t.resto, t.nota.resto] }
+    expect(textoReanudarPagado(CASA, H, '2026-12', 3).nota.fuerte).toBe('Queda pagada hasta dic 2026.')
+    expect(de(3)).toEqual(['Se reactiva con sus 3 TAGs al darle Reanudar.', 'Sus 3 TAGs entran en la siguiente carga al panel.'])
+    expect(de(1)).toEqual(['Se reactiva con su TAG al darle Reanudar.', 'Su TAG entra en la siguiente carga al panel.'])
+    expect(de(0)).toEqual(['Se reactiva al darle Reanudar.', ''])
+    expect(de(null)).toEqual(['Se reactiva con sus TAGs al darle Reanudar.', 'Sus TAGs entran en la siguiente carga al panel.'])
+  })
+  it('lo pagado por adelantado ya no vale', () => {
+    expect(textoReanudarPagado(TAG, H, '2027-11', null).nota).toEqual({ fuerte: 'Los meses que pagó por adelantado (ene–nov 2027) ya no valen.', resto: 'Queda pagado hasta dic 2026. Desde ene 2027 se le vuelve a cobrar.' })
+    expect(textoReanudarPagado(CASA, H, '2027-01', 3).nota).toEqual({ fuerte: 'El mes que pagó por adelantado (ene 2027) ya no vale.', resto: 'Queda pagada hasta dic 2026. Desde ene 2027 se le vuelve a cobrar.' })
+  })
+  it('avisos', () => {
+    expect(avisoDeReanudado(TAG, H, '2026-12')).toBe('Se reanudó el TAG 10000001. Pagado hasta dic 2026.')
+    expect(avisoDeReanudado(CASA, H, '2027-11')).toBe('Se reanudó la casa UNO-A-101. Pagada hasta dic 2026. Desde ene 2027 se le vuelve a cobrar.')
+    expect(yaReactivado(TAG, H)).toBe('El TAG 10000001 ya se había reactivado. Pagado hasta dic 2026.')
+    expect(yaReactivado(CASA, null)).toBe('La casa UNO-A-101 ya se había reactivado.')
+    expect(faltaPagar('2027-01')).toBe('Falta pagar ene 2027: se reactiva al cobrarlo.')
+    expect(faltaPagar(null)).toBe('Falta pagar el mes en curso: se reactiva al cobrarlo.')
+  })
 })
