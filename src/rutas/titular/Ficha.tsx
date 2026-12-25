@@ -351,7 +351,7 @@ export function FichaTitular() {
           pendiente={pendientes.casas.has(f.casa.unidadId)}
           accionEstado={activo && (
             <AccionEstadoCasa casa={f.casa} supervisa={supervisa} directo={esAdmin} pendiente={pendientes.casas.has(f.casa.unidadId)} periodoEnCurso={hoy}
-              tags={unidadCasa.data ? titularesCubiertos(unidadCasa.data).length : tagsVigentes.filter((t) => t.cubiertoPorCasa).length} titularId={id} />
+              tags={unidadCasa.data ? titularesCubiertos(unidadCasa.data).length : tagsVigentes.filter((t) => t.cubiertoPorCasa).length} sinContar={!unidadCasa.data} titularId={id} />
           )}
           accion={<Button component={Link} to={`/unidad/${f.casa.unidadId}`} variant="text" size={bajoMd ? 'medium' : 'small'} aria-label={`Ver la casa ${f.casa.clave}`} sx={{ minHeight: { xs: 44, md: 32 }, whiteSpace: 'nowrap' }}>Ver la casa</Button>} />
       )}
@@ -573,7 +573,8 @@ export function FichaTitular() {
       )}
       {suspension?.tipo === 'reanudar' && suspension.tag.suspendido && (
         <DialogoReanudar objetivo={{ tipo: 'tag', id: suspension.tag.id, numero: suspension.tag.numero, pagadoHasta: suspension.tag.pagadoHasta }} suspendido={suspension.tag.suspendido}
-          periodoEnCurso={hoy} titularId={cobrable && !suspension.tag.sinCobro ? id : null} escolar={f.tipo === 'escolar'} onCerrar={() => setSuspension(null)} />
+          periodoEnCurso={hoy} titularId={cobrable && !suspension.tag.sinCobro ? id : null} residenteId={id} escolar={f.tipo === 'escolar'}
+          onReanudada={() => { pedirFocoEnTags(); setSuspension(null) }} onCerrar={() => setSuspension(null)} />
       )}
       {typeof accion === 'object' && accion !== null && (
         <DialogoMotivo

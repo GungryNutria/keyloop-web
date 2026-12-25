@@ -23,8 +23,8 @@ export function DialogoMotivo({ titulo, texto, etiquetaAccion, placeholder, erro
   maxLength?: number
   /** Spec 019: la solicitud de suspensión pide "Justificación (obligatoria)". */
   etiquetaMotivo?: string
-  /** Spec 035: la acción de un administrador, que se aplica al enviarla: botón rojo, sin cerrar mientras se envía y con su recuadro de error. */
-  directa?: { enviando: boolean; textoEnviando: string; enDuda: boolean; error: ReactNode }
+  /** Spec 035: la acción que se aplica al enviarla: botón rojo (o `color`), sin cerrar mientras se envía y con su recuadro de error. */
+  directa?: { color?: 'error' | 'primary'; enviando: boolean; textoEnviando: string; enDuda: boolean; error: ReactNode }
   onConfirmar: (motivo: string) => void
   onCerrar: () => void
 }) {
@@ -51,7 +51,7 @@ export function DialogoMotivo({ titulo, texto, etiquetaAccion, placeholder, erro
       <DialogActions sx={{ p: 4, pt: 0, ...(directa ? { '@media (max-width: 599.95px)': { flexDirection: 'column-reverse' } } : {}) }}>
         <Button variant="outlined" onClick={cerrar} disabled={directa?.enviando}>Volver</Button>
         {directa ? (
-          <BotonDirecto color="error" enviando={directa.enviando} textoEnviando={directa.textoEnviando} enDuda={directa.enDuda} disabled={!motivo.trim()} onClick={() => onConfirmar(motivo.trim())}>{etiquetaAccion}</BotonDirecto>
+          <BotonDirecto color={directa.color ?? 'error'} enviando={directa.enviando} textoEnviando={directa.textoEnviando} enDuda={directa.enDuda} disabled={!motivo.trim()} onClick={() => onConfirmar(motivo.trim())}>{etiquetaAccion}</BotonDirecto>
         ) : (
           <Button variant="contained" disabled={!motivo.trim() || cargando} onClick={() => onConfirmar(motivo.trim())}>{etiquetaAccion}</Button>
         )}
