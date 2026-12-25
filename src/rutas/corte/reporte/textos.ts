@@ -122,7 +122,7 @@ export function mesesDelTicket(t: Pick<TicketDelDia, 'periodos' | 'conceptos'>):
 
 /** Spec 025: el cargo por servicio no es ingreso de la privada; explica por qué el total del día no lo trae. */
 export const notaDeCargo = (centavos: number): string =>
-  `El total no incluye ${formatoMoneda(centavos)} de cargo por servicio en línea: lo cobra InnovAccess y no es ingreso de la privada.`
+  `Aparte se cobraron ${formatoMoneda(centavos)} de cargo por servicio en línea; no es ingreso de la privada.`
 
 const AJUSTE: Record<AjusteDelReporte['tipo'], { operacion: string; estado: string }> = {
   ticket_anulado: { operacion: 'Ticket', estado: 'Anulado' },

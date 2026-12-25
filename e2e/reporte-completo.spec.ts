@@ -211,7 +211,7 @@ test.describe('Spec 037: reporte de cierre completo', () => {
     r.resultados.dia.cargoServicio = { centavos: 1740 }
     await abrir(page, r)
     const s = seccion(page, 'ingresos')
-    await expect(s).toContainText('El total no incluye $17.40 de cargo por servicio en línea: lo cobra InnovAccess y no es ingreso de la privada.')
+    await expect(s).toContainText('Aparte se cobraron $17.40 de cargo por servicio en línea; no es ingreso de la privada.')
     await expect(s.getByRole('row').last()).toContainText('$22,625.00')
 
     const cero = reporteNormal()
