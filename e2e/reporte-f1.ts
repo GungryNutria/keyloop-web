@@ -1,4 +1,5 @@
 import type { components } from '../src/api/tipos'
+import { productividadDe } from './reporte-037'
 
 // Spec 012 T-3: `ReporteCierreDto` del escenario ficticio F1 (Demo Norte, lun 14 dic 2026), armado con las mismas constantes que
 // docs/diseno/010-012/_generar.py, el oráculo de los frames 14 a 16. Si cambian allá, cambian aquí.
@@ -60,6 +61,20 @@ const GASTOS = [
   { folio: 16, hora: '17:40', concepto: 'Pago de jardinería (quincena)', autorizo: 'Administración', registradoPor: quien('super.norte', 'u3'), estado: 'registrado' as const, montoCentavos: 150000 },
 ]
 
+// Spec 037: los 17 tickets que siguen vigentes (15 titulares; el 1287 se anuló). Suman lo mismo por método que el DÍA de los frames:
+// $6,250.00 en efectivo, $3,600.00 con tarjeta y $4,800.00 por transferencia. De 09 a 17, con las 13 y las 14 sin tickets.
+const TICKETS: Reporte['ingresosDelDia']['tickets'] = ([
+  ['09:04', 'efectivo', 60000], ['09:20', 'efectivo', 60000], ['09:41', 'tarjeta', 60000], ['10:02', 'transferencia', 60000], ['10:15', 'efectivo', 60000],
+  ['10:48', 'tarjeta', 60000], ['11:07', 'efectivo', 205000], ['11:33', 'transferencia', 120000], ['12:10', 'efectivo', 60000], ['12:26', 'tarjeta', 180000],
+  ['15:05', 'transferencia', 180000], ['15:37', 'efectivo', 60000], ['16:01', 'efectivo', 60000], ['16:20', 'transferencia', 60000], ['16:44', 'efectivo', 60000],
+  ['17:12', 'tarjeta', 60000], ['17:30', 'transferencia', 60000],
+] as const).map(([hora, metodo, totalCentavos], i) => ({
+  folio: 1271 + i + (i > 15 ? 1 : 0), hora, metodo, totalCentavos, titularNombre: `Titular Ficticio ${(i % 15) + 1}`, conceptos: [],
+  periodos: [{ desde: '2026-12', hasta: '2026-12' }],
+}))
+// El gasto de los días anteriores suma G_MTD − G_DIA; el del 14 sale de los gastos del día.
+const GASTO_DE_DIA: Record<number, number> = { 2: 500000, 5: 750000, 9: 429300, 11: 500000 }
+
 function armar(vacio: boolean): Reporte {
   // Lo que se le quita a lo registrado: todo el día (vacío) o solo lo anulado y cancelado después del cierre (D-8).
   const quitarIng = vacio ? DIA : POST_ING
@@ -82,8 +97,7 @@ function armar(vacio: boolean): Reporte {
     return { dia: d, fecha: `2026-12-${String(d).padStart(2, '0')}`, efectivoCentavos: e, tarjetaCentavos: t, transferenciaCentavos: tr, enLineaCentavos: 0, totalCentavos: e + t + tr, porcentajeDecimas: decimas(e + t + tr, totalMes) }
   })
 
-  const tickets = vacio ? 0 : 17
-  const totalTickets = suma(dia)
+  const tickets = vacio ? [] : TICKETS
   const esperado = SALDO_INI + DIA.efectivo - G_DIA
   const contado = esperado - 5000
 
@@ -116,16 +130,7 @@ function armar(vacio: boolean): Reporte {
       movimientosPosteriores: 2,
       efectoPosteriorCentavos: -POST_ING.efectivo + POST_G,
     },
-    productividad: {
-      clientesAtendidos: vacio ? 0 : 15,
-      tickets,
-      totalCentavos: totalTickets,
-      horasConActividad: vacio ? 0 : 7,
-      // 17 tickets ÷ 7 horas = 2.43 → 24 décimas (D-3); un día sin tickets da 0, sin dividir entre cero (AC-4).
-      ticketsPorHoraDecimas: vacio ? 0 : 24,
-      ticketPromedioCentavos: tickets ? Math.floor(totalTickets / tickets) : 0,
-      horas: [],
-    },
+    productividad: productividadDe(tickets),
     recaudacionDiaria: {
       dias,
       total: { efectivoCentavos: mtd.efectivo, tarjetaCentavos: mtd.tarjeta, transferenciaCentavos: mtd.transferencia, enLineaCentavos: 0, totalCentavos: totalMes },
@@ -136,6 +141,18 @@ function armar(vacio: boolean): Reporte {
     },
     gastosDelDia: vacio ? { items: [], totalCentavos: 0 } : { items: GASTOS, totalCentavos: gDia },
     reembolsosDelDia: [],
+    ingresosDelDia: { tickets, totalCentavos: suma(dia) },
+    gastoDiario: {
+      dias: dias.map(({ dia: d, fecha }) => {
+        const centavos = d === 14 ? gDia : (GASTO_DE_DIA[d] ?? 0)
+        return { dia: d, fecha, centavos, porcentajeDecimas: decimas(centavos, gMtd) }
+      }),
+      totalCentavos: gMtd,
+    },
+    ajustes: vacio ? [] : [
+      { tipo: 'ticket_anulado', folio: 1287, fechaOperacion: FECHA, fechaAjuste: FECHA, horaAjuste: '21:30', anteriorCentavos: 60000, nuevoCentavos: 0, diferenciaCentavos: -60000, motivo: 'Se cobró el TAG equivocado.' },
+      { tipo: 'gasto_cancelado', folio: 15, fechaOperacion: FECHA, fechaAjuste: FECHA, horaAjuste: '21:34', anteriorCentavos: POST_G, nuevoCentavos: 0, diferenciaCentavos: -POST_G, motivo: null },
+    ],
   }
 }
 

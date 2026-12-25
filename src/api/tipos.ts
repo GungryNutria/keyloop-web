@@ -3459,6 +3459,7 @@ export interface components {
             filas: components["schemas"]["FilaResultadoDto"][];
             reembolsos?: components["schemas"]["ReembolsosResultadoDto"];
             totalesColumna: number[];
+            cargoServicio?: components["schemas"]["CargoServicioResultadoDto"];
             granTotal: number;
         };
         ResultadosDto: {
@@ -3503,12 +3504,17 @@ export interface components {
             tickets: number;
             totalCentavos: number;
             ticketPromedioCentavos: number;
+            clientes: number;
         };
         ProductividadDto: {
             clientesAtendidos: number;
             tickets: number;
             totalCentavos: number;
             horasConActividad: number;
+            ticketsEnCaja: number;
+            horasDeReloj: number;
+            primeraHora: number | null;
+            ultimaHora: number | null;
             ticketsPorHoraDecimas: number;
             ticketPromedioCentavos: number;
             horas: components["schemas"]["HoraProductividadDto"][];
@@ -3568,7 +3574,7 @@ export interface components {
             mtdDesde: string;
             ytdDesde: string;
             datosDesde: string | null;
-            metodos: ("efectivo" | "tarjeta" | "transferencia" | "en_linea")[];
+            metodos: ("tarjeta" | "efectivo" | "transferencia" | "en_linea")[];
             resultados: components["schemas"]["ResultadosDto"];
             formaDePago: components["schemas"]["FormaDePagoDto"];
             efectivoEnCaja: components["schemas"]["EfectivoEnCajaDto"] | null;
@@ -3577,6 +3583,9 @@ export interface components {
             gastosYtdPorMes: components["schemas"]["GastosYtdDto"];
             gastosDelDia: components["schemas"]["GastosDelDiaDto"];
             reembolsosDelDia: components["schemas"]["ReembolsoDelDiaDto"][];
+            ingresosDelDia: components["schemas"]["IngresosDelDiaDto"];
+            gastoDiario: components["schemas"]["GastoDiarioDto"];
+            ajustes: components["schemas"]["AjusteReporteDto"][];
         };
         CorrerProyeccionDto: {
             /** @enum {string} */
@@ -3955,6 +3964,49 @@ export interface components {
             clave: string;
             pagadoHasta: string | null;
             suspendidoDesde: string | null;
+        };
+        CargoServicioResultadoDto: {
+            centavos: number;
+        };
+        PeriodoMesesDto: {
+            desde: string;
+            hasta: string;
+        };
+        TicketDelDiaDto: {
+            folio: number;
+            hora: string;
+            titularNombre: string;
+            periodos: components["schemas"]["PeriodoMesesDto"][];
+            conceptos: ("reposicion" | "porta_tag" | "nuevo_tag")[];
+            /** @enum {string} */
+            metodo: "tarjeta" | "efectivo" | "transferencia" | "en_linea";
+            totalCentavos: number;
+        };
+        IngresosDelDiaDto: {
+            tickets: components["schemas"]["TicketDelDiaDto"][];
+            totalCentavos: number;
+        };
+        DiaGastoDto: {
+            dia: number;
+            fecha: string;
+            centavos: number;
+            porcentajeDecimas: number | null;
+        };
+        GastoDiarioDto: {
+            dias: components["schemas"]["DiaGastoDto"][];
+            totalCentavos: number;
+        };
+        AjusteReporteDto: {
+            /** @enum {string} */
+            tipo: "ticket_anulado" | "gasto_cancelado" | "saldo_ajustado";
+            folio: number | null;
+            fechaOperacion: string;
+            fechaAjuste: string;
+            horaAjuste: string;
+            anteriorCentavos: number;
+            nuevoCentavos: number;
+            diferenciaCentavos: number;
+            motivo: string | null;
         };
     };
     responses: never;

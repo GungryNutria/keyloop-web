@@ -103,15 +103,15 @@ test.describe('Spec 012: reporte de cierre en /corte/reporte', () => {
       centros.push(caja.x + caja.width / 2)
     }
     expect(centros[0]! < centros[1]! && centros[1]! < centros[2]!).toBe(true)
-    await expect(page.getByText('Los porcentajes se redondean por separado; su suma puede dar 99.9 % o 100.1 %.')).toHaveCount(3)
+    await expect(page.getByText('Los porcentajes se redondean por separado; su suma puede dar 99.9 % o 100.1 %.')).toHaveCount(4)
 
-    // B3 · Efectivo en caja (del cierre, D-8) y productividad (D-2, D-11, AC-6: un decimal en el promedio, centavos en el dinero).
+    // B3 · Efectivo en caja (del cierre, D-8) y productividad (D-2, spec 037 en lugar de D-11, AC-6: un decimal en el promedio, centavos en el dinero).
     const caja = page.getByRole('region', { name: 'Efectivo en caja · al cierre, 21:03' })
     await expect(caja.getByRole('definition')).toHaveText(['$4,215.30', '$6,850.00', '$2,325.50', '$6,000.00', '$2,739.80', '$8,689.80 · Faltan $50.00'])
     await expect(caja).toContainText('Movimientos posteriores al cierre: 2 · efecto en la caja +$45.50.')
     const prod = tabla(page, 'Productividad del día')
-    await expect(prod.getByRole('columnheader')).toHaveText(['Clientes atendidos', 'Tickets', 'Horas con actividad', 'Tickets por hora con actividad', 'Ticket promedio'])
-    expect(await celdas(prod.getByRole('row').last())).toEqual(['15', '17', '7', '2.4', '$861.76'])
+    await expect(prod.getByRole('columnheader')).toHaveText(['Clientes atendidos', 'Tickets', 'Horas, de la primera a la última', 'Tickets por hora', 'Ticket promedio'])
+    expect(await celdas(prod.getByRole('row').last())).toEqual(['15', '17', '9', '1.9', '$861.76'])
 
     // B4 · AC-5: recaudación del 1 al 14 con la columna DÍA centrada en encabezado, celdas y Total; el día 14 resaltado.
     const rec = tabla(page, 'Recaudación diaria MTD · dic 2026')

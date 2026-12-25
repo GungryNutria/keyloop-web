@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { columnas, sectores } from './graficas'
+import { columnas, columnasPorDia, sectores } from './graficas'
 
 describe('sectores del pastel (spec 012, D-1)', () => {
   it('empieza arriba y avanza en sentido horario, en el orden recibido', () => {
@@ -36,5 +36,21 @@ describe('columnas de gasto por mes (spec 012, B5)', () => {
   it('un año en 0 no divide entre cero', () => {
     const g = columnas([{ valorCentavos: 0 }, { valorCentavos: null }], 316, 220)
     expect(g.barras.every((b) => b.rect === null)).toBe(true)
+  })
+})
+
+describe('columnas por día del mes (spec 037, R-1 y R-4)', () => {
+  const medidas = { ancho: 374, base: 320, izquierda: 64, arriba: 20, diasDelMes: 31 }
+  it('apila en el orden recibido, sin las formas de pago en 0, y el día más alto llena la altura útil', () => {
+    const g = columnasPorDia([
+      { dia: 1, segmentos: [{ clave: 'efectivo', centavos: 200 }, { clave: 'tarjeta', centavos: 0 }, { clave: 'en_linea', centavos: 100 }] },
+      { dia: 2, segmentos: [{ clave: 'efectivo', centavos: 150 }] },
+    ], medidas)
+    expect(g).toMatchObject({ paso: 10, anchoBarra: 6.2 })
+    expect(g.dias[0]).toEqual({ dia: 1, cx: 69, tope: 20, segmentos: [{ clave: 'efectivo', y: 120, alto: 200 }, { clave: 'en_linea', y: 20, alto: 100 }] })
+    expect(g.dias[1]).toEqual({ dia: 2, cx: 79, tope: 170, segmentos: [{ clave: 'efectivo', y: 170, alto: 150 }] })
+  })
+  it('un mes en 0 no divide entre cero', () => {
+    expect(columnasPorDia([{ dia: 1, segmentos: [{ clave: 'gasto', centavos: 0 }] }], medidas).dias[0]).toEqual({ dia: 1, cx: 69, tope: 320, segmentos: [] })
   })
 })

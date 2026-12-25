@@ -1,5 +1,5 @@
 import type { components } from '../../../api/tipos'
-import { formatoFecha, formatoMoneda } from '../../../lib/formato'
+import { formatoFecha, formatoMes, formatoMoneda, mesAbreviado } from '../../../lib/formato'
 
 // Spec 012 T-3 (diseño 010-012/spec/03-reporte-pantalla.md): textos del reporte de cierre, sin DOM. Las cifras ya vienen
 // redondeadas de la API (D-3); aquí solo se arman frases.
@@ -75,3 +75,64 @@ export const NOTA_DEVOLUCIONES = '«En línea» en reembolsos son las devolucion
 
 /** Spec 020 F2 (frame 11): «En línea» es el pago con tarjeta desde el portal; no pasa por la caja. */
 export const NOTA_EN_LINEA = '«En línea» (pago con tarjeta desde el portal) sale solo si hubo pagos en línea en el año y no entra al efectivo esperado en caja.'
+
+// Spec 037: textos de las secciones nuevas, los mismos que en el PDF de keyloop-api (`reporte-imprimible.ts`).
+
+export type Productividad = Reporte['productividad']
+export type TicketDelDia = Reporte['ingresosDelDia']['tickets'][number]
+export type AjusteDelReporte = Reporte['ajustes'][number]
+
+export const nTickets = (n: number): string => `${n} ${n === 1 ? 'ticket' : 'tickets'}`
+
+const NOTA_CLIENTE = 'Cliente atendido = titular distinto con un ticket vigente.'
+
+/**
+ * Qué divide el promedio: lo cobrado en caja entre las horas de la primera a la última con cobros en caja. Si hubo pagos en línea, dice
+ * cuántos tickets son de cada uno, porque la columna Tickets los trae juntos y la división no saldría. Sin `horasDeReloj` (API anterior
+ * a la 037) el promedio es por hora con actividad.
+ */
+export function notaDeProductividad(p: Pick<Productividad, 'tickets' | 'ticketsEnCaja' | 'horasDeReloj'>): string {
+  if (p.horasDeReloj === undefined) return `Tickets por hora con actividad = tickets ÷ horas de reloj (zona de la privada) con al menos un ticket vigente. ${NOTA_CLIENTE}`
+  const enLinea = p.tickets - p.ticketsEnCaja
+  const reparto = enLinea > 0 ? ` Ese día hubo ${nTickets(p.ticketsEnCaja)} en caja y ${enLinea} en línea.` : ''
+  return `Tickets por hora = tickets cobrados en caja ÷ horas de reloj de la primera a la última con cobros en caja, aunque alguna esté vacía; los pagos en línea no cuentan.${reparto} ${NOTA_CLIENTE}`
+}
+
+export const NOTA_HORAS = 'Van todas las horas de la primera a la última con cobros en caja, aunque alguna esté vacía, y la hora de un pago en línea fuera de ese horario. La columna Clientes no se suma: quien pagó en dos horas cuenta en cada una, y en el total una sola vez.'
+
+/** 9 → "09:00–09:59". */
+export function rangoDeHora(hora: number): string {
+  const h = String(hora).padStart(2, '0')
+  return `${h}:00–${h}:59`
+}
+
+/** "dic 2026", "ene a jun 2027" o "dic 2026 a ene 2027". */
+export function textoDePeriodo({ desde, hasta }: { desde: string; hasta: string }): string {
+  if (desde === hasta) return formatoMes(desde)
+  return `${desde.slice(0, 4) === hasta.slice(0, 4) ? mesAbreviado(desde) : formatoMes(desde)} a ${formatoMes(hasta)}`
+}
+
+const CONCEPTO: Record<TicketDelDia['conceptos'][number], string> = { nuevo_tag: 'TAG nuevo', porta_tag: 'Porta TAG', reposicion: 'Reposición' }
+
+/** Columna Meses: los meses y, si el ticket cobró además un TAG nuevo, porta TAG o reposición, ambos ("dic 2026 · TAG nuevo"). */
+export function mesesDelTicket(t: Pick<TicketDelDia, 'periodos' | 'conceptos'>): string {
+  const partes = [t.periodos.map(textoDePeriodo).join(', '), ...t.conceptos.map((c) => CONCEPTO[c])]
+  return partes.filter(Boolean).join(' · ') || '—'
+}
+
+/** Spec 025: el cargo por servicio no es ingreso de la privada; explica por qué el total del día no lo trae. */
+export const notaDeCargo = (centavos: number): string =>
+  `Aparte se cobraron ${formatoMoneda(centavos)} de cargo por servicio en línea; no es ingreso de la privada.`
+
+const AJUSTE: Record<AjusteDelReporte['tipo'], { operacion: string; estado: string }> = {
+  ticket_anulado: { operacion: 'Ticket', estado: 'Anulado' },
+  gasto_cancelado: { operacion: 'Gasto', estado: 'Cancelado' },
+  saldo_ajustado: { operacion: 'Saldo del corte', estado: 'Ajustado' },
+}
+
+/** "Ticket 2036", "Gasto 62" o "Saldo del corte" (sin folio). */
+export const operacionDelAjuste = (a: Pick<AjusteDelReporte, 'tipo' | 'folio'>): string => AJUSTE[a.tipo].operacion + (a.folio === null ? '' : ` ${a.folio}`)
+export const estadoDelAjuste = (a: Pick<AjusteDelReporte, 'tipo'>): string => AJUSTE[a.tipo].estado
+
+/** Cuántos días tiene el mes de una fecha: "2026-12-17" → 31. */
+export const diasDelMes = (fecha: string): number => new Date(Date.UTC(Number(fecha.slice(0, 4)), Number(fecha.slice(5, 7)), 0)).getUTCDate()
