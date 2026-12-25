@@ -61,6 +61,8 @@ async function abrir() {
 const pasar = () => act(() => new Promise((ok) => setTimeout(ok, 2 * MISMO_IMPULSO_MS)))
 /** La hora de los eventos. La de antes de una acción nunca es posterior al cambio que esa acción provoca: con la máquina cargada, tampoco. */
 const ahora = () => new Event('ahora').timeStamp
+/** Dos cuadros: lo nuevo ya se pintó y la espera empezó a contar. */
+const pintado = () => act(() => new Promise<void>((ok) => { requestAnimationFrame(() => requestAnimationFrame(() => ok())) }))
 /** Un clic o una tecla que se pulsó a la hora `en`, sin depender de cuánto tarde la prueba en llegar aquí. */
 function pulsar(tipo: 'click' | 'keyDown', el: Element, en: number, datos?: object) {
   const e = createEvent[tipo](el, datos)
@@ -170,9 +172,32 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
     fireEvent.click(aprobar())
     await waitFor(() => expect(document.activeElement).toBe(bandeja()))
     for (let i = 1; i <= 7; i++) pulsar('click', aprobar(), t + 300 * i)
-    await act(() => Promise.resolve())
+    await pintado()
     expect(api.aprobadas).toEqual(['s1'])
     pulsar('click', aprobar(), Math.max(ahora(), t + 300 * 7) + MISMO_IMPULSO_MS)
+    await waitFor(() => expect(api.aprobadas).toEqual(['s1', 's2']))
+  })
+
+  it('la espera cuenta desde que la siguiente se pintó: lo que se pulsó antes no la aprueba, por mucho que haya tardado', async () => {
+    await abrir()
+    await pintado()
+    // La página no pinta hasta que se le diga.
+    const cuadros: FrameRequestCallback[] = []
+    const pintar = () => act(() => { for (const c of cuadros.splice(0)) c(0) })
+    vi.stubGlobal('requestAnimationFrame', (c: FrameRequestCallback) => cuadros.push(c))
+    fireEvent.click(aprobar())
+    await waitFor(() => expect(document.activeElement).toBe(bandeja()))
+    pulsar('click', aprobar(), ahora() + 60_000)
+    pintar()
+    pulsar('click', aprobar(), ahora() + 60_000)
+    const antes = ahora()
+    pintar()
+    // Se pulsó antes de pintarse y se atendió después, como en una página trabada.
+    pulsar('click', aprobar(), antes)
+    pulsar('click', aprobar(), antes + MISMO_IMPULSO_MS - 1)
+    await act(() => Promise.resolve())
+    expect(api.aprobadas).toEqual(['s1'])
+    pulsar('click', aprobar(), ahora() + 3 * MISMO_IMPULSO_MS)
     await waitFor(() => expect(api.aprobadas).toEqual(['s1', 's2']))
   })
 
