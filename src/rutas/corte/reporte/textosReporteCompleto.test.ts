@@ -29,7 +29,7 @@ describe('textos del reporte de cierre completo (spec 037)', () => {
     expect(estadoDelAjuste({ tipo: 'saldo_ajustado' })).toBe('Ajustado')
     expect(rangoDeHora(9)).toBe('09:00–09:59')
     expect([nTickets(1), nTickets(2)]).toEqual(['1 ticket', '2 tickets'])
-    expect(notaDeCargo(1740)).toContain('$17.40')
+    expect(notaDeCargo(1740)).toBe('Aparte se cobraron $17.40 de cargo por servicio en línea; no es ingreso de la privada.')
     expect(['2026-12-17', '2027-02-01', '2028-02-29'].map(diasDelMes)).toEqual([31, 28, 29])
   })
 })

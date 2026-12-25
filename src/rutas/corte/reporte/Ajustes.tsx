@@ -90,7 +90,7 @@ export function Ajustes({ ajustes, fecha }: { ajustes: AjusteDelReporte[]; fecha
       ) : (
         <>
           {movil ? <Tarjetas ajustes={ajustes} fecha={fecha} /> : <Tabla ajustes={ajustes} fecha={fecha} idTitulo={idTitulo} />}
-          <Nota>Salen los ajustes hechos en el mes y los de operaciones del mes. Los reembolsos van en Reembolsos del día.</Nota>
+          <Nota>Salen los ajustes hechos en el mes y los de operaciones del mes, hasta el día del reporte. Los reembolsos van en Reembolsos del día.</Nota>
         </>
       )}
     </Panel>
