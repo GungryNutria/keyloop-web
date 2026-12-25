@@ -6,7 +6,7 @@ import { ErrorDeApi, errorDeRed } from '../api/errores'
 // guardó: nunca lo afirma ni lo niega; relee el estado real y solo entonces muestra el resultado. No se manda dos veces a ciegas.
 
 /** ¿La respuesta deja en duda si la API guardó? Sin respuesta (red caída o cortada) o un 5xx. */
-const enDuda = (e: ErrorDeApi) => e.estado === 0 || e.estado >= 500
+export const enDuda = (e: ErrorDeApi) => e.estado === 0 || e.estado >= 500
 /** Sin respuesta de la API: la red, o un 5xx que no es suyo (el proxy). Un 5xx con su forma sí es suyo: revirtió todo. */
 const sinRespuesta = (e: ErrorDeApi) => e.estado === 0 || (e.estado >= 500 && e.error.codigo === 'ERROR')
 

@@ -8,8 +8,9 @@ const ahora = () => new Event('ahora').timeStamp
  * La bandeja cambia sola lo que muestra: al resolver una entra la siguiente, otra persona puede resolver la que se está leyendo y el
  * sugerido se recalcula. Un Enter, un Espacio o un clic que iba para lo anterior no debe caer en lo nuevo:
  * - el foco sale de la lista o del botón Aprobar y va a `destino`, que no ejecuta nada;
- * - durante `MISMO_IMPULSO_MS`, `esMismoImpulso` dice que la pulsación no cuenta (el clic no depende del foco), y cada una que no cuenta
- *   reinicia la espera: una ráfaga no la atraviesa.
+ * - hasta `MISMO_IMPULSO_MS` después de que lo nuevo se pintó, `esMismoImpulso` dice que la pulsación no cuenta (el clic no depende del
+ *   foco), y cada una que no cuenta reinicia la espera: una ráfaga no la atraviesa. Se cuenta desde que se pintó y no desde que cambió: en
+ *   un equipo lento pasa más de un segundo entre lo uno y lo otro, y quien vuelve a pulsar porque «no pasó nada» no ha visto lo nuevo.
  * `id` es la que se muestra (`null` = todavía no carga; '' = no hay), `version` cambia si cambia lo que se aprobaría de ella y `elegida`
  * es la que la persona eligió con las flechas o el ratón: ese cambio sí es a propósito.
  */
@@ -23,15 +24,27 @@ export function useCambioSinElegir({ id, version, elegida, destino, lista }: {
   const previa = useRef<{ id: string; version: string; elegida: string | null } | null>(null)
   const cambio = useRef(-Infinity)
   const abierta = useRef(-Infinity)
+  const cuadro = useRef(0)
   useLayoutEffect(() => {
+    // `Infinity`: todavía no se pinta, así que ninguna pulsación es para eso. El segundo cuadro empieza cuando el primero ya se pintó.
+    const esperarPintado = (marca: RefObject<number>) => {
+      marca.current = Infinity
+      cancelAnimationFrame(cuadro.current)
+      cuadro.current = requestAnimationFrame(() => {
+        cuadro.current = requestAnimationFrame(() => {
+          const pintado = ahora()
+          for (const m of [cambio, abierta]) if (m.current === Infinity) m.current = pintado
+        })
+      })
+    }
     if (id === null) return
     const antes = previa.current
     previa.current = { id, version, elegida }
-    if (!antes) { abierta.current = ahora(); return }
+    if (!antes) { esperarPintado(abierta); return }
     // La acaba de elegir, aunque ya fuera la que se mostraba o la bandeja acabe de abrir: se puede aprobar sin esperar.
     if (id === elegida && antes.elegida !== elegida) { cambio.current = abierta.current = -Infinity; return }
     if (antes.id === id && antes.version === version) return
-    cambio.current = ahora()
+    esperarPintado(cambio)
     const foco = document.activeElement
     // `body`: el control que tenía el foco se desmontó con la anterior.
     if (foco && foco !== document.body && !lista.current?.contains(foco) && foco.id !== 'aprobar-solicitud') return
