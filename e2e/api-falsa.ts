@@ -299,6 +299,8 @@ export class ApiFalsa {
   api036 = false
   /** `Idempotency-Key` ya usadas: la misma llave devuelve el mismo ticket, sin volver a validar. */
   private llavesUsadas = new Set<string>()
+  /** `Idempotency-Key` de cada alta guardada con `POST /titulares` y el id de su ficha (spec 038). */
+  private llavesDeAlta = new Map<string, string>()
   /** Solicitudes pendientes que ve la bandeja. */
   solicitudesPendientes = 1
   /** Tipo de la solicitud pendiente: `activacion_reposicion` es de legado (la API ya no la aprueba). */
@@ -927,6 +929,11 @@ export class ApiFalsa {
     const cuerpo = () => (req.postDataJSON() ?? {}) as Record<string, unknown>
     if (ruta_ === '/api/v1/titulares' && metodo === 'POST') {
       const b = cuerpo()
+      // Como la API: la llave es opcional; una ya usada devuelve su ficha sin mirar el cuerpo ni guardar otra, y un rechazo no la gasta.
+      const llave = req.headers()['idempotency-key']
+      if (llave !== undefined && (llave.length < 1 || llave.length > 100)) return this.error400(ruta, 'Idempotency-Key', 'La llave va de 1 a 100 caracteres.')
+      const previa = llave && this.llavesDeAlta.get(llave)
+      if (previa) return this.json(ruta, 201, this.titulares.get(previa)!)
       this.altas.push(b)
       const vehiculos = (b.vehiculos ?? []) as { marcaModelo?: string; placas?: string }[]
       const falla = this.errorDeTelefono(b.celular, String(b.tipo))
@@ -939,6 +946,7 @@ export class ApiFalsa {
         vehiculos: vehiculos.map((v, i) => ({ id: `nv${i}`, marcaModelo: v.marcaModelo ?? null, placas: v.placas ?? null, marbete: null })),
       }
       this.titulares.set(f.id, f)
+      if (llave) this.llavesDeAlta.set(llave, f.id)
       return this.json(ruta, 201, f)
     }
     const titular = /^\/api\/v1\/titulares\/([^/]+)(\/completar)?$/.exec(ruta_)
