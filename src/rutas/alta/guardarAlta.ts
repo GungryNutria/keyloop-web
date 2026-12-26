@@ -15,15 +15,15 @@ export type CuerpoAlta = components['schemas']['CrearTitularDto']
 export const AVISO_ALTA = {
   /** Con los mismos datos: la llave es la misma y la API no crea a otra persona. */
   reintentar: 'No sabemos si se guardó. Vuelve a darle Guardar: no se repetirá.',
-  /** 409 `SOLICITUD_EN_CURSO`: el envío anterior sigue en la API. */
-  enCurso: 'Esta alta todavía se está guardando. Espera un momento y vuelve a darle Guardar: no se repetirá.',
+  /** 409 `SOLICITUD_EN_CURSO`: sale del índice único de la llave, así que el envío anterior ya quedó guardado; repetirlo devuelve su ficha. */
+  enCurso: 'Esta alta ya se guardó. Vuelve a darle Guardar para abrir su ficha.',
   /** Con los datos cambiados: es otra alta, y la primera pudo quedar guardada. */
   buscar: 'No sabemos si se guardó. Busca al titular antes de guardar otra vez.',
 } as const
 
 const EN_CURSO = 'SOLICITUD_EN_CURSO'
-/** La API contestó sobre este cuerpo: no se guardó. Un 401 o un 403 llegan antes de mirar la llave y no dicen nada del envío anterior. */
-const noSeGuardo = (e: ErrorDeApi) => [400, 409, 422].includes(e.estado) && e.error.codigo !== EN_CURSO
+/** La API contestó sobre este cuerpo: no se guardó. Un 401, un 403 o el 409 `ELEGIR_PRIVADA` llegan antes de mirar la llave y no dicen nada del envío anterior. */
+const noSeGuardo = (e: ErrorDeApi) => [400, 409, 422].includes(e.estado) && ![EN_CURSO, 'ELEGIR_PRIVADA'].includes(e.error.codigo)
 
 /**
  * `POST /titulares` con `Idempotency-Key`. La API devuelve la ficha de una llave ya usada sin comparar el cuerpo, así que cada cuerpo lleva

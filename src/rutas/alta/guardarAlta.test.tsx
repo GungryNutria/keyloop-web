@@ -125,6 +125,19 @@ describe('Guardar del alta con Idempotency-Key (spec 038, fix A)', () => {
     expect(envios[1]!.llave).toBe(envios[0]!.llave)
   })
 
+  it('409 ELEGIR_PRIVADA tras un envío en duda: no borra la duda, y el reintento lleva la misma llave', async () => {
+    respuestas = ['se-pierde', { estado: 409, codigo: 'ELEGIR_PRIVADA', mensaje: 'Elige una privada para continuar.' }]
+    const usuario = await hastaElResumen()
+    await usuario.click(boton(/^Guardar/))
+    await waitFor(() => expect(avisos()).toEqual([AVISO_ALTA.reintentar]))
+    await usuario.click(boton(/^Guardar/))
+    await waitFor(() => expect(avisos()).toEqual(['Elige una privada para continuar.', AVISO_ALTA.reintentar]))
+    await usuario.click(boton(/^Guardar/))
+    await screen.findByText('Ficha abierta')
+    expect(new Set(envios.map((e) => e.llave)).size).toBe(1)
+    expect(guardados.size).toBe(1)
+  })
+
   it('un rechazo de la API sale con su mensaje, sin aviso de duda; un 503 sí deja la duda', async () => {
     respuestas = [{ estado: 422, codigo: 'NOMBRE_INVALIDO', mensaje: 'Ese nombre no se acepta.' }, { estado: 503 }]
     const usuario = await hastaElResumen()
