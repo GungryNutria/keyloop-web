@@ -4,11 +4,9 @@ import MenuItem from '@mui/material/MenuItem'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
-import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
-import { ErrorDeApi } from '../../api/errores'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
@@ -17,17 +15,15 @@ import { Cargando, ErrorConReintento, SinPermiso } from '../../componentes/Estad
 import { VacioDeDato } from '../../componentes/FaltaDato'
 import { Panel } from '../../componentes/Panel'
 import { Tecla } from '../../componentes/Tecla'
-import { enDuda } from '../../lib/accionDirecta'
-import { crearCandado } from '../../lib/candado'
 import { textoDeRelacion } from '../../lib/accesoPadres'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { exigir, useSesion } from '../../sesion/sesion'
-import { mensajeDe } from '../configuracion/datos'
 import { NIVELES, TENENCIAS } from '../titular/campos'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
+import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
 import { ID_RELACION, MSG_RELACION } from './relacion'
 import { CrearUnidad, SelectorUnidad, type UnidadElegida } from './Unidad'
 import { CamposVehiculoNuevo, MAX_MARCA_MODELO, MAX_PLACAS, SelectorVehiculo } from './VehiculoDelTag'
@@ -113,18 +109,13 @@ export function Alta() {
   }
   const cobrable = !SIN_COBRO.includes(tipo) && tagsLlenos.length > 0
 
-  // `POST /titulares` no lleva llave: cada envío de más sería otro titular. Un clic, un envío; y sin red falla en el momento.
-  const [candado] = useState(crearCandado)
-  const guardar = useMutation({
-    networkMode: 'always',
-    mutationFn: () => {
-      const a = alta()
-      return exigir(api.POST('/api/v1/titulares', { body: { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}), ...(a.tags.length ? { tags: a.tags } : {}) } }))
-    },
-    // Sin TAG la ficha lo avisa y deja el foco en Agregar TAG (FX-9, AC-UX-78).
-    onSuccess: (f) => navegar(`/titular/${f.id}`, { replace: true, state: { sinTag: tagsLlenos.length === 0 } }),
-    onError: () => candado.soltar(),
-  })
+  const cuerpo = (): CuerpoAlta => {
+    const a = alta()
+    return { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}), ...(a.tags.length ? { tags: a.tags } : {}) }
+  }
+  // Sin TAG la ficha lo avisa y deja el foco en Agregar TAG (FX-9, AC-UX-78).
+  const { guardar, guardando, rechazo, tagDuplicado, aviso } = useGuardarAlta((f) => navegar(`/titular/${f.id}`, { replace: true, state: { sinTag: tagsLlenos.length === 0 } }))
+  const avisoDeDuda = paso === 4 ? aviso(cuerpo()) : null
 
   async function siguiente(e?: FormEvent) {
     e?.preventDefault()
@@ -206,8 +197,6 @@ export function Alta() {
 
   if (!sesion || (rol !== 'cajero' && rol !== 'supervisor' && rol !== 'administrador')) return <SinPermiso pantalla="Dar de alta" rol={rol ?? 'cajero'} />
   const aCobro = () => navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador: { tipo, d, unidad, vehiculos, tags } } } })
-  // Sin llave de idempotencia, guardar otra vez a ciegas puede repetir al titular.
-  const error = guardar.error instanceof ErrorDeApi && enDuda(guardar.error) ? 'No sabemos si se guardó. Busca al titular antes de guardar otra vez.' : mensajeDe(guardar.error)
   // En un escolar el correo va al final (frame 16): la relación queda junto a los datos de la escuela.
   const correo = (
     <Campo etiqueta="Correo (opcional)" id="alta-correo" value={d.correo} onChange={poner('correo')} placeholder="nombre@correo.example" error={!!errores['alta-correo']} helperText={errores['alta-correo']} />
@@ -220,7 +209,7 @@ export function Alta() {
       ) : cobrable ? (
         <Button variant="contained" onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Cobrar el alta <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : (
-        <Button variant="contained" disabled={guardar.isPending} onClick={() => { if (candado.tomar()) guardar.mutate() }} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+        <Button variant="contained" disabled={guardando} onClick={() => guardar(cuerpo())} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       )}
       <Button variant="outlined" onClick={() => (paso === 1 ? navegar('/') : setPaso(paso - 1))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{paso === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
     </Box>
@@ -335,8 +324,9 @@ export function Alta() {
                       ? 'Los TAGs que se cobran se dan de alta junto con su primer cobro: si el ticket no se confirma, no queda nada guardado. El TAG nuevo se propone en el cobro y lo puedes quitar.'
                       : 'Sin cobro: el titular y sus TAGs se guardan ahora y los TAGs entran en la siguiente carga al panel.'}
                 </Typography>
-                {error && <Typography role="alert" color="error">{error}</Typography>}
-                {guardar.error instanceof ErrorDeApi && guardar.error.error.codigo === 'TAG_DUPLICADO' && <Typography role="alert" color="error">Vuelve al paso de TAGs y corrige el número.</Typography>}
+                {rechazo && <Typography role="alert" color="error">{rechazo}</Typography>}
+                {avisoDeDuda && <Typography role="alert" color="error">{avisoDeDuda}</Typography>}
+                {tagDuplicado && <Typography role="alert" color="error">Vuelve al paso de TAGs y corrige el número.</Typography>}
               </>
             )}
 
