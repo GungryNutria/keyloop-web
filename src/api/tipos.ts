@@ -5070,7 +5070,10 @@ export interface operations {
     TitularesController_crear_v1: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Opcional, hasta 100 caracteres: la misma llave devuelve la ficha ya creada. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
