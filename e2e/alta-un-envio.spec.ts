@@ -6,7 +6,7 @@ import { ApiFalsa, CONTRASENA } from './api-falsa'
 
 // Los mismos textos de `AVISO_ALTA` (src/rutas/alta/guardarAlta.ts); e2e no importa código de la app.
 const SIN_SABER = 'No sabemos si se guardó. Vuelve a darle Guardar: no se repetirá.'
-const EN_CURSO = 'Esta alta todavía se está guardando. Espera un momento y vuelve a darle Guardar: no se repetirá.'
+const EN_CURSO = 'Esta alta ya se guardó. Vuelve a darle Guardar para abrir su ficha.'
 const BUSCAR = 'No sabemos si se guardó. Busca al titular antes de guardar otra vez.'
 
 async function alResumen(page: Page, nombre: string) {
