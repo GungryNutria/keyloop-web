@@ -469,7 +469,8 @@ export function FichaTitular() {
           <Box component="dl" sx={{ m: 0 }}>
             {datos.map((d) => (
               <Box key={d.clave} sx={{ ...FILA, ...(d.reserva ? { pr: 28 } : {}) }}>
-                <Typography component="dt" sx={{ color: 'text.secondary', width: { xs: 96, md: 96 }, flexShrink: 0 }}>{d.etiqueta}</Typography>
+                {/* Dos renglones de 20 px caben en los 44 de la fila. Ensanchar la columna no sirve: a 1366 parte en dos «Falta dato». */}
+                <Typography component="dt" sx={{ color: 'text.secondary', width: 96, flexShrink: 0, lineHeight: '20px' }}>{d.etiqueta}</Typography>
                 <Box component="dd" sx={{ m: 0, minWidth: 0, flex: 1, overflowWrap: 'anywhere', ...(d.clave === 'celular' && f.celular ? MONO : {}) }}>{d.nodo}</Box>
               </Box>
             ))}
