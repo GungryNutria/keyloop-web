@@ -4,6 +4,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tema } from '../../../tema/tema'
+import { DineroRetenido } from '../DineroRetenido'
 import { ReembolsosDelDia } from '../ReembolsosDelDia'
 import { DelDia } from './DelDia'
 import { Resultados } from './Resultados'
@@ -53,7 +54,7 @@ const reporte = (conReembolsos: boolean): Reporte => ({
 const pintar = (nodo: React.ReactNode) => render(<ThemeProvider theme={tema}><MemoryRouter>{nodo}</MemoryRouter></ThemeProvider>)
 afterEach(cleanup)
 
-describe('textos de la fila − Reembolsos', () => {
+describe('textos de la fila − Devoluciones', () => {
   it('el monto lleva el signo menos tipográfico (U+2212) y el cero va sin signo', () => {
     expect(montoNegativo(-210000)).toBe('−$2,100.00')
     expect(montoNegativo(0)).toBe('$0.00')
@@ -61,21 +62,21 @@ describe('textos de la fila − Reembolsos', () => {
   it('la nota dice en qué periodo restan solo si hay reembolsos', () => {
     expect(notaDeResultados(false)).toBe('Neto = ingresos − gastos. Todos los gastos son en efectivo.')
     expect(notaDeResultados(true)).toContain('en el periodo en que se aprobaron')
-    expect(notaDeResultados(true, false, true)).toBe(`Neto = ingresos − gastos; el Total descuenta además los reembolsos (efectivo, transferencia y en línea). Todos los gastos son en efectivo. ${NOTA_DEVOLUCIONES}`)
-    expect(notaDeResultados(true, true, true)).toBe(`Neto = ingresos − gastos; el Total descuenta además los reembolsos (efectivo, transferencia y en línea). Todos los gastos son en efectivo. ${NOTA_DEVOLUCIONES} ${NOTA_EN_LINEA}`)
+    expect(notaDeResultados(true, false, true)).toBe(`Neto = ingresos − gastos; el Total descuenta además las devoluciones (efectivo, transferencia y en línea). Todos los gastos son en efectivo. ${NOTA_DEVOLUCIONES}`)
+    expect(notaDeResultados(true, true, true)).toBe(`Neto = ingresos − gastos; el Total descuenta además las devoluciones (efectivo, transferencia y en línea). Todos los gastos son en efectivo. ${NOTA_DEVOLUCIONES} ${NOTA_EN_LINEA}`)
   })
 })
 
 describe('Resultados', () => {
   it('sin reembolsos la tabla es la de siempre: sin fila ni nota nueva', () => {
     pintar(<Resultados reporte={reporte(false)} />)
-    expect(screen.queryByRole('rowheader', { name: '− Reembolsos' })).toBeNull()
+    expect(screen.queryByRole('rowheader', { name: '− Devoluciones' })).toBeNull()
     expect(screen.getByText('Neto = ingresos − gastos. Todos los gastos son en efectivo.')).toBeTruthy()
   })
   it('con reembolsos: la fila va antes del Total, con su desglose por método, y el Total la descuenta', () => {
     pintar(<Resultados reporte={reporte(true)} />)
     const filas = screen.getAllByRole('row')
-    const i = filas.findIndex((f) => within(f).queryByRole('rowheader', { name: '− Reembolsos' }))
+    const i = filas.findIndex((f) => within(f).queryByRole('rowheader', { name: '− Devoluciones' }))
     expect(i).toBeGreaterThan(0)
     expect(within(filas[i + 1]!).getByRole('rowheader').textContent).toBe('Total')
     const fila = filas[i]!
@@ -86,7 +87,7 @@ describe('Resultados', () => {
     expect(filas[i + 1]!.textContent).toContain('$10,870.00')
     expect(screen.getByText(/en el periodo en que se aprobaron/)).toBeTruthy()
   })
-  it('T-0 019 (frame 08): «En línea» en − Reembolsos en los tres periodos, el Total la descuenta y la nota lo explica', () => {
+  it('T-0 019 (frame 08): «En línea» en − Devoluciones en los tres periodos, el Total la descuenta y la nota lo explica', () => {
     const r = reporte(true)
     const enLinea = (t: Tabla, c: number): Tabla => ({
       ...t, granTotal: t.granTotal - c,
@@ -94,29 +95,29 @@ describe('Resultados', () => {
     })
     r.resultados = { dia: enLinea(r.resultados.dia, 60000), mtd: enLinea(r.resultados.mtd, 150000), ytd: enLinea(r.resultados.ytd, 150000) }
     pintar(<Resultados reporte={r} />)
-    const fila = screen.getByRole('rowheader', { name: '− Reembolsos' }).closest('tr')!
+    const fila = screen.getByRole('rowheader', { name: '− Devoluciones' }).closest('tr')!
     const celdas = within(fila).getAllByRole('cell').map((c) => c.textContent)
     expect(celdas[2]).toBe('−$2,700.00Efectivo −$1,200.00Transferencia −$900.00En línea −$600.00')
     expect(celdas[5]).toContain('En línea −$1,500.00')
     expect(celdas[8]).toContain('En línea −$1,500.00')
     // DÍA: 14,650 − 1,680 − 2,700 = 10,270.
     expect(within(screen.getByRole('rowheader', { name: 'Total' }).closest('tr')!).getAllByRole('cell')[2]!.textContent).toBe('$10,270.00')
-    expect(screen.getByText(/reembolsos \(efectivo, transferencia y en línea\)/).textContent).toContain(NOTA_DEVOLUCIONES)
+    expect(screen.getByText(/devoluciones \(efectivo, transferencia y en línea\)/).textContent).toContain(NOTA_DEVOLUCIONES)
   })
 })
 
-describe('Efectivo en caja y Reembolsos del día', () => {
+describe('Efectivo en caja y Devoluciones del día', () => {
   it('sin reembolsos no aparece la línea ni la sección', () => {
     pintar(<><DelDia reporte={reporte(false)} /><ReembolsosDelDia reembolsos={[]} rol="supervisor" /></>)
-    expect(screen.queryByText('Reembolsos en efectivo')).toBeNull()
-    expect(screen.queryByRole('region', { name: /^Reembolsos del día/ })).toBeNull()
+    expect(screen.queryByText('Devoluciones en efectivo')).toBeNull()
+    expect(screen.queryByRole('region', { name: /^Devoluciones del día/ })).toBeNull()
   })
   it('con reembolsos: la línea en Efectivo en caja y la sección con quién aprobó y los folios', () => {
     const r = reporte(true)
     pintar(<><DelDia reporte={r} /><ReembolsosDelDia reembolsos={r.reembolsosDelDia} rol="supervisor" /></>)
-    const linea = screen.getByText('Reembolsos en efectivo').closest('div')!
+    const linea = screen.getByText('Devoluciones en efectivo').closest('div')!
     expect(linea.textContent).toContain('$1,200.00')
-    const seccion = screen.getByRole('region', { name: 'Reembolsos del día (1)' })
+    const seccion = screen.getByRole('region', { name: 'Devoluciones del día (1)' })
     expect(seccion.textContent).toContain('Suspensión del TAG 0005 1290 · Mariana Ejemplo')
     expect(seccion.textContent).toContain('Aprobó Luis Ejemplo · tickets 1301 y 1342')
     expect(seccion.textContent).toContain('Efectivo')
@@ -126,5 +127,34 @@ describe('Efectivo en caja y Reembolsos del día', () => {
     expect(screen.getByText(/^Solo lo que salió de la caja/).textContent).toBe('Solo lo que salió de la caja; la devolución a la tarjeta está en Pagos en línea.')
     const link = screen.queryByRole('link', { name: 'Pagos en línea' })
     expect(link?.getAttribute('href') ?? null).toBe(enlace ? '/pagos-en-linea' : null)
+  })
+
+  it('spec 043: de un anulado dice quién aprobó y de cuándo es; un sobrante, quién lo entregó', () => {
+    const base = reporte(true).reembolsosDelDia![0]!
+    pintar(<ReembolsosDelDia rol="supervisor" reembolsos={[
+      { ...base, id: 'a', tipo: 'anulacion', concepto: 'Anulación del ticket 120', ticketFolios: [120], ticketFecha: '2026-12-13', autorizoPor: { id: 'u3', nombre: 'super.norte' } },
+      { ...base, id: 'b', tipo: 'sobrante', concepto: 'Sobrante del ticket 120, al cobrar el 122', ticketFolios: [122], ticketFecha: '2026-12-14', autorizoPor: { id: 'u1', nombre: 'caja.norte' } },
+    ]} />)
+    const texto = screen.getByRole('region', { name: 'Devoluciones del día (2)' }).textContent
+    expect(texto).toContain('Aprobó super.norte')
+    expect(texto).toContain('Entregó caja.norte')
+    expect(texto).not.toContain('Aprobó caja.norte')
+  })
+})
+
+describe('Dinero que se quedó de tickets anulados (spec 043)', () => {
+  const usado = { folio: 120, cobradoEl: '2026-12-26', cobradoCentavos: 54000, devueltoCentavos: 4000, quedoCentavos: 50000, destino: 'usado' as const, folioNuevo: 121 }
+  it('dice qué pasó con cada uno y que no se suma aquí, sin total', () => {
+    pintar(<DineroRetenido dia="2026-12-27" filas={[usado, { ...usado, folio: 118, destino: 'perdido', folioNuevo: null }]} />)
+    const s = screen.getByRole('region', { name: 'Dinero que se quedó de tickets anulados' }).textContent
+    expect(s).toContain('$540.00 · 26 dic')
+    expect(s).toContain('Se usaron en el ticket 121')
+    expect(s).toContain('Se perdieron el 27 dic: nadie los usó')
+    expect(s).toContain('No se suma aquí. Este dinero ya se contó en el corte del día en que se cobró el ticket.')
+    expect(s).not.toMatch(/a favor|Total/)
+  })
+  it('sin ninguno no aparece', () => {
+    pintar(<DineroRetenido dia="2026-12-27" filas={[]} />)
+    expect(screen.queryByText(/se quedó/)).toBeNull()
   })
 })

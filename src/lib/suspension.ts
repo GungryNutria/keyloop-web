@@ -223,7 +223,7 @@ export const tituloDeRetenido = (r: { folio: number | null; centavos: number }):
 
 /** Ayuda bajo «Método» (`_generar.py`, `AYUDA_METODO`). «Se pagó por transferencia…» solo si Transferencia es el método por omisión. */
 export function ayudaDeMetodo(elegido: MetodoReembolso | null, porOmision: MetodoReembolso | null): string {
-  if (elegido === 'efectivo') return 'El efectivo sale hoy de la caja: aparece en el corte como «Reembolsos en efectivo».'
+  if (elegido === 'efectivo') return 'El efectivo sale hoy de la caja: aparece en el corte como «Devoluciones en efectivo».'
   if (elegido === 'transferencia') {
     return porOmision === 'transferencia'
       ? 'Se pagó en la caja por transferencia o con tarjeta de terminal. No sale efectivo de la caja; se registra como reembolso por transferencia.'
@@ -307,15 +307,7 @@ export function avisoDeSuspendido(o: Objetivo, r: ReembolsoHecho | null): string
   return partes.length > 0 ? `${base} · reembolso ${partes.join(' y ')}.` : `${base} sin reembolso.`
 }
 
-/** "1 reembolso · suspensión del TAG 0005 1290" o "3 reembolsos" (fila del flujo en /corte, UX-7). */
-export function textoDeReembolsosDelDia(conceptos: string[]): string {
-  if (conceptos.length === 0) return 'Sin reembolsos'
-  if (conceptos.length > 1) return `${conceptos.length} reembolsos`
-  const c = conceptos[0]!
-  return `1 reembolso · ${c.charAt(0).toLowerCase()}${c.slice(1)}`
-}
-
-/** "Aprobó Luis Medina · tickets 1301 y 1342" (Reembolsos del día, UX-7). Sin folios, solo quién aprobó. */
+/** "Aprobó Luis Medina · tickets 1301 y 1342" (Devoluciones del día, UX-7). Sin folios, solo quién aprobó. */
 export function textoDeAprobacion(aprobo: string, folios: number[]): string {
   if (folios.length === 0) return `Aprobó ${aprobo}`
   const lista = folios.length === 1 ? String(folios[0]) : `${folios.slice(0, -1).join(', ')} y ${folios.at(-1)}`

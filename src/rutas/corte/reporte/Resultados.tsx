@@ -10,7 +10,7 @@ const PERIODOS: readonly Periodo[] = ['dia', 'mtd', 'ytd']
 // Neto cierra cada grupo con una línea a su derecha (separa DÍA | MTD | YTD).
 const SEPARADOR = { borderRight: 1, borderRightColor: 'hairline' } as const
 /**
- * El desglose de «− Reembolsos» bajo el neto: el método puede partirse en su propia línea («Transferencia» / «−$900.00») para que la
+ * El desglose de «− Devoluciones» bajo el neto: el método puede partirse en su propia línea («Transferencia» / «−$900.00») para que la
  * celda no ensanche su columna; a 1366 la tabla cabe entera, sin desplazarse (seguimiento de la T-0 019).
  */
 const DESGLOSE = { display: 'block', fontSize: 11, color: 'text.secondary', whiteSpace: 'normal' } as const
@@ -73,7 +73,7 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
             ))}
             {conReembolsos && (
               <tr>
-                <th scope="row">− Reembolsos</th>
+                <th scope="row">− Devoluciones</th>
                 {PERIODOS.map((p, i) => {
                   const r = reporte.resultados[p].reembolsos
                   return (
