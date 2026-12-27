@@ -87,12 +87,12 @@ function Formulario({ t, ref, motivo, onMotivo, devolucion, enviando, enDuda, er
       sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 4, boxShadow: 8 }}>
       <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 2 }}>Anular el ticket {t.folio}</Typography>
       {/* Si el envío ya dice lo mismo, no se repite. */}
-      {!(error && efecto.rechazo === errorDeAnular(error)) && <Efecto titulo="Al anularlo:" efecto={efecto} />}
+      {!(error && efecto.rechazo === errorDeAnular(error, t.plazoAnular?.hasta)) && <Efecto titulo="Al anularlo:" efecto={efecto} />}
       {noSePuede ? <Box sx={{ my: 2.5 }} /> : <Typography sx={{ my: 2 }}>No se puede deshacer.</Typography>}
       {!noSePuede && devolucion.campos && <Box sx={{ mb: 2.5 }}>{devolucion.campos}</Box>}
       {/* `key`: si la API dice que no se puede, se quita la pregunta que tenía el foco; el motivo lo recibe, para que Escape siga cerrando. */}
       <Campo key={noSePuede ? 'sin pregunta' : 'con pregunta'} etiqueta="Motivo (obligatorio)" autoFocus={noSePuede || !devolucion.campos} multiline minRows={2} placeholder="Por qué se anula" value={motivo} onChange={(e) => onMotivo(e.target.value)} />
-      {!!error && <Box sx={{ mt: 2.5 }}><ErrorDeAccion error={error} titulo="No se anuló el ticket." detalle={errorDeAnular(error)} noSeRepite="No se anulará dos veces." /></Box>}
+      {!!error && <Box sx={{ mt: 2.5 }}><ErrorDeAccion error={error} titulo="No se anuló el ticket." detalle={errorDeAnular(error, t.plazoAnular?.hasta)} noSeRepite="No se anulará dos veces." /></Box>}
       <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', mt: 2.5 }}>
         <Button variant="outlined" onClick={onCerrar} disabled={enviando}>Volver</Button>
         <BotonDirecto color="error" enviando={enviando} textoEnviando="Anulando…" enDuda={enDuda} disabled={!motivo.trim() || noSePuede} onClick={onEnviar}>

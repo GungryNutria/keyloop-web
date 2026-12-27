@@ -245,6 +245,23 @@ describe('anular un ticket', () => {
       expect(formulario.textContent).not.toContain('suspendido')
     })
 
+    it('doble clic en «Solicitar anulación»: un solo envío; si falla, se puede volver a intentar', async () => {
+      const formulario = await abrirSolicitud()
+      fireEvent.change(within(formulario).getByRole('textbox', { name: 'Motivo (obligatorio)' }), { target: { value: 'Titular equivocado' } })
+      fireEvent.click(within(formulario).getByRole('radio', { name: 'No' }))
+      const enviar = within(formulario).getByRole('button', { name: 'Solicitar anulación' })
+      api.rutas[ANULAR] = no(500, 'ERROR_INTERNO', 'Algo salió mal.')
+      fireEvent.click(enviar)
+      fireEvent.click(enviar)
+      await within(formulario).findByRole('alert')
+      expect(mandadas(ANULAR)).toHaveLength(1)
+      api.rutas[ANULAR] = () => ({ cuerpo: { solicitudId: 's1', regresos: [], regresoCasa: null, estado: 'pendiente' } })
+      fireEvent.click(enviar)
+      fireEvent.click(enviar)
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Solicitar anulación del ticket 1357' })).toBeNull())
+      expect(mandadas(ANULAR)).toHaveLength(2)
+    })
+
     it('con la API anterior (403) no dice qué pasaría, pero se puede solicitar', async () => {
       api.rutas['GET /tickets/t1/regresos'] = () => ({ estado: 403, cuerpo: { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' } })
       api.rutas[ANULAR] = () => ({ cuerpo: { solicitudId: 's1', regresos: [], regresoCasa: null, estado: 'pendiente' } })

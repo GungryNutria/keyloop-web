@@ -84,8 +84,8 @@ export function avisoDeAnulado(folio: number | null, d: { montoCentavos: number;
   return `${base} ${d.metodo === 'efectivo' ? 'Entrega' : 'Devuelve'} ${monto} ${como}.`
 }
 
-/** La devolución de una solicitud aprobada, en «Mis solicitudes» y el Historial. */
-export const textoDeAprobada = (d: Devolucion): string => (d.montoCentavos > 0 && d.metodo ? `Se devolvieron ${formatoMoneda(d.montoCentavos)} ${enQue(d.metodo)}` : 'Sin devolución')
+/** La devolución de una solicitud aprobada, en «Mis solicitudes» y el Historial: se autorizó; que se haya entregado no se sabe. */
+export const textoDeAprobada = (d: Devolucion): string => (d.montoCentavos > 0 && d.metodo ? `Autorizado: ${textoDePedida(d)}` : 'Autorizado sin devolución')
 
 // ---------- Errores ----------
 
@@ -93,8 +93,21 @@ export const CAJA_CERRADA = 'La caja de hoy ya está cerrada. Podrás devolver m
 
 const mensaje = (e: unknown): string => (e instanceof ErrorDeApi ? e.error.campos?.map((c) => c.mensaje).join(' ') || e.message : 'Algo salió mal. Reintenta.')
 
-/** Con la caja del día cerrada no se devuelve de ninguna forma, tampoco por transferencia: el texto de la API no dice cuándo sí. */
-export const errorDeAnular = (e: unknown): string | null => (!e ? null : e instanceof ErrorDeApi && e.error.codigo === 'DIA_CERRADO' ? CAJA_CERRADA : mensaje(e))
+/** «2026-12-29», en la zona de la privada. */
+const diaEn = (d: Date, zona: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: zona }).format(d)
+/** Mañana solo se podrá si el plazo sigue: con uno que termina hoy no se promete. `que`: lo que termina. */
+function cajaCerrada(hasta: string | null | undefined, que: string, ahora: Date, zona: string): string {
+  if (!hasta) return CAJA_CERRADA
+  if (diaEn(new Date(hasta), zona) <= diaEn(ahora, zona)) return `La caja de hoy ya está cerrada y ${que} termina hoy, ${formatoPlazo(hasta, zona)}: ya no se podrá devolver.`
+  return `${CAJA_CERRADA} Hazlo antes del ${formatoPlazo(hasta, zona)}: ahí termina ${que}.`
+}
+
+/**
+ * Con la caja del día cerrada no se devuelve de ninguna forma, tampoco por transferencia: el texto de la API no dice cuándo sí. `hasta`: el plazo
+ * para anular, al pedirla; quien autoriza no tiene plazo.
+ */
+export const errorDeAnular = (e: unknown, hasta?: string | null, ahora = new Date(), zona = ZONA_POR_OMISION): string | null =>
+  (!e ? null : e instanceof ErrorDeApi && e.error.codigo === 'DIA_CERRADO' ? cajaCerrada(hasta, 'el plazo para anular', ahora, zona) : mensaje(e))
 
 // ---------- El ticket que sustituye al anulado ----------
 
@@ -106,9 +119,9 @@ export const textosDeSustituir = (folio: number | null) => ({
   vencido: `El saldo del ticket ${folio} ya venció.`,
 })
 
-/** Lo que dice la API cuando no se puede cobrar de nuevo; `saldo`: si había algo que perder. */
-export function errorDeSustituir(e: unknown, folio: number | null, saldo: number): string | null {
+/** Lo que dice la API cuando no se puede cobrar de nuevo; `saldo`: si había algo que perder, y `venceEn`, hasta cuándo. */
+export function errorDeSustituir(e: unknown, folio: number | null, saldo: number, venceEn: string | null = null, ahora = new Date(), zona = ZONA_POR_OMISION): string | null {
   if (!(e instanceof ErrorDeApi)) return null
   if (e.error.codigo === 'SUSTITUCION_FUERA_DE_PLAZO' && saldo > 0) return textosDeSustituir(folio).vencido
-  return e.error.codigo === 'DIA_CERRADO' ? CAJA_CERRADA : null
+  return e.error.codigo === 'DIA_CERRADO' ? cajaCerrada(venceEn, 'el plazo del saldo', ahora, zona) : null
 }
