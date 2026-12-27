@@ -17,6 +17,8 @@ const mes = (iso: string | null) => (iso ? formatoMes(iso) : 'sin pago')
 /** Qué pasará con un TAG si se anula el ticket (REQ-29): "10000777 se cancelará", "10000002 vuelve a activo con pagado hasta sep 2026". */
 export function textoDeRegreso(r: Regreso): string {
   if (r.efecto === 'se_cancela') return `${r.numero} se cancelará`
+  // Spec 041: se repuso y después se devolvió, se bloqueó o se entregó a alguien más.
+  if (r.efecto === 'no_regresa') return `${r.numero} no regresa: ya no es de esta persona`
   if (r.suspendidoDesde) return `${r.numero} vuelve a quedar suspendido desde ${formatoMes(r.suspendidoDesde)}`
   if (r.efecto === 'vuelve_a_estado') return `${r.numero} vuelve a ${r.estadoAdminNuevo ?? 'su estado'} con pagado hasta ${mes(r.pagadoHasta)}`
   return `${r.numero} regresa a pagado hasta ${mes(r.pagadoHasta)}`

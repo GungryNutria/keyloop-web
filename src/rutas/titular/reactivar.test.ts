@@ -70,6 +70,7 @@ describe('textoReactivar de un padre con el acceso suspendido (spec 028)', () =>
 describe('porQueNoSeReactiva (UX-W3-2)', () => {
   it('repuesto, anulado o reactivable', () => {
     expect(porQueNoSeReactiva('REPUESTO')).toBe('Lo reemplazó otro TAG: no se reactiva.')
+    expect(porQueNoSeReactiva('REASIGNADO')).toBe('Se devolvió, se bloqueó o ya lo tiene otra persona.')
     expect(porQueNoSeReactiva('ANULADO')).toBe('Su ticket se anuló: no se reactiva.')
     expect(porQueNoSeReactiva(null)).toBeNull()
   })
