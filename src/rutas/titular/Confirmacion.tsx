@@ -3,19 +3,18 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { api } from '../../api/cliente'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
-import { Campo } from '../../componentes/Campo'
 import { Ruta } from '../../componentes/Ruta'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { EstadoAdministrativo, EstadoCobranza } from '../../componentes/Indicadores'
 import { Tecla } from '../../componentes/Tecla'
+import { formatoPlazo, NO_ENTREGUES } from '../../lib/anulacion'
 import { descargarArchivo } from '../../lib/descarga'
 import { formatoFechaHora, formatoMes, formatoMoneda } from '../../lib/formato'
 import { imprimirTicket } from '../../lib/impresion'
 import { textoDeRenglon } from '../../lib/renglones'
+import { cuentaConSaldo } from '../../lib/saldo'
 import { ENTRA_AL_REABRIR } from '../../lib/accesoPadres'
 import { casaDebe, textoDeTagEnConfirmacion } from '../../lib/casa'
 import { textoDeCobranza } from '../../lib/estadoCobranza'
@@ -25,13 +24,14 @@ import type { Objetivo } from '../../lib/suspension'
 import { cobranza } from '../../tema/tokens'
 import { cobradoEnLinea, etiquetaDeMetodo } from '../../lib/metodoPago'
 import { MarcaEnLinea } from '../../componentes/MarcaEnLinea'
-import { exigir, useSesion } from '../../sesion/sesion'
-import { mensajeDe } from '../configuracion/datos'
-import { claveSolicitudes, textosDeRegreso, useSolicitudes } from '../solicitudes/datos'
+import { useSesion } from '../../sesion/sesion'
+import { textosDeRegreso, useSolicitudes } from '../solicitudes/datos'
 import { useAtajo } from '../shell/Shell'
-import { AnularTicket, EfectoSiSeAutoriza } from './AnularTicket'
+import { AnularTicket } from './AnularTicket'
 import { AutorEnLinea, AvisoAnulacionEnLinea } from './CobroEnLinea'
 import { useFicha, useTicket, type TicketCreado } from './datos'
+import { SolicitarAnulacion } from './SolicitarAnulacion'
+import { ConSaldo, seCobraDeNuevo, textoDePendiente, TicketLigado, TrasAnular } from './TicketAnulado'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 type Impresion = 'inactivo' | 'enviando' | 'enviado' | 'fallo'
@@ -51,10 +51,10 @@ export function Confirmacion() {
   const idTitular = (ticket.data?.titular as { id?: string } | undefined)?.id ?? ''
   const reactivados = (ticket.data?.tags ?? []).filter((x) => x.reanuda)
   const casaReactivada = ticket.data?.casa?.reanuda ? ticket.data.casa : null
-  const ficha = useFicha(idTitular, idTitular !== '' && ((!state?.casa && creados.some((c) => c.origen === 'nuevo')) || (nuevo && reactivados.length > 0)))
+  // Spec 043: a un titular dado de baja no se le cobra de nuevo.
+  const ficha = useFicha(idTitular, idTitular !== '' && ((!!ticket.data && seCobraDeNuevo(ticket.data)) || (!state?.casa && creados.some((c) => c.origen === 'nuevo')) || (nuevo && reactivados.length > 0)))
   const destinoDeCarga = (tagId: string) => !ficha.isSuccess || ficha.isFetching ? null
     : ficha.data.tags.find((x) => x.id === tagId)?.accesoPadresSuspendido === true ? ENTRA_AL_REABRIR : 'entra en la siguiente carga'
-  const clientes = useQueryClient()
   // Spec 035: el administrador anula directo (AnularTicket); los demás roles, la solicitud de siempre.
   const esAdmin = useSesion().data?.usuario.rol === 'administrador'
   // Tras anular, el foco va al recuadro ANULADO y no a «Volver»/«Siguiente»: un Enter oprimido o repetido lo sacaría del ticket. En un
@@ -69,11 +69,6 @@ export function Confirmacion() {
   }, [estadoDelTicket])
   const pendiente = useSolicitudes({ estado: 'pendiente' }).data?.items.find((x) => x.ticketId === id && x.tipo === 'anulacion')
   const [anulando, setAnulando] = useState(false)
-  const [motivo, setMotivo] = useState('')
-  const solicitar = useMutation({
-    mutationFn: () => exigir(api.POST('/api/v1/tickets/{id}/solicitar-anulacion', { params: { path: { id } }, body: { motivo: motivo.trim() } })),
-    onSuccess: () => { void clientes.invalidateQueries({ queryKey: claveSolicitudes }); setAnulando(false); setMotivo('') },
-  })
   // UX-Q27: por debajo de 1024 px el ticket no se imprime solo; la confirmación ofrece Imprimir y Descargar PDF.
   const [impresion, setImpresion] = useState<Impresion>(bajoMd ? 'inactivo' : 'enviando')
   const [falloPdf, setFalloPdf] = useState(false)
@@ -108,8 +103,12 @@ export function Confirmacion() {
   // Spec 006 (mockups 09 y 10): el cobro con descuento libre dejó una solicitud de revisión; se avisa al llegar de cobrar.
   const avisoDescuento = nuevo && !!state?.solicitudDescuentoId && t.descuentoCentavos > 0
   // Spec 035 (decisión 10): anulado, ya no son ciertos «Qué pasó con cada TAG» ni «Pagado hasta … · ahora …».
-  // Spec 036: el que reactivó algo tampoco, para ningún rol: al anularlo vuelve a quedar suspendido.
-  const sinEfecto = t.estado === 'anulado' && (esAdmin || reactivados.length > 0 || !!casaReactivada)
+  // Spec 043: para ningún rol.
+  const sinEfecto = t.estado === 'anulado'
+  // Que está pedida lo dice el ticket. La solicitud (`pendiente`) solo la lee quien puede verla, y dice qué pasaría con cada TAG.
+  const porAutorizar = t.estado === 'vigente' && (!!t.anulacionPendiente || !!pendiente)
+  const fueraDePlazo = t.plazoAnular?.vencido === true
+  const anulable = t.estado === 'vigente' && !porAutorizar && !fueraDePlazo
   const conCambio = t.casa ? creados.filter((c) => c.origen !== 'nuevo') : creados
   const describe = avisoDescuento ? { 'aria-describedby': 'aviso-descuento' } : {}
   // Spec 020 F2 (frame 10): el ticket lo cobró la pasarela, sin cajero.
@@ -138,19 +137,22 @@ export function Confirmacion() {
                 </Typography>
                 <Typography variant="body2">Motivo: {t.anuladoMotivo}</Typography>
               </Box>
+              <TrasAnular t={t} idTitular={idTitular} deBaja={ficha.data !== undefined && ficha.data.estado !== 'activo'} />
             </Box>
           )}
-          {pendiente && (
-            <Typography role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, p: 2, mb: 2 }}>
-              Anulación pendiente: la pidió {pendiente.solicitadaPor.nombre} ({pendiente.motivo}). El ticket sigue vigente y cuenta mientras no se autorice.
-              {textosDeRegreso(pendiente).length > 0 && <> Si se autoriza: {textosDeRegreso(pendiente).map((x) => x.replace(/\.$/, '')).join(' · ')}.</>}
-            </Typography>
+          {porAutorizar && (
+            <Box role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, p: 2, mb: 2 }}>
+              <strong>Anulación pendiente.</strong> {textoDePendiente(t.anulacionPendiente, t.totalCentavos, pendiente?.solicitadaPor.nombre)}
+              {pendiente && textosDeRegreso(pendiente).length > 0 && <> Si se autoriza: {textosDeRegreso(pendiente).map((x) => x.replace(/\.$/, '')).join(' · ')}.</>}
+              {(t.anulacionPendiente?.devolucion?.montoCentavos ?? 0) > 0 && <Box component="strong" sx={{ display: 'block' }}>{NO_ENTREGUES}</Box>}
+            </Box>
           )}
           <Typography variant="body2" color="primary">{nuevo ? 'Ticket guardado' : 'Ticket'}</Typography>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 3 }}>
             <Typography variant="cifra" component="h1" sx={{ fontSize: 40 }}>Folio {t.folio}</Typography>
             <Typography variant="body2" color="text.secondary">{formatoFechaHora(t.fecha)}</Typography>
           </Box>
+          {t.sustituyeA && <Typography>Sustituye al <TicketLigado t={t.sustituyeA} /></Typography>}
           {avisoDescuento && (state?.solicitudDescuentoEstado === 'aprobada' ? (
             <Typography id="aviso-descuento" role="status" variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, my: 2 }}>
               <CheckIcon aria-hidden="true" sx={{ fontSize: 18, color: cobranza.ok.ink }} />Descuento de {formatoMoneda(t.descuentoCentavos)} aprobado.
@@ -238,7 +240,8 @@ export function Confirmacion() {
             <Typography>Total</Typography>
             <Typography variant="cifra" component="span">{formatoMoneda(t.totalCentavos)}</Typography>
           </Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{etiquetaDeMetodo(t.metodo)} · sin factura</Typography>
+          <ConSaldo t={t} />
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{cuentaConSaldo(t) ? 'Sin factura' : `${etiquetaDeMetodo(t.metodo)} · sin factura`}</Typography>
           {enLinea && <AutorEnLinea fecha={t.fecha} />}
           {/* Spec 008 (frame 18): después del total, cómo quedan los TAGs con la casa. */}
           {t.casa && !sinEfecto && <TagsDeLaCasa reabierto={!nuevo} casa={t.casa} titularId={titular.id} creados={creados.filter((c) => c.origen === 'nuevo')} />}
@@ -263,26 +266,20 @@ export function Confirmacion() {
             <Button variant="text" onClick={descargarCarta}>Descargar PDF carta</Button>
           </>
         )}
-        {esAdmin && t.estado === 'vigente' && !pendiente && (
-          <AnularTicket key={t.id} t={t} onAnulado={() => { enfocarAnulado.current = true }}>{enLinea && <AvisoAnulacionEnLinea totalCentavos={t.totalCentavos} />}</AnularTicket>
-        )}
-        {!esAdmin && t.estado === 'vigente' && !pendiente && !anulando && (
-          <Button variant="outlined" onClick={() => setAnulando(true)}>Solicitar anulación</Button>
-        )}
-        {(!esAdmin || pendiente) && enLinea && t.estado === 'vigente' && <AvisoAnulacionEnLinea totalCentavos={t.totalCentavos} />}
-        {!esAdmin && anulando && (
-          <Box component="section" aria-label={`Solicitar anulación del ticket ${t.folio}`} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3, boxShadow: 8 }}>
-            <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 1 }}>Solicitar anulación del ticket {t.folio}</Typography>
-            <EfectoSiSeAutoriza t={t} />
-            <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>Mientras esté pendiente, el ticket sigue vigente y cuenta.</Typography>
-            <Campo etiqueta="Motivo (obligatorio)" autoFocus multiline minRows={2} placeholder="Por qué se anula" value={motivo} onChange={(e) => setMotivo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setAnulando(false) }} />
-            {mensajeDe(solicitar.error) && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(solicitar.error)}</Typography>}
-            <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', mt: 2 }}>
-              <Button variant="outlined" onClick={() => setAnulando(false)}>Volver</Button>
-              <Button variant="contained" disabled={!motivo.trim() || solicitar.isPending} onClick={() => solicitar.mutate()}>Solicitar anulación</Button>
-            </Box>
+        {t.estado === 'vigente' && !porAutorizar && fueraDePlazo && (
+          <Box role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, bgcolor: 'background.paper', p: 3 }}>
+            <strong>Ya no se puede anular</strong>
+            <Typography>Solo se puede en las 48 horas después del cobro.{t.plazoAnular?.hasta && ` El plazo terminó el ${formatoPlazo(t.plazoAnular.hasta)}.`}</Typography>
           </Box>
         )}
+        {esAdmin && anulable && (
+          <AnularTicket key={t.id} t={t} onAnulado={() => { enfocarAnulado.current = true }}>{enLinea && <AvisoAnulacionEnLinea totalCentavos={t.totalCentavos} />}</AnularTicket>
+        )}
+        {!esAdmin && anulable && !anulando && (
+          <Button variant="outlined" onClick={() => setAnulando(true)}>Solicitar anulación</Button>
+        )}
+        {(!esAdmin || porAutorizar) && enLinea && t.estado === 'vigente' && <AvisoAnulacionEnLinea totalCentavos={t.totalCentavos} />}
+        {!esAdmin && anulable && anulando && <SolicitarAnulacion t={t} onCerrar={() => setAnulando(false)} />}
         {impresion === 'fallo' && (
           <Box role="alert" sx={{ border: 1, borderColor: 'error.main', borderRadius: 1.5, p: 3 }}>
             <Typography variant="subtitle2" color="error">Si la impresión falla</Typography>

@@ -36,7 +36,7 @@ const base = {
   estado: 'pendiente', ticketId: null, ticketFolio: 100, ticketEstado: null, tagId: null, tagNumero: null, montoCentavos: null, descuento: null, gasto: null, cierreAjuste: null, reembolso: null, devolucionesEnLinea: [],
   motivo: 'Prueba', solicitadaPor: { id: 'u1', nombre: 'Ana Prueba' }, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-12-23T16:00:00.000Z', regresos: [], autorizable: true, autoaprobada: false, suspension: null,
 }
-const anulacion = (id: string, folio: number) => ({ ...base, id, tipo: 'anulacion', ticketFolio: folio })
+const anulacion = (id: string, folio: number) => ({ ...base, id, tipo: 'anulacion', ticketFolio: folio, ticketTotalCentavos: 54000, devolucionPedida: { montoCentavos: 4000, metodo: 'efectivo' } })
 const suspension = (centavos: number) => ({
   ...base, id: 'x1', tipo: 'suspension',
   suspension: {
@@ -122,7 +122,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
     api.aprobar = () => ({ cuerpo: {} })
     fireEvent.click(aprobar())
     await waitFor(() => expect(api.aprobadas).toEqual(['s1', 's2']))
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText(/ya se resolvió/)).toBeNull()
   })
 
   it('al aprobar, sale de la lista en ese momento, se anuncia, y el clic seguido no aprueba la siguiente; uno posterior sí', async () => {
@@ -132,7 +132,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
     await waitFor(() => expect(document.activeElement).toBe(bandeja()))
     // La API todavía la devuelve: no se vuelve a ofrecer.
     expect(screen.getAllByRole('option').map((o) => o.id)).toEqual(['sol-s2'])
-    expect(screen.getByText('Solicitud aprobada.').getAttribute('role')).toBe('status')
+    expect(screen.getByText('Ticket 101 anulado. Ya se pueden entregar $40.00 en efectivo.').getAttribute('role')).toBe('status')
     pulsar('click', aprobar(), t + 250)
     await pasar()
     expect(api.aprobadas).toEqual(['s1'])
