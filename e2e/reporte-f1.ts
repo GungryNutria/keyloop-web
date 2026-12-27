@@ -69,7 +69,7 @@ const TICKETS: Reporte['ingresosDelDia']['tickets'] = ([
   ['15:05', 'transferencia', 180000], ['15:37', 'efectivo', 60000], ['16:01', 'efectivo', 60000], ['16:20', 'transferencia', 60000], ['16:44', 'efectivo', 60000],
   ['17:12', 'tarjeta', 60000], ['17:30', 'transferencia', 60000],
 ] as const).map(([hora, metodo, totalCentavos], i) => ({
-  folio: 1271 + i + (i > 15 ? 1 : 0), hora, metodo, totalCentavos, titularNombre: `Titular Ficticio ${(i % 15) + 1}`, conceptos: [],
+  folio: 1271 + i + (i > 15 ? 1 : 0), hora, metodo, totalCentavos, titularNombre: `Titular Ficticio ${(i % 15) + 1}`, conceptos: [], anulado: false, ticketCentavos: totalCentavos, saldoAplicadoCentavos: 0, sustituyeFolio: null,
   periodos: [{ desde: '2026-12', hasta: '2026-12' }],
 }))
 // El gasto de los días anteriores suma G_MTD − G_DIA; el del 14 sale de los gastos del día.
@@ -104,6 +104,7 @@ function armar(vacio: boolean): Reporte {
   return {
     fecha: FECHA,
     hoy: FECHA,
+    dineroRetenido: [],
     privada: { id: '11111111-1111-4111-8111-111111111111', nombre: 'Demo Norte' },
     empresa: 'InnovAccess',
     zonaHoraria: 'America/Monterrey',

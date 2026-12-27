@@ -30,7 +30,7 @@ test('reporte de cierre completo: ingresos, horas, gasto diario y ajustes con lo
   expect(c.cuerpo).toMatchObject({ estado: 'aprobada' })
   const lista = await pedir(page, 'GET', '/tickets')
   const ticket = (lista.cuerpo!.items as { id: string; folio: number }[]).find((t) => t.folio === anulado.folio)!
-  const a = await pedir(page, 'POST', `/tickets/${ticket.id}/solicitar-anulacion`, { motivo })
+  const a = await pedir(page, 'POST', `/tickets/${ticket.id}/solicitar-anulacion`, { motivo, devolucion: { montoCentavos: 0 } })
   expect(a.estado, JSON.stringify(a.cuerpo)).toBeLessThan(300)
 
   await page.goto('/corte/reporte')

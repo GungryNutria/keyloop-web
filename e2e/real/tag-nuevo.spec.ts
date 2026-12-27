@@ -47,6 +47,7 @@ test.describe('T-23: TAG nuevo (API real)', () => {
     const panel = page.getByRole('region', { name: /^Solicitar anulación del ticket/ })
     await expect(panel).toContainText(`${nuevo} se cancelará`)
     await panel.getByLabel('Motivo (obligatorio)').fill('TAG nuevo cobrado por error')
+    await panel.getByRole('radio', { name: 'No' }).check()
     await panel.getByRole('button', { name: 'Solicitar anulación' }).click()
     await cambiarA(page, 'super.norte')
     await page.keyboard.press('F8')
