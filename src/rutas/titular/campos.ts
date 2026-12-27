@@ -3,7 +3,11 @@ import { errorCelular, limpiarCelular, MSG_CORREO, normalizarCorreo } from '../.
 // Datos opcionales que la caja puede completar en línea (REQ-129), con su etiqueta, su control y su validación.
 export type CampoCompletable =
   | 'celular' | 'correo' | 'tenencia' | 'razonSocial' | 'escuela' | 'alumno' | 'nivel'
-  | 'marcaModelo' | 'placas'
+  | 'dependenciaMotivo' | 'marcaModelo' | 'placas'
+
+/** Lo que se pide de un escolar según su relación con la escuela (spec 040, A7 y A8). Sin saberla no se pide nada. */
+export type CampoEscolar = 'escuela' | 'alumno' | 'nivel'
+export const camposDeEscolar = (puesto: string | null | undefined): CampoEscolar[] => (!puesto ? [] : puesto === 'docente' ? ['escuela'] : ['alumno', 'nivel'])
 
 interface Definicion {
   etiqueta: string
@@ -22,6 +26,7 @@ export const CAMPOS: Record<CampoCompletable, Definicion> = {
   escuela: { etiqueta: 'escuela', guardado: 'Escuela guardada' },
   alumno: { etiqueta: 'alumno', guardado: 'Alumno guardado' },
   nivel: { etiqueta: 'nivel', guardado: 'Nivel guardado', opciones: NIVELES },
+  dependenciaMotivo: { etiqueta: 'dependencia o motivo', guardado: 'Dependencia o motivo guardado' },
   marcaModelo: { etiqueta: 'marca o modelo', guardado: 'Marca o modelo guardado' },
   placas: { etiqueta: 'placas', guardado: 'Placas guardadas' },
 }

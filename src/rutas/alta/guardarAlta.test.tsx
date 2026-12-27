@@ -55,6 +55,7 @@ async function hastaElResumen() {
   )
   await usuario.click(boton(/^Visita programada$/))
   await usuario.type(screen.getByLabelText('Nombre'), 'Visita Ejemplo')
+  await usuario.type(screen.getByLabelText('Teléfono (WhatsApp)'), '5555550102')
   await alResumen(usuario)
   return usuario
 }

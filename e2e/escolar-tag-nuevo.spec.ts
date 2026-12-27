@@ -83,6 +83,12 @@ for (const ancho of [1366, 360]) {
         await page.getByLabel('Nombre').fill('Sofía Cantú Rivas')
         await page.getByLabel('Teléfono').fill('8100000000')
         await page.getByRole('group', { name: 'Relación con la escuela' }).getByRole('button', { name: quien === 'personal escolar' ? 'Personal escolar' : 'Padre de familia' }).click()
+        if (quien === 'personal escolar') await page.getByLabel('Escuela', { exact: true }).fill('Colegio Demo')
+        else {
+          await page.getByLabel('Alumno', { exact: true }).fill('Mateo Luna Cantú')
+          await page.getByRole('combobox', { name: 'Nivel' }).click()
+          await page.getByRole('option', { name: 'Primaria' }).click()
+        }
         const siguiente = page.getByRole('button', { name: /^Siguiente/ })
         await siguiente.click()
         await expect(page.getByRole('status').filter({ hasText: 'Paso 2 de 4' })).toBeVisible()

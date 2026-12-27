@@ -23,6 +23,7 @@ import { api } from '../../api/cliente'
 import type { components } from '../../api/tipos'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
+import { CampoTelefono, ETIQUETA_TELEFONO } from '../../componentes/CampoTelefono'
 import { DialogoMotivo } from '../../componentes/DialogoMotivo'
 import { useAviso } from '../../componentes/Avisos'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
@@ -47,7 +48,7 @@ import { AvisosDelTitular } from './AvisosDelTitular'
 import { AVISO_CAMBIO_DE_TELEFONO, cambioQuitaAceptacion, llevaAvisos } from './avisosWhatsapp'
 import { CambiarTipo } from './CambiarTipo'
 import { ValorCompletable } from './Completar'
-import type { CampoCompletable } from './campos'
+import { camposDeEscolar, type CampoCompletable } from './campos'
 import { entraEnLaCarga, TIPO_TITULAR, useFicha, type TagVista } from './datos'
 import { CuotaDeLaCasa, titularesCubiertos } from './CuotaDeLaCasa'
 import { textoReactivar } from './reactivar'
@@ -215,26 +216,25 @@ export function FichaTitular() {
     <ValorCompletable campo={campo} clave={campo} valor={valor} marcar={opciones.marcar} textoVacio={opciones.textoVacio}
       puedeCompletar={puedeCompletar && (opciones.completar ?? true)} onGuardar={(v) => completarTitular.mutateAsync({ [campo]: v })} onConflicto={releer} />
   )
-  // Visita programada y personal especial: el teléfono vacío se lee "Sin teléfono", sin ícono ni acción (REQ-126).
-  const celularMarcado = f.tipo !== 'visita_programada' && f.tipo !== 'personal_especial'
+  // Spec 040 (A9): de un escolar se marca lo que pide su relación con la escuela; lo demás solo se ve si ya estaba guardado.
+  const pideEscolar = camposDeEscolar(f.puesto)
+  const escolar = ([['Escuela', 'escuela'], ['Alumno', 'alumno'], ['Nivel', 'nivel']] as const).filter(([, c]) => pideEscolar.includes(c) || f[c])
   // `reserva`: la fila tiene un Completar a la derecha; se le deja su lugar para que no tape el valor.
   type Par = { etiqueta: string; clave: string; nodo: ReactNode; reserva: boolean }
   const par = (etiqueta: string, clave: CampoCompletable, valor: string | null, opciones: { marcar: boolean; textoVacio?: string; completar?: boolean }): Par => ({
     etiqueta, clave, nodo: dato(clave, valor, opciones), reserva: !valor && puedeCompletar && (opciones.completar ?? true),
   })
   const datos: Par[] = [
-    par('Teléfono', 'celular', f.celular, { marcar: celularMarcado, textoVacio: 'Sin teléfono', completar: celularMarcado }),
+    par(ETIQUETA_TELEFONO, 'celular', f.celular, { marcar: true }),
     // Spec 021 (D-4): debajo del Teléfono, porque el consentimiento es de ese número.
     ...(llevaAvisos(f.tipo) ? [{ etiqueta: 'Avisos por WhatsApp', clave: 'avisos', nodo: <AvisosDelTitular ficha={f} editable={f.estado === 'activo'} zona={config.data.zonaHoraria} />, reserva: false }] : []),
     // Spec 031: la cuenta del portal también es de ese celular. Sin `portal` en la respuesta, la fila no sale.
     ...(f.portal ? [{ etiqueta: 'Portal', clave: 'portal', nodo: <PortalDelTitular portal={f.portal} zona={config.data.zonaHoraria} onRestablecer={() => setAccion('portal')} />, reserva: false }] : []),
     ...(f.tipo === 'residente' ? [par('Residente', 'tenencia', f.tenencia, { marcar: true })] : []),
     ...(f.tipo === 'proveedor' ? [par('Razón social', 'razonSocial', f.razonSocial, { marcar: true })] : []),
-    ...(f.tipo === 'escolar' ? [
-      par('Escuela', 'escuela', f.escuela, { marcar: true }),
-      par('Alumno', 'alumno', f.alumno, { marcar: true }),
-      par('Nivel', 'nivel', f.nivel, { marcar: true }),
-    ] : []),
+    // Spec 040 (A10). Completarlo necesita la keyloop-api que acepta `dependenciaMotivo` en `POST /titulares/{id}/completar`.
+    ...(f.tipo === 'personal_especial' ? [par('Dependencia o motivo', 'dependenciaMotivo', f.dependenciaMotivo, { marcar: true })] : []),
+    ...(f.tipo === 'escolar' ? escolar.map(([etiqueta, c]) => par(etiqueta, c, f[c], { marcar: true })) : []),
     par('Correo', 'correo', f.correo, { marcar: false, textoVacio: 'Sin correo' }),
   ]
 
@@ -626,7 +626,8 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
   const [celular, setCelular] = useState(ficha.celular ?? '')
   const [correo, setCorreo] = useState(ficha.correo ?? '')
   const [errores, setErrores] = useState<{ celular?: string; correo?: string }>({})
-  // FX-6: obligatorio salvo en visita programada y personal especial; con teléfono provisional se avisa al abrir.
+  // FX-6: en visita programada y personal especial se puede guardar lo demás si ya faltaba (spec 040, A9), pero no borrar el que tiene.
+  // Con teléfono provisional se avisa al abrir.
   const exigeTelefono = ficha.tipo !== 'visita_programada' && ficha.tipo !== 'personal_especial'
   const provisional = ficha.telefonoProvisional
   const guardar = useMutation({
@@ -637,7 +638,7 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
   const enviar = () => {
     const e: typeof errores = {}
     if (celular.trim()) e.celular = errorCelular(celular) ?? undefined
-    else if (exigeTelefono || provisional) e.celular = MSG_CELULAR
+    else if (exigeTelefono || provisional || ficha.celular) e.celular = MSG_CELULAR
     if (correo.trim() && !normalizarCorreo(correo)) e.correo = MSG_CORREO
     setErrores(e)
     if (e.celular) document.getElementById('editar-celular')?.focus()
@@ -651,8 +652,7 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
         <Campo etiqueta="Nombre" autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} />
         <Box>
           {provisional && <Typography id="editar-celular-aviso" sx={{ mb: 1.5 }}>Este titular no tiene teléfono registrado. Para guardar cualquier cambio, escriba su teléfono.</Typography>}
-          <Campo etiqueta={exigeTelefono ? 'Teléfono' : 'Teléfono (opcional)'} id="editar-celular" inputMode="numeric" value={celular} onChange={(e) => setCelular(e.target.value)} error={!!errores.celular} helperText={errores.celular}
-            slotProps={provisional ? { htmlInput: { 'aria-describedby': errores.celular ? 'editar-celular-aviso editar-celular-helper-text' : 'editar-celular-aviso' } } : undefined} />
+          <CampoTelefono id="editar-celular" valor={celular} onCambio={setCelular} error={errores.celular} descritoPor={provisional ? 'editar-celular-aviso' : undefined} />
           {cambioQuitaAceptacion(ficha.avisosWhatsapp.acepta, ficha.celular, celular) && (
             <Typography role="status" variant="body2" sx={{ mt: 1.5, px: 2, py: 1.5, border: 1, borderColor: 'text.primary', borderRadius: 1 }}>{AVISO_CAMBIO_DE_TELEFONO}</Typography>
           )}

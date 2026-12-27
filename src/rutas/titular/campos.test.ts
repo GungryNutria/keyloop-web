@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validarCampo } from './campos'
+import { camposDeEscolar, validarCampo } from './campos'
 
 describe('validarCampo (completar un dato vacío)', () => {
   it('pide el dato si viene en blanco', () => {
@@ -15,5 +15,14 @@ describe('validarCampo (completar un dato vacío)', () => {
   })
   it('recorta el texto libre', () => {
     expect(validarCampo('placas', ' QWE-111-A ')).toEqual({ valor: 'QWE-111-A' })
+  })
+})
+
+describe('camposDeEscolar (spec 040, A7 y A8)', () => {
+  it('padre: alumno y nivel; personal escolar: la escuela; sin la relación, nada', () => {
+    expect(camposDeEscolar('padre de familia')).toEqual(['alumno', 'nivel'])
+    expect(camposDeEscolar('docente')).toEqual(['escuela'])
+    expect(camposDeEscolar(null)).toEqual([])
+    expect(camposDeEscolar('')).toEqual([])
   })
 })

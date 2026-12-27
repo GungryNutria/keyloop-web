@@ -6,8 +6,17 @@ import { useEffect, useRef, useState } from 'react'
 import { ErrorDeApi } from '../../api/errores'
 import { useAviso } from '../../componentes/Avisos'
 import { VacioDeDato } from '../../componentes/FaltaDato'
+import { AYUDA_PLACAS, capturarPlacas, capturarTelefono, MSG_PLACAS_PEGADAS, MSG_TELEFONO_PEGADO, type Capturar } from '../../lib/captura'
+import { useCaptura } from '../../lib/useCaptura'
 import { mensajeDe } from '../configuracion/datos'
 import { CAMPOS, textoDe, validarCampo, type CampoCompletable } from './campos'
+
+// Spec 040: el teléfono y las placas se limpian al escribir o pegar, igual que en el alta.
+const CAPTURA: Partial<Record<CampoCompletable, { capturar: Capturar; pegado: string; ayuda?: string }>> = {
+  celular: { capturar: capturarTelefono, pegado: MSG_TELEFONO_PEGADO },
+  placas: { capturar: capturarPlacas, pegado: MSG_PLACAS_PEGADAS, ayuda: AYUDA_PLACAS },
+}
+const TAL_CUAL: Capturar = (_, texto) => ({ valor: texto, noCabe: false })
 
 interface Props {
   campo: CampoCompletable
@@ -36,6 +45,8 @@ export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Si
   const [error, setError] = useState<string | null>(null)
   const [conflicto, setConflicto] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
+  const limpia = CAPTURA[campo]
+  const { noCabe, alEscribir, olvidar } = useCaptura(limpia?.capturar ?? TAL_CUAL, crudo, (v) => { setCrudo(v); setError(null) })
   const posicion = useRef<number | null>(null)
   const id = `completar-${clave}`
 
@@ -51,6 +62,7 @@ export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Si
   const abrir = (e: { currentTarget: HTMLElement }) => {
     posicion.current = [...document.querySelectorAll('[data-completar]')].indexOf(e.currentTarget)
     setCrudo('')
+    olvidar()
     setError(null)
     setConflicto(null)
     setEditando(true)
@@ -85,6 +97,7 @@ export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Si
 
   if (editando) {
     const campoId = `${id}-campo`
+    const mensaje = error ?? (noCabe ? limpia?.pegado : null)
     return (
       <Box
         component="span"
@@ -100,14 +113,14 @@ export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Si
           autoFocus
           select={!!def.opciones}
           value={crudo}
-          onChange={(e) => { setCrudo(e.target.value); setError(null) }}
-          error={!!error}
-          helperText={error}
+          onChange={(e) => alEscribir(e.target.value)}
+          error={!!mensaje}
+          helperText={mensaje ?? limpia?.ayuda}
           inputMode={campo === 'celular' ? 'numeric' : undefined}
           slotProps={{
             htmlInput: { 'aria-label': def.etiqueta },
             ...(def.opciones ? { select: { native: true } } : {}),
-            formHelperText: { role: error ? 'alert' : undefined },
+            formHelperText: { role: mensaje ? 'alert' : undefined },
           }}
           sx={{ minWidth: 200 }}
         >

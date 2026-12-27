@@ -34,7 +34,7 @@ test.describe('T-55 y T-57: completar un dato vacío (API real)', () => {
     await expect(page.getByRole('list', { name: 'Vehículos' })).toContainText('Placas: Falta dato')
     await sinViolacionesGraves(page)
 
-    await expect(dd(page, 'Teléfono')).toHaveText('5555500355')
+    await expect(dd(page, 'Teléfono (WhatsApp)')).toHaveText('5555500355')
     await page.getByRole('button', { name: 'Completar tipo de residente' }).click()
     await page.getByLabel('tipo de residente', { exact: true }).selectOption('inquilino')
     await page.keyboard.press('Enter')
@@ -57,6 +57,6 @@ test.describe('T-55 y T-57: completar un dato vacío (API real)', () => {
     await expect(page.getByLabel('Teléfono')).toHaveValue('5555500355')
     await page.getByLabel('Teléfono').fill('5555500356')
     await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click()
-    await expect(dd(page, 'Teléfono')).toHaveText('5555500356')
+    await expect(dd(page, 'Teléfono (WhatsApp)')).toHaveText('5555500356')
   })
 })

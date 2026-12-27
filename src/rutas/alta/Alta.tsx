@@ -9,6 +9,8 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
+import { CampoPlacas } from '../../componentes/CampoPlacas'
+import { CampoTelefono, ETIQUETA_TELEFONO } from '../../componentes/CampoTelefono'
 import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
 import { Ruta } from '../../componentes/Ruta'
 import { Cargando, ErrorConReintento, SinPermiso } from '../../componentes/Estados'
@@ -19,18 +21,20 @@ import { textoDeRelacion } from '../../lib/accesoPadres'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { exigir, useSesion } from '../../sesion/sesion'
-import { NIVELES, TENENCIAS } from '../titular/campos'
+import { camposDeEscolar, NIVELES, TENENCIAS, type CampoEscolar } from '../titular/campos'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
 import { ID_RELACION, MSG_RELACION } from './relacion'
 import { CrearUnidad, SelectorUnidad, type UnidadElegida } from './Unidad'
-import { CamposVehiculoNuevo, MAX_MARCA_MODELO, MAX_PLACAS, SelectorVehiculo } from './VehiculoDelTag'
+import { CamposVehiculoNuevo, MAX_MARCA_MODELO, SelectorVehiculo } from './VehiculoDelTag'
 
 type Tipo = Ficha['tipo']
 const SIN_COBRO: Tipo[] = ['visita_programada', 'personal_especial']
 const VEHICULO_VACIO = { marcaModelo: '', placas: '' }
+// Spec 040 (A7 y A8): los campos de un escolar según su relación, con el error de cada uno.
+const FALTA_ESCOLAR: Record<CampoEscolar, string> = { alumno: 'Falta el nombre del alumno.', nivel: 'Elige el nivel.', escuela: 'Falta la escuela.' }
 const PASOS = ['Titular', 'Vehículos', 'TAGs', 'Resumen']
 
 interface Errores { [campo: string]: string }
@@ -62,6 +66,9 @@ export function Alta() {
   const tipos: Tipo[] = ['residente', 'proveedor', 'escolar', 'visita_programada', ...(puedeEspecial ? (['personal_especial'] as Tipo[]) : [])]
   const poner = (k: keyof typeof d) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value })
 
+  // Lo escrito para la otra relación se conserva por si regresa, pero ni se ve ni se manda.
+  const escolares = tipo === 'escolar' ? camposDeEscolar(d.puesto) : []
+
   const titular = (): CrearTitular => ({
     tipo,
     nombre: d.nombre.trim(),
@@ -69,7 +76,7 @@ export function Alta() {
     ...(d.correo.trim() ? { correo: normalizarCorreo(d.correo) ?? d.correo.trim() } : {}),
     ...(tipo === 'residente' ? { ...(d.tenencia ? { tenencia: d.tenencia } : {}), unidadId: unidad!.id } : {}),
     ...(tipo === 'proveedor' && d.razonSocial.trim() ? { razonSocial: d.razonSocial.trim() } : {}),
-    ...(tipo === 'escolar' ? { ...(d.puesto ? { puesto: d.puesto } : {}), ...(d.escuela.trim() ? { escuela: d.escuela.trim() } : {}), ...(d.alumno.trim() ? { alumno: d.alumno.trim() } : {}), ...(d.nivel.trim() ? { nivel: d.nivel.trim() } : {}) } : {}),
+    ...(tipo === 'escolar' ? { ...(d.puesto ? { puesto: d.puesto } : {}), ...Object.fromEntries(escolares.filter((c) => d[c].trim()).map((c) => [c, d[c].trim()])) } : {}),
     ...(SIN_COBRO.includes(tipo) && d.dependenciaMotivo.trim() ? { dependenciaMotivo: d.dependenciaMotivo.trim() } : {}),
   })
   const vehiculosLlenos = vehiculos.filter((v) => v.marcaModelo.trim() || v.placas.trim())
@@ -122,12 +129,14 @@ export function Alta() {
     const nuevos: Errores = {}
     if (paso === 1) {
       if (!d.nombre.trim()) nuevos['alta-nombre'] = 'Falta el nombre.'
-      // FX-6: obligatorio salvo en visita programada y personal especial; capturado, se valida siempre.
-      if (d.celular.trim()) { const m = errorCelular(d.celular); if (m) nuevos['alta-celular'] = m }
-      else if (!SIN_COBRO.includes(tipo)) nuevos['alta-celular'] = MSG_CELULAR
+      // Spec 040 (A4): obligatorio en todos los tipos.
+      const malTelefono = d.celular.trim() ? errorCelular(d.celular) : MSG_CELULAR
+      if (malTelefono) nuevos['alta-celular'] = malTelefono
       // Spec 028: obligatorio y sin opción marcada; va antes del correo, como en la pantalla.
       if (tipo === 'escolar' && !d.puesto) nuevos[ID_RELACION] = MSG_RELACION
+      for (const c of escolares) if (!d[c].trim()) nuevos[`alta-${c}`] = FALTA_ESCOLAR[c]
       if (d.correo.trim() && !normalizarCorreo(d.correo)) nuevos['alta-correo'] = MSG_CORREO
+      if (tipo === 'personal_especial' && !d.dependenciaMotivo.trim()) nuevos['alta-dependencia'] = 'Falta la dependencia o el motivo.'
       if (tipo === 'residente' && !unidad) nuevos['alta-unidad'] = 'Elige la unidad o crea una.'
     }
     if (paso === 2) {
@@ -161,7 +170,6 @@ export function Alta() {
   }
 
   // Resumen (FX-9 paso 6): los datos vacíos que la ficha marcará como "Falta dato" ya se ven así, sin Completar.
-  const celularMarcado = !SIN_COBRO.includes(tipo)
   const fila = (etiqueta: string, valor: string, vacio: { marcar: boolean; texto: string }) => (
     <Box key={etiqueta} sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
       <Typography component="dt" color="text.secondary">{etiqueta}</Typography>
@@ -170,14 +178,14 @@ export function Alta() {
   )
   const resumen = () => (
     <Box component="dl" sx={{ display: 'grid', gap: 1, m: 0 }}>
-      {fila('Teléfono', d.celular.trim(), { marcar: celularMarcado, texto: 'Sin teléfono' })}
+      {fila(ETIQUETA_TELEFONO, d.celular.trim(), { marcar: true, texto: '' })}
       {fila('Correo', d.correo.trim(), { marcar: false, texto: 'Sin correo' })}
       {tipo === 'residente' && fila('Residente', TENENCIAS.find(([v]) => v === d.tenencia)?.[1] ?? '', { marcar: true, texto: '' })}
       {tipo === 'proveedor' && fila('Razón social', d.razonSocial.trim(), { marcar: true, texto: '' })}
       {tipo === 'escolar' && fila('Relación con la escuela', textoDeRelacion(d.puesto) ?? '', { marcar: true, texto: '' })}
-      {tipo === 'escolar' && fila('Escuela', d.escuela.trim(), { marcar: true, texto: '' })}
-      {tipo === 'escolar' && fila('Alumno', d.alumno.trim(), { marcar: true, texto: '' })}
-      {tipo === 'escolar' && fila('Nivel', NIVELES.find(([v]) => v === d.nivel)?.[1] ?? '', { marcar: true, texto: '' })}
+      {escolares.includes('escuela') && fila('Escuela', d.escuela.trim(), { marcar: true, texto: '' })}
+      {escolares.includes('alumno') && fila('Alumno', d.alumno.trim(), { marcar: true, texto: '' })}
+      {escolares.includes('nivel') && fila('Nivel', NIVELES.find(([v]) => v === d.nivel)?.[1] ?? '', { marcar: true, texto: '' })}
       {vehiculosLlenos.map((v, i) => (
         <Box key={i} sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography component="dt" color="text.secondary">Vehículo {i + 1}</Typography>
@@ -248,7 +256,7 @@ export function Alta() {
                 </Box>
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
                   <Campo etiqueta="Nombre" id="alta-nombre" autoFocus value={d.nombre} onChange={poner('nombre')} error={!!errores['alta-nombre']} helperText={errores['alta-nombre']} />
-                  <Campo etiqueta={SIN_COBRO.includes(tipo) ? 'Teléfono (opcional)' : 'Teléfono'} id="alta-celular" inputMode="numeric" value={d.celular} onChange={poner('celular')} error={!!errores['alta-celular']} helperText={errores['alta-celular']} />
+                  <CampoTelefono id="alta-celular" valor={d.celular} onCambio={(celular) => setD({ ...d, celular })} error={errores['alta-celular']} />
                   {tipo !== 'escolar' && correo}
                   {tipo === 'residente' && (
                     <Campo etiqueta="Tipo de residente (opcional)" select value={d.tenencia} onChange={poner('tenencia')} slotProps={{ select: { displayEmpty: true } }}>
@@ -258,18 +266,19 @@ export function Alta() {
                   )}
                   {tipo === 'proveedor' && <Campo etiqueta="Razón social (opcional)" value={d.razonSocial} onChange={poner('razonSocial')} />}
                   {tipo === 'escolar' && <CampoRelacion valor={d.puesto} error={d.puesto ? undefined : errores[ID_RELACION]} onElegir={(puesto) => setD({ ...d, puesto })} />}
-                  {tipo === 'escolar' && <Campo etiqueta="Escuela (opcional)" value={d.escuela} onChange={poner('escuela')} />}
-                  {tipo === 'escolar' && <Campo etiqueta="Alumno (opcional)" value={d.alumno} onChange={poner('alumno')} />}
-                  {tipo === 'escolar' && (
-                    <Campo etiqueta="Nivel (opcional)" select value={d.nivel} onChange={poner('nivel')} slotProps={{ select: { displayEmpty: true } }}>
-                      <MenuItem value="">Sin indicar</MenuItem>
+                  {escolares.includes('escuela') && <Campo etiqueta="Escuela" id="alta-escuela" value={d.escuela} onChange={poner('escuela')} error={!!errores['alta-escuela']} helperText={errores['alta-escuela']} />}
+                  {escolares.includes('alumno') && <Campo etiqueta="Alumno" id="alta-alumno" value={d.alumno} onChange={poner('alumno')} error={!!errores['alta-alumno']} helperText={errores['alta-alumno']} />}
+                  {escolares.includes('nivel') && (
+                    <Campo etiqueta="Nivel" id="alta-nivel" select value={d.nivel} onChange={poner('nivel')} error={!!errores['alta-nivel']} helperText={errores['alta-nivel']}
+                      slotProps={{ select: { displayEmpty: true, renderValue: (v) => NIVELES.find(([n]) => n === v)?.[1] ?? <Box component="span" sx={{ color: 'text.secondary' }}>Elige…</Box> } }}>
                       {NIVELES.map(([v, t]) => <MenuItem key={v} value={v}>{t}</MenuItem>)}
                     </Campo>
                   )}
                   {tipo === 'escolar' && correo}
                   {SIN_COBRO.includes(tipo) && (
                     <Box sx={{ gridColumn: '1 / -1' }}>
-                      <Campo etiqueta="Dependencia o motivo (opcional)" value={d.dependenciaMotivo} onChange={poner('dependenciaMotivo')} helperText="Sin cobro: sus TAGs entran solos a la siguiente carga al panel." />
+                      <Campo etiqueta={tipo === 'personal_especial' ? 'Dependencia o motivo' : 'Dependencia o motivo (opcional)'} id="alta-dependencia" value={d.dependenciaMotivo} onChange={poner('dependenciaMotivo')}
+                        error={!!errores['alta-dependencia']} helperText={errores['alta-dependencia'] ?? 'Sin cobro: sus TAGs entran solos a la siguiente carga al panel.'} />
                     </Box>
                   )}
                 </Box>
@@ -284,8 +293,7 @@ export function Alta() {
                   <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr auto' }, gap: 3, alignItems: 'start' }}>
                     <Campo etiqueta={`Marca y modelo del vehículo ${i + 1} (opcional)`} id={`alta-veh-${i}`} value={v.marcaModelo} onChange={(e) => setVehiculos(vehiculos.map((x, k) => (k === i ? { ...x, marcaModelo: e.target.value } : x)))}
                       error={!!errores[`alta-veh-${i}`]} helperText={errores[`alta-veh-${i}`]} slotProps={{ htmlInput: { maxLength: MAX_MARCA_MODELO } }} />
-                    <Campo etiqueta={`Placas del vehículo ${i + 1} (opcional)`} value={v.placas} onChange={(e) => setVehiculos(vehiculos.map((x, k) => (k === i ? { ...x, placas: e.target.value } : x)))} error={!!errores[`alta-veh-${i}`]}
-                      slotProps={{ htmlInput: { maxLength: MAX_PLACAS } }} />
+                    <CampoPlacas etiqueta={`Placas del vehículo ${i + 1} (opcional)`} valor={v.placas} onCambio={(placas) => setVehiculos(vehiculos.map((x, k) => (k === i ? { ...x, placas } : x)))} invalido={!!errores[`alta-veh-${i}`]} />
                     <Button variant="text" onClick={() => quitarVehiculo(i)} aria-label={`Quitar vehículo ${i + 1}`} sx={{ mt: { xs: 0, md: 6 }, justifySelf: 'start' }}>Quitar</Button>
                   </Box>
                 ))}

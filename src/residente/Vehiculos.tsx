@@ -12,6 +12,7 @@ import { ErrorDeApi } from '../api/errores'
 import type { components } from '../api/tipos'
 import { useAviso } from '../componentes/Avisos'
 import { Campo } from '../componentes/Campo'
+import { CampoPlacas } from '../componentes/CampoPlacas'
 import { FaltaDato } from '../componentes/FaltaDato'
 import { claves, consultas } from './api'
 import { RUTA_BASE } from './Shell'
@@ -68,14 +69,17 @@ function DialogoCompletar({ v, campo, onCerrar }: { v: Vehiculo; campo: CampoVeh
       onCerrar()
     },
   })
-  const error = guardar.error instanceof ErrorDeApi ? guardar.error.error.campos?.find((c) => c.campo === campo)?.mensaje ?? guardar.error.message : undefined
+  // Según la ruta, la API lo llama `placas`, `vehiculo.0.placas` o `vehiculos.N.placas`.
+  const error = guardar.error instanceof ErrorDeApi ? guardar.error.error.campos?.find((c) => c.campo.split('.').at(-1) === campo)?.mensaje ?? guardar.error.message : undefined
   return (
     <Dialog open onClose={onCerrar} aria-labelledby={id} slotProps={{ paper: { sx: { maxWidth: { sm: 444 } } } }}>
       <Box component="form" noValidate onSubmit={(e: FormEvent) => { e.preventDefault(); if (valor.trim()) guardar.mutate() }}>
         <DialogTitle id={id}>{NOMBRE[campo]}</DialogTitle>
         <DialogContent sx={{ display: 'grid', gap: 3 }}>
           <Box sx={{ color: 'text.secondary' }}>Ya guardado, solo se cambia en la caja.</Box>
-          <Campo etiqueta={NOMBRE[campo]} autoFocus value={valor} onChange={(e) => setValor(e.target.value)} error={Boolean(error)} helperText={error} slotProps={{ htmlInput: { maxLength: campo === 'placas' ? 20 : 80 } }} />
+          {campo === 'placas'
+            ? <CampoPlacas etiqueta={NOMBRE.placas} autoFocus valor={valor} onCambio={setValor} error={error} />
+            : <Campo etiqueta={NOMBRE.marcaModelo} autoFocus value={valor} onChange={(e) => setValor(e.target.value)} error={Boolean(error)} helperText={error} slotProps={{ htmlInput: { maxLength: 80 } }} />}
         </DialogContent>
         <DialogActions sx={{ px: 6, pb: 4 }}>
           <Button variant="outlined" onClick={onCerrar}>Cancelar</Button>
