@@ -98,6 +98,22 @@ test.describe('alta (AC-9, AC-UX-11)', () => {
       await pegar(pegado)
       await expect(campo).toHaveValue('8110000002')
     }
+    // Tecleado con lada, con y sin «+».
+    for (const tecleado of ['52 81 1000 0002', '5218110000002', '+52 1 81 1000 0002']) {
+      await campo.fill('')
+      await campo.click()
+      await page.keyboard.type(tecleado)
+      await expect(campo).toHaveValue('8110000002')
+    }
+    // Una letra o un dígito de más en medio no mueven el cursor: lo que sigue se escribe ahí mismo.
+    await campo.press('Home')
+    for (let i = 0; i < 3; i++) await campo.press('ArrowRight')
+    await page.keyboard.type('x9')
+    await expect(campo).toHaveValue('8110000002')
+    await page.keyboard.press('Backspace')
+    await page.keyboard.type('x7')
+    await expect(campo).toHaveValue('8170000002')
+    await campo.fill('8110000002')
     await pegar('81 1000 0003 ext 45')
     await expect(campo).toHaveValue('8110000002')
     await expect(page.getByRole('alert')).toHaveText('Lo pegado no es un teléfono de 10 dígitos.')

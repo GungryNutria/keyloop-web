@@ -20,6 +20,9 @@ const sobra = (anterior: string, texto: string): Captura => ({ valor: anterior, 
 export const DIGITOS_TELEFONO = 10
 export const MSG_TELEFONO_PEGADO = 'Lo pegado no es un teléfono de 10 dígitos.'
 
+/** La lada tecleada sin «+»: `52`, `521`, o el `1` que queda de «+52 1». Ningún número de México empieza con 1. */
+const LADA_TECLEADA = /^(?:521?|1)/
+
 /** Solo números, 10 como máximo. Quita la lada de México: `+52`, `52` si quedan 12 dígitos y `521` si quedan 13. */
 export const capturarTelefono: Capturar = (anterior, texto) => {
   const t = texto.trim()
@@ -31,7 +34,10 @@ export const capturarTelefono: Capturar = (anterior, texto) => {
     if (d.length === 11 && d.startsWith('1')) d = d.slice(1)
   } else if (d.length === 12 && d.startsWith('52')) d = d.slice(2)
   else if (d.length === 13 && d.startsWith('521')) d = d.slice(3)
-  return d.length <= DIGITOS_TELEFONO ? queda(d) : sobra(anterior, texto)
+  if (d.length <= DIGITOS_TELEFONO) return queda(d)
+  // Un dígito más tras 10 que empiezan con la lada: se quita y se sigue. Parar ahí dejaría un número equivocado que parece bueno.
+  if (LADA_TECLEADA.test(anterior) && esUnaTecla(anterior, texto)) return queda(d.replace(LADA_TECLEADA, ''))
+  return sobra(anterior, texto)
 }
 
 export const MAX_PLACAS = 8

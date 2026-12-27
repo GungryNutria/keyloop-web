@@ -19,7 +19,7 @@ export function CampoTelefono({ id: idPropio, valor, onCambio, error, ayuda, des
   const { noCabe, alEscribir } = useCaptura(capturarTelefono, valor, onCambio)
   const mensaje = noCabe ? MSG_TELEFONO_PEGADO : error
   return (
-    <Campo etiqueta={ETIQUETA_TELEFONO} id={id} inputMode="numeric" value={valor} onChange={(e) => alEscribir(e.target.value)} error={!!mensaje} helperText={mensaje || ayuda}
+    <Campo etiqueta={ETIQUETA_TELEFONO} id={id} inputMode="numeric" value={valor} onChange={(e) => alEscribir(e.target)} error={!!mensaje} helperText={mensaje || ayuda}
       slotProps={{ htmlInput: { sx, ...(descritoPor ? { 'aria-describedby': mensaje || ayuda ? `${descritoPor} ${id}-helper-text` : descritoPor } : {}) } }} />
   )
 }

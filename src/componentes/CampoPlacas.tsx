@@ -12,7 +12,7 @@ export function CampoPlacas({ etiqueta = 'Placas', valor, onCambio, invalido = f
   const { noCabe, alEscribir } = useCaptura(capturarPlacas, valor, onCambio)
   const mensaje = noCabe ? MSG_PLACAS_PEGADAS : error
   return (
-    <Campo etiqueta={etiqueta} autoFocus={autoFocus} value={valor} onChange={(e) => alEscribir(e.target.value)} error={!!mensaje || invalido} helperText={mensaje ?? AYUDA_PLACAS}
+    <Campo etiqueta={etiqueta} autoFocus={autoFocus} value={valor} onChange={(e) => alEscribir(e.target)} error={!!mensaje || invalido} helperText={mensaje ?? AYUDA_PLACAS}
       slotProps={mensaje ? undefined : { formHelperText: { error: false, role: undefined } }} />
   )
 }

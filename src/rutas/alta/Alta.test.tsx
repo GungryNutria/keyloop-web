@@ -159,6 +159,27 @@ describe('captura del teléfono y de las placas (A1 y A5)', () => {
     expect(errores()).toEqual([])
   })
 
+  it('tecleado con lada y sin «+» llega a los 10 correctos', async () => {
+    const u = await montar('Visita programada')
+    await u.type(campo(TELEFONO), '52 81 1234 5678')
+    expect(campo(TELEFONO).value).toBe('8112345678')
+  })
+
+  it('al corregir a la mitad, el cursor no brinca al final', async () => {
+    const u = await montar('Visita programada')
+    const t = campo(TELEFONO)
+    const en = async (valor: string, cursor: number, teclas: string) => {
+      await u.clear(t)
+      await u.type(t, valor)
+      await u.type(t, teclas, { initialSelectionStart: cursor, initialSelectionEnd: cursor })
+      return [t.value, t.selectionStart]
+    }
+    expect(await en('811234567', 3, 'x')).toEqual(['811234567', 3])
+    expect(await en('8112345678', 3, '9')).toEqual(['8112345678', 3])
+    // La lada se quita y el cursor sigue detrás de lo que se acaba de escribir.
+    expect(await en('5281123456', 4, '7')).toEqual(['817123456', 3])
+  })
+
   it('placas: 8 letras o números; guiones y espacios no cuentan; lo pegado que no cabe no se corta', async () => {
     const u = await montar('Visita programada')
     await u.type(campo('Nombre'), 'Visita Ejemplo')
