@@ -13,7 +13,7 @@ import { useId, useState } from 'react'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
 import { useAviso } from '../../componentes/Avisos'
-import { Campo } from '../../componentes/Campo'
+import { CampoTelefono } from '../../componentes/CampoTelefono'
 import { RELACIONES, textoDeRelacion, type Puesto } from '../../lib/accesoPadres'
 import { errorCelular, limpiarCelular, MSG_CELULAR } from '../../lib/validar'
 import { exigir } from '../../sesion/sesion'
@@ -130,9 +130,8 @@ function DialogoRelacion({ ficha, onCerrar }: { ficha: Ficha; onCerrar: () => vo
         {conTelefono && (
           <Box sx={{ mt: 3 }}>
             <Typography id={`${ID_CELULAR}-aviso`} sx={{ mb: 1.5 }}>Este titular no tiene teléfono registrado. Para guardar cualquier cambio, escriba su teléfono.</Typography>
-            <Campo etiqueta="Teléfono" id={ID_CELULAR} inputMode="numeric" value={celular} error={!!errorDelCelular} helperText={errorDelCelular}
-              onChange={(e) => { setCelular(e.target.value); setErrorDelCelular(null); guardar.reset() }}
-              slotProps={{ htmlInput: { 'aria-describedby': errorDelCelular ? `${ID_CELULAR}-aviso ${ID_CELULAR}-helper-text` : `${ID_CELULAR}-aviso` } }} />
+            <CampoTelefono id={ID_CELULAR} valor={celular} error={errorDelCelular} descritoPor={`${ID_CELULAR}-aviso`}
+              onCambio={(v) => { setCelular(v); setErrorDelCelular(null); guardar.reset() }} />
           </Box>
         )}
         <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>El cambio cuenta desde la siguiente carga y queda registrado con tu nombre.</Typography>

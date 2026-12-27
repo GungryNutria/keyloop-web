@@ -9,6 +9,8 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ErrorDeApi } from '../../api/errores'
 import { Campo } from '../../componentes/Campo'
+import { capturarTelefono } from '../../lib/captura'
+import { useCaptura } from '../../lib/useCaptura'
 import { colores, fuentes } from '../../tema/tokens'
 import { acceso, celularRecordado, claves, sesionAbierta, type SesionResidente } from '../api'
 import { destinoDe } from '../Shell'
@@ -57,6 +59,10 @@ export function EntrarResidente() {
   const vencida = Boolean((useLocation().state as { vencida?: boolean } | null)?.vencida)
   const [celular, setCelular] = useState(celularRecordado)
   const [paso, setPaso] = useState<Paso>({ paso: 'celular', noRegistrado: false })
+  const { noCabe, alEscribir } = useCaptura(capturarTelefono, celular, (v) => {
+    setCelular(v)
+    if (paso.paso === 'celular' && paso.noRegistrado) setPaso({ paso: 'celular', noRegistrado: false })
+  })
   const [contrasena, setContrasena] = useState('')
   const [casillas, setCasillas] = useState(SIN_MARCAR)
   const [codigo, setCodigo] = useState('')
@@ -146,12 +152,9 @@ export function EntrarResidente() {
             autoComplete="tel-national"
             autoFocus
             value={celular}
-            onChange={(e) => {
-              setCelular(e.target.value)
-              if (paso.noRegistrado) setPaso({ paso: 'celular', noRegistrado: false })
-            }}
-            error={Boolean(error) || paso.noRegistrado}
-            helperText={error ?? '10 dígitos'}
+            onChange={(e) => alEscribir(e.target.value)}
+            error={Boolean(error) || noCabe || paso.noRegistrado}
+            helperText={noCabe ? 'Lo pegado no es un celular de 10 dígitos.' : error ?? '10 dígitos'}
             slotProps={{ input: { startAdornment: <InputAdornment position="start" sx={{ fontFamily: fuentes.mono, color: 'text.secondary' }}>+52</InputAdornment> } }}
           />
           {paso.noRegistrado && (

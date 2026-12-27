@@ -123,26 +123,26 @@ test('vehículo nuevo sin marca ni placas no confirma: el error va en Marca y mo
   expect((api.tickets[0] as { alta: unknown }).alta).toEqual({ vehiculos: [{ placas: 'NUE-001' }], tags: [{ numero: '10000888', vehiculoIndice: 0 }] })
 })
 
-test('Marca y Placas tienen los topes de la API (80 y 20): no se escribe de más y el POST lleva lo que cabe', async ({ page }) => {
-  // Con `maxlength` el error de longitud de la API ya no es alcanzable desde la pantalla; la api-falsa lo sigue validando.
+test('Marca se detiene en 80 y Placas en 8 letras o números (spec 040, A1): el POST lleva lo que cabe', async ({ page }) => {
+  // Con estos topes el error de longitud de la API ya no es alcanzable desde la pantalla; la api-falsa lo sigue validando.
   const api = await abrirCobro(page)
   await agregarTag(page, 1, '10000888')
   await elegirVehiculo(page, 1, NUEVO_VEHICULO)
   const marca = tarjeta(page, 1).getByLabel('Marca y modelo')
   const placas = tarjeta(page, 1).getByLabel('Placas')
   await expect(marca).toHaveAttribute('maxlength', '80')
-  await expect(placas).toHaveAttribute('maxlength', '20')
+  await expect(tarjeta(page, 1).getByText('Máximo 8 letras o números')).toBeVisible()
   await marca.click()
   await page.keyboard.type('M'.repeat(85))
   await placas.click()
-  await page.keyboard.type('P'.repeat(25))
+  await page.keyboard.type('PPP-12-34567')
   await expect(marca).toHaveValue('M'.repeat(80))
-  await expect(placas).toHaveValue('P'.repeat(20))
+  await expect(placas).toHaveValue('PPP-12-345')
   await expect(talon(page).getByRole('alert')).toHaveCount(0)
   await elegirMetodo(page)
   await confirmar(page).click()
   await expect(page).toHaveURL(/\/ticket\/t1/)
-  expect((api.tickets[0] as { alta: unknown }).alta).toEqual({ vehiculos: [{ marcaModelo: 'M'.repeat(80), placas: 'P'.repeat(20) }], tags: [{ numero: '10000888', vehiculoIndice: 0 }] })
+  expect((api.tickets[0] as { alta: unknown }).alta).toEqual({ vehiculos: [{ marcaModelo: 'M'.repeat(80), placas: 'PPP-12-345' }], tags: [{ numero: '10000888', vehiculoIndice: 0 }] })
 })
 
 test('Confirmar con una reposición y un TAG nuevo pendientes lleva el foco en orden visual', async ({ page }) => {

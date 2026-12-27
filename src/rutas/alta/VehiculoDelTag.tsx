@@ -1,6 +1,7 @@
 import Box from '@mui/material/Box'
 import MenuItem from '@mui/material/MenuItem'
 import { Campo } from '../../componentes/Campo'
+import { CampoPlacas } from '../../componentes/CampoPlacas'
 import type { Ficha } from '../titular/datos'
 import { VEHICULO_NUEVO } from './datos'
 
@@ -22,9 +23,8 @@ export function SelectorVehiculo({ etiqueta, valor, vehiculos, onCambio }: {
   )
 }
 
-/** Topes de `VehiculoNuevoDto` en keyloop-api: con ellos el cajero nunca ve el error técnico de longitud. */
+/** Tope de `VehiculoNuevoDto` en keyloop-api: con él el cajero nunca ve el error técnico de longitud. */
 export const MAX_MARCA_MODELO = 80
-export const MAX_PLACAS = 20
 
 /**
  * Marca y modelo + Placas del vehículo nuevo. El error va en los dos campos; el texto y el foco, en Marca y modelo (`id`).
@@ -38,7 +38,7 @@ export function CamposVehiculoNuevo({ id, marcaModelo, placas, error, onCambio, 
     <Box sx={enRejillaDelPadre ? { display: 'contents' } : { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 3, alignItems: 'start' }}>
       <Campo etiqueta="Marca y modelo" id={id} value={marcaModelo} onChange={(e) => onCambio({ marcaModelo: e.target.value })} error={!!error} helperText={error}
         slotProps={{ htmlInput: { maxLength: MAX_MARCA_MODELO } }} />
-      <Campo etiqueta="Placas" value={placas} onChange={(e) => onCambio({ placas: e.target.value })} error={!!error} slotProps={{ htmlInput: { maxLength: MAX_PLACAS } }} />
+      <CampoPlacas valor={placas} onCambio={(v) => onCambio({ placas: v })} invalido={!!error} />
     </Box>
   )
 }
