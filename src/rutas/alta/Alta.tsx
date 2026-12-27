@@ -6,7 +6,6 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { api } from '../../api/cliente'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { CampoPlacas } from '../../componentes/CampoPlacas'
@@ -20,9 +19,10 @@ import { Tecla } from '../../componentes/Tecla'
 import { textoDeRelacion } from '../../lib/accesoPadres'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
-import { exigir, useSesion } from '../../sesion/sesion'
+import { useSesion } from '../../sesion/sesion'
 import { camposDeEscolar, NIVELES, TENENCIAS, type CampoEscolar } from '../titular/campos'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
+import { ayudaDeNumero, leerDisponibilidad, REPETIDO, useDisponibilidad } from '../titular/disponibilidad'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
@@ -92,6 +92,8 @@ export function Alta() {
     setUnidad(u)
     if (u) setTimeout(() => document.getElementById('alta-siguiente')?.focus(), 0)
   }
+  // Se revisan al completar los 8 dígitos y al volver a la pestaña; fuera de su paso no hace falta.
+  const disponibilidad = useDisponibilidad(paso === 3 ? tags.map((t) => t.numero) : [])
   const agregarVehiculo = () => {
     setErrores({})
     setVehiculos([...vehiculos, VEHICULO_VACIO])
@@ -151,17 +153,16 @@ export function Alta() {
         const n = t.numero.trim()
         if (!n) { nuevos[`alta-tag-${i}`] = 'Escribe el número del TAG o quita este renglón.'; continue }
         if (!NUMERO_DE_TAG.test(n)) nuevos[`alta-tag-${i}`] = `Faltan dígitos: un TAG tiene 8 y escribiste ${n.length}.`
-        else if (vistos.has(n)) nuevos[`alta-tag-${i}`] = 'Este TAG está repetido en la lista.'
+        else if (vistos.has(n)) nuevos[`alta-tag-${i}`] = REPETIDO
         vistos.add(n)
       }
       if (Object.keys(nuevos).length === 0) {
-        // El TAG que ya existe se avisa aquí, con el nombre de su titular (AC-UX-11), y no hasta el cobro.
+        // El TAG que la caja no puede vender se avisa aquí (AC-UX-11 y spec 041), y no hasta el cobro.
         for (const [i, t] of tags.entries()) {
           const n = t.numero.trim()
           if (!n) continue
-          const r = await exigir(api.GET('/api/v1/busqueda', { params: { query: { q: n, incluirBajas: true } } })).catch(() => null)
-          const dueno = r?.resultados.find((x) => x.tipo === 'tag' && x.exacta)
-          if (dueno) nuevos[`alta-tag-${i}`] = `Este TAG ya es de ${dueno.titularNombre ?? 'otro titular'}.`
+          const x = await leerDisponibilidad(n).catch(() => null)
+          if (x && !x.disponible) nuevos[`alta-tag-${i}`] = x.mensaje ?? 'Este TAG no se puede vender.'
         }
       }
     }
@@ -308,7 +309,7 @@ export function Alta() {
                   <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr auto' }, gap: 3, alignItems: 'start' }}>
                     <Campo etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`alta-tag-${i}`} inputMode="numeric" value={t.numero}
                       onChange={(e) => setTags(tags.map((x, k) => (k === i ? { ...x, numero: e.target.value.replace(/\D/g, '').slice(0, 8) } : x)))}
-                      error={!!errores[`alta-tag-${i}`]} helperText={errores[`alta-tag-${i}`]} />
+                      {...ayudaDeNumero(disponibilidad.get(t.numero), errores[`alta-tag-${i}`])} />
                     <Campo etiqueta="Vehículo (opcional)" select value={t.vehiculo} slotProps={{ select: { displayEmpty: true } }} onChange={(e) => setTags(tags.map((x, k) => (k === i ? { ...x, vehiculo: e.target.value } : x)))}>
                       <MenuItem value="">Sin vehículo</MenuItem>
                       {vehiculos.map((v, k) => <MenuItem key={k} value={String(k)}>{[v.marcaModelo, v.placas].filter(Boolean).join(' · ')}</MenuItem>)}
@@ -360,6 +361,7 @@ export function AgregarTag() {
   const [tags, setTags] = useState<TagConVehiculo[]>([TAG_VACIO])
   const [errores, setErrores] = useState<Errores>({})
   useEffect(() => enfocarPrimero(errores), [errores])
+  const disponibilidad = useDisponibilidad(tags.map((t) => t.numero))
   if (ficha.isPending) return <Cargando />
   if (ficha.isError) return <ErrorConReintento error={ficha.error} onReintentar={() => void ficha.refetch()} />
   const vehiculosDelTitular = ficha.data.vehiculos
@@ -373,9 +375,8 @@ export function AgregarTag() {
     for (const t of llenos) {
       if (!NUMERO_DE_TAG.test(t.numero)) nuevos[`agregar-tag-${t.i}`] = `Faltan dígitos: un TAG tiene 8 y escribiste ${t.numero.length}.`
       else {
-        const r = await exigir(api.GET('/api/v1/busqueda', { params: { query: { q: t.numero, incluirBajas: true } } })).catch(() => null)
-        const dueno = r?.resultados.find((x) => x.tipo === 'tag' && x.exacta)
-        if (dueno) nuevos[`agregar-tag-${t.i}`] = `Este TAG ya es de ${dueno.titularNombre ?? 'otro titular'}.`
+        const x = await leerDisponibilidad(t.numero).catch(() => null)
+        if (x && !x.disponible) nuevos[`agregar-tag-${t.i}`] = x.mensaje ?? 'Este TAG no se puede vender.'
       }
       if (faltaVehiculoNuevo(t)) nuevos[`agregar-veh-${t.i}`] = MSG_VEHICULO_NUEVO
     }
@@ -402,7 +403,7 @@ export function AgregarTag() {
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 3, alignItems: 'start' }}>
                 <Campo etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`agregar-tag-${i}`} autoFocus={i === 0} inputMode="numeric" value={t.numero}
                   onChange={(e) => cambiar(i, { numero: e.target.value.replace(/\D/g, '').slice(0, 8) })}
-                  error={!!errores[`agregar-tag-${i}`]} helperText={errores[`agregar-tag-${i}`]} />
+                  {...ayudaDeNumero(disponibilidad.get(t.numero), errores[`agregar-tag-${i}`])} />
                 <SelectorVehiculo etiqueta={`Vehículo del TAG ${i + 1} (opcional)`} valor={t.vehiculo} vehiculos={vehiculosDelTitular} onCambio={(vehiculo) => cambiar(i, { vehiculo })} />
               </Box>
               {t.vehiculo === VEHICULO_NUEVO && (

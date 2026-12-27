@@ -43,7 +43,8 @@ import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type TagConVehiculo } from '../alta/datos'
 import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
-import { useDuenosDeTags, useFicha, useTicket, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
+import { CLAVE_DISPONIBILIDAD, SeVende, useDisponibilidad } from './disponibilidad'
+import { useFicha, useTicket, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
 import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type DescuentoAplicado, type TagElegible } from './descuento'
 import { DialogoDescuento } from './DialogoDescuento'
 import { NotaReanudar } from './NotaReanudar'
@@ -58,6 +59,7 @@ import { casaDePropuesta, casaDeUnidad } from './casaDelCobro'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const AYUDA_NUMERO = 'Escribe el número del TAG nuevo para confirmar'
+const AYUDA_OTRO_NUMERO = 'Usa otro TAG para confirmar'
 // Spec 034 (R1): el método no viene elegido. Lo dice junto a los botones del método y junto a Confirmar.
 const FALTA_METODO = 'Falta elegir el método de pago.'
 const AYUDA_METODO = 'Elige el método de pago para confirmar'
@@ -235,7 +237,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
             {alFinal(total, cuenta).cifra}
           </Typography>
         </Box>
-        {ayudaNumero && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{AYUDA_NUMERO}</Typography>}
+        {ayudaNumero && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{ayudaNumero}</Typography>}
         {ayuda ? !compacto && <Typography variant="body2" sx={{ mt: 1, mb: 3, fontWeight: 600 }}>{ayuda}</Typography>
           : <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 3 }}>{metodo && `${METODO[metodo] ?? metodo} · sin factura`}</Typography>}
         {errorConfirmar && !compacto && (
@@ -433,16 +435,15 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     ...nuevos.map((f) => ({ id: f.clave, numero: f.numero })),
     ...Object.entries(reponiendo).map(([id, numero]) => ({ id: `repone-${id}`, numero })),
   ]
-  // Los que canceló la anulación siguen siendo del titular y aquí sí se pueden usar: no se busca su dueño.
-  const duenos = useDuenosDeTags(entradas.map((e) => e.numero).filter((n) => !reusable(n)))
-  type EstadoDeNumero = 'vacio' | 'parcial' | 'repetido' | 'buscando' | 'ocupado' | 'ok'
+  // Spec 041: manda el inventario. En el cobro que sustituye a un anulado, la API deja usar los TAGs que esa anulación canceló.
+  const disponibilidad = useDisponibilidad(entradas.map((e) => e.numero), sustitucion?.ticketId)
+  type EstadoDeNumero = 'vacio' | 'parcial' | 'repetido' | 'buscando' | 'noDisponible' | 'ok'
   const estadoDe = (e: { id: string; numero: string }): EstadoDeNumero => {
     if (e.numero === '') return 'vacio'
     if (!NUMERO_DE_TAG.test(e.numero)) return 'parcial'
     if (entradas.some((o) => o.id !== e.id && o.numero === e.numero)) return 'repetido'
-    if (reusable(e.numero)) return 'ok'
-    const d = duenos.get(e.numero)
-    return d === undefined ? 'buscando' : d ? 'ocupado' : 'ok'
+    const d = disponibilidad.get(e.numero)
+    return d === undefined ? 'buscando' : d && !d.disponible ? 'noDisponible' : 'ok'
   }
   // Los mensajes de vacío y parcial esperan a que se intente confirmar (si salieran al salir del campo, moverían los botones bajo el cursor);
   // los demás salen al completar los 8 dígitos.
@@ -451,18 +452,22 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       case 'vacio': return intento ? 'Escriba el número del TAG nuevo: 8 dígitos.' : null
       case 'parcial': return intento ? 'Faltan dígitos: un TAG tiene 8.' : null
       case 'repetido': return 'Este número ya está en este ticket.'
-      case 'ocupado': return `Este TAG ya es de ${duenos.get(e.numero)!.nombre}.`
+      case 'noDisponible': return disponibilidad.get(e.numero)!.mensaje
       default: return null
     }
   }
   const incompleto = entradas.some((e) => estadoDe(e) !== 'ok')
+  // Ya está escrito, pero ese no se vende.
+  const ayudaNumero = !incompleto ? null : entradas.some((e) => estadoDe(e) === 'noDisponible') ? AYUDA_OTRO_NUMERO : AYUDA_NUMERO
   // El número de un TAG que se repone: de su tarjeta o, en una casa, de la lista de TAGs cubiertos.
   const numeroDeTag = (id: string) => filas.find((f) => f.tagId === id)?.numero ?? casa?.tagsCubiertos.find((t) => t.tagId === id)?.numero ?? ''
   const campoDeNumero = (entrada: { id: string; numero: string }, etiqueta: string, onNumero: (n: string) => void) => {
     const errorNumero = textoDeNumero(entrada)
+    // Si no se pudo revisar no se dice que esté libre.
+    const seVende = estadoDe(entrada) === 'ok' && (reusable(entrada.numero) ? <SePuedeUsar folio={sustitucion!.folio} /> : disponibilidad.get(entrada.numero) && <SeVende />)
     return (
       <Campo etiqueta={etiqueta} id={`numero-${entrada.id}`} autoFocus={!reusable(entrada.numero)}
-        value={entrada.numero} slotProps={{ htmlInput: { inputMode: 'numeric' } }} error={!!errorNumero} helperText={errorNumero ?? (reusable(entrada.numero) ? <SePuedeUsar folio={sustitucion!.folio} /> : undefined)}
+        value={entrada.numero} slotProps={{ htmlInput: { inputMode: 'numeric' } }} error={!!errorNumero} helperText={errorNumero ?? (seVende || undefined)}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) intentarConfirmar() } }}
         onChange={(e) => onNumero(e.target.value.replace(/\D/g, '').slice(0, 8))} />
     )
@@ -570,6 +575,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     onError: (e, envio) => {
       onDudoso(envio, e instanceof ErrorDeApi && esDudoso(e))
       if (yaNoCoincide(e) && !aReanudar) onPagadoCambio(e)
+      // Otra caja se llevó el número, o lo bloquearon: el campo lo dice.
+      if (e instanceof ErrorDeApi && (e.error.codigo === 'TAG_NO_DISPONIBLE' || e.error.codigo === 'TAG_DUPLICADO')) void clientes.invalidateQueries({ queryKey: [CLAVE_DISPONIBILIDAD] })
       // El total cambió mientras se armaba (precio nuevo): se vuelve a calcular y el cajero lo ve antes de confirmar.
       if (e instanceof ErrorDeApi && e.error.codigo === 'TOTAL_CAMBIO') void clientes.invalidateQueries({ queryKey: ['vista-previa', JSON.stringify(pedido)] })
       // Spec 008: la modalidad o la cobertura de la casa cambió desde que se armó el ticket; se vuelven a leer la configuración y la
@@ -1059,7 +1066,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       <Talon
         vista={vistaRenglones}
         sinTotal={!vista}
-        ayudaNumero={incompleto}
+        ayudaNumero={ayudaNumero}
         cargando={calculando && !reintento}
         error={textoDeVista}
         metodo={pideMetodo ? metodo : null}
@@ -1104,7 +1111,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
           </Typography>
         )}
         {actualizar && <Box sx={{ mb: 2, mt: -2 }}><BotonActualizar onActualizar={actualizar} actualizando={actualizando} /></Box>}
-        {incompleto && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{AYUDA_NUMERO}</Typography>}
+        {ayudaNumero && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{ayudaNumero}</Typography>}
         {ayudaMetodo && <Typography variant="body2" sx={{ mb: 1, fontWeight: 600 }}>{ayudaMetodo}</Typography>}
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
           <Box sx={{ minWidth: 0 }}>
