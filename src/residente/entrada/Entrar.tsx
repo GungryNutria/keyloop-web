@@ -152,7 +152,7 @@ export function EntrarResidente() {
             autoComplete="tel-national"
             autoFocus
             value={celular}
-            onChange={(e) => alEscribir(e.target.value)}
+            onChange={(e) => alEscribir(e.target)}
             error={Boolean(error) || noCabe || paso.noRegistrado}
             helperText={noCabe ? 'Lo pegado no es un celular de 10 dígitos.' : error ?? '10 dígitos'}
             slotProps={{ input: { startAdornment: <InputAdornment position="start" sx={{ fontFamily: fuentes.mono, color: 'text.secondary' }}>+52</InputAdornment> } }}

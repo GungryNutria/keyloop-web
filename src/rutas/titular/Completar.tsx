@@ -113,7 +113,7 @@ export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Si
           autoFocus
           select={!!def.opciones}
           value={crudo}
-          onChange={(e) => alEscribir(e.target.value)}
+          onChange={(e) => alEscribir(e.target)}
           error={!!mensaje}
           helperText={mensaje ?? limpia?.ayuda}
           inputMode={campo === 'celular' ? 'numeric' : undefined}

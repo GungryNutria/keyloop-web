@@ -33,6 +33,17 @@ describe('capturarTelefono (spec 040, A5)', () => {
     expect(teclear(capturarTelefono, '+52')).toBe('')
     expect(teclear(capturarTelefono, '+52 8110000001')).toBe('8110000001')
   })
+
+  it.each([['52 81 1234 5678'], ['528112345678'], ['521 81 1234 5678'], ['5218112345678'], ['+52 1 81 1234 5678'], ['+5218112345678'], ['+52 81 1234 5678']])(
+    'tecleado con lada, dígito por dígito: %j llega a los 10 correctos', (texto) => { expect(teclear(capturarTelefono, texto)).toBe('8112345678') })
+
+  it('la tecla 11 quita la lada y sigue; sin lada delante, se ignora', () => {
+    expect(capturarTelefono('5281123456', '52811234567')).toEqual({ valor: '811234567', noCabe: false })
+    expect(capturarTelefono('5218112345', '52181123456')).toEqual({ valor: '81123456', noCabe: false })
+    expect(capturarTelefono('2811234567', '52811234567')).toEqual({ valor: '2811234567', noCabe: false })
+    // Pegado, no tecleado: no se adivina.
+    expect(capturarTelefono('', '52811234567')).toEqual({ valor: '', noCabe: true })
+  })
 })
 
 describe('capturarPlacas (spec 040, A1)', () => {
