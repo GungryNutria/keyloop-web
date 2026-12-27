@@ -61,7 +61,7 @@ test.describe('Spec 037: reporte de cierre completo', () => {
     await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([
       'Resultados: ingresos, gastos y neto', 'Forma de pago', 'Efectivo en caja · al cierre, 20:05', 'Productividad del día', 'Productividad hora por hora',
       'Recaudación por día y forma de pago · dic 2026', 'Recaudación diaria MTD · dic 2026', 'Gasto diario del mes · dic 2026', 'Gastos YTD por mes · 2026',
-      'Ingresos del día (14)', 'Gastos del día', 'Reembolsos del día (2)', 'Ajustes y cancelaciones del mes · dic 2026',
+      'Ingresos del día (14)', 'Gastos del día', 'Devoluciones del día (2)', 'Ajustes y cancelaciones del mes · dic 2026',
     ])
 
     // Los pagos en línea de las 08 y las 18 no fijan el rango: 12 tickets en caja ÷ 9 horas (de 09 a 17) = 1.3.
@@ -202,7 +202,7 @@ test.describe('Spec 037: reporte de cierre completo', () => {
     // La gráfica sale de datos que esa API ya manda, y la productividad dice cómo la calculaba.
     await expect(seccion(page, 'grafica').getByRole('img')).toBeVisible()
     await expect(page.getByRole('columnheader', { name: 'Tickets por hora con actividad' })).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Reembolsos del día (2)' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Devoluciones del día (2)' })).toBeVisible()
     expect(errores).toEqual([])
   })
 

@@ -285,7 +285,8 @@ for (const ancho of ANCHOS) {
       await expect(formulario.getByRole('listitem')).toHaveText(['10000001 vuelve a quedar suspendido desde oct 2026'])
       await formulario.getByRole('textbox', { name: 'Motivo (obligatorio)' }).fill('Se cobró por error')
       await revisar(page, '12-anular-administrador')
-      await formulario.getByRole('button', { name: 'Anular ticket' }).click()
+      await formulario.getByRole('radio', { name: 'No' }).check()
+      await formulario.getByRole('button', { name: 'Anular sin devolver' }).click()
       await expect(page.getByText('Ticket 101 anulado. El TAG 10000001 quedó suspendido.')).toBeVisible()
       await expect(page.getByRole('note', { name: 'ANULADO' })).toBeFocused()
       await expect(page.getByText('Reactivado')).toHaveCount(0)
@@ -510,7 +511,8 @@ test.describe('reglas', () => {
     const formulario = page.getByRole('region', { name: 'Anular el ticket 101' })
     await expect(formulario.getByRole('listitem')).toHaveText(['La casa UNO-A-101 vuelve a quedar suspendida desde oct 2026 y sus TAGs con ella.'])
     await formulario.getByRole('textbox', { name: 'Motivo (obligatorio)' }).fill('Se cobró por error')
-    await formulario.getByRole('button', { name: 'Anular ticket' }).click()
+    await formulario.getByRole('radio', { name: 'No' }).check()
+    await formulario.getByRole('button', { name: 'Anular sin devolver' }).click()
     await expect(page.getByText('Ticket 101 anulado. La casa UNO-A-101 quedó suspendida.')).toBeVisible()
     for (const rol of ['administrador', 'supervisor', 'cajero'] as const) {
       api.persona = { ...api.persona!, rol }
@@ -529,7 +531,8 @@ test.describe('reglas', () => {
     const formulario = page.getByRole('region', { name: 'Anular el ticket 101' })
     await formulario.getByRole('textbox', { name: 'Motivo (obligatorio)' }).fill('Se cobró por error')
     api.pierdeRespuesta = /POST .*solicitar-anulacion/
-    await formulario.getByRole('button', { name: 'Anular ticket' }).click()
+    await formulario.getByRole('radio', { name: 'No' }).check()
+    await formulario.getByRole('button', { name: 'Anular sin devolver' }).click()
     await expect(page.getByText('Ticket 101 anulado.', { exact: true })).toBeVisible()
     await expect(page.getByText('quedó suspendido')).toHaveCount(0)
   })

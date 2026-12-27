@@ -126,7 +126,8 @@ test('anular el ticket lo deja suspendido otra vez (T3)', async ({ page }) => {
   const formulario = page.getByRole('region', { name: /^Anular el ticket/ })
   await expect(formulario.getByRole('listitem')).toHaveText([`${tag} vuelve a quedar suspendido desde dic 2026`])
   await formulario.getByRole('textbox', { name: 'Motivo (obligatorio)' }).fill('Prueba de la 036')
-  await formulario.getByRole('button', { name: 'Anular ticket' }).click()
+  await formulario.getByRole('radio', { name: 'No' }).check()
+  await formulario.getByRole('button', { name: 'Anular sin devolver' }).click()
   await expect(page.getByText(`El TAG ${tag} quedó suspendido.`)).toBeVisible()
   await expect(page.getByText('Reactivado')).toHaveCount(0)
   const ficha = await pedir(page, 'GET', `/titulares/${titularId}`)
@@ -188,7 +189,7 @@ test('adeudo anterior a la suspensión: se cobra junto con el mes en curso y el 
   }, { ...borrador, totalEsperadoCentavos: totalCentavos })
   expect(pago.estado, JSON.stringify(pago.cuerpo)).toBe(201)
   const { tag, titularId } = await suspender(page, nombre)
-  const anulado = await pedir(page, 'POST', `/tickets/${pago.cuerpo.id}/solicitar-anulacion`, { motivo: 'Prueba de la 036' })
+  const anulado = await pedir(page, 'POST', `/tickets/${pago.cuerpo.id}/solicitar-anulacion`, { motivo: 'Prueba de la 036', devolucion: { montoCentavos: 0 } })
   expect(anulado.estado, JSON.stringify(anulado.cuerpo)).toBe(201)
 
   await cambiarA(page, 'caja.norte')
@@ -221,6 +222,7 @@ for (const despues of ['se canceló', 'se volvió a suspender'] as const) {
     // No «vuelve a quedar suspendido»: cancelado sigue cancelado, y la suspensión nueva no se pisa.
     await expect(formulario.getByRole('list', { name: 'Si se autoriza:' }).getByRole('listitem')).toHaveText([`${tag} regresa a pagado hasta nov 2026`])
     await formulario.getByRole('textbox', { name: 'Motivo (obligatorio)' }).fill('Prueba de la 036')
+    await formulario.getByRole('radio', { name: 'No' }).check()
     await formulario.getByRole('button', { name: 'Solicitar anulación' }).click()
     await expect(page.getByRole('note').filter({ hasText: 'Anulación pendiente' })).toContainText(`Si se autoriza: ${tag} regresa a pagado hasta nov 2026.`)
   })
