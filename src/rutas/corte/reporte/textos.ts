@@ -55,7 +55,7 @@ export function textoDiferencia(centavos: number): string {
 export const nombrePdf = (fecha: string) => `reporte-cierre-${fecha}.pdf`
 
 /**
- * Spec 019 (mockup 25): monto de la fila "− Reembolsos", que la API manda en negativo. Con el signo menos tipográfico (U+2212) del
+ * Spec 019 (mockup 25): monto de la fila "− Devoluciones", que la API manda en negativo. Con el signo menos tipográfico (U+2212) del
  * diseño, no el guion de `Intl`; el cero va sin signo.
  */
 export const montoNegativo = (centavos: number): string => (centavos === 0 ? formatoMoneda(0) : `−${formatoMoneda(Math.abs(centavos))}`)
@@ -65,13 +65,13 @@ export const montoNegativo = (centavos: number): string => (centavos === 0 ? for
  * devoluciones de lo pagado en línea, dice que «En línea» cuenta el día en que se hizo y no sale de la caja.
  */
 export const notaDeResultados = (conReembolsos: boolean, conEnLinea = false, conDevoluciones = false): string => (conDevoluciones
-  ? `Neto = ingresos − gastos; el Total descuenta además los reembolsos (efectivo, transferencia y en línea). Todos los gastos son en efectivo. ${NOTA_DEVOLUCIONES}`
+  ? `Neto = ingresos − gastos; el Total descuenta además las devoluciones (efectivo, transferencia y en línea). Todos los gastos son en efectivo. ${NOTA_DEVOLUCIONES}`
   : conReembolsos
-    ? 'Neto = ingresos − gastos; el Total descuenta además los reembolsos (efectivo y transferencia), en el periodo en que se aprobaron. Todos los gastos son en efectivo.'
+    ? 'Neto = ingresos − gastos; el Total descuenta además las devoluciones (efectivo y transferencia), en el periodo en que se aprobaron. Todos los gastos son en efectivo.'
     : 'Neto = ingresos − gastos. Todos los gastos son en efectivo.') + (conEnLinea ? ` ${NOTA_EN_LINEA}` : '')
 
-/** T-0 019 (frame 08): el renglón «En línea» de «− Reembolsos». */
-export const NOTA_DEVOLUCIONES = '«En línea» en reembolsos son las devoluciones de lo pagado en línea (por SPEI, con una transferencia de la oficina; con tarjeta, por Openpay): cuentan el día en que se hicieron, no el día en que se aprobó la suspensión, y no salen de la caja.'
+/** T-0 019 (frame 08): el renglón «En línea» de «− Devoluciones». */
+export const NOTA_DEVOLUCIONES = '«En línea» en devoluciones son las devoluciones de lo pagado en línea (por SPEI, con una transferencia de la oficina; con tarjeta, por Openpay): cuentan el día en que se hicieron, no el día en que se aprobó la suspensión, y no salen de la caja.'
 
 /** Spec 020 F2 (frame 11): «En línea» es el pago desde el portal (spec 025: por SPEI; antes, con tarjeta); no pasa por la caja. */
 export const NOTA_EN_LINEA = '«En línea» (pago desde el portal del residente) sale solo si hubo pagos en línea en el año y no entra al efectivo esperado en caja.'
@@ -119,6 +119,11 @@ export function mesesDelTicket(t: Pick<TicketDelDia, 'periodos' | 'conceptos'>):
   const partes = [t.periodos.map(textoDePeriodo).join(', '), ...t.conceptos.map((c) => CONCEPTO[c])]
   return partes.filter(Boolean).join(' · ') || '—'
 }
+
+/** Spec 043: «de $600.00; $500.00 venían del ticket 120», o `null` si entró todo el ticket. */
+export const notaDelSaldo = (t: Pick<TicketDelDia, 'saldoAplicadoCentavos' | 'ticketCentavos' | 'sustituyeFolio'>): string | null =>
+  t.saldoAplicadoCentavos > 0 ? `de ${formatoMoneda(t.ticketCentavos)}; ${formatoMoneda(t.saldoAplicadoCentavos)} venían del ticket ${t.sustituyeFolio}` : null
+export const NOTA_INGRESOS = 'Cada ticket cuenta lo que entró ese día. Lo que venía de un ticket anulado no se suma otra vez.'
 
 /** Spec 025: el cargo por servicio no es ingreso de la privada; explica por qué el total del día no lo trae. */
 export const notaDeCargo = (centavos: number): string =>
