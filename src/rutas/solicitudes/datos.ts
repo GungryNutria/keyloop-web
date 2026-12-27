@@ -96,7 +96,7 @@ export function useTicketsDe(solicitudes: Solicitud[]) {
       queryFn: () => exigir(api.GET('/api/v1/tickets/{id}', { params: { path: { id } } })),
     })),
   })
-  return new Map(ids.map((id, i) => [id, consultas[i]?.data] as const))
+  return new Map(ids.map((id, i) => [id, consultas[i]!] as const))
 }
 
 const RANGOS: [number, string][] = [[86_400, 'd'], [3_600, 'h'], [60, 'min']]

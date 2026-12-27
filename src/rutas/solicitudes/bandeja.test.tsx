@@ -17,7 +17,7 @@ import { Solicitudes } from './Solicitudes'
 configure({ asyncUtilTimeout: 4_000 })
 
 type Respuesta = { estado?: number; cuerpo: unknown }
-const api = vi.hoisted(() => ({ pendientes: [] as unknown[], aprobar: (() => ({ cuerpo: {} })) as () => { estado?: number; cuerpo: unknown }, aprobadas: [] as string[], lecturas: 0 }))
+const api = vi.hoisted(() => ({ pendientes: [] as unknown[], aprobar: (() => ({ cuerpo: {} })) as () => { estado?: number; cuerpo: unknown }, aprobadas: [] as string[], lecturas: 0, ticket: ((id) => ({ cuerpo: { id } })) as (id: string) => { estado?: number; cuerpo: unknown } }))
 
 vi.mock('../../api/cliente', async (original) => {
   const m = await original<typeof import('../../api/cliente')>()
@@ -26,6 +26,7 @@ vi.mock('../../api/cliente', async (original) => {
     const id = /\/solicitudes\/([^/]+)\/(?:aprobar|rechazar)$/.exec(pathname)?.[1]
     let r: Respuesta = { estado: 404, cuerpo: { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' } }
     if (id) { api.aprobadas.push(id); r = api.aprobar() }
+    else if (/\/tickets\/t\d+$/.test(pathname)) r = api.ticket(pathname.split('/').at(-1)!)
     else if (pathname.endsWith('/solicitudes')) { api.lecturas++; r = { cuerpo: { items: api.pendientes, pendientes: api.pendientes.length } } }
     return Promise.resolve(new Response(JSON.stringify(r.cuerpo), { status: r.estado ?? 200, headers: { 'Content-Type': 'application/json' } }))
   }
@@ -36,7 +37,7 @@ const base = {
   estado: 'pendiente', ticketId: null, ticketFolio: 100, ticketEstado: null, tagId: null, tagNumero: null, montoCentavos: null, descuento: null, gasto: null, cierreAjuste: null, reembolso: null, devolucionesEnLinea: [],
   motivo: 'Prueba', solicitadaPor: { id: 'u1', nombre: 'Ana Prueba' }, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-12-23T16:00:00.000Z', regresos: [], autorizable: true, autoaprobada: false, suspension: null,
 }
-const anulacion = (id: string, folio: number) => ({ ...base, id, tipo: 'anulacion', ticketFolio: folio, ticketTotalCentavos: 54000, devolucionPedida: { montoCentavos: 4000, metodo: 'efectivo' } })
+const anulacion = (id: string, folio: number) => ({ ...base, id, tipo: 'anulacion', ticketId: `t${folio}`, ticketFolio: folio, ticketTotalCentavos: 54000, devolucionPedida: { montoCentavos: 4000, metodo: 'efectivo' } })
 const suspension = (centavos: number) => ({
   ...base, id: 'x1', tipo: 'suspension',
   suspension: {
@@ -55,7 +56,10 @@ async function abrir() {
       <ThemeProvider theme={tema}><AvisosProvider><MemoryRouter><Solicitudes sesion={sesion} /></MemoryRouter></AvisosProvider></ThemeProvider>
     </QueryClientProvider>,
   )
-  return screen.findByRole('listbox', { name: 'Solicitudes pendientes' })
+  const lista = await screen.findByRole('listbox', { name: 'Solicitudes pendientes' })
+  // Una anulación no se aprueba sin ver el ticket: se espera a que abra.
+  await waitFor(() => expect(screen.queryByText(/^Abriendo el ticket/)).toBeNull())
+  return lista
 }
 // El doble: la pulsación que no contó pudo fijarse un poco adelante de la hora real (`pulsar`) y la espera corre desde ella.
 const pasar = () => act(() => new Promise((ok) => setTimeout(ok, 2 * MISMO_IMPULSO_MS)))
@@ -78,8 +82,29 @@ beforeEach(() => {
   api.aprobar = () => ({ cuerpo: {} })
   api.aprobadas = []
   api.lecturas = 0
+  api.ticket = (id) => ({ cuerpo: { id, folio: Number(id.slice(1)), estado: 'vigente', metodo: 'efectivo', totalCentavos: 54000, fecha: '2026-12-23T16:00:00.000Z', titular: { id: 'maria', nombre: 'María Ejemplo' }, tags: [] } })
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+describe('Por autorizar: una anulación sin su ticket', () => {
+  it('lo dice, no deja aprobar ni con Enter, y al reintentar aparece el desglose', async () => {
+    const bien = api.ticket
+    api.ticket = () => ({ estado: 500, cuerpo: { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' } })
+    const lista = await abrir()
+    expect((await screen.findByRole('alert')).textContent).toBe('No se pudo abrir el ticket 101.Sin ver qué se cobró no se puede aprobar.Reintentar')
+    expect((aprobar() as HTMLButtonElement).disabled).toBe(true)
+    await pasar()
+    fireEvent.keyDown(lista, { key: 'Enter' })
+    expect(api.aprobadas).toEqual([])
+    api.ticket = bien
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('textbox', { name: 'Cuánto se devuelve' })).toBeTruthy()
+    expect(screen.getByText('Cobrado en efectivo').parentElement!.textContent).toBe('Cobrado en efectivo$540.00')
+    expect(screen.queryByText(/No se pudo abrir/)).toBeNull()
+    fireEvent.click(aprobar())
+    await waitFor(() => expect(api.aprobadas).toEqual(['s1']))
+  })
+})
 
 describe('Por autorizar: una pulsación, una solicitud', () => {
   it('al abrir, el mismo Enter que trajo a la pantalla no aprueba; después sí, si no viene oprimido', async () => {
@@ -111,7 +136,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'Rechazar siempre pide motivo' }), { target: { value: 'No procede' } })
       fireEvent.click(screen.getByRole('button', { name: 'Confirmar rechazo' }))
     }
-    expect((await screen.findByRole('alert')).textContent).toBe('Anulación del ticket 101: La solicitud ya se resolvió.')
+    expect((await screen.findByRole('alert')).textContent).toBe('Anulación del ticket 101 · $540.00: La solicitud ya se resolvió.')
     expect(screen.getAllByRole('option').map((o) => o.id)).toEqual(['sol-s2'])
     expect(document.activeElement).toBe(bandeja())
     await waitFor(() => expect(api.lecturas).toBeGreaterThan(relecturas))
