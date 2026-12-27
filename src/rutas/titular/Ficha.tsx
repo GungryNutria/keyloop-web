@@ -55,6 +55,7 @@ import { textoReactivar } from './reactivar'
 import { DialogoRestablecerPortal, PortalDelTitular } from './PortalDelTitular'
 import { RelacionEscolar } from './RelacionEscolar'
 import { BotonDadosDeBaja, CuerpoDadosDeBaja, TagsDadosDeBaja } from './TagsDadosDeBaja'
+import { cobraComo } from './cambioDeTipo'
 import { AccionesDelTagEnTabla, AccionesDelTagEnTarjeta, idPendiente, type Manejadores } from './AccionesDelTag'
 import { AccionEstadoCasa } from './AccionEstadoCasa'
 import { DialogoReanudar, DialogoSolicitarSuspension, enfocarSolicitar } from './DialogosSuspension'
@@ -128,6 +129,8 @@ function TextoReactivar({ tag, casa, periodoEnCurso, sinAcceso }: { tag: TagVist
 }
 
 // Captura 11 (T-18, con la tira de meses de T-19). El cajero no ve Editar, Cancelar ni Reactivar (T-25, spec 017 UX-W3-2).
+const LO_ENTREGA_OTRO = 'Un TAG nuevo lo entrega un supervisor o un administrador.'
+
 export function FichaTitular() {
   const { id = '' } = useParams()
   const navegar = useNavigate()
@@ -182,7 +185,10 @@ export function FichaTitular() {
   // La tabla de TAGs (6 columnas) no cabe por debajo de 1280 px: hasta ahí, tarjetas (UX-D7).
   const tagsEnTarjetas = !useAnchoMinimo(1280)
   const sinTagGuardado = !!(useLocation().state as { sinTag?: boolean } | null)?.sinTag
-  const puedeCobrar = !!ficha.data && ficha.data.estado === 'activo' && ficha.data.tags.some((t) => t.estadoAdmin === 'activo' && !t.sinCobro)
+  // Spec 042: a quien no paga mensualidad se le entregan TAGs y se le venden porta tag. Un especial nuevo solo lo entrega quien supervisa.
+  const entrega = !!ficha.data && cobraComo(ficha.data.tipo, tarifa.data?.mensualPersonalEspecial ?? null) === false
+  const puedeCobrar = !!ficha.data && ficha.data.estado === 'activo' && (entrega || ficha.data.tags.some((t) => t.estadoAdmin === 'activo' && !t.sinCobro))
+  const agregaOtro = entrega && ficha.data?.tipo === 'personal_especial' && rol === 'cajero'
   // Sin esperar a que cargue la ficha: la pantalla de cobro trae su propia propuesta y avisa si no hay nada que cobrar.
   // La ficha se pinta cuando llegan ella y la configuración (el periodo en curso de la tira); antes no hay botón que enfocar.
   const cargada = !!ficha.data && !!config.data
@@ -255,7 +261,7 @@ export function FichaTitular() {
   }
   const accionesDe = (t: TagVista, enTarjeta: boolean) => {
     if (!activo) return null
-    const props = { t, supervisa, directo: esAdmin, pendiente: pendientes.tags.has(t.id), cobrable, periodoEnCurso: hoy, m: manejadores }
+    const props = { t, supervisa, directo: esAdmin, pendiente: pendientes.tags.has(t.id), cobrable, entrega, periodoEnCurso: hoy, m: manejadores }
     return enTarjeta ? <AccionesDelTagEnTarjeta {...props} /> : <AccionesDelTagEnTabla {...props} />
   }
   const estadoDe = (t: TagVista, enTabla: boolean) => (
@@ -358,17 +364,17 @@ export function FichaTitular() {
 
       {/* Spec 019 (UX-3): los TAGs van arriba; con la tabla, "Dados de baja" se pliega en su cabecera y abre dentro de la sección. */}
       <Seccion id="sec-tags" enfocable titulo={`TAGs (${tagsVigentes.length})`} superficie={!tagsEnTarjetas || sinTags}
-        subtitulo={sinTags ? undefined : subtituloDeTags}
+        subtitulo={sinTags ? undefined : agregaOtro ? `${subtituloDeTags}. ${LO_ENTREGA_OTRO}` : subtituloDeTags}
         accion={(!sinTags && activo) || (!tagsEnTarjetas && tagsDeBaja.length > 0) ? (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             {!tagsEnTarjetas && tagsDeBaja.length > 0 && <BotonDadosDeBaja n={tagsDeBaja.length} abierta={bajasAbiertas} onAlternar={() => setBajasAbiertas((x) => !x)} />}
-            {!sinTags && activo && <Button variant="text" size={bajoMd ? 'medium' : 'small'} onClick={() => navegar(`/titular/${id}/agregar-tag`)} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar TAG</Button>}
+            {!sinTags && activo && !agregaOtro && <Button variant="text" size={bajoMd ? 'medium' : 'small'} onClick={() => navegar(`/titular/${id}/agregar-tag`)} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar TAG</Button>}
           </Box>
         ) : undefined}>
         {sinTags ? (
           <Box sx={{ ...FILA, justifyContent: 'space-between', py: 2 }}>
-            <Typography sx={{ color: 'text.secondary' }}>Sin TAG: no se cobra hasta que tenga uno.</Typography>
-            {activo && <Button variant="contained" data-accion-principal onClick={() => navegar(`/titular/${id}/agregar-tag`)}>Agregar TAG</Button>}
+            <Typography sx={{ color: 'text.secondary' }}>{agregaOtro ? `Sin TAG. ${LO_ENTREGA_OTRO}` : entrega ? 'Sin TAG.' : 'Sin TAG: no se cobra hasta que tenga uno.'}</Typography>
+            {activo && !agregaOtro && <Button variant="contained" data-accion-principal onClick={() => navegar(`/titular/${id}/agregar-tag`)}>Agregar TAG</Button>}
           </Box>
         ) : (
           tagsEnTarjetas ? (
