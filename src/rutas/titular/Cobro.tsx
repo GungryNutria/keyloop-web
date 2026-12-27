@@ -156,7 +156,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
   /** Número del TAG nuevo que se cobra (el alta), cuando el renglón no lo trae. */
   numeroNuevoTag?: string
   /** Falta el número del TAG nuevo de una reposición: no hay total todavía. */
-  ayudaNumero?: boolean
+  ayudaNumero?: string | null
   /** Números de los TAGs que se reponen, en el orden de los renglones de reposición. */
   numerosReposicion?: string[]
   /** Lo que pasará con cada TAG que se repone, dicho antes de confirmar (FX-5 paso 2). */
