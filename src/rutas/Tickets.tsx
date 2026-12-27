@@ -28,6 +28,17 @@ type Fila = { metodo: string; cajeroNombre: string }
 // Spec 020 F2 (frame 09): quién cobró; un ticket en línea no tiene cajero y lleva la marca «En línea».
 const cobro = (t: Fila) => (cobradoEnLinea(t) ? <MarcaEnLinea /> : t.cajeroNombre)
 
+// Spec 043: la fila dice lo que entró ese día, como el corte y el reporte, para que las filas sumen el total. Si es distinto del importe del
+// ticket se dice por qué: usó el saldo de un anulado, o está anulado y no cuenta. En uno anulado que conserva su cobro, lo devuelto sale en
+// «Devoluciones», el día en que se entregó.
+type Dinero = { estado: string; totalCentavos: number; entroCentavos: number }
+function notaDeLoQueEntro(t: Dinero): string | null {
+  if (t.estado === 'anulado' && t.entroCentavos > 0) return t.entroCentavos === t.totalCentavos ? 'Se cobró y cuenta ese día' : `de ${formatoMoneda(t.totalCentavos)}; se cobró y cuenta ese día`
+  if (t.entroCentavos === t.totalCentavos) return null
+  return `${t.estado === 'anulado' ? 'era' : 'de'} ${formatoMoneda(t.totalCentavos)}`
+}
+const NOTA_LISTA = 'Cada ticket cuenta lo que entró ese día. Lo que venía de un ticket anulado no se suma otra vez. Las devoluciones no se restan aquí: salen aparte en el corte.'
+
 // Captura B10 (FX-28). Solo el administrador ve "Todas las privadas"; el resto, solo la activa.
 export function Tickets({ sesion }: { sesion: SesionVista }) {
   const esAdmin = sesion.usuario.rol === 'administrador'
@@ -50,13 +61,13 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
             <Typography key={t.privadaId} sx={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
               <Box component="span" sx={{ minWidth: 140 }}>{t.nombre}</Box>
               <span>{t.tickets} {t.tickets === 1 ? 'ticket' : 'tickets'}</span>
-              <span>Total {formatoMoneda(t.totalCentavos)}</span>
+              <span>Entró {formatoMoneda(t.totalCentavos)}</span>
             </Typography>
           ))}
           <Typography sx={{ display: 'flex', gap: 4, fontWeight: 700, mt: 1, flexWrap: 'wrap' }}>
             <Box component="span" sx={{ minWidth: 140 }}>Total general</Box>
             <span>{datos.cantidad} tickets</span>
-            <span>Total {formatoMoneda(datos.totalCentavos)}</span>
+            <span>Entró {formatoMoneda(datos.totalCentavos)}</span>
           </Typography>
         </Panel>
       </Box>
@@ -95,7 +106,7 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
           {movil && (
             <Box sx={{ mb: 3 }}>
               <Typography role="status" sx={{ fontWeight: 700, mb: 2 }}>
-                {consulta.data.cantidad} {consulta.data.cantidad === 1 ? 'ticket' : 'tickets'} · Total {formatoMoneda(consulta.data.totalCentavos)}
+                {consulta.data.cantidad} {consulta.data.cantidad === 1 ? 'ticket' : 'tickets'} · Entró {formatoMoneda(consulta.data.totalCentavos)}
               </Typography>
               {totalesPorPrivada(0)}
             </Box>
@@ -112,7 +123,8 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
                     ['Titular', t.titular],
                     ['Cobró', cobro(t)],
                     ['Método', etiquetaDeMetodo(t.metodo)],
-                    ['Total', formatoMoneda(t.totalCentavos), true],
+                    ['Entró', formatoMoneda(t.entroCentavos), true],
+                    ...(notaDeLoQueEntro(t) ? ([[t.estado === 'anulado' && t.entroCentavos > 0 ? 'Nota' : 'Importe', notaDeLoQueEntro(t)!]] as [string, string][]) : []),
                     ['Estado', ESTADO[t.estado] ?? t.estado],
                   ]}
                 />
@@ -132,7 +144,7 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
                       <TableCell>Titular</TableCell>
                       <TableCell>Cobró</TableCell>
                       <TableCell>Método</TableCell>
-                      <TableCell align="right">Total</TableCell>
+                      <TableCell align="right">Entró</TableCell>
                       <TableCell>Estado</TableCell>
                     </TableRow>
                   </TableHead>
@@ -145,7 +157,7 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
                         <TableCell>{t.titular}</TableCell>
                         <TableCell>{cobro(t)}</TableCell>
                         <TableCell>{etiquetaDeMetodo(t.metodo)}</TableCell>
-                        <TableCell align="right" sx={{ fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' }}>{formatoMoneda(t.totalCentavos)}</TableCell>
+                        <TableCell align="right" sx={{ fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' }}>{formatoMoneda(t.entroCentavos)}{notaDeLoQueEntro(t) && <Box component="span" sx={{ display: 'block', fontFamily: 'fontFamily', fontSize: 12, color: 'text.secondary' }}>{notaDeLoQueEntro(t)}</Box>}</TableCell>
                         <TableCell>{ESTADO[t.estado] ?? t.estado}</TableCell>
                       </TableRow>
                     ))}
@@ -156,7 +168,7 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
           )}
           {!movil && totalesPorPrivada(4)}
           <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>
-            El supervisor y el cajero no ven el filtro de privada.
+            {NOTA_LISTA} El supervisor y el cajero no ven el filtro de privada.
           </Typography>
         </>
       )}
