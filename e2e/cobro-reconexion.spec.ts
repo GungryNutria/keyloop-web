@@ -9,6 +9,7 @@ const NUEVO = '10000888'
 const confirmar = (page: Page) => page.getByRole('button', { name: /^Confirmar/ })
 const tarjeta = (page: Page, nombre: string) => page.getByRole('group', { name: nombre, exact: true })
 const total = (page: Page, t: string) => expect(page.getByRole('status', { name: `Total ${t}`, exact: true })).toBeVisible()
+const sueltos = (page: Page) => page.getByRole('group', { name: 'Porta tag suelto', exact: true })
 const efectivo = (page: Page) => page.getByRole('group', { name: /^Método/ }).getByRole('button', { name: 'Efectivo', exact: true })
 
 async function abrir(page: Page, preparar?: (api: ApiFalsa) => void) {
@@ -28,24 +29,24 @@ async function abrir(page: Page, preparar?: (api: ApiFalsa) => void) {
   return api
 }
 
-/** Quita un TAG, sube el otro a 4 meses, agrega uno nuevo con su vehículo, un porta TAG y un ajuste, y elige el método. */
+/** Quita un TAG, sube el otro a 4 meses, agrega uno nuevo con su vehículo, dos porta TAG y un ajuste, y elige el método. */
 async function capturar(page: Page) {
   await page.getByRole('button', { name: 'Quitar el TAG 10000001 del ticket' }).click()
   await tarjeta(page, 'TAG 10000002').getByRole('button', { name: /^Un mes más/ }).click()
   await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
   await page.getByLabel('Número del TAG nuevo (8 dígitos)').fill(NUEVO)
-  await page.getByRole('checkbox', { name: /^Porta tag suelto/ }).check()
+  for (let i = 0; i < 2; i++) await sueltos(page).getByRole('button', { name: 'Un porta tag más' }).click()
   await page.getByLabel('Motivo del ajuste').fill('Recargo de prueba')
   await elegirMetodo(page)
-  // 4 + 1 meses de $90.00, el TAG de $200.00 y el porta TAG de $30.00.
-  await total(page, '$680.00')
+  // 4 + 1 meses de $90.00, el TAG de $200.00 y dos porta TAG de $30.00.
+  await total(page, '$710.00')
   await expect(confirmar(page)).toBeEnabled()
 }
 async function intacto(page: Page) {
   await expect(tarjeta(page, 'TAG 10000001')).toHaveCount(0)
   await expect(tarjeta(page, 'TAG 10000002')).toContainText('4 meses')
   await expect(page.getByLabel('Número del TAG nuevo (8 dígitos)')).toHaveValue(NUEVO)
-  await expect(page.getByRole('checkbox', { name: /^Porta tag suelto/ })).toBeChecked()
+  await expect(sueltos(page)).toContainText(/2.*\$60\.00/)
   await expect(page.getByLabel('Motivo del ajuste')).toHaveValue('Recargo de prueba')
   await expect(efectivo(page)).toHaveAttribute('aria-pressed', 'true')
 }
@@ -66,10 +67,10 @@ test('al volver la red se conserva todo lo capturado y se puede cobrar', async (
   await capturar(page)
   await reconectar(page, api)
   await intacto(page)
-  await total(page, '$680.00')
+  await total(page, '$710.00')
   await confirmar(page).click()
   await expect(page).toHaveURL(/\/ticket\/t1/)
-  expect(api.tickets[0]).toMatchObject({ totalEsperadoCentavos: 68000, metodo: 'efectivo', renglones: [{ tagId: 'tm2', meses: 4 }, { tagIndiceAlta: 0, meses: 1 }] })
+  expect(api.tickets[0]).toMatchObject({ totalEsperadoCentavos: 71000, metodo: 'efectivo', renglones: [{ tagId: 'tm2', meses: 4 }, { tagIndiceAlta: 0, meses: 1 }] })
 })
 
 test('regresar a la ventana no relee la propuesta ni cambia lo capturado', async ({ page }) => {
