@@ -118,7 +118,7 @@ export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Si
           helperText={mensaje ?? limpia?.ayuda}
           inputMode={campo === 'celular' ? 'numeric' : undefined}
           slotProps={{
-            htmlInput: { 'aria-label': def.etiqueta },
+            htmlInput: { 'aria-label': def.campo ?? def.etiqueta },
             ...(def.opciones ? { select: { native: true } } : {}),
             formHelperText: { role: mensaje ? 'alert' : undefined },
           }}

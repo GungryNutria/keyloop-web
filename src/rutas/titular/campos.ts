@@ -1,3 +1,4 @@
+import { ETIQUETA_TELEFONO } from '../../componentes/CampoTelefono'
 import { errorCelular, limpiarCelular, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 
 // Datos opcionales que la caja puede completar en línea (REQ-129), con su etiqueta, su control y su validación.
@@ -11,6 +12,8 @@ export const camposDeEscolar = (puesto: string | null | undefined): CampoEscolar
 
 interface Definicion {
   etiqueta: string
+  /** Cómo se llama el campo al abrirlo, si no es la etiqueta: igual que en la ficha y en el alta. */
+  campo?: string
   guardado: string
   opciones?: [valor: string, texto: string][]
 }
@@ -19,7 +22,7 @@ export const TENENCIAS: [string, string][] = [['propietario', 'Propietario'], ['
 export const NIVELES: [string, string][] = [['kinder', 'Kinder'], ['primaria', 'Primaria'], ['secundaria', 'Secundaria']]
 
 export const CAMPOS: Record<CampoCompletable, Definicion> = {
-  celular: { etiqueta: 'teléfono', guardado: 'Teléfono guardado' },
+  celular: { etiqueta: 'teléfono', campo: ETIQUETA_TELEFONO, guardado: 'Teléfono guardado' },
   correo: { etiqueta: 'correo', guardado: 'Correo guardado' },
   tenencia: { etiqueta: 'tipo de residente', guardado: 'Tipo de residente guardado', opciones: TENENCIAS },
   razonSocial: { etiqueta: 'razón social', guardado: 'Razón social guardada' },
