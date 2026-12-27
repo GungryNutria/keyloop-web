@@ -21,7 +21,7 @@ export function Campo({ etiqueta, helperText, error, slotProps, id: idPropio, ..
         helperText={helperText}
         slotProps={{
           ...slotProps,
-          formHelperText: { role: error ? 'alert' : undefined },
+          formHelperText: { role: error ? 'alert' : undefined, ...(slotProps?.formHelperText as object | undefined) },
           // El selector de MUI no es un input: se nombra con la etiqueta de arriba.
           ...(resto.select ? { select: { ...(slotProps as { select?: object } | undefined)?.select, labelId: `${id}-etiqueta` } } : {}),
         }}

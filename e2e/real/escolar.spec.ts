@@ -49,6 +49,12 @@ test.describe('TAG nuevo de un escolar (API real)', () => {
       await page.getByLabel('Nombre', { exact: true }).fill(nombre)
       await page.getByLabel('Teléfono').fill('5555500314')
       await page.getByRole('group', { name: 'Relación con la escuela' }).getByRole('button', { name: relacion }).click()
+      if (relacion === 'Personal escolar') await page.getByLabel('Escuela', { exact: true }).fill('Colegio Demo')
+      else {
+        await page.getByLabel('Alumno', { exact: true }).fill('Alumno Demo')
+        await page.getByRole('combobox', { name: 'Nivel' }).click()
+        await page.getByRole('option', { name: 'Primaria' }).click()
+      }
       const siguiente = page.getByRole('button', { name: /^Siguiente/ })
       await siguiente.click()
       await expect(page.getByRole('button', { name: 'Agregar vehículo' })).toBeVisible()

@@ -519,8 +519,8 @@ for (const ancho of [1366, 360]) {
     await page.getByRole('button', { name: 'Escolar', exact: true }).click()
     await page.getByLabel('Nombre').fill('Sofía Cantú Rivas')
     await page.getByLabel('Teléfono').fill('8100000000')
-    await page.getByLabel('Escuela (opcional)').fill('Colegio Demo')
-    await page.getByLabel('Alumno (opcional)').fill('Mateo Luna Cantú')
+    // Spec 040 (A7 y A8): alumno, nivel y escuela salen al elegir la relación.
+    for (const campo of ['Alumno', 'Nivel', 'Escuela']) await expect(page.getByLabel(campo, { exact: true })).toHaveCount(0)
     const relacion = page.getByRole('group', { name: 'Relación con la escuela' })
     const [padre, personal] = [relacion.getByRole('button', { name: 'Padre de familia' }), relacion.getByRole('button', { name: 'Personal escolar' })]
     await expect(padre).toHaveAttribute('aria-pressed', 'false')
@@ -535,8 +535,19 @@ for (const ancho of [1366, 360]) {
     await sinViolacionesGraves(page)
     await captura(page, `17-alta-escolar-error-${ancho}`, true)
 
+    await padre.click()
+    await page.getByRole('button', { name: /^Siguiente/ }).click()
+    await expect(page.getByRole('alert')).toHaveText(['Falta el nombre del alumno.', 'Elige el nivel.'])
+    await expect(page.getByLabel('Alumno', { exact: true })).toBeFocused()
+    await sinViolacionesGraves(page)
+    await sinDesborde(page)
+    await page.getByLabel('Alumno', { exact: true }).fill('Mateo Luna Cantú')
+
     await personal.click()
-    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByLabel('Alumno', { exact: true })).toHaveCount(0)
+    await page.getByRole('button', { name: /^Siguiente/ }).click()
+    await expect(page.getByRole('alert')).toHaveText('Falta la escuela.')
+    await page.getByLabel('Escuela', { exact: true }).fill('Colegio Demo')
     await sinViolacionesGraves(page)
     await page.getByRole('button', { name: /^Siguiente/ }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Paso 2 de 4' })).toBeVisible()
@@ -549,6 +560,7 @@ for (const ancho of [1366, 360]) {
     await expect(page.locator('dl')).toContainText('Relación con la escuelaPersonal escolar')
     await page.getByRole('button', { name: /^Guardar/ }).click()
     await expect.poll(() => api.altas).toHaveLength(1)
-    expect(api.altas[0]).toMatchObject({ tipo: 'escolar', puesto: 'docente', escuela: 'Colegio Demo' })
+    // Lo escrito como padre no viaja.
+    expect(api.altas[0]).toEqual({ tipo: 'escolar', nombre: 'Sofía Cantú Rivas', celular: '8100000000', puesto: 'docente', escuela: 'Colegio Demo' })
   })
 }

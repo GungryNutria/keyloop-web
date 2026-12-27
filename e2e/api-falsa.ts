@@ -35,7 +35,7 @@ export const PERSONAS: Record<string, Persona> = {
 export const CONTRASENA = 'Clave-demo-1'
 
 // Campos opcionales (REQ-129): los datos que /completar acepta y su validación, como en keyloop-api.
-const OPCIONALES_TITULAR = ['celular', 'correo', 'tenencia', 'razonSocial', 'escuela', 'puesto', 'alumno', 'nivel'] as const
+const OPCIONALES_TITULAR = ['celular', 'correo', 'tenencia', 'razonSocial', 'escuela', 'puesto', 'alumno', 'nivel', 'dependenciaMotivo'] as const
 const OPCIONALES_VEHICULO = ['marcaModelo', 'placas'] as const
 type Ficha = Record<string, unknown> & { id: string; vehiculos: { id: string; marcaModelo: string | null; placas: string | null; marbete: null }[] }
 

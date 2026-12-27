@@ -380,15 +380,20 @@ test.describe('Cobro (AC-UX-86)', () => {
     const extras = page.getByRole('group', { name: 'Extras' })
     const titulo = (await extras.getByText('Extras', { exact: true }).boundingBox())!
     const nuevo = (await extras.getByRole('button', { name: 'Agregar TAG nuevo' }).boundingBox())!
-    const porta = (await extras.getByRole('checkbox', { name: /Porta tag suelto/ }).locator('xpath=ancestor::label').boundingBox())!
+    const sueltos = extras.getByRole('group', { name: 'Porta tag suelto', exact: true })
+    const porta = (await sueltos.boundingBox())!
     expect(nuevo.y).toBeGreaterThanOrEqual(titulo.y + titulo.height)
     expect(porta.y).toBeGreaterThanOrEqual(nuevo.y + nuevo.height - 1)
     expect(porta.y - (nuevo.y + nuevo.height)).toBeLessThan(12)
     expect(nuevo.height).toBeGreaterThanOrEqual(44)
+    for (const nombre of ['Un porta tag menos', 'Un porta tag más']) {
+      const b = (await sueltos.getByRole('button', { name: nombre }).boundingBox())!
+      expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44)
+    }
     // (3) renglones de la vista previa y (4) la mensualidad en la tarjeta del TAG.
     await extras.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
     await page.getByLabel('Número del TAG nuevo (8 dígitos)').fill('10000888')
-    await extras.getByRole('checkbox', { name: /Porta tag suelto/ }).check()
+    await sueltos.getByRole('button', { name: 'Un porta tag más' }).click()
     const talon = page.getByRole('region', { name: 'Vista previa del cobro' })
     await expect(talon).toContainText('TAG 10000001 · Mensualidad nov 2026')
     await expect(talon).toContainText('TAG 10000002 · Mensualidades sep–nov 2026 (3)')

@@ -13,8 +13,8 @@ describe('renglón del porta TAG (spec 033)', () => {
     expect(textoDeRenglon(porta(2, 2))).toBe('Porta tag × 2 (promo)')
   })
 
-  it('cobrado: como antes de la promo', () => {
+  it('cobrado: con las piezas si son varias (spec 040, A3)', () => {
     expect(textoDeRenglon(porta(1, 0))).toBe('Porta tag')
-    expect(textoDeRenglon(porta(3, 0))).toBe('Porta tag')
+    expect(textoDeRenglon(porta(3, 0))).toBe('Porta tag × 3')
   })
 })
