@@ -343,7 +343,7 @@ function Detalle({ s, ticket, fallaTicket, onReleerTicket, ajena, esMismoImpulso
       )}
       {s.tipo === 'anulacion' && ticket && (
         <Box sx={{ borderTop: 1, borderColor: 'hairline', mt: 2, pt: 2, display: 'grid', gap: 2 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}><span>Cobrado {enQue(ticket.metodo)}</span><span style={MONO}>{formatoMoneda(ticket.totalCentavos)}</span></Box>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}><span>{ticket.totalCentavos > 0 ? `Cobrado ${enQue(ticket.metodo)}` : 'Entrega sin cobro'}</span><span style={MONO}>{formatoMoneda(ticket.totalCentavos)}</span></Box>
           {!ajena ? devolucion.campos : s.devolucionPedida && <Typography>Pide {textoDePedida(s.devolucionPedida)}.</Typography>}
         </Box>
       )}

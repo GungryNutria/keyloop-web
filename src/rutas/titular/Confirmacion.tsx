@@ -56,7 +56,8 @@ export function Confirmacion() {
   const destinoDeCarga = (tagId: string) => !ficha.isSuccess || ficha.isFetching ? null
     : ficha.data.tags.find((x) => x.id === tagId)?.accesoPadresSuspendido === true ? ENTRA_AL_REABRIR : 'entra en la siguiente carga'
   // Spec 035: el administrador anula directo (AnularTicket); los demás roles, la solicitud de siempre.
-  const esAdmin = useSesion().data?.usuario.rol === 'administrador'
+  const rol = useSesion().data?.usuario.rol
+  const esAdmin = rol === 'administrador'
   // Tras anular, el foco va al recuadro ANULADO y no a «Volver»/«Siguiente»: un Enter oprimido o repetido lo sacaría del ticket. En un
   // efecto, porque el recuadro aparece al repintar.
   const anulado = useRef<HTMLDivElement>(null)
@@ -113,6 +114,9 @@ export function Confirmacion() {
   const describe = avisoDescuento ? { 'aria-describedby': 'aviso-descuento' } : {}
   // Spec 020 F2 (frame 10): el ticket lo cobró la pasarela, sin cajero.
   const enLinea = cobradoEnLinea(t)
+  // Spec 042: en $0.00 no hubo método; la API guarda uno de relleno.
+  const sinCobro = !!t.entrega && t.totalCentavos === 0
+  const suTagNuevo = t.entrega ? creados.filter((c) => c.origen === 'nuevo') : []
 
   return (
     <>
@@ -137,7 +141,7 @@ export function Confirmacion() {
                 </Typography>
                 <Typography variant="body2">Motivo: {t.anuladoMotivo}</Typography>
               </Box>
-              <TrasAnular t={t} idTitular={idTitular} deBaja={ficha.data !== undefined && ficha.data.estado !== 'activo'} />
+              <TrasAnular t={t} idTitular={idTitular} deBaja={ficha.data !== undefined && ficha.data.estado !== 'activo'} rol={rol} />
             </Box>
           )}
           {porAutorizar && (
@@ -152,6 +156,7 @@ export function Confirmacion() {
             <Typography variant="cifra" component="h1" sx={{ fontSize: 40 }}>Folio {t.folio}</Typography>
             <Typography variant="body2" color="text.secondary">{formatoFechaHora(t.fecha)}</Typography>
           </Box>
+          {t.entrega && <Typography sx={{ fontWeight: 700 }}>{t.entrega.leyenda}</Typography>}
           {t.sustituyeA && <Typography>Sustituye al <TicketLigado t={t.sustituyeA} /></Typography>}
           {avisoDescuento && (state?.solicitudDescuentoEstado === 'aprobada' ? (
             <Typography id="aviso-descuento" role="status" variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, my: 2 }}>
@@ -180,7 +185,7 @@ export function Confirmacion() {
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
                       {/* Spec 008 (P-7): plástico sin cuota; el TAG nace con el estado de su casa (en Moroso: no entra en la carga). */}
-                      {c.origen === 'nuevo' && state?.casa ? textoDeTagEnConfirmacion(null, state.casa.estadoNuevo, state.casa.pagadoHastaNuevo)
+                      {t.entrega ? 'Entra en la siguiente carga' : c.origen === 'nuevo' && state?.casa ? textoDeTagEnConfirmacion(null, state.casa.estadoNuevo, state.casa.pagadoHastaNuevo)
                         : [hasta, c.origen === 'nuevo' && destinoDeCarga(c.tagId)].filter(Boolean).join(' · ')}
                     </Typography>
                   </Box>,
@@ -208,7 +213,7 @@ export function Confirmacion() {
               <Box key={i} sx={{ mb: 2 }}>
                 {/* El importe nunca se parte (360 px): la descripción es la que pasa a otra línea. */}
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
-                  <span>{textoDeRenglon(r)}</span>
+                  <span>{textoDeRenglon(r, r.tipo === 'nuevo_tag' && suTagNuevo.length === 1 ? suTagNuevo[0]!.numero : undefined)}</span>
                   <span style={{ ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(r.importeCentavos)}</span>
                 </Box>
                 {tag && !sinEfecto && (
@@ -241,7 +246,7 @@ export function Confirmacion() {
             <Typography variant="cifra" component="span">{formatoMoneda(t.totalCentavos)}</Typography>
           </Box>
           <ConSaldo t={t} />
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{cuentaConSaldo(t) ? 'Sin factura' : `${etiquetaDeMetodo(t.metodo)} · sin factura`}</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{sinCobro ? 'Entrega sin cobro' : cuentaConSaldo(t) ? 'Sin factura' : `${etiquetaDeMetodo(t.metodo)} · sin factura`}</Typography>
           {enLinea && <AutorEnLinea fecha={t.fecha} />}
           {/* Spec 008 (frame 18): después del total, cómo quedan los TAGs con la casa. */}
           {t.casa && !sinEfecto && <TagsDeLaCasa reabierto={!nuevo} casa={t.casa} titularId={titular.id} creados={creados.filter((c) => c.origen === 'nuevo')} />}
@@ -269,7 +274,7 @@ export function Confirmacion() {
         {t.estado === 'vigente' && !porAutorizar && fueraDePlazo && (
           <Box role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, bgcolor: 'background.paper', p: 3 }}>
             <strong>Ya no se puede anular</strong>
-            <Typography>Solo se puede en las 48 horas después del cobro.{t.plazoAnular?.hasta && ` El plazo terminó el ${formatoPlazo(t.plazoAnular.hasta)}.`}</Typography>
+            <Typography>Solo se puede en las 48 horas después {sinCobro ? 'de la entrega' : 'del cobro'}.{t.plazoAnular?.hasta && ` El plazo terminó el ${formatoPlazo(t.plazoAnular.hasta)}.`}</Typography>
           </Box>
         )}
         {esAdmin && anulable && (
