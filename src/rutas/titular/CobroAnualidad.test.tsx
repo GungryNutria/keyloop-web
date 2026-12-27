@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -21,7 +21,9 @@ const renglonDe = (cambio: object = {}) => ({
   anualidad: { desde: '2026-12', hasta: '2027-11', vencidas: null }, ...cambio,
 })
 
-vi.mock('../shell/Shell', () => ({ useAtajo: () => {} }))
+/** Los atajos de la pantalla (Alt A…), para pulsarlos aquí. */
+const atajos: Record<string, () => void> = {}
+vi.mock('../shell/Shell', () => ({ useAtajo: (id: string, f: () => void) => { atajos[id] = f } }))
 vi.mock('../../api/cliente', async (original) => {
   const m = await original<typeof import('../../api/cliente')>()
   const json = (estado: number, cuerpo: unknown) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } })
@@ -195,5 +197,19 @@ describe('TAG nuevo de solo plástico, en una privada por casa', () => {
     await conTotal('$200.00')
     expect(api.vistas.flatMap((v) => v.renglones)).toEqual([])
     expect(anuncio()).toBe('')
+  })
+
+  it('Alt A tampoco le pone anualidad; a los TAGs que pagan lo suyo, sí', async () => {
+    api.casa = { clave: 'UNO-A-101', pagadoHasta: '2026-12', estadoActual: 'OK', suspensionActual: null, desdeMes: '2027-01', meses: 1, precioUnitarioCentavos: 9000, tagsCubiertos: [], reanuda: null }
+    api.propuesta = [renglonDe()]
+    const u = montar()
+    await agregar(u)
+    act(() => atajos['cobro-anualidad']!())
+    await conTotal('$1,190.00')
+    expect(api.vistas.at(-1)!.renglones).toEqual([{ tagId: 't1', esquema: 'anual', desde: '2026-12' }])
+    // Con todos los que pagan en anualidad, el atajo la quita: el plástico no cuenta.
+    act(() => atajos['cobro-anualidad']!())
+    await conTotal('$290.00')
+    expect(api.vistas.at(-1)!.renglones).toEqual([{ tagId: 't1', esquema: 'mensual', desde: '2026-12', meses: 1 }])
   })
 })
