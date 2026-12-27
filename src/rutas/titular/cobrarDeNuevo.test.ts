@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Fila } from './Cobro'
-import { puntoDePartida } from './cobrarDeNuevo'
+import { puntoDePartida, textoDePortaTags, textoSinRearmar } from './cobrarDeNuevo'
 
 // Spec 043 (T6 de la 040): con qué abre el cobro que sustituye a un ticket anulado. Datos ficticios.
 
@@ -23,6 +23,16 @@ describe('el cobro que sustituye abre con lo que llevaba el anulado', () => {
   it('con los mismos meses, no con los que propone el sistema', () => {
     const p = partir({ propuestas: [fila('tm1')], anulado: { tags: [tag('tm1', '10000001')], renglones: [renglon('mensual', { numero: '10000001', mesesCubiertos: 9, cantidad: 9 })] } })
     expect(p.filas).toMatchObject([{ tagId: 'tm1', esquema: 'mensual', meses: 9 }])
+  })
+  it('más de 12 meses se quedan como estaban: con menos se devolverían meses que no tocan', () => {
+    const p = partir({ propuestas: [fila('tm1')], anulado: { tags: [tag('tm1', '10000001')], renglones: [renglon('mensual', { numero: '10000001', mesesCubiertos: 15, cantidad: 15 })] } })
+    expect(p.filas).toMatchObject([{ tagId: 'tm1', esquema: 'mensual', meses: 15 }])
+    expect(partir({ enCasa: true, anulado: { renglones: [renglon('cuota_unidad', { mesesCubiertos: 14 })] } }).mesesCasa).toBe(14)
+  })
+  it('los porta tag no vienen puestos y se dice, salvo los que ya trae la promo', () => {
+    expect(partir({ anulado: { renglones: [renglon('porta_tag', { cantidad: 2 }), renglon('porta_tag')] } }).portaTags).toBe(3)
+    expect([textoDePortaTags(120, 1, 0), textoDePortaTags(120, 3, 0), textoDePortaTags(120, 2, 1)]).toEqual(['El ticket 120 llevaba 1 porta tag; no viene puesto.', 'El ticket 120 llevaba 3 porta tags; no vienen puestos.', 'El ticket 120 llevaba 2 porta tags; 1 no viene puesto.'])
+    expect([textoDePortaTags(120, 0, 0), textoDePortaTags(120, 1, 1)]).toEqual([null, null])
   })
   it('lo vencido y lo demás del mismo TAG se suman, y la anualidad vuelve como anualidad', () => {
     const varios = [renglon('mensual', { numero: '10000001', mesesCubiertos: 2 }), renglon('mensual', { numero: '10000001', mesesCubiertos: 1 })]
@@ -55,7 +65,19 @@ describe('los TAGs que canceló la anulación se pueden usar otra vez', () => {
   })
   it('si el TAG al que reponía ya no está activo, no se precarga y se avisa', () => {
     const p = partir({ propuestas: [fila('tm1')], anulado: { tagsReutilizables: [{ ...REPOSICION, repone: null }] } })
-    expect([p.reponiendo, p.sinRearmar]).toEqual([{}, ['10000888']])
+    expect([p.reponiendo, p.sinRearmar]).toEqual([{}, [{ numero: '10000888', repone: null, motivo: null }]])
+    expect(textoSinRearmar(p.sinRearmar[0]!)).toContain('que ya no está activo')
+  })
+  it('con el anterior suspendido o con una anulación por autorizar dice eso, y no aconseja darlo como nuevo; tampoco en una casa', () => {
+    for (const enCasa of [false, true]) {
+      const de = (motivo: string) => {
+        const p = partir({ enCasa, propuestas: enCasa ? [] : [fila('tm1')], avisos: [{ tagId: 'tm1', numero: '10000001', motivo }], anulado: { tagsReutilizables: [REPOSICION] } })
+        expect(p.reponiendo).toEqual({})
+        return textoSinRearmar(p.sinRearmar[0]!)
+      }
+      expect(de('SUSPENDIDO')).toBe('El TAG 10000888 reponía al 10000001, que está suspendido, así que no viene puesto. Primero hay que reactivar el 10000001.')
+      expect(de('ANULACION_PENDIENTE')).toBe('El TAG 10000888 reponía al 10000001, que tiene una anulación por autorizar, así que no viene puesto. Espera a que se resuelva.')
+    }
   })
   it('en una casa con cuota el TAG no lleva meses propios y la cuota trae los del anulado', () => {
     const p = partir({ enCasa: true, anulado: { tagsReutilizables: [NUEVO, REPOSICION], renglones: [renglon('cuota_unidad', { mesesCubiertos: 3 })] } })

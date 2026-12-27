@@ -49,7 +49,7 @@ import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type 
 import { DialogoDescuento } from './DialogoDescuento'
 import { NotaReanudar } from './NotaReanudar'
 import { AvisoPorAutorizar, porAutorizar, type PorAutorizar } from './AnulacionPorAutorizar'
-import { puntoDePartida, textoSinRearmar } from './cobrarDeNuevo'
+import { puntoDePartida, textoDePortaTags, textoSinRearmar } from './cobrarDeNuevo'
 import { AvisoDeSustituir, ComoSeDevuelve, CuentaDelSaldo, SePuedeUsar, type Sustitucion } from './Sustituir'
 import { periodoDe, SelectorMeses, TOPE_MESES } from './SelectorMeses'
 import { CantidadPortaTag } from './CantidadPortaTag'
@@ -636,7 +636,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const pideMetodo = !cuenta || cuenta.porCobrar > 0
   const pideForma = !!cuenta && cuenta.porDevolver > 0
   const ayudaMetodo = pideMetodo ? (metodo ? null : AYUDA_METODO) : pideForma && !formaDevolucion ? AYUDA_DEVOLVER : null
-  const decir = (e: Error) => errorDeSustituir(e, sustitucion?.folio ?? null, sustitucion?.saldo ?? 0) ?? mensajeDe(e) ?? e.message
+  const decir = (e: Error) => errorDeSustituir(e, sustitucion?.folio ?? null, sustitucion?.saldo ?? 0, sustitucion?.venceEn ?? null) ?? mensajeDe(e) ?? e.message
   // El Enter que abrió este cobro no lo confirma: puede venir sin nada que elegir.
   const vistaDesde = useRef(Infinity)
   const hayVista = vista !== undefined
@@ -698,7 +698,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   }, [])
   useEffect(() => { if (!reponerInicial) contenedor.current?.focus() }, [reponerInicial])
 
-  const todasAnuales = filas.length > 0 && filas.every((f) => f.esquema === 'anual')
+  // Un TAG nuevo de una casa es solo el plástico: ni lleva anualidad ni cuenta para saber si ya la tienen todos.
+  const soloPlastico = (f: Fila) => !!casa && !!f.nuevo
+  const pagan = filas.filter((f) => !soloPlastico(f))
+  const todasAnuales = pagan.length > 0 && pagan.every((f) => f.esquema === 'anual')
   const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((fs) => fs.map((f, k) => (k === i ? { ...f, ...cambio } : f)))
   // Cambiar los meses de un TAG: si estaba en anualidad vuelve a mensual; al llegar a 12 pasa a anualidad (spec 040) y guarda 11 para
   // regresar. Lo anuncia la región `polite` (AC-UX-6).
@@ -720,7 +723,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     setPortaTag(n)
     setAnuncio(`Porta tag suelto: ${n}${tarifa.data ? `, ${formatoMoneda(n * tarifa.data.portaTag)}` : ''}`)
   }
-  useAtajo('cobro-anualidad', () => setFilas((fs) => fs.map((f) => ({ ...f, esquema: todasAnuales || !f.anualidad ? f.original : 'anual' }))))
+  useAtajo('cobro-anualidad', () => setFilas((fs) => fs.map((f) => (soloPlastico(f) ? f : { ...f, esquema: todasAnuales || !f.anualidad ? f.original : 'anual' }))))
   // Alt M sin método elige el primero; después pasa al siguiente. Si el foco estaba en un botón del método pasa al grupo: ahí, Enter
   // regresaría al método de ese botón en lugar de confirmar el que se ve elegido.
   useAtajo('cobro-metodo', () => {
@@ -1269,9 +1272,10 @@ export function Cobro() {
     nueva: (clave, numero) => filaNueva({ clave, altaIndice: null, numero }, tipo, hoy, vigencia),
   }) : null
   const saldo = t && saldoSinDevolver(t)
+  const portas = t && partida ? textoDePortaTags(t.folio, partida.portaTags, config.data.portaTagGratis ? partida.filas.filter((f) => f.nuevo).length : 0) : null
   const sustitucion: Sustitucion | undefined = t && partida ? {
     ticketId: t.id, folio: t.folio, saldo: saldo?.centavos ?? 0, venceEn: saldo?.venceEn ?? null, forma: t.metodo === 'efectivo' || t.metodo === 'transferencia' ? t.metodo : null,
-    numeros: partida.numeros, notas: partida.sinRearmar.map(textoSinRearmar),
+    numeros: partida.numeros, notas: [...(portas ? [portas] : []), ...partida.sinRearmar.map(textoSinRearmar)],
   } : undefined
   const casa = p.cuotaCasa ? casaDePropuesta(p.cuotaCasa, !!state?.reponer || !!partida) : undefined
   // Un TAG con la anulación pendiente tampoco se repone: su tarjeta no viene en la propuesta.
