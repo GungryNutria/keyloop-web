@@ -20,10 +20,10 @@ const sobra = (anterior: string, texto: string): Captura => ({ valor: anterior, 
 export const DIGITOS_TELEFONO = 10
 export const MSG_TELEFONO_PEGADO = 'Lo pegado no es un teléfono de 10 dígitos.'
 
-/** La lada tecleada sin «+»: `52`, `521`, o el `1` que queda de «+52 1». Ningún número de México empieza con 1. */
-const LADA_TECLEADA = /^(?:521?|1)/
+/** Lo que se teclea antes de los 10 dígitos, sin «+»: `52`, `521`, el `1` que queda de «+52 1», o los prefijos viejos `044`, `045` y `01`. */
+const LADA_TECLEADA = /^(?:521?|04[45]|01|1)/
 
-/** Solo números, 10 como máximo. Quita la lada de México: `+52`, `52` si quedan 12 dígitos y `521` si quedan 13. */
+/** Solo números, 10 como máximo. Quita la lada de México: `+52`, `52` si quedan 12 dígitos y `521` si quedan 13; y los prefijos viejos: `01` con 12, `044` y `045` con 13. */
 export const capturarTelefono: Capturar = (anterior, texto) => {
   const t = texto.trim()
   // Quien empieza a teclear «+52 …»: el signo se queda hasta completar la lada, que ya no hace falta.
@@ -34,6 +34,7 @@ export const capturarTelefono: Capturar = (anterior, texto) => {
     if (d.length === 11 && d.startsWith('1')) d = d.slice(1)
   } else if (d.length === 12 && d.startsWith('52')) d = d.slice(2)
   else if (d.length === 13 && d.startsWith('521')) d = d.slice(3)
+  if (/^(?:01\d{10}|04[45]\d{10})$/.test(d)) d = d.slice(-DIGITOS_TELEFONO)
   if (d.length <= DIGITOS_TELEFONO) return queda(d)
   // Un dígito más tras 10 que empiezan con la lada: se quita y se sigue. Parar ahí dejaría un número equivocado que parece bueno.
   if (LADA_TECLEADA.test(anterior) && esUnaTecla(anterior, texto)) return queda(d.replace(LADA_TECLEADA, ''))

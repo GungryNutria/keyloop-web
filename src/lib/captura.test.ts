@@ -8,6 +8,7 @@ describe('capturarTelefono (spec 040, A5)', () => {
   it.each([
     ['8110000001'], ['81 1000 0001'], ['81-1000-0001'], ['(81) 1000 0001'], ['+52 81 1000 0001'], ['+528110000001'], ['528110000001'],
     ['+52 1 81 1000 0001'], ['5218110000001'], [' 81.1000.0001\n'], ['Tel. 81 1000 0001'], ['(+52) 81 1000 0001'],
+    ['044 81 1000 0001'], ['0458110000001'], ['01 81 1000 0001'], ['+52 044 81 1000 0001'],
   ])('pegar %j deja los 10 correctos', (pegado) => {
     expect(capturarTelefono('', pegado)).toEqual({ valor: '8110000001', noCabe: false })
   })
@@ -16,7 +17,7 @@ describe('capturarTelefono (spec 040, A5)', () => {
     expect(capturarTelefono('', '5281100000')).toEqual({ valor: '5281100000', noCabe: false })
   })
 
-  it.each([['81 1000 0001 ext 5'], ['+1 811 000 0001'], ['81100000018110000002'], ['+52 81 1000 0001 2 3']])('pegar %j no corta: deja lo que había y avisa', (pegado) => {
+  it.each([['81 1000 0001 ext 5'], ['+1 811 000 0001'], ['81100000018110000002'], ['+52 81 1000 0001 2 3'], ['044 81 1000 00012'], ['02 81 1000 0001']])('pegar %j no corta: deja lo que había y avisa', (pegado) => {
     expect(capturarTelefono('', pegado)).toEqual({ valor: '', noCabe: true })
     expect(capturarTelefono('5555550102', pegado)).toEqual({ valor: '5555550102', noCabe: true })
   })
@@ -34,12 +35,15 @@ describe('capturarTelefono (spec 040, A5)', () => {
     expect(teclear(capturarTelefono, '+52 8110000001')).toBe('8110000001')
   })
 
-  it.each([['52 81 1234 5678'], ['528112345678'], ['521 81 1234 5678'], ['5218112345678'], ['+52 1 81 1234 5678'], ['+5218112345678'], ['+52 81 1234 5678']])(
+  it.each([['52 81 1234 5678'], ['528112345678'], ['521 81 1234 5678'], ['5218112345678'], ['+52 1 81 1234 5678'], ['+5218112345678'], ['+52 81 1234 5678'],
+    ['044 81 1234 5678'], ['0448112345678'], ['045 81 1234 5678'], ['0458112345678'], ['01 81 1234 5678'], ['018112345678']])(
     'tecleado con lada, dígito por dígito: %j llega a los 10 correctos', (texto) => { expect(teclear(capturarTelefono, texto)).toBe('8112345678') })
 
   it('la tecla 11 quita la lada y sigue; sin lada delante, se ignora', () => {
     expect(capturarTelefono('5281123456', '52811234567')).toEqual({ valor: '811234567', noCabe: false })
     expect(capturarTelefono('5218112345', '52181123456')).toEqual({ valor: '81123456', noCabe: false })
+    expect(capturarTelefono('0448112345', '04481123456')).toEqual({ valor: '81123456', noCabe: false })
+    expect(capturarTelefono('0181123456', '01811234567')).toEqual({ valor: '811234567', noCabe: false })
     expect(capturarTelefono('2811234567', '52811234567')).toEqual({ valor: '2811234567', noCabe: false })
     // Pegado, no tecleado: no se adivina.
     expect(capturarTelefono('', '52811234567')).toEqual({ valor: '', noCabe: true })
