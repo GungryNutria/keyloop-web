@@ -3,12 +3,13 @@ import { ThemeProvider } from '@mui/material/styles'
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AvisosProvider } from '../../componentes/Avisos'
 import { tema } from '../../tema/tema'
-import { AgregarTag } from '../alta/Alta'
+import { AgregarTag, Alta } from '../alta/Alta'
 import { AgregarTags } from './AgregarTags'
+import { Inventario } from './Inventario'
 import { TagDeInventario } from './TagDeInventario'
 
 // Spec 041: lo que no se debe hacer dos veces, lo que decide la API y lo que ve la caja. API simulada; datos ficticios.
@@ -218,6 +219,26 @@ describe('un TAG', () => {
   })
 })
 
+// ---------- Lista ----------
+
+describe('la búsqueda', () => {
+  it('tocar «Inventario» en el menú la quita, también del campo', async () => {
+    api.rutas['GET /inventario/tags'] = () => ({ cuerpo: { items: [{ ...TAG }], cantidad: 1, pagina: 1, tamano: 50, totales: { todos: 1, libres: 0, enUso: 0, noDevueltos: 1, bloqueados: 0 } } })
+    montar(<><Link to="/inventario">Menú</Link><Inventario /></>, '/inventario')
+    const buscar = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Buscar por número' })
+    fireEvent.change(buscar, { target: { value: '0002' } })
+    await waitFor(() => expect(de('GET /inventario/tags?').at(-1)!.ruta).toContain('q=0002'))
+    fireEvent.click(screen.getByText('Menú'))
+    await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Buscar por número' }).value).toBe(''))
+    // Lo que no llega a la URL (dígitos de menos, o letras) tampoco se queda.
+    for (const v of ['00', '0002']) {
+      fireEvent.change(buscar, { target: { value: v } })
+      fireEvent.click(screen.getByText('Menú'))
+      await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Buscar por número' }).value).toBe(''))
+    }
+  })
+})
+
 // ---------- Caja ----------
 
 describe('el número al capturarlo', () => {
@@ -262,5 +283,28 @@ describe('el número al capturarlo', () => {
     await act(() => new Promise((r) => setTimeout(r, 50)))
     expect(screen.queryByText('Libre')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('alta: «Siguiente» actualiza el campo; si ya se vendió, deja de decir «Libre»', async () => {
+    let vendido = false
+    api.rutas['GET /sesion'] = () => ({ cuerpo: { usuario: { id: 'u', nombre: 'Demo', rol: 'cajero' }, privadas: [], privadaActiva: { id: 'p1', nombre: 'Demo Norte' } } })
+    api.rutas[LEER] = () => ({ cuerpo: { numero: '10000002', disponible: !vendido, estado: vendido ? 'EN_USO' : 'LIBRE', persona: null, motivoBloqueo: null, mensaje: vendido ? 'El TAG 10000002 ya existe y es de José Muestra.' : null } })
+    montar(<Alta />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Proveedor' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nombre' }), { target: { value: 'Rosa Ficticia' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Teléfono (WhatsApp)' }), { target: { value: '5555550102' } })
+    const siguiente = () => fireEvent.click(screen.getByRole('button', { name: /^Siguiente/ }))
+    siguiente()
+    await screen.findByText(/^Paso 2/)
+    siguiente()
+    await screen.findByText(/^Paso 3/)
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar TAG' }))
+    fireEvent.change(screen.getByRole('textbox', { name: /^Número de TAG 1/ }), { target: { value: '10000002' } })
+    await screen.findByText('Libre')
+    vendido = true
+    siguiente()
+    expect((await screen.findByRole('alert')).textContent).toBe('El TAG 10000002 ya existe y es de José Muestra.')
+    expect(screen.queryByText('Libre')).toBeNull()
+    expect(screen.getByText(/^Paso 3/)).toBeTruthy()
   })
 })
