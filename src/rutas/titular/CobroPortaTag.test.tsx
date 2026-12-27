@@ -100,12 +100,14 @@ function montar(promo: boolean, alta?: { tags: { numero: string }[] }) {
       </ThemeProvider>
     </QueryClientProvider>,
   )
-  return userEvent.setup()
+  return userEvent.setup({ pointerEventsCheck: 0 })
 }
 
 const tarjeta = (n: number) => screen.getByRole('group', { name: `TAG nuevo ${n}` })
 const casilla = (n: number) => within(tarjeta(n)).getByRole<HTMLInputElement>('checkbox', { name: /^Porta tag/ })
-const suelto = () => screen.getByRole<HTMLInputElement>('checkbox', { name: /^Porta tag suelto/ })
+const grupoSuelto = () => screen.getByRole('group', { name: 'Porta tag suelto' })
+const suelto = () => within(grupoSuelto()).getByRole<HTMLButtonElement>('button', { name: 'Un porta tag más' })
+const sueltoMenos = () => within(grupoSuelto()).getByRole<HTMLButtonElement>('button', { name: 'Un porta tag menos' })
 const talon = () => screen.getByRole('region', { name: 'Vista previa del cobro' })
 const agregar = async (u: ReturnType<typeof userEvent.setup>, n: number) => {
   await u.click(await screen.findByRole('button', { name: 'Agregar TAG nuevo' }))
@@ -149,7 +151,7 @@ describe('caja: porta TAG gratis de cada TAG nuevo (spec 033)', () => {
     expect(extras()).toEqual({ nuevoTag: 2, portaTagNuevo: 1 })
   })
 
-  it('AC-17: quitar el del TAG nuevo y marcar el suelto cobra $30: el suelto va en portaTag', async () => {
+  it('AC-17: quitar el del TAG nuevo y agregar el suelto cobra $30: el suelto va en portaTag', async () => {
     const u = montar(true)
     await agregar(u, 1)
     await u.click(casilla(1))
@@ -239,6 +241,42 @@ describe('caja: porta TAG gratis de cada TAG nuevo (spec 033)', () => {
   })
 })
 
+describe('porta tag suelto: la cantidad (spec 040, A3)', () => {
+  it('dos sueltos viajan en portaTag, el talón dice «× 2» y el gratis del TAG nuevo no cambia', async () => {
+    const u = montar(true)
+    await agregar(u, 1)
+    await u.click(suelto())
+    await u.click(suelto())
+    await conTotal('$350.00')
+    expect(extras()).toEqual({ nuevoTag: 1, portaTagNuevo: 1, portaTag: 2 })
+    expect(within(talon()).getByText('Porta tag × 2').parentElement!.textContent).toBe('Porta tag × 2$60.00')
+    expect(within(talon()).getByText('Porta tag (promo)').parentElement!.textContent).toBe('Porta tag (promo)$0.00')
+    expect(grupoSuelto().textContent).toContain('$60.00')
+    expect(casilla(1).checked).toBe(true)
+    await enEfectivo(u)
+    await u.click(confirmar())
+    await screen.findByText('Ticket guardado')
+    expect(api.tickets[0]!.extras).toEqual({ nuevoTag: 1, portaTagNuevo: 1, portaTag: 2 })
+  })
+
+  it('de 0 a 50: en cada tope el botón se apaga sin perder el foco; en 0 no viaja', async () => {
+    const u = montar(false)
+    await screen.findByRole('group', { name: 'Porta tag suelto' })
+    expect(sueltoMenos().getAttribute('aria-disabled')).toBe('true')
+    const mas = suelto()
+    for (let i = 0; i < 52; i++) await u.click(mas)
+    expect(document.activeElement).toBe(mas)
+    expect(mas.getAttribute('aria-disabled')).toBe('true')
+    await conTotal('$1,500.00')
+    expect(extras()).toEqual({ portaTag: 50 })
+    const menos = sueltoMenos()
+    for (let i = 0; i < 51; i++) await u.click(menos)
+    expect(document.activeElement).toBe(menos)
+    await conTotal('—')
+    expect(extras()).toEqual({ portaTag: 50 })
+  })
+})
+
 describe('alta con varios TAGs: una casilla para todos (spec 033)', () => {
   const tags = [{ numero: '10000881' }, { numero: '10000882' }, { numero: '10000883' }]
 
@@ -271,7 +309,7 @@ describe('alta con varios TAGs: una casilla para todos (spec 033)', () => {
     montar(false, { tags })
     await screen.findByRole('region', { name: 'Vista previa del cobro' })
     await conTotal('$870.00')
-    expect(screen.getAllByRole('checkbox')).toEqual([suelto()])
+    expect(screen.queryAllByRole('checkbox')).toEqual([])
     expect(extras()).toEqual({ nuevoTag: 3 })
   })
 })

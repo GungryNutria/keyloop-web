@@ -46,6 +46,7 @@ import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type 
 import { DialogoDescuento } from './DialogoDescuento'
 import { NotaReanudar } from './NotaReanudar'
 import { periodoDe, SelectorMeses, TOPE_MESES } from './SelectorMeses'
+import { CantidadPortaTag } from './CantidadPortaTag'
 import { CuotaCasaCobro, type CasaDelCobro } from './CuotaCasaCobro'
 import { renglonesVencidos } from './vencidosDelCobro'
 import { casaDePropuesta, casaDeUnidad } from './casaDelCobro'
@@ -356,7 +357,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const [intento, setIntento] = useState(false)
   // Reposiciones: id del TAG que se repone -> número del TAG nuevo que se está escribiendo.
   const [reponiendo, setReponiendo] = useState<Record<string, string>>(() => (reponerInicial ? { [reponerInicial]: '' } : {}))
-  const [portaTag, setPortaTag] = useState(false)
+  const [portaTag, setPortaTag] = useState(0)
   // Spec 033 (D-4): si la promo «Porta TAG gratis» está vigente lo decide la API. La última vista previa recibida manda sobre la
   // configuración, que puede ser vieja, y se conserva aunque la siguiente vista previa falle.
   const [portaGratisVista, setPortaGratisVista] = useState<boolean | null>(null)
@@ -489,7 +490,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             extras: {
               ...(cantidadNuevos ? { nuevoTag: cantidadNuevos } : {}),
               ...(portasNuevos ? { portaTagNuevo: portasNuevos } : {}),
-              ...(portaTag ? { portaTag: 1 } : {}),
+              ...(portaTag ? { portaTag } : {}),
               ...(Object.keys(reponiendo).length > 0
                 ? { reposicion: Object.entries(reponiendo).map(([tagAnteriorId, numeroNuevo]) => ({ tagAnteriorId, numeroNuevo })) }
                 : {}),
@@ -555,7 +556,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   useEffect(() => { onDuda(enDuda) }, [enDuda, onDuda])
 
   // Hasta que los números de los TAGs nuevos estén completos y libres no hay total (la consulta no sale y no se muestra el anterior).
-  const hayQueCobrar = filas.length > 0 || nuevoTag || portaTag || portasAlta > 0 || Object.keys(reponiendo).length > 0 || mesesCuota > 0
+  const hayQueCobrar = filas.length > 0 || nuevoTag || portaTag > 0 || portasAlta > 0 || Object.keys(reponiendo).length > 0 || mesesCuota > 0
   const vistaPrevia = useQuery({
     queryKey: ['vista-previa', JSON.stringify(pedido)],
     queryFn: () => pedirVistaPrevia(pedido),
@@ -661,6 +662,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const cambiarCuota = (meses: number) => {
     setMesesCuota(meses)
     if (casa && meses > 0) setAnuncio(`Cuota de la casa: ${meses} ${meses === 1 ? 'mes' : 'meses'}, ${formatoMoneda(meses * casa.precioUnitarioCentavos)}`)
+  }
+  const cambiarPortaTag = (n: number) => {
+    setPortaTag(n)
+    setAnuncio(`Porta tag suelto: ${n}${tarifa.data ? `, ${formatoMoneda(n * tarifa.data.portaTag)}` : ''}`)
   }
   useAtajo('cobro-anualidad', () => setFilas((fs) => fs.map((f) => ({ ...f, esquema: todasAnuales || !f.anualidad ? f.original : 'anual' }))))
   // Alt M sin método elige el primero; después pasa al siguiente. Si el foco estaba en un botón del método pasa al grupo: ahí, Enter
@@ -946,7 +951,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             )}
             {!alta && <Button ref={botonAgregar} variant="outlined" onClick={agregarNuevo} sx={{ minHeight: { xs: 44, md: 36 } }}>Agregar TAG nuevo</Button>}
             {casa && !alta && tarifa.data && <Typography variant="body2" color="text.secondary">Solo el plástico: {formatoMoneda(tarifa.data.nuevoTag)}</Typography>}
-            <FormControlLabel label={`Porta tag suelto ${tarifa.data ? formatoMoneda(tarifa.data.portaTag) : ''}`} control={<Checkbox checked={portaTag} onChange={(e) => setPortaTag(e.target.checked)} />} />
+            <CantidadPortaTag cantidad={portaTag} precioCentavos={tarifa.data?.portaTag} onCambio={cambiarPortaTag} />
           </Box>
           {/* Spec 006 (mockups 01, 05 y 07): el descuento libre se arma en un diálogo; aquí queda su resumen. */}
           <Box role="group" aria-label="Descuento" sx={{ display: 'flex', gap: 2, alignItems: { xs: 'stretch', md: 'center' }, flexDirection: { xs: 'column', md: 'row' }, flexWrap: 'wrap' }}>

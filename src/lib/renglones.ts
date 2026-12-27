@@ -10,6 +10,9 @@ function rango(desde: string, hasta: string): string {
   return a.slice(-4) === b.slice(-4) ? `${a.slice(0, -5)}–${b}` : `${a}–${b}`
 }
 
+/** " × 2"; una sola pieza no se dice. */
+const piezas = (n: number) => (n > 1 ? ` × ${n}` : '')
+
 /**
  * Lo que cobra cada renglón del ticket, dicho con palabras: "TAG 24060085 · Mensualidad nov 2026".
  * `numeroDeExtra` es el TAG ligado a un extra cuando el renglón no lo trae (p. ej. el TAG nuevo de un alta);
@@ -35,7 +38,7 @@ export function textoDeRenglon(r: Renglon, numeroDeExtra?: string): string {
       return `${textoDeCuotas(r)}${r.desdeMes && r.hastaMes ? ` · ${r.desdeMes === r.hastaMes ? formatoMes(r.desdeMes) : rango(r.desdeMes, r.hastaMes)}` : ''}`
     case 'porta_tag':
       // Spec 033 (R4): el regalado lo dice el renglón (`cantidadRegalo`), nunca la promo de hoy; su importe ya viene en $0.00.
-      return r.cantidadRegalo > 0 ? `Porta tag${r.cantidadRegalo > 1 ? ` × ${r.cantidadRegalo}` : ''} (promo)` : 'Porta tag'
+      return r.cantidadRegalo > 0 ? `Porta tag${piezas(r.cantidadRegalo)} (promo)` : `Porta tag${piezas(r.cantidad)}`
     case 'reposicion':
       // El renglón trae el número del TAG nuevo; el del TAG que se repone lo pone quien llama.
       if (r.sinNumero) return `Reposición de ${numeroDeExtra ?? 'TAG'} (sin número)`
