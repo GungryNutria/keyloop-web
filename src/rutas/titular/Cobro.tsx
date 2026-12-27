@@ -113,6 +113,9 @@ const filaDe = (r: Propuesta['renglones'][number]): Fila => {
 const porCobrarAnual = (f: Pick<Fila, 'anualidad' | 'vencidas'>) =>
   f.anualidad && f.vencidas ? { desde: f.vencidas.desde, hasta: f.anualidad.hasta } : f.anualidad
 
+/** Spec 040 (A2): sin meses vencidos, 12 mensualidades y la anualidad cubren los mismos meses, y solo la anualidad lleva la promo. */
+const doceEsAnual = (f: Fila, tipo: string | undefined) => tipo === 'residente' && !!f.anualidad && !f.vencidas && f.anualidad.desde === f.desdeMes
+
 /**
  * La fila de un TAG nuevo: un mes o, si el titular es escolar, su ciclo (la API no le cobra por mes: 422 ESQUEMA_INVALIDO). Sin ciclo en
  * curso `vigencia` llega vacía y la cajera escribe «Vigente hasta».
@@ -643,13 +646,16 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
 
   const todasAnuales = filas.length > 0 && filas.every((f) => f.esquema === 'anual')
   const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((fs) => fs.map((f, k) => (k === i ? { ...f, ...cambio } : f)))
-  // Cambiar los meses de un TAG: si estaba en anualidad vuelve a mensual. Lo anuncia la región `polite` (AC-UX-6).
+  // Cambiar los meses de un TAG: si estaba en anualidad vuelve a mensual; al llegar a 12 pasa a anualidad (spec 040) y guarda 11 para
+  // regresar. Lo anuncia la región `polite` (AC-UX-6).
   const [anuncio, setAnuncio] = useState('')
   const cambiarMeses = (i: number, meses: number) => {
     const f = filas[i]!
-    cambiar(i, { meses, esquema: 'mensual' })
-    const cuenta = `${meses} ${meses === 1 ? 'mes' : 'meses'}`
-    setAnuncio(f.desdeMes && meses > 0 ? `${filas.length > 1 ? `${f.numero}, ` : ''}${cuenta}, ${periodoDe(f.desdeMes, sumarMeses(f.desdeMes, meses - 1))}` : `${filas.length > 1 ? `${f.numero}, ` : ''}${cuenta}`)
+    const aAnual = meses === TOPE_MESES && doceEsAnual(f, tipo)
+    cambiar(i, aAnual ? { meses: TOPE_MESES - 1, esquema: 'anual' } : { meses, esquema: 'mensual' })
+    const cuenta = aAnual ? 'Anualidad' : `${meses} ${meses === 1 ? 'mes' : 'meses'}`
+    const cual = filas.length > 1 ? `${f.numero || 'TAG nuevo'}, ` : ''
+    setAnuncio(f.desdeMes && meses > 0 ? `${cual}${cuenta}, ${periodoDe(f.desdeMes, sumarMeses(f.desdeMes, meses - 1))}` : `${cual}${cuenta}`)
   }
   // Spec 008: la cuota de la casa se anuncia con su importe (meses × cuota mensual).
   const cambiarCuota = (meses: number) => {
@@ -837,8 +843,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                 aria-label={f.nuevo ? `TAG nuevo ${posicionNuevo}` : `TAG ${f.numero}`}
                 tabIndex={0}
                 onKeyDown={(e) => {
-                  if (f.esquema !== 'mensual' || (e.target as HTMLElement).closest('input, textarea, select, [role=combobox]')) return
-                  if (e.key === 'ArrowUp' && f.meses < TOPE_MESES) { e.preventDefault(); cambiarMeses(i, f.meses + 1) }
+                  if (f.esquema === 'ciclo' || (e.target as HTMLElement).closest('input, textarea, select, [role=combobox]')) return
+                  if (f.esquema === 'anual') {
+                    if (e.key === 'ArrowDown' && doceEsAnual(f, tipo)) { e.preventDefault(); cambiarMeses(i, TOPE_MESES - 1) }
+                  } else if (e.key === 'ArrowUp' && f.meses < TOPE_MESES) { e.preventDefault(); cambiarMeses(i, f.meses + 1) }
                   else if (e.key === 'ArrowDown' && f.meses > minimo) { e.preventDefault(); cambiarMeses(i, f.meses - 1) }
                 }}
                 // Que ni la barra fija ni el teclado tapen el campo cuando el navegador lo lleva a la vista (AC-UX-8).
@@ -898,6 +906,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                     conAnualidad={tipo === 'residente' && !!f.anualidad}
                     meses={f.meses}
                     anual={f.esquema === 'anual'}
+                    anualEsDoce={doceEsAnual(f, tipo)}
                     vencidas={f.esquema === 'anual' ? f.vencidas : null}
                     periodo={f.esquema === 'anual' && f.anualidad ? { desde: f.anualidad.desde, hasta: f.anualidad.hasta } : f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : null}
                     tira={tira}
