@@ -102,16 +102,15 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
     mutationFn: async () => {
       const inicio = Date.now()
       const generada = await exigir(api.POST('/api/v1/cargas'))
+      // Las listas se actualizan antes de bajar el archivo: al guardarlo, Safari (iPad) corta las consultas en vuelo y quedaba un error de
+      // red en pantalla con la descarga bien hecha. Si alguna falla de verdad, lo dice su panel y el archivo se baja igual.
+      // Spec 028: `cargaPendiente` cambia con cada carga.
+      await Promise.all([['cargas'], claveAccesoPadres].map((queryKey) => clientes.invalidateQueries({ queryKey })))
       await bajarCarga(generada.id)
       return { tags: generada.tags, segundos: Math.max(1, Math.round((Date.now() - inicio) / 1000)) }
     },
     onSettled: () => setTardando(false),
-    onSuccess: (r) => {
-      setUltima(r)
-      void clientes.invalidateQueries({ queryKey: ['cargas'] })
-      // Spec 028: `cargaPendiente` cambia con cada carga.
-      void clientes.invalidateQueries({ queryKey: claveAccesoPadres })
-    },
+    onSuccess: setUltima,
   })
   const bajar = useMutation({ mutationFn: bajarCarga })
 
