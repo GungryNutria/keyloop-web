@@ -47,7 +47,7 @@ test.describe('AC-UX-8 y AC-21: tarjeta de TAG nuevo', () => {
     await campo.fill('1000000')
     await expect(tarjeta.getByRole('alert')).toHaveCount(0)
     await campo.fill('10000001')
-    await expect(tarjeta.getByRole('alert')).toHaveText('Este TAG ya es de María Ejemplo.')
+    await expect(tarjeta.getByRole('alert')).toHaveText('El TAG 10000001 ya existe y es de María Ejemplo.')
     await elegirMetodo(page)
     await expect(confirmar(page)).toBeEnabled()
     // Enter con el número vacío no confirma y deja el foco en él.
@@ -212,7 +212,7 @@ test.describe('AC-23 y AC-UX-9: reposición activa', () => {
     const tarjeta = page.getByRole('group', { name: 'TAG 10000002' })
     await tarjeta.getByRole('button', { name: 'Reponer', exact: true }).click()
     await tarjeta.getByLabel(/Número del TAG nuevo que repone/).fill('10000001')
-    await expect(tarjeta.getByRole('alert')).toHaveText('Este TAG ya es de María Ejemplo.')
+    await expect(tarjeta.getByRole('alert')).toHaveText('El TAG 10000001 ya existe y es de María Ejemplo.')
   })
 })
 
