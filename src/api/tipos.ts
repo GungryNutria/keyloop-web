@@ -2403,6 +2403,7 @@ export interface components {
             puesto?: string | null;
             alumno?: string | null;
             nivel?: string | null;
+            dependenciaMotivo?: string | null;
         };
         NotaTitularDto: {
             nota?: string | null;
