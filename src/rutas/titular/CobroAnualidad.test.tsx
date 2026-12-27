@@ -13,7 +13,7 @@ import { Cobro } from './Cobro'
 // Spec 040 (A2): «+» o ↑ hasta 12 meses es la anualidad, que es lo único a lo que la API le da la promo. API simulada; mes $90, TAG $200.
 interface Renglon { tagId?: string; tagIndiceAlta?: number; esquema: string; meses?: number; desde?: string }
 interface Cuerpo { renglones: Renglon[]; extras?: { nuevoTag?: number }; totalEsperadoCentavos?: number }
-const api = { tipo: 'residente', propuesta: [] as unknown[], vistas: [] as Cuerpo[], tickets: [] as Cuerpo[] }
+const api = { tipo: 'residente', propuesta: [] as unknown[], casa: undefined as unknown, vistas: [] as Cuerpo[], tickets: [] as Cuerpo[] }
 
 /** El renglón de un TAG existente en la propuesta: paga desde dic 2026. */
 const renglonDe = (cambio: object = {}) => ({
@@ -39,9 +39,9 @@ vi.mock('../../api/cliente', async (original) => {
   const falsa = async (entrada: Request) => {
     const ruta = new URL(entrada.url).pathname.replace('/api/v1', '')
     const cuerpo = entrada.method === 'POST' ? ((await entrada.clone().json()) as Cuerpo) : null
-    if (ruta === '/configuracion') return json(200, { modalidadCobro: 'por_tag', periodoEnCurso: '2026-12', portaTagGratis: false, metodosPago: { activos: ['efectivo'], porOmision: 'efectivo' } })
+    if (ruta === '/configuracion') return json(200, { modalidadCobro: api.casa ? 'por_casa' : 'por_tag', periodoEnCurso: '2026-12', portaTagGratis: false, metodosPago: { activos: ['efectivo'], porOmision: 'efectivo' } })
     if (ruta === '/tarifas/vigente') return json(200, { id: 'tf', mensualResidente: 9000, nuevoTag: 20000, reposicion: 15000, portaTag: 3000 })
-    if (ruta === '/cobro/propuesta') return json(200, { titularId: 'maria', nombre: 'María Ejemplo', renglones: api.propuesta, avisos: [] })
+    if (ruta === '/cobro/propuesta') return json(200, { titularId: 'maria', nombre: 'María Ejemplo', renglones: api.propuesta, avisos: [], cuotaCasa: api.casa })
     if (ruta === '/titulares/maria') return json(200, { id: 'maria', nombre: 'María Ejemplo', tipo: api.tipo, nota: null, vehiculos: [], tags: [] })
     if (ruta === '/busqueda') return json(200, { resultados: [] })
     if (ruta === '/cobro/vista-previa') { api.vistas.push(cuerpo!); return json(200, vistaDe(cuerpo!)) }
@@ -53,7 +53,7 @@ vi.mock('../../api/cliente', async (original) => {
 
 afterEach(() => {
   cleanup()
-  Object.assign(api, { tipo: 'residente', propuesta: [], vistas: [], tickets: [] })
+  Object.assign(api, { tipo: 'residente', propuesta: [], casa: undefined, vistas: [], tickets: [] })
 })
 
 const ALTA = { nombre: 'Rosa Pendiente', titular: { tipo: 'residente', nombre: 'Rosa Pendiente', celular: '5555550102', unidadId: 'u102' }, tags: [{ numero: '10000009' }] }
@@ -182,5 +182,18 @@ describe('A2: 12 meses con «+» o ↑ es la anualidad (spec 040)', () => {
     expect(meses()).toContain('12 meses')
     await conTotal('$1,280.00')
     expect(api.vistas.at(-1)!.renglones).toEqual([{ tagIndiceAlta: 0, esquema: 'mensual', meses: 12 }])
+  })
+})
+
+describe('TAG nuevo de solo plástico, en una privada por casa', () => {
+  it('↑ y ↓ sobre su tarjeta no le ponen meses: los paga la casa', async () => {
+    api.casa = { clave: 'UNO-A-101', pagadoHasta: '2026-12', estadoActual: 'OK', suspensionActual: null, desdeMes: '2027-01', meses: 1, precioUnitarioCentavos: 9000, tagsCubiertos: [], reanuda: null }
+    const u = montar()
+    await agregar(u)
+    screen.getByRole('group', { name: 'TAG nuevo 1' }).focus()
+    await u.keyboard('{ArrowUp}{ArrowUp}{ArrowDown}')
+    await conTotal('$200.00')
+    expect(api.vistas.flatMap((v) => v.renglones)).toEqual([])
+    expect(anuncio()).toBe('')
   })
 })

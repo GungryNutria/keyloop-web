@@ -848,7 +848,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                 aria-label={f.nuevo ? `TAG nuevo ${posicionNuevo}` : `TAG ${f.numero}`}
                 tabIndex={0}
                 onKeyDown={(e) => {
-                  if (f.esquema === 'ciclo' || (e.target as HTMLElement).closest('input, textarea, select, [role=combobox]')) return
+                  // El TAG de solo plástico no lleva meses: los paga la casa.
+                  if (plastico || f.esquema === 'ciclo' || (e.target as HTMLElement).closest('input, textarea, select, [role=combobox]')) return
                   if (f.esquema === 'anual') {
                     if (e.key === 'ArrowDown' && doceEsAnual(f, tipo)) { e.preventDefault(); cambiarMeses(i, TOPE_MESES - 1) }
                   } else if (e.key === 'ArrowUp' && f.meses < TOPE_MESES) { e.preventDefault(); cambiarMeses(i, f.meses + 1) }
