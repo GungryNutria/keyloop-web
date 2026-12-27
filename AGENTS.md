@@ -103,6 +103,7 @@ El e2e corre solo en local (`npm run test:e2e` o `npx playwright test e2e/<spec>
 - Si la caja puede vender un número lo decide el inventario (spec 041), no la búsqueda de titulares → Do instead: usa `useDisponibilidad` (`rutas/titular/disponibilidad.tsx`), lee `disponible` (no `estado`: en el cobro que sustituye a un anulado, un «No devuelto» sí se vende) y muestra `mensaje` tal como llega. En `/inventario`, los botones salen de `acciones[]`.
 - Un campo controlado por la URL (`useSearchParams`) pierde teclas al escribir rápido, porque la navegación se aplica después → Do instead: guarda lo escrito en estado local y sincroniza solo si la URL la movió otra cosa (`Inventario.tsx`).
 - Al cerrar un diálogo cuyo botón de origen desaparece, `setTimeout(focus, 0)` corre antes de que el diálogo suelte el foco → Do instead: `useEnfocar` (`rutas/inventario/useEnfocar.ts`), que enfoca después de pintar.
+- Con un envío en camino o en duda (se perdió la respuesta), nada que se revise solo puede contradecir a «Reintentar»: si el ticket sí se guardó, sus TAGs ya son de quien los compró, y «ya existe, usa otro» acaba en dos cobros → Do instead: no revises lo que viaja en ese envío (`numerosDelEnvio` en `disponibilidad.tsx`, `pudoSerEste` en `Cobro.tsx`) y pruébalo con respuesta perdida, volver a la pestaña y a la red (`CobroEnDuda.test.tsx`).
 
 ## Review
 - Textos de UI en español y sin datos reales; pantallas nuevas con diseño aprobado.

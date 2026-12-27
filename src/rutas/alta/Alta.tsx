@@ -22,7 +22,7 @@ import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo
 import { useSesion } from '../../sesion/sesion'
 import { camposDeEscolar, NIVELES, TENENCIAS, type CampoEscolar } from '../titular/campos'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
-import { ayudaDeNumero, leerDisponibilidad, REPETIDO, useDisponibilidad } from '../titular/disponibilidad'
+import { ayudaDeNumero, REPETIDO, useDisponibilidad, useRevisarNumero } from '../titular/disponibilidad'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
@@ -92,8 +92,6 @@ export function Alta() {
     setUnidad(u)
     if (u) setTimeout(() => document.getElementById('alta-siguiente')?.focus(), 0)
   }
-  // Se revisan al completar los 8 dígitos y al volver a la pestaña; fuera de su paso no hace falta.
-  const disponibilidad = useDisponibilidad(paso === 3 ? tags.map((t) => t.numero) : [])
   const agregarVehiculo = () => {
     setErrores({})
     setVehiculos([...vehiculos, VEHICULO_VACIO])
@@ -123,8 +121,11 @@ export function Alta() {
     return { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}), ...(a.tags.length ? { tags: a.tags } : {}) }
   }
   // Sin TAG la ficha lo avisa y deja el foco en Agregar TAG (FX-9, AC-UX-78).
-  const { guardar, guardando, rechazo, tagDuplicado, aviso } = useGuardarAlta((f) => navegar(`/titular/${f.id}`, { replace: true, state: { sinTag: tagsLlenos.length === 0 } }))
+  const { guardar, guardando, rechazo, tagDuplicado, aviso, tagsEnviados } = useGuardarAlta((f) => navegar(`/titular/${f.id}`, { replace: true, state: { sinTag: tagsLlenos.length === 0 } }))
   const avisoDeDuda = paso === 4 ? aviso(cuerpo()) : null
+  // Se revisan al completar los 8 dígitos y al volver a la pestaña; fuera de su paso no hace falta.
+  const disponibilidad = useDisponibilidad(paso === 3 ? tags.map((t) => t.numero).filter((n) => !tagsEnviados.includes(n)) : [])
+  const revisar = useRevisarNumero()
 
   async function siguiente(e?: FormEvent) {
     e?.preventDefault()
@@ -161,7 +162,8 @@ export function Alta() {
         for (const [i, t] of tags.entries()) {
           const n = t.numero.trim()
           if (!n) continue
-          const x = await leerDisponibilidad(n).catch(() => null)
+          if (tagsEnviados.includes(n)) continue
+          const x = await revisar(n)
           if (x && !x.disponible) nuevos[`alta-tag-${i}`] = x.mensaje ?? 'Este TAG no se puede vender.'
         }
       }
@@ -362,6 +364,7 @@ export function AgregarTag() {
   const [errores, setErrores] = useState<Errores>({})
   useEffect(() => enfocarPrimero(errores), [errores])
   const disponibilidad = useDisponibilidad(tags.map((t) => t.numero))
+  const revisar = useRevisarNumero()
   if (ficha.isPending) return <Cargando />
   if (ficha.isError) return <ErrorConReintento error={ficha.error} onReintentar={() => void ficha.refetch()} />
   const vehiculosDelTitular = ficha.data.vehiculos
@@ -375,7 +378,7 @@ export function AgregarTag() {
     for (const t of llenos) {
       if (!NUMERO_DE_TAG.test(t.numero)) nuevos[`agregar-tag-${t.i}`] = `Faltan dígitos: un TAG tiene 8 y escribiste ${t.numero.length}.`
       else {
-        const x = await leerDisponibilidad(t.numero).catch(() => null)
+        const x = await revisar(t.numero)
         if (x && !x.disponible) nuevos[`agregar-tag-${t.i}`] = x.mensaje ?? 'Este TAG no se puede vender.'
       }
       if (faltaVehiculoNuevo(t)) nuevos[`agregar-veh-${t.i}`] = MSG_VEHICULO_NUEVO

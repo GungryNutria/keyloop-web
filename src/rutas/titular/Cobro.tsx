@@ -43,7 +43,7 @@ import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type TagConVehiculo } from '../alta/datos'
 import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
-import { CLAVE_DISPONIBILIDAD, SeVende, useDisponibilidad } from './disponibilidad'
+import { CLAVE_DISPONIBILIDAD, numerosDelEnvio, SeVende, useDisponibilidad } from './disponibilidad'
 import { useFicha, useTicket, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
 import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type DescuentoAplicado, type TagElegible } from './descuento'
 import { DialogoDescuento } from './DialogoDescuento'
@@ -349,6 +349,8 @@ interface Envio { borrador: Borrador; total: number; clave: string }
 /** El primer mes por cobrar ya no es el que se ve: otra caja lo cobró, o se anuló un ticket y quedó un hueco. */
 const NO_COINCIDE = new Set(['MES_YA_PAGADO', 'MESES_CAMBIARON', 'ESQUEMA_INVALIDO'])
 const yaNoCoincide = (e: unknown): e is ErrorDeApi => e instanceof ErrorDeApi && NO_COINCIDE.has(e.error.codigo)
+/** Un TAG de este ticket no se puede entregar; `detalles.numero` dice cuál. */
+const esDeSusTags = (e: unknown): e is ErrorDeApi => e instanceof ErrorDeApi && (e.error.codigo === 'TAG_DUPLICADO' || e.error.codigo === 'TAG_NO_DISPONIBLE')
 /** Spec 036: con algo por reactivar, lo que cambió no se relee solo: se avisa y la cajera pulsa «Actualizar el cobro» (15 y 16). */
 const pideActualizar = (e: unknown): e is ErrorDeApi => e instanceof ErrorDeApi && (e.error.codigo === 'YA_REANUDADO' || NO_COINCIDE.has(e.error.codigo))
 /** Dependen de lo que se mandó: al cambiar los meses o el descuento dejan de ser ciertos. */
@@ -436,12 +438,16 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     ...Object.entries(reponiendo).map(([id, numero]) => ({ id: `repone-${id}`, numero })),
   ]
   // Spec 041: manda el inventario. En el cobro que sustituye a un anulado, la API deja usar los TAGs que esa anulación canceló.
-  const disponibilidad = useDisponibilidad(entradas.map((e) => e.numero), sustitucion?.ticketId)
+  // Los de un envío en camino, o del que no se supo, no se revisan (`numerosDelEnvio`).
+  const [enCamino, setEnCamino] = useState<Envio | null>(null)
+  const enviados = new Set([...numerosDelEnvio(enCamino?.borrador), ...numerosDelEnvio(dudoso?.borrador)])
+  const disponibilidad = useDisponibilidad(entradas.map((e) => e.numero).filter((n) => !enviados.has(n)), sustitucion?.ticketId)
   type EstadoDeNumero = 'vacio' | 'parcial' | 'repetido' | 'buscando' | 'noDisponible' | 'ok'
   const estadoDe = (e: { id: string; numero: string }): EstadoDeNumero => {
     if (e.numero === '') return 'vacio'
     if (!NUMERO_DE_TAG.test(e.numero)) return 'parcial'
     if (entradas.some((o) => o.id !== e.id && o.numero === e.numero)) return 'repetido'
+    if (enviados.has(e.numero)) return 'ok'
     const d = disponibilidad.get(e.numero)
     return d === undefined ? 'buscando' : d && !d.disponible ? 'noDisponible' : 'ok'
   }
@@ -464,7 +470,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const campoDeNumero = (entrada: { id: string; numero: string }, etiqueta: string, onNumero: (n: string) => void) => {
     const errorNumero = textoDeNumero(entrada)
     // Si no se pudo revisar no se dice que esté libre.
-    const seVende = estadoDe(entrada) === 'ok' && (reusable(entrada.numero) ? <SePuedeUsar folio={sustitucion!.folio} /> : disponibilidad.get(entrada.numero) && <SeVende />)
+    const seVende = estadoDe(entrada) === 'ok' && !enviados.has(entrada.numero) && (reusable(entrada.numero) ? <SePuedeUsar folio={sustitucion!.folio} /> : disponibilidad.get(entrada.numero) && <SeVende />)
     return (
       <Campo etiqueta={etiqueta} id={`numero-${entrada.id}`} autoFocus={!reusable(entrada.numero)}
         value={entrada.numero} slotProps={{ htmlInput: { inputMode: 'numeric' } }} error={!!errorNumero} helperText={errorNumero ?? (seVende || undefined)}
@@ -573,10 +579,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     // Si salió bien no se suelta: la pantalla ya va al ticket y otro clic no debe mandar nada.
     onSettled: (_, e) => { if (e) candado.soltar() },
     onError: (e, envio) => {
+      setEnCamino(null)
       onDudoso(envio, e instanceof ErrorDeApi && esDudoso(e))
       if (yaNoCoincide(e) && !aReanudar) onPagadoCambio(e)
       // Otra caja se llevó el número, o lo bloquearon: el campo lo dice.
-      if (e instanceof ErrorDeApi && (e.error.codigo === 'TAG_NO_DISPONIBLE' || e.error.codigo === 'TAG_DUPLICADO')) void clientes.invalidateQueries({ queryKey: [CLAVE_DISPONIBILIDAD] })
+      if (esDeSusTags(e)) void clientes.invalidateQueries({ queryKey: [CLAVE_DISPONIBILIDAD] })
       // El total cambió mientras se armaba (precio nuevo): se vuelve a calcular y el cajero lo ve antes de confirmar.
       if (e instanceof ErrorDeApi && e.error.codigo === 'TOTAL_CAMBIO') void clientes.invalidateQueries({ queryKey: ['vista-previa', JSON.stringify(pedido)] })
       // Spec 008: la modalidad o la cobertura de la casa cambió desde que se armó el ticket; se vuelven a leer la configuración y la
@@ -591,7 +598,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const enviado = confirmar.variables && JSON.stringify(confirmar.variables.borrador) === actual ? confirmar.variables : null
   // Sin respuesta no se sabe si el ticket se guardó: reintentar manda el mismo cuerpo con la misma llave, y la API devuelve el que ya hizo.
   const reintento = esDudoso(errorConfirmar) ? enviado : null
-  const mandar = (envio: Envio) => { if (candado.tomar()) confirmar.mutate(envio) }
+  const mandar = (envio: Envio) => {
+    if (!candado.tomar()) return
+    setEnCamino(envio)
+    confirmar.mutate(envio)
+  }
   // Mientras tanto no se recalcula ni se rearma: el propio ticket habría cambiado lo que debe el titular.
   const enDuda = confirmar.isPending || reintento !== null
   useEffect(() => { onDuda(enDuda) }, [enDuda, onDuda])
@@ -614,7 +625,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   useEffect(() => { if (yaNoCoincide(errorDeVista) && !seReanuda) onPagadoCambio(errorDeVista) }, [errorDeVista, onPagadoCambio, seReanuda])
   // Con un envío del que no se supo, «ya se había reactivado» o los meses que cambiaron pueden ser por este mismo cobro: no se culpa a nadie
   // ni se pide actualizar. Queda el aviso de Reintentar, que lo aclara.
-  const pudoSerEste = (e: unknown) => dudoso !== null && seReanuda && pideActualizar(e)
+  // Lo mismo con «ese TAG ya es de María»: pudo comprarlo en ese ticket.
+  const pudoSerEste = (e: unknown) => dudoso !== null && ((seReanuda && pideActualizar(e)) || (esDeSusTags(e) && enviados.has(String((e.error.detalles ?? {}).numero))))
   const porActualizar = seReanuda && !dudoso ? [errorConfirmar, errorDeVista].find(pideActualizar) ?? null : null
   const hayQueActualizar = porActualizar !== null
   useEffect(() => { if (hayQueActualizar) document.getElementById(ID_ACTUALIZAR)?.focus() }, [hayQueActualizar])
