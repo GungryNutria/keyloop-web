@@ -146,6 +146,19 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
     })
   }
 
+  test('AC-UX-94: con etiqueta larga y dato faltante, el renglón mide lo mismo, y el campo se llama como la etiqueta', async ({ page }) => {
+    const api = await entrar(page)
+    await abrir(page, api, mariaV2({ tipo: 'personal_especial', celular: null, dependenciaMotivo: null }), ESCRITORIO)
+    const datos = page.getByRole('region', { name: 'Datos' })
+    for (const etiqueta of ['Teléfono (WhatsApp)', 'Dependencia o motivo']) {
+      const fila = datos.locator('dl > div').filter({ hasText: etiqueta })
+      await expect(fila).toContainText('Falta dato')
+      expect(await alto(fila)).toBe(44)
+    }
+    await datos.getByRole('button', { name: 'Completar teléfono' }).click()
+    await expect(datos.getByRole('textbox', { name: 'Teléfono (WhatsApp)', exact: true })).toBeFocused()
+  })
+
   test('AC-UX-95: en 360 px los botones caben en una fila, Dar de baja solo está en el menú y Agregar TAG en TAGs', async ({ page }) => {
     const api = await entrar(page)
     await abrir(page, api, mariaV2(), MOVIL_360)
