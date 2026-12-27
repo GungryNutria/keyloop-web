@@ -11,6 +11,7 @@ import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
 import type { components } from '../../api/tipos'
 import { Campo } from '../../componentes/Campo'
+import { CampoTelefono } from '../../componentes/CampoTelefono'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { errorCelular, limpiarCelular, MSG_CELULAR } from '../../lib/validar'
 import { exigir } from '../../sesion/sesion'
@@ -158,9 +159,8 @@ export function CambiarTipo({ ficha, periodoEnCurso, onCerrar, onCambiado }: { f
               </Campo>
             )}
             {conTelefono && (
-              <Campo etiqueta="Teléfono" id={ID.celular} inputMode="numeric" value={celular} onChange={(e) => setCelular(e.target.value)}
-                error={!!errores.celular} helperText={errores.celular ?? `${TIPO_TITULAR[elegido]} pide teléfono y este titular no tiene uno real.`}
-                slotProps={{ htmlInput: { sx: { fontFamily: "'Atkinson Hyperlegible Mono', monospace" } } }} />
+              <CampoTelefono id={ID.celular} valor={celular} onCambio={setCelular} error={errores.celular}
+                ayuda={`${TIPO_TITULAR[elegido]} pide teléfono y este titular no tiene uno real.`} sx={{ fontFamily: "'Atkinson Hyperlegible Mono', monospace" }} />
             )}
           </Box>
         )}

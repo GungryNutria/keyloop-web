@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { elegirMetodo } from './metodo'
 
 // T-17 (spec 003, FX-3): selector de meses fijo. AC-16, AC-17, AC-UX-5, AC-UX-6, AC-UX-7 con la API simulada.
 
-async function abrirCobro(page: Page, ajustar?: (api: ApiFalsa) => void) {
+async function entrar(page: Page, ajustar?: (api: ApiFalsa) => void) {
   const api = new ApiFalsa()
   ajustar?.(api)
   await api.instalar(page)
@@ -11,6 +12,12 @@ async function abrirCobro(page: Page, ajustar?: (api: ApiFalsa) => void) {
   await page.getByLabel('Usuario').fill('caja.norte')
   await page.getByLabel('Contraseña').fill(CONTRASENA)
   await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
+  return api
+}
+
+async function abrirCobro(page: Page, ajustar?: (api: ApiFalsa) => void) {
+  const api = await entrar(page, ajustar)
   await page.goto('/titular/maria/cobrar')
   await expect(page.getByRole('group', { name: 'TAG 10000002' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'TAG 10000001' }).getByText('Pagado hasta')).toBeVisible()
@@ -88,7 +95,11 @@ for (const [medida, viewport] of [['1366 x 768', { width: 1366, height: 768 }], 
       await atajos(page, '10000001').getByRole('button', { name: '6', exact: true }).click()
       expect(await alto()).toEqual(antes)
       for (let i = 0; i < 6; i++) await mas(page, '10000001').click()
-      await expect(tarjeta(page, '10000001')).toContainText('Tope: 12 meses por ticket')
+      // Sin vencidos, 12 meses son la anualidad (spec 040); con vencidos siguen siendo mensualidades y sale el tope.
+      await expect(atajos(page, '10000001').getByRole('button', { name: 'Anualidad' })).toHaveAttribute('aria-pressed', 'true')
+      expect(await alto()).toEqual(antes)
+      for (let i = 0; i < 9; i++) await mas(page, '10000002').click()
+      await expect(tarjeta(page, '10000002')).toContainText('Tope: 12 meses por ticket')
       expect(await alto()).toEqual(antes)
     })
   })
@@ -142,14 +153,15 @@ test.describe('Texto y atajos (AC-UX-6, AC-17)', () => {
     await expect(mas(page, '10000001')).toBeDisabled()
   })
 
-  test('tope: [+] inactivo y el motivo en el detalle, sin ser un error; en 1 mes [−] inactivo', async ({ page }) => {
+  test('tope con meses vencidos: 12 sigue siendo mensualidad, [+] inactivo y el motivo en el detalle, sin ser un error; en 1 mes [−] inactivo', async ({ page }) => {
     await abrirCobro(page)
     await expect(menos(page, '10000001')).toBeDisabled()
-    await atajos(page, '10000001').getByRole('button', { name: '6', exact: true }).click()
-    for (let i = 0; i < 6; i++) await mas(page, '10000001').click()
-    await expect(mas(page, '10000001')).toBeDisabled()
-    await expect(tarjeta(page, '10000001')).toContainText('nov 2026 a oct 2027 · Pagado hasta oct 2027 · Tope: 12 meses por ticket')
-    await expect(tarjeta(page, '10000001').getByRole('alert')).toHaveCount(0)
+    await atajos(page, '10000002').getByRole('button', { name: '6', exact: true }).click()
+    for (let i = 0; i < 6; i++) await mas(page, '10000002').click()
+    await expect(mas(page, '10000002')).toBeDisabled()
+    await expect(atajos(page, '10000002').getByRole('button', { name: 'Anualidad' })).toHaveAttribute('aria-pressed', 'false')
+    await expect(tarjeta(page, '10000002')).toContainText('sep 2026 a ago 2027 · Pagado hasta ago 2027 · Tope: 12 meses por ticket')
+    await expect(tarjeta(page, '10000002').getByRole('alert')).toHaveCount(0)
   })
 
   test('↑ y ↓ funcionan con el foco en cualquier control de la tarjeta y se anuncian en una región polite', async ({ page }) => {
@@ -198,3 +210,70 @@ test.describe('Anualidad con adeudo (REQ-59)', () => {
     await expect(tarjeta(page, '10000001')).not.toContainText('vencido')
   })
 })
+
+for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
+  test.describe(`«+» hasta 12 es la anualidad, a ${ancho} (spec 040, A2)`, () => {
+    test.use({ viewport: { width: ancho, height: alto } })
+    const NUEVO = '10000009'
+    const nuevo = (page: Page) => page.getByRole('group', { name: 'TAG nuevo 1', exact: true })
+    const talon = (page: Page) => page.getByRole('region', { name: 'Vista previa del cobro' })
+    const total = (page: Page, t: string) => expect(page.getByRole('status', { name: `Total ${t}`, exact: true })).toBeVisible()
+
+    test('TAG nuevo: 11 clics en «+» aplican la promo y el ticket lleva esquema anual; «−» regresa a 11', async ({ page }) => {
+      // Sin nada vencido: a quien debe, la API solo le vende otro TAG si lo paga en el mismo ticket.
+      const api = await entrar(page, (a) => { a.deudaDePropuesta = [] })
+      await page.goto('/titular/maria/cobrar')
+      await page.getByRole('button', { name: 'Agregar TAG nuevo' }).click()
+      await nuevo(page).getByLabel('Número del TAG nuevo (8 dígitos)').fill(NUEVO)
+      const boton = nuevo(page).getByRole('button', { name: /^Un mes más/ })
+      for (let i = 0; i < 10; i++) await boton.click()
+      await expect(nuevo(page)).toContainText('11 meses')
+      await expect(nuevo(page).getByRole('button', { name: 'Anualidad' })).toHaveAttribute('aria-pressed', 'false')
+      await boton.click()
+      await expect(nuevo(page).getByRole('button', { name: 'Anualidad' })).toHaveAttribute('aria-pressed', 'true')
+      await expect(boton).toBeFocused()
+      await expect(boton).toBeDisabled()
+      await expect(talon(page)).toContainText('Promo: 1 mes de regalo')
+      await total(page, '$1,190.00') // 11 de $90 y el TAG de $200
+      expect(api.borradores.at(-1)!.renglones).toEqual([{ tagIndiceAlta: 0, esquema: 'anual' }])
+
+      await nuevo(page).getByRole('button', { name: /^Un mes menos/ }).click()
+      await expect(nuevo(page)).toContainText('11 meses')
+      await expect(talon(page)).not.toContainText('Promo')
+      await boton.click()
+      await expect(talon(page)).toContainText('Promo: 1 mes de regalo')
+      await total(page, '$1,190.00')
+      await elegirMetodo(page)
+      await page.getByRole('button', { name: /^Confirmar/ }).click()
+      await expect(page).toHaveURL(/\/ticket\/t1/)
+      expect((api.tickets[0] as { renglones: unknown }).renglones).toEqual([{ tagIndiceAlta: 0, esquema: 'anual' }])
+    })
+
+    test('en el cobro del alta, con ↑ y ↓', async ({ page }) => {
+      const api = await entrar(page)
+      await page.goto('/alta')
+      await page.getByLabel('Nombre', { exact: true }).fill('Rosa Pendiente')
+      await page.getByLabel(/^Teléfono/).fill('5555550102')
+      await page.getByLabel('Unidad (obligatoria)').fill('uno')
+      await page.getByRole('option', { name: /UNO-A-102/ }).click()
+      const siguiente = page.getByRole('button', { name: /^Siguiente/ })
+      await siguiente.click()
+      await expect(page.getByRole('button', { name: 'Agregar vehículo' })).toBeVisible()
+      await siguiente.click()
+      await page.getByRole('button', { name: 'Agregar TAG' }).click()
+      await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(NUEVO)
+      await siguiente.click()
+      await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
+      const t = tarjeta(page, NUEVO)
+      await t.focus()
+      for (let i = 0; i < 11; i++) await page.keyboard.press('ArrowUp')
+      await expect(page.locator('#anuncio-meses')).toHaveText('Anualidad, dic 2026 a nov 2027')
+      await expect(talon(page)).toContainText('Promo: 1 mes de regalo')
+      expect(api.borradores.at(-1)!.renglones).toEqual([{ tagIndiceAlta: 0, esquema: 'anual' }])
+      await page.keyboard.press('ArrowDown')
+      await expect(t).toContainText('11 meses')
+      await expect(page.locator('#anuncio-meses')).toHaveText('11 meses, dic 2026 a oct 2027')
+      await expect.poll(() => api.borradores.at(-1)!.renglones).toEqual([{ tagIndiceAlta: 0, esquema: 'mensual', meses: 11 }])
+    })
+  })
+}

@@ -46,6 +46,7 @@ import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type 
 import { DialogoDescuento } from './DialogoDescuento'
 import { NotaReanudar } from './NotaReanudar'
 import { periodoDe, SelectorMeses, TOPE_MESES } from './SelectorMeses'
+import { CantidadPortaTag } from './CantidadPortaTag'
 import { CuotaCasaCobro, type CasaDelCobro } from './CuotaCasaCobro'
 import { renglonesVencidos } from './vencidosDelCobro'
 import { casaDePropuesta, casaDeUnidad } from './casaDelCobro'
@@ -112,6 +113,9 @@ const filaDe = (r: Propuesta['renglones'][number]): Fila => {
 /** Spec 024 (D-9): con anualidad, la tira raya también los meses vencidos que el ticket cobra antes de ella (frame 10). */
 const porCobrarAnual = (f: Pick<Fila, 'anualidad' | 'vencidas'>) =>
   f.anualidad && f.vencidas ? { desde: f.vencidas.desde, hasta: f.anualidad.hasta } : f.anualidad
+
+/** Spec 040 (A2): sin meses vencidos, 12 mensualidades y la anualidad cubren los mismos meses, y solo la anualidad lleva la promo. */
+const doceEsAnual = (f: Fila, tipo: string | undefined) => tipo === 'residente' && !!f.anualidad && !f.vencidas && f.anualidad.desde === f.desdeMes
 
 /**
  * La fila de un TAG nuevo: un mes o, si el titular es escolar, su ciclo (la API no le cobra por mes: 422 ESQUEMA_INVALIDO). Sin ciclo en
@@ -353,7 +357,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const [intento, setIntento] = useState(false)
   // Reposiciones: id del TAG que se repone -> número del TAG nuevo que se está escribiendo.
   const [reponiendo, setReponiendo] = useState<Record<string, string>>(() => (reponerInicial ? { [reponerInicial]: '' } : {}))
-  const [portaTag, setPortaTag] = useState(false)
+  const [portaTag, setPortaTag] = useState(0)
   // Spec 033 (D-4): si la promo «Porta TAG gratis» está vigente lo decide la API. La última vista previa recibida manda sobre la
   // configuración, que puede ser vieja, y se conserva aunque la siguiente vista previa falle.
   const [portaGratisVista, setPortaGratisVista] = useState<boolean | null>(null)
@@ -486,7 +490,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             extras: {
               ...(cantidadNuevos ? { nuevoTag: cantidadNuevos } : {}),
               ...(portasNuevos ? { portaTagNuevo: portasNuevos } : {}),
-              ...(portaTag ? { portaTag: 1 } : {}),
+              ...(portaTag ? { portaTag } : {}),
               ...(Object.keys(reponiendo).length > 0
                 ? { reposicion: Object.entries(reponiendo).map(([tagAnteriorId, numeroNuevo]) => ({ tagAnteriorId, numeroNuevo })) }
                 : {}),
@@ -552,7 +556,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   useEffect(() => { onDuda(enDuda) }, [enDuda, onDuda])
 
   // Hasta que los números de los TAGs nuevos estén completos y libres no hay total (la consulta no sale y no se muestra el anterior).
-  const hayQueCobrar = filas.length > 0 || nuevoTag || portaTag || portasAlta > 0 || Object.keys(reponiendo).length > 0 || mesesCuota > 0
+  const hayQueCobrar = filas.length > 0 || nuevoTag || portaTag > 0 || portasAlta > 0 || Object.keys(reponiendo).length > 0 || mesesCuota > 0
   const vistaPrevia = useQuery({
     queryKey: ['vista-previa', JSON.stringify(pedido)],
     queryFn: () => pedirVistaPrevia(pedido),
@@ -643,18 +647,25 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
 
   const todasAnuales = filas.length > 0 && filas.every((f) => f.esquema === 'anual')
   const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((fs) => fs.map((f, k) => (k === i ? { ...f, ...cambio } : f)))
-  // Cambiar los meses de un TAG: si estaba en anualidad vuelve a mensual. Lo anuncia la región `polite` (AC-UX-6).
+  // Cambiar los meses de un TAG: si estaba en anualidad vuelve a mensual; al llegar a 12 pasa a anualidad (spec 040) y guarda 11 para
+  // regresar. Lo anuncia la región `polite` (AC-UX-6).
   const [anuncio, setAnuncio] = useState('')
   const cambiarMeses = (i: number, meses: number) => {
     const f = filas[i]!
-    cambiar(i, { meses, esquema: 'mensual' })
-    const cuenta = `${meses} ${meses === 1 ? 'mes' : 'meses'}`
-    setAnuncio(f.desdeMes && meses > 0 ? `${filas.length > 1 ? `${f.numero}, ` : ''}${cuenta}, ${periodoDe(f.desdeMes, sumarMeses(f.desdeMes, meses - 1))}` : `${filas.length > 1 ? `${f.numero}, ` : ''}${cuenta}`)
+    const aAnual = meses === TOPE_MESES && doceEsAnual(f, tipo)
+    cambiar(i, aAnual ? { meses: TOPE_MESES - 1, esquema: 'anual' } : { meses, esquema: 'mensual' })
+    const cuenta = aAnual ? 'Anualidad' : `${meses} ${meses === 1 ? 'mes' : 'meses'}`
+    const cual = filas.length > 1 ? `${f.numero || 'TAG nuevo'}, ` : ''
+    setAnuncio(f.desdeMes && meses > 0 ? `${cual}${cuenta}, ${periodoDe(f.desdeMes, sumarMeses(f.desdeMes, meses - 1))}` : `${cual}${cuenta}`)
   }
   // Spec 008: la cuota de la casa se anuncia con su importe (meses × cuota mensual).
   const cambiarCuota = (meses: number) => {
     setMesesCuota(meses)
     if (casa && meses > 0) setAnuncio(`Cuota de la casa: ${meses} ${meses === 1 ? 'mes' : 'meses'}, ${formatoMoneda(meses * casa.precioUnitarioCentavos)}`)
+  }
+  const cambiarPortaTag = (n: number) => {
+    setPortaTag(n)
+    setAnuncio(`Porta tag suelto: ${n}${tarifa.data ? `, ${formatoMoneda(n * tarifa.data.portaTag)}` : ''}`)
   }
   useAtajo('cobro-anualidad', () => setFilas((fs) => fs.map((f) => ({ ...f, esquema: todasAnuales || !f.anualidad ? f.original : 'anual' }))))
   // Alt M sin método elige el primero; después pasa al siguiente. Si el foco estaba en un botón del método pasa al grupo: ahí, Enter
@@ -837,8 +848,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                 aria-label={f.nuevo ? `TAG nuevo ${posicionNuevo}` : `TAG ${f.numero}`}
                 tabIndex={0}
                 onKeyDown={(e) => {
-                  if (f.esquema !== 'mensual' || (e.target as HTMLElement).closest('input, textarea, select, [role=combobox]')) return
-                  if (e.key === 'ArrowUp' && f.meses < TOPE_MESES) { e.preventDefault(); cambiarMeses(i, f.meses + 1) }
+                  // El TAG de solo plástico no lleva meses: los paga la casa.
+                  if (plastico || f.esquema === 'ciclo' || (e.target as HTMLElement).closest('input, textarea, select, [role=combobox]')) return
+                  if (f.esquema === 'anual') {
+                    if (e.key === 'ArrowDown' && doceEsAnual(f, tipo)) { e.preventDefault(); cambiarMeses(i, TOPE_MESES - 1) }
+                  } else if (e.key === 'ArrowUp' && f.meses < TOPE_MESES) { e.preventDefault(); cambiarMeses(i, f.meses + 1) }
                   else if (e.key === 'ArrowDown' && f.meses > minimo) { e.preventDefault(); cambiarMeses(i, f.meses - 1) }
                 }}
                 // Que ni la barra fija ni el teclado tapen el campo cuando el navegador lo lleva a la vista (AC-UX-8).
@@ -898,6 +912,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                     conAnualidad={tipo === 'residente' && !!f.anualidad}
                     meses={f.meses}
                     anual={f.esquema === 'anual'}
+                    anualEsDoce={doceEsAnual(f, tipo)}
                     vencidas={f.esquema === 'anual' ? f.vencidas : null}
                     periodo={f.esquema === 'anual' && f.anualidad ? { desde: f.anualidad.desde, hasta: f.anualidad.hasta } : f.desdeMes && hasta ? { desde: f.desdeMes, hasta } : null}
                     tira={tira}
@@ -937,7 +952,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             )}
             {!alta && <Button ref={botonAgregar} variant="outlined" onClick={agregarNuevo} sx={{ minHeight: { xs: 44, md: 36 } }}>Agregar TAG nuevo</Button>}
             {casa && !alta && tarifa.data && <Typography variant="body2" color="text.secondary">Solo el plástico: {formatoMoneda(tarifa.data.nuevoTag)}</Typography>}
-            <FormControlLabel label={`Porta tag suelto ${tarifa.data ? formatoMoneda(tarifa.data.portaTag) : ''}`} control={<Checkbox checked={portaTag} onChange={(e) => setPortaTag(e.target.checked)} />} />
+            <CantidadPortaTag cantidad={portaTag} precioCentavos={tarifa.data?.portaTag} onCambio={cambiarPortaTag} />
           </Box>
           {/* Spec 006 (mockups 01, 05 y 07): el descuento libre se arma en un diálogo; aquí queda su resumen. */}
           <Box role="group" aria-label="Descuento" sx={{ display: 'flex', gap: 2, alignItems: { xs: 'stretch', md: 'center' }, flexDirection: { xs: 'column', md: 'row' }, flexWrap: 'wrap' }}>

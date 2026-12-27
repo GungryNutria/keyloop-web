@@ -36,7 +36,7 @@ test.describe('ficha con datos vacíos (AC-UX-77, AC-123)', () => {
     await expect(page.getByRole('heading', { name: 'Rosa Pendiente' })).toBeVisible()
 
     // El lector de pantalla dice "Celular: Falta dato": término y definición, con el ícono oculto.
-    await expect(dd(page, 'Teléfono')).toContainText('Falta dato')
+    await expect(dd(page, 'Teléfono (WhatsApp)')).toContainText('Falta dato')
     await expect(dd(page, 'Residente')).toContainText('Falta dato')
     await expect(dd(page, 'Correo')).toContainText('Sin correo')
     await expect(page.getByRole('list', { name: 'Vehículos' })).toContainText('Auto Demo')
@@ -55,7 +55,7 @@ test.describe('ficha con datos vacíos (AC-UX-77, AC-123)', () => {
     await page.keyboard.type('0')
     await page.keyboard.press('Enter')
     await expect(page.getByRole('status').filter({ hasText: 'Teléfono guardado' })).toBeVisible()
-    await expect(dd(page, 'Teléfono')).toHaveText('8710000060')
+    await expect(dd(page, 'Teléfono (WhatsApp)')).toHaveText('8710000060')
     await expect(page.getByRole('button', { name: 'Completar tipo de residente' })).toBeFocused()
     expect(api.completados[0]).toEqual({ ruta: '/api/v1/titulares/rosa/completar', cuerpo: { celular: '8710000060' } })
 
@@ -106,16 +106,19 @@ test.describe('ficha con datos vacíos (AC-UX-77, AC-123)', () => {
     await page.keyboard.type('8710000060')
     await page.keyboard.press('Enter')
     await expect(page.getByRole('alert').filter({ hasText: 'ya está capturado' })).toBeVisible()
-    await expect(dd(page, 'Teléfono')).toContainText('8711111111')
+    await expect(dd(page, 'Teléfono (WhatsApp)')).toContainText('8711111111')
     await expect(page.getByRole('button', { name: 'Completar teléfono' })).toHaveCount(0)
   })
 
-  test('visita programada sin teléfono: "Sin teléfono", sin ícono ni acción', async ({ page }) => {
+  test('visita programada sin teléfono: «Falta dato» y se completa en la ficha (spec 040, A9)', async ({ page }) => {
     const api = await entrar(page)
     api.titulares.set('v', { ...fichaDeRosa(), id: 'v', tipo: 'visita_programada', nombre: 'Visita Demo', unidad: null, vehiculos: [] })
     await page.goto('/titular/v')
-    await expect(dd(page, 'Teléfono')).toHaveText('Sin teléfono')
-    await expect(page.getByRole('button', { name: 'Completar teléfono' })).toHaveCount(0)
+    await expect(dd(page, 'Teléfono (WhatsApp)')).toContainText('Falta dato')
+    await page.getByRole('button', { name: 'Completar teléfono' }).click()
+    await page.keyboard.type('55 5555 0103')
+    await page.keyboard.press('Enter')
+    await expect(dd(page, 'Teléfono (WhatsApp)')).toHaveText('5555550103')
     await expect(page.getByText('Falta dato')).toHaveCount(0)
   })
 })
@@ -151,7 +154,7 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
 
     // El resumen marca lo que falta sin detener nada, y Guardar no abre el cobro.
     await expect(page.getByRole('heading', { name: 'Resumen antes de guardar' })).toBeVisible()
-    await expect(dd(page, 'Teléfono')).toHaveText('5555550102')
+    await expect(dd(page, 'Teléfono (WhatsApp)')).toHaveText('5555550102')
     await expect(dd(page, 'Residente')).toHaveText('Falta dato')
     await expect(page.getByText(/^Sin TAG: se guarda sin cobro\./)).toBeVisible()
     await expect(page.getByRole('button', { name: /^Completar/ })).toHaveCount(0)
@@ -176,9 +179,9 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
     await page.keyboard.press('Enter')
     await page.keyboard.press('Enter') // Agregar vehículo
     await expect(page.getByLabel(/^Marca y modelo del vehículo 1/)).toBeFocused()
-    // Los topes de VehiculoNuevoDto (80 y 20): no se puede escribir de más (spec 004, F2).
+    // La marca lleva el tope de la API (spec 004, F2); las placas, 8 letras o números (spec 040, A1).
     await expect(page.getByLabel(/^Marca y modelo del vehículo 1/)).toHaveAttribute('maxlength', '80')
-    await expect(page.getByLabel(/^Placas del vehículo 1/)).toHaveAttribute('maxlength', '20')
+    await expect(page.getByText('Máximo 8 letras o números')).toBeVisible()
     await page.getByRole('button', { name: /^Siguiente/ }).click()
     await expect(page.getByText('Escriba la marca o las placas, o quite este vehículo.')).toBeVisible()
     await expect(page.getByLabel(/^Marca y modelo del vehículo 1/)).toBeFocused()
