@@ -317,6 +317,14 @@ export class ApiFalsa {
   nombreDeCobro: string | null = null
   /** Estados de cobranza de los TAGs de la propuesta (tm1, tm2, tm3); `null` es MOROSO y SUSPENDER. Los OK traen el mes siguiente. */
   estadosDePropuesta: string[] | null = null
+  /**
+   * Spec 044 (F4): el catálogo del SAT. `null` como la API de hoy, que no tiene la ruta: la facturación no se ofrece. El contrato es el
+   * propuesto por la web (`src/rutas/facturacion/datos.ts`); al publicarse F1, compáralo con su openapi.json.
+   */
+  catalogoFiscal: { regimenes: { clave: string; nombre: string; fisica: boolean; moral: boolean }[]; usos: { clave: string; nombre: string; regimenes: string[] }[] } | null = null
+  /** Cuerpos de `PUT /titulares/:id/datos-fiscales`. */
+  readonly fiscalesGuardados: Record<string, unknown>[] = []
+  fallaFiscal: { estado: number; cuerpo: unknown } | null = null
   /** Los renglones de la propuesta tal cual (tm1, tm2, tm3), con su primer mes sin pagar; manda sobre `estadosDePropuesta`. */
   deudaDePropuesta: { tagId: string; estado: string; desde: string; meses: number }[] | null = null
   /**
@@ -966,6 +974,18 @@ export class ApiFalsa {
       return this.json(ruta, 200, this.sinTelefono)
     }
     const cuerpo = () => (req.postDataJSON() ?? {}) as Record<string, unknown>
+    if (ruta_ === '/api/v1/catalogos/fiscales' && metodo === 'GET') {
+      return this.catalogoFiscal ? this.json(ruta, 200, this.catalogoFiscal) : this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+    }
+    const fiscales = /^\/api\/v1\/titulares\/([^/]+)\/datos-fiscales$/.exec(ruta_)
+    if (fiscales && metodo === 'PUT') {
+      const f = this.titulares.get(fiscales[1]!)
+      if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      this.fiscalesGuardados.push(cuerpo())
+      if (this.fallaFiscal) return this.json(ruta, this.fallaFiscal.estado, this.fallaFiscal.cuerpo)
+      f.datosFiscales = [{ id: 'df1', ...cuerpo() }]
+      return this.json(ruta, 200, this.conAcceso(f))
+    }
     if (ruta_ === '/api/v1/titulares' && metodo === 'POST') {
       const b = cuerpo()
       // Como la API: la llave es opcional; una ya usada devuelve su ficha sin mirar el cuerpo ni guardar otra, y un rechazo no la gasta.
@@ -983,6 +1003,7 @@ export class ApiFalsa {
         ...fichaDeRosa(), id: `nuevo-${this.altas.length}`, nombre: String(b.nombre), tipo: String(b.tipo), celular: (b.celular as string) ?? null, telefonoProvisional: false,
         correo: (b.correo as string) ?? null, tenencia: (b.tenencia as string) ?? null, puesto: (b.puesto as string) ?? null, escuela: (b.escuela as string) ?? null, unidad: { id: String(b.unidadId ?? 'u102'), clave: 'UNO-A-102' },
         vehiculos: vehiculos.map((v, i) => ({ id: `nv${i}`, marcaModelo: v.marcaModelo ?? null, placas: v.placas ?? null, marbete: null })),
+        datosFiscales: b.datosFiscales ? [{ id: 'df1', ...(b.datosFiscales as object) }] : [],
       }
       this.titulares.set(f.id, f)
       if (llave) this.llavesDeAlta.set(llave, f.id)
