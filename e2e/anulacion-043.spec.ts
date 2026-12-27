@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { elegirMetodo } from './metodo'
+import { reporteNormal } from './reporte-037'
 
 // Spec 043 y parte B de la 040 (docs/diseno/043): anular con devolución y cobrar de nuevo, con el ejemplo del diseño: el ticket 120 fue de
 // $540.00, se devolvieron $40.00 y quedaron $500.00. API simulada y datos ficticios. Con CAPTURAS_043=<carpeta> guarda cada pantalla.
@@ -227,6 +228,50 @@ for (const [ancho, alto] of MEDIDAS) {
       await expect(tag1(page).getByRole('textbox', { name: /Número del TAG nuevo que repone/ })).toHaveValue('10000888')
       await expect(tag1(page)).toContainText('Es el TAG del ticket 120. Se puede usar.')
       await revisar(page, '12-cobro-reposicion')
+    })
+
+    test('12 · el TAG nuevo del anulado viene puesto, con su número, su vehículo y sus meses, y se puede vender', async ({ page }) => {
+      const api = await entrar(page, 'caja.norte', (a) => {
+        a.deudaDePropuesta = []
+        a.avisosDePropuesta = [{ tagId: 'n1', numero: '10000777', motivo: 'CANCELADO' }]
+        const [renglon] = ticket120().renglones
+        a.detalles.t120 = ticket120({
+          renglones: [{ ...renglon, tagId: 'n1', numero: '10000777', mesesCubiertos: 4, mesesCobrados: 4, cantidad: 4, importeCentavos: 24000 }],
+          tags: [{ ...ticket120().tags[0], tagId: 'n1', numero: '10000777' }],
+          tagsReutilizables: [{ tagId: 'n1', numero: '10000777', origen: 'nuevo', vehiculoId: null, repone: null }],
+        })
+      })
+      await cobrarDeNuevo(page)
+      await expect(page.getByRole('textbox', { name: /Número del TAG nuevo/ })).toHaveValue('10000777')
+      const m = page.getByRole('main')
+      await expect(m).toContainText('Es el TAG del ticket 120. Se puede usar.')
+      await expect(m).toContainText('4 meses')
+      // Ni «cancelado» ni «ya es de otro»: en este cobro sí se puede.
+      await expect(m).not.toContainText(/está cancelado|ya es de/)
+      // Cuatro meses de $60.00 y el TAG de $200.00.
+      await queda(page, 'A devolver $60.00')
+      await revisar(page, '12-cobro-tag-nuevo')
+      await confirmar(page).click()
+      await expect(page).toHaveURL(/\/ticket\/t1$/)
+      expect(api.tickets).toMatchObject([{ sustituyeTicketId: 't120', alta: { tags: [{ numero: '10000777' }] }, renglones: [{ tagIndiceAlta: 0, meses: 4 }] }])
+    })
+
+    test('20 · el reporte: el ticket que usó el saldo, el anulado y el dinero que se quedó', async ({ page }) => {
+      await entrar(page, 'super.norte', (a) => {
+        const r = reporteNormal()
+        const [uno, dos, ...resto] = r.ingresosDelDia.tickets
+        r.ingresosDelDia.tickets = [{ ...uno!, folio: 120, anulado: true }, { ...dos!, folio: 121, totalCentavos: 10000, ticketCentavos: 60000, saldoAplicadoCentavos: 50000, sustituyeFolio: 120 }, ...resto]
+        r.dineroRetenido = [{ folio: 120, cobradoEl: '2026-12-16', cobradoCentavos: 54000, devueltoCentavos: 4000, quedoCentavos: 50000, destino: 'usado', folioNuevo: 121 }]
+        a.hoyPrivada = r.fecha
+        a.reporteCierre = r as unknown as Record<string, unknown>
+      })
+      await page.goto('/corte/reporte')
+      const m = page.getByRole('main')
+      await expect(m).toContainText('de $600.00; $500.00 venían del ticket 120')
+      await expect(m).toContainText('· Anulado')
+      await expect(page.getByRole('region', { name: 'Dinero que se quedó de tickets anulados', exact: true })).toContainText('Se usaron en el ticket 121')
+      await sinFavor(page)
+      await revisar(page, '20-reporte')
     })
 
     test('19 · el corte: la devolución, lo que entró y el dinero que se quedó', async ({ page }) => {
