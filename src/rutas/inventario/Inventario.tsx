@@ -8,7 +8,7 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useEffect, useState } from 'react'
-import { Link as EnlaceRuta, useSearchParams } from 'react-router-dom'
+import { Link as EnlaceRuta, useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Panel } from '../../componentes/Panel'
@@ -27,16 +27,18 @@ export function Inventario() {
   const lista = useInventario(consulta)
   // Lo que se teclea va aparte: la URL cambia un poco después, y tecleando rápido se perdían dígitos.
   const [escrito, setEscrito] = useState(consulta.q)
-  const [enUrl, setEnUrl] = useState(consulta.q)
-  // Otra cosa movió la URL («Atrás», un filtro): el campo la sigue.
-  if (consulta.q !== enUrl) { setEnUrl(consulta.q); if (!escrito.startsWith(consulta.q)) setEscrito(consulta.q) }
-  const ir = (x: Consulta, replace = false) => { setEscrito(x.q); setParams(urlDe(x), { replace }) }
+  const { key, state } = useLocation() as { key: string; state: { propio?: boolean } | null }
+  const deAfuera = useNavigationType() === 'POP' || !state?.propio
+  const [visto, setVisto] = useState(key)
+  // Otra cosa movió la URL («Atrás», el menú): el campo la sigue. Por navegación y no por `q`: el menú puede llegar con la misma búsqueda.
+  if (key !== visto) { setVisto(key); if (deAfuera) setEscrito(consulta.q) }
+  const ir = (x: Consulta, replace = false) => { setEscrito(x.q); setParams(urlDe(x), { replace, state: { propio: true } }) }
 
   // Una página que ya no existe (se quitaron TAGs, o la URL es vieja): a la última.
   const d = lista.data
   const ultima = d && !lista.isPlaceholderData ? Math.max(1, Math.ceil(d.cantidad / d.tamano)) : null
   const fuera = ultima !== null && consulta.pagina > ultima
-  useEffect(() => { if (fuera) setParams(urlDe({ ...consultaDe(params), pagina: ultima }), { replace: true }) }, [fuera, ultima, params, setParams])
+  useEffect(() => { if (fuera) setParams(urlDe({ ...consultaDe(params), pagina: ultima }), { replace: true, state: { propio: true } }) }, [fuera, ultima, params, setParams])
 
   const vacio = d?.totales.todos === 0
   const cabecera = (
