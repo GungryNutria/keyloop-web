@@ -35,7 +35,7 @@ export function SolicitarAnulacion({ t, onCerrar }: { t: TicketDetalle; onCerrar
     const cuerpo = devolucion.revisar()
     if (cuerpo && candado.tomar()) solicitar.mutate(cuerpo)
   }
-  const error = errorDeAnular(solicitar.error)
+  const error = errorDeAnular(solicitar.error, t.plazoAnular?.hasta)
   const conDinero = devolucion.monto > 0
   return (
     <Box component="section" aria-label={`Solicitar anulación del ticket ${t.folio}`} onKeyDown={(e) => { if (e.key === 'Escape') onCerrar() }}

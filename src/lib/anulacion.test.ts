@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../api/errores'
 import {
   avisoDeAnulado, CAJA_CERRADA, cuerpoDeDevolucion, decisionInicial, decisionPedida, erroresDeDevolucion, errorDeAnular, errorDeSustituir, formatoPlazo, montoADevolver,
-  noSeDevuelven, preguntaDevolucion, textoDePedida, textosDeSustituir,
+  noSeDevuelven, preguntaDevolucion, textoDeAprobada, textoDePedida, textosDeSustituir,
 } from './anulacion'
 
 // Spec 043: el ejemplo del dueño. Se pagaron $540, se regresan $40 y no se devuelven $500.
@@ -58,6 +58,8 @@ describe('textos', () => {
   it('lo pedido y el aviso breve', () => {
     expect(textoDePedida({ montoCentavos: 4000, metodo: 'efectivo' })).toBe('devolver $40.00 en efectivo')
     expect(textoDePedida({ montoCentavos: 0, metodo: null })).toBe('sin devolver dinero')
+    expect(textoDeAprobada({ montoCentavos: 4000, metodo: 'efectivo' })).toBe('Autorizado: devolver $40.00 en efectivo')
+    expect(textoDeAprobada({ montoCentavos: 0, metodo: null })).toBe('Autorizado sin devolución')
     expect(avisoDeAnulado(120, { montoCentavos: 4000, metodo: 'efectivo' })).toBe('Ticket 120 anulado. Entrega $40.00 en efectivo.')
     expect(avisoDeAnulado(120, { montoCentavos: 4000, metodo: 'transferencia' })).toBe('Ticket 120 anulado. Devuelve $40.00 por transferencia.')
     expect(avisoDeAnulado(120, { montoCentavos: 4000, metodo: 'efectivo' }, true)).toBe('Ticket 120 anulado. Ya se pueden entregar $40.00 en efectivo.')
@@ -69,6 +71,7 @@ describe('textos', () => {
     expect(CAJA_CERRADA).not.toMatch(/transferencia/)
     expect(errorDeAnular(error('ANULACION_FUERA_DE_PLAZO'))).toBe('De la API.')
     expect(errorDeAnular(null)).toBeNull()
+    expect(errorDeAnular(error('DIA_CERRADO'), '2026-12-29T16:52:00.000Z', new Date('2026-12-29T15:00:00.000Z'))).toContain('ya no se podrá devolver')
   })
 })
 
@@ -82,6 +85,10 @@ describe('cobrar de nuevo', () => {
     expect(errorDeSustituir(error('SUSTITUCION_FUERA_DE_PLAZO'), 120, 0)).toBeNull()
     // Con la caja cerrada tampoco se devuelve lo que sobra.
     expect(errorDeSustituir(error('DIA_CERRADO'), 120, 50000)).toBe(CAJA_CERRADA)
+    // «Mañana» solo si el saldo sigue: vence el 29 a las 10:52.
+    const el = (ahora: string) => errorDeSustituir(error('DIA_CERRADO'), 120, 50000, '2026-12-29T16:52:00.000Z', new Date(ahora))
+    expect(el('2026-12-29T02:00:00.000Z')).toBe('La caja de hoy ya está cerrada. Podrás devolver mañana. Hazlo antes del mar 29 dic, 10:52: ahí termina el plazo del saldo.')
+    expect(el('2026-12-29T15:00:00.000Z')).toBe('La caja de hoy ya está cerrada y el plazo del saldo termina hoy, mar 29 dic, 10:52: ya no se podrá devolver.')
     expect(errorDeSustituir(error('MES_YA_PAGADO'), 120, 50000)).toBeNull()
   })
 })

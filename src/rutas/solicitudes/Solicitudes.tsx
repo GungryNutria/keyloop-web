@@ -142,7 +142,7 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
           sx={{ outline: 'none', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}
         >
           {orden.map((s) => {
-            const t = tickets.get(s.ticketId ?? '')
+            const t = tickets.get(s.ticketId ?? '')?.data
             return (
               <Box
                 key={s.id}
@@ -177,7 +177,7 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
         </Box>
       </Box>
       {/* `key`: lo que se propone devolver sale del ticket; si llega después, el detalle vuelve a empezar con él. */}
-      {actual && <Detalle key={actual.tipo === 'anulacion' && !tickets.get(actual.ticketId ?? '') ? `${actual.id} sin ticket` : actual.id} s={actual} ticket={tickets.get(actual.ticketId ?? '')} ajena={noAutoriza(actual)} esMismoImpulso={esMismoImpulso} onIntento={() => { setAnuncio(''); setYaResuelta(null) }} onAnuncio={setAnuncio} onResuelta={quitar} onYaResuelta={(id, mensaje) => { quitar(id); setYaResuelta(mensaje) }} onReleer={() => void lista.refetch()} />}
+      {actual && <Detalle key={actual.tipo === 'anulacion' && !tickets.get(actual.ticketId ?? '')?.data ? `${actual.id} sin ticket` : actual.id} s={actual} ticket={tickets.get(actual.ticketId ?? '')?.data} fallaTicket={tickets.get(actual.ticketId ?? '')?.isError ?? false} onReleerTicket={() => void tickets.get(actual.ticketId ?? '')?.refetch()} ajena={noAutoriza(actual)} esMismoImpulso={esMismoImpulso} onIntento={() => { setAnuncio(''); setYaResuelta(null) }} onAnuncio={setAnuncio} onResuelta={quitar} onYaResuelta={(id, mensaje) => { quitar(id); setYaResuelta(mensaje) }} onReleer={() => void lista.refetch()} />}
     </Box>
   )
   return (
@@ -206,9 +206,12 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   )
 }
 
-function Detalle({ s, ticket, ajena, esMismoImpulso, onIntento, onAnuncio, onResuelta, onYaResuelta, onReleer }: {
+function Detalle({ s, ticket, fallaTicket, onReleerTicket, ajena, esMismoImpulso, onIntento, onAnuncio, onResuelta, onYaResuelta, onReleer }: {
   s: Solicitud
   ticket?: TicketDetalle
+  /** No se pudo leer el ticket. */
+  fallaTicket: boolean
+  onReleerTicket: () => void
   ajena: boolean
   /** ¿La pulsación iba para la solicitud que estaba antes que esta? Si lo era, reinicia la espera. */
   esMismoImpulso: (en: number) => boolean
@@ -229,10 +232,9 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onIntento, onAnuncio, onRes
   const [decision, setDecision] = useDecisionReembolso(sugerido)
   const [intento, setIntento] = useState(false)
   const montos = montosDeDecision(decision, sugerido)
-  // Spec 043: vale lo que decide quien autoriza. Sin saber cuánto se cobró no se puede aprobar.
-  const cobrado = ticket?.totalCentavos ?? s.ticketTotalCentavos ?? null
-  const devolucion = useDevolucion({ metodo: ticket?.metodo ?? '', totalCentavos: cobrado ?? 0 }, s.devolucionPedida, true)
-  const faltaTicket = s.tipo === 'anulacion' && cobrado === null
+  // Spec 043: vale lo que decide quien autoriza. Sin ver el ticket (cuánto se cobró, cómo y qué se devuelve) no se aprueba.
+  const devolucion = useDevolucion({ metodo: ticket?.metodo ?? '', totalCentavos: ticket?.totalCentavos ?? 0 }, s.devolucionPedida, true)
+  const faltaTicket = s.tipo === 'anulacion' && !ticket
   // Dos clics antes del repintado mandaban dos veces, y el segundo decía que la había resuelto otra persona.
   const [candado] = useState(crearCandado)
   const resolver = {
@@ -315,6 +317,13 @@ function Detalle({ s, ticket, ajena, esMismoImpulso, onIntento, onAnuncio, onRes
             ))}
         </>
       )}
+      {faltaTicket && !ajena && (fallaTicket ? (
+        <Box role="alert" sx={{ border: 1, borderColor: 'error.main', borderRadius: 1, p: 2, mb: 2 }}>
+          <Typography color="error" sx={{ fontWeight: 700 }}>No se pudo abrir el ticket {s.ticketFolio}.</Typography>
+          <Typography>Sin ver qué se cobró no se puede aprobar.</Typography>
+          <Button variant="outlined" onClick={onReleerTicket} sx={{ mt: 1.5, minHeight: { xs: 44, md: 36 } }}>Reintentar</Button>
+        </Box>
+      ) : <Typography role="status" color="text.secondary">Abriendo el ticket {s.ticketFolio}…</Typography>)}
       {s.tipo === 'activacion_reposicion' && (
         <>
           <Typography>TAG nuevo <span style={MONO}>{s.tagNumero}</span></Typography>
