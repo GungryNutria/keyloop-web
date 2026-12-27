@@ -645,7 +645,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   }, [])
   useEffect(() => { if (!reponerInicial) contenedor.current?.focus() }, [reponerInicial])
 
-  const todasAnuales = filas.length > 0 && filas.every((f) => f.esquema === 'anual')
+  // Un TAG nuevo de una casa es solo el plástico: ni lleva anualidad ni cuenta para saber si ya la tienen todos.
+  const soloPlastico = (f: Fila) => !!casa && !!f.nuevo
+  const pagan = filas.filter((f) => !soloPlastico(f))
+  const todasAnuales = pagan.length > 0 && pagan.every((f) => f.esquema === 'anual')
   const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((fs) => fs.map((f, k) => (k === i ? { ...f, ...cambio } : f)))
   // Cambiar los meses de un TAG: si estaba en anualidad vuelve a mensual; al llegar a 12 pasa a anualidad (spec 040) y guarda 11 para
   // regresar. Lo anuncia la región `polite` (AC-UX-6).
@@ -667,7 +670,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     setPortaTag(n)
     setAnuncio(`Porta tag suelto: ${n}${tarifa.data ? `, ${formatoMoneda(n * tarifa.data.portaTag)}` : ''}`)
   }
-  useAtajo('cobro-anualidad', () => setFilas((fs) => fs.map((f) => ({ ...f, esquema: todasAnuales || !f.anualidad ? f.original : 'anual' }))))
+  useAtajo('cobro-anualidad', () => setFilas((fs) => fs.map((f) => (soloPlastico(f) ? f : { ...f, esquema: todasAnuales || !f.anualidad ? f.original : 'anual' }))))
   // Alt M sin método elige el primero; después pasa al siguiente. Si el foco estaba en un botón del método pasa al grupo: ahí, Enter
   // regresaría al método de ese botón en lugar de confirmar el que se ve elegido.
   useAtajo('cobro-metodo', () => {
