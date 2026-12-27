@@ -2,7 +2,6 @@ import type { components } from '../../api/tipos'
 import { sumarMeses } from '../../lib/meses'
 import type { Fila } from './Cobro'
 import type { Ficha, Propuesta, TicketDetalle } from './datos'
-import { TOPE_MESES } from './SelectorMeses'
 
 // Spec 043 (sección 5) y parte B de la 040: con qué abre el cobro que sustituye a un ticket anulado. Lógica pura, sin React.
 // Trae lo que llevaba el anulado, con sus mismos meses: con 1 mes, el sistema propondría devolver dinero de más. Los porta tag no se copian.
@@ -30,7 +29,8 @@ function conServicio(f: Fila, s: Servicio | null): Fila {
   if (s.esquema === 'ciclo') return f.original === 'ciclo' ? { ...f, vigenteHasta: s.vigenteHasta ?? f.vigenteHasta } : f
   if (f.original === 'ciclo') return f
   if (s.esquema === 'anual') return f.anualidad ? { ...f, esquema: 'anual' } : f
-  return { ...f, esquema: 'mensual', meses: Math.min(s.meses, TOPE_MESES) }
+  // Sin tope: los 12 meses son solo de «+». Recortar aquí propondría devolver meses que sí se cobraron.
+  return { ...f, esquema: 'mensual', meses: s.meses }
 }
 
 /** Un TAG al corriente no viene en la propuesta si otro del titular debe: la fila sale de su ficha. */
@@ -44,6 +44,9 @@ function filaDeFicha(t: Ficha['tags'][number], tipo: string, hoy: string): Fila 
   }
 }
 
+/** `repone` nulo: el TAG anterior ya no está activo. `motivo`: por qué no se cobra el anterior. */
+export interface SinRearmar { numero: string; repone: string | null; motivo: Aviso['motivo'] | null }
+
 export interface PuntoDePartida {
   filas: Fila[]
   /** Id del TAG que se repone → número nuevo. */
@@ -53,8 +56,10 @@ export interface PuntoDePartida {
   avisos: Aviso[]
   /** Los números que canceló la anulación y se pueden usar otra vez aquí. */
   numeros: string[]
-  /** Reposiciones que ya no se pueden armar: el TAG anterior dejó de estar activo. */
-  sinRearmar: string[]
+  /** Reposiciones que no se pueden armar, con el TAG anterior y por qué. */
+  sinRearmar: SinRearmar[]
+  /** Los porta tag que llevaba el anulado. */
+  portaTags: number
 }
 
 export function puntoDePartida({ anulado, propuestas, avisos, ficha, tipo, hoy, enCasa, nueva }: {
@@ -79,12 +84,17 @@ export function puntoDePartida({ anulado, propuestas, avisos, ficha, tipo, hoy, 
   }
 
   const reponiendo: Record<string, string> = {}
+  const sinRearmar: SinRearmar[] = []
   const armadas = new Map<string, Fila>()
   for (const x of reutilizables) {
-    if (x.origen !== 'reposicion' || !x.repone) continue
+    if (x.origen !== 'reposicion') continue
+    if (!x.repone) { sinRearmar.push({ numero: x.numero, repone: null, motivo: null }); continue }
+    // Lo que cubre la casa se repone desde su lista; lo suspendido o con una anulación por autorizar, no.
+    const impide = avisos.find((a) => a.tagId === x.repone!.tagId && a.motivo !== 'CUBIERTO_POR_CASA')?.motivo
+    if (impide) { sinRearmar.push({ numero: x.numero, repone: x.repone.numero, motivo: impide }); continue }
     // En una casa el TAG que se repone está en la lista de la cuota, sin fila propia.
     const fila = filaDelTag(x.repone.tagId)
-    if (!fila && !enCasa) continue
+    if (!fila && !enCasa) { sinRearmar.push({ numero: x.numero, repone: x.repone.numero, motivo: null }); continue }
     reponiendo[x.repone.tagId] = x.numero
     if (fila) armadas.set(x.repone.tagId, conServicio(fila, servicioDe(anulado, [x.numero, x.repone.numero], [x.tagId, x.repone.tagId])))
   }
@@ -107,9 +117,24 @@ export function puntoDePartida({ anulado, propuestas, avisos, ficha, tipo, hoy, 
     mesesCasa: cuota ? cuota.mesesCubiertos ?? cuota.cantidad : null,
     // «Está cancelado» no se dice de un TAG que aquí sí se puede usar.
     avisos: avisos.filter((a) => !numeros.includes(a.numero)),
-    sinRearmar: reutilizables.filter((x) => x.origen === 'reposicion' && !Object.values(reponiendo).includes(x.numero)).map((x) => x.numero),
+    sinRearmar,
+    portaTags: anulado.renglones.filter((r) => r.tipo === 'porta_tag').reduce((n, r) => n + r.cantidad, 0),
   }
 }
 
-/** Con el TAG anterior inactivo no se sabe a quién repone: lo decide quien cobra. */
-export const textoSinRearmar = (numero: string): string => `El TAG ${numero} reponía a uno que ya no está activo, así que no viene puesto. Si se le va a dar, agrégalo como TAG nuevo.`
+/** Por qué no viene puesta una reposición. Solo si el TAG anterior ya no está activo tiene sentido dar el otro como nuevo. */
+export function textoSinRearmar({ numero, repone, motivo }: SinRearmar): string {
+  if (repone === null) return `El TAG ${numero} reponía a uno que ya no está activo, así que no viene puesto. Si se le va a dar, agrégalo como TAG nuevo.`
+  const base = `El TAG ${numero} reponía al ${repone}`
+  if (motivo === 'SUSPENDIDO') return `${base}, que está suspendido, así que no viene puesto. Primero hay que reactivar el ${repone}.`
+  if (motivo === 'ANULACION_PENDIENTE') return `${base}, que tiene una anulación por autorizar, así que no viene puesto. Espera a que se resuelva.`
+  return `${base}, que no se puede cobrar aquí, así que no viene puesto. Revisa el ${repone} en la ficha.`
+}
+
+/** `puestos`: los que ya trae el cobro (con la promo, cada TAG nuevo lleva el suyo). `null` si no falta ninguno. */
+export function textoDePortaTags(folio: number | null, llevaba: number, puestos: number): string | null {
+  const faltan = llevaba - puestos
+  if (faltan <= 0) return null
+  const base = `El ticket ${folio} llevaba ${llevaba} porta ${llevaba === 1 ? 'tag' : 'tags'}; `
+  return `${base}${faltan < llevaba ? `${faltan} ` : ''}${faltan === 1 ? 'no viene puesto' : 'no vienen puestos'}.`
+}
