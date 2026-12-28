@@ -161,6 +161,7 @@ export function vistaPreviaImportacion(cambios: Partial<Resumen> = {}): Resumen 
     noNormalizadas: [],
     tags: [],
     titularesNuevos: 0,
+    titularesQueCambian: { total: 0, otraPersona: 0, lista: [] },
     diferenciasEstatus: { porTag: 0, totales: { excel: {}, keyloop: {} } },
     ...cambios,
   }
