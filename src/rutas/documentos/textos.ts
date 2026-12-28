@@ -26,6 +26,9 @@ export const renglones = (d: ListaDeDocumentos): Renglon[] => ORDEN.flatMap((cla
   return doc || d.requeridos.includes(clase) ? [{ clase, doc, falta: d.faltan.includes(clase) }] : []
 })
 
+/** Lo que falta subir y lo que falta firmar. */
+export const cuantosFaltan = (d: ListaDeDocumentos): number => d.faltan.length + d.firmasPendientes.length
+
 const cuanto = (d: Documento) => (d.paginas === null ? 'PDF' : `${d.paginas} ${d.paginas === 1 ? 'foto' : 'fotos'}`)
 /** «2 fotos · 27 dic 2026, 11:28 · caja.norte» */
 export const textoDelSubido = (d: Documento, zona?: string): string => `${cuanto(d)} · ${formatoFechaHora(d.subidoEn, zona)} · ${d.subidoPor.nombre}`
