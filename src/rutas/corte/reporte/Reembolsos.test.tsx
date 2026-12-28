@@ -158,3 +158,24 @@ describe('Dinero que se quedó de tickets anulados (spec 043)', () => {
     expect(screen.queryByText(/se quedó/)).toBeNull()
   })
 })
+
+describe('IVA incluido (spec 044)', () => {
+  const NOTA = 'IVA de los tickets vigentes con factura; puede no coincidir con lo que entró ese día.'
+  const montar = (r: Reporte) => render(<ThemeProvider theme={tema}><Resultados reporte={r} /></ThemeProvider>)
+  it('un renglón informativo con su nota, y ningún total cambia', () => {
+    const r = reporte(false)
+    const total = () => screen.getByRole('row', { name: /^Total/ }).textContent
+    montar(r)
+    const antes = total()
+    expect(screen.queryByText('IVA incluido')).toBeNull()
+    expect(document.body.textContent).not.toContain(NOTA)
+    cleanup()
+    const con = (t: Tabla, centavos: number): Tabla => ({ ...t, ivaIncluido: { centavos } })
+    montar({ ...r, resultados: { dia: con(r.resultados.dia, 0), mtd: con(r.resultados.mtd, 8640), ytd: con(r.resultados.ytd, 10080) } })
+    expect(within(screen.getByRole('row', { name: /^IVA incluido/ })).getAllByRole('cell').map((x) => x.textContent)).toEqual(['—', '—', '$0.00', '—', '—', '$86.40', '—', '—', '$100.80'])
+    // Después del Total: arriba parecería sumado.
+    expect(screen.getAllByRole('row').at(-1)!.textContent).toMatch(/^IVA incluido/)
+    expect(document.body.textContent).toContain(NOTA)
+    expect(total()).toBe(antes)
+  })
+})
