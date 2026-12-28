@@ -19,19 +19,24 @@ describe('por qué no se subió', () => {
     [409, 'DOCUMENTOS_APAGADOS', 'De la API.', false],
     [403, 'SIN_PERMISO', 'De la API.', false],
   ])('%i %s', (estado, codigo, texto, reintenta) => {
-    expect(falloDeSubida(de(estado, codigo), 'pdf')).toEqual({ texto, reintenta, foto: null })
+    expect(falloDeSubida(de(estado, codigo), 'pdf')).toEqual({ texto, reintenta, foto: null, dudoso: false })
   })
-  it('sin conexión, almacén caído o un error del servidor: se reintenta y no se pierde nada', () => {
-    for (const e of [errorDeRed(), de(503, 'ALMACEN_NO_DISPONIBLE'), comoErrorDeApi(504, undefined)]) {
-      expect(falloDeSubida(e, 'pdf')).toEqual({ texto: 'No se pudo subir.', reintenta: true, foto: null })
-      expect(falloDeSubida(e, 'fotos')).toEqual({ texto: 'No se pudo subir. Tus fotos siguen aquí.', reintenta: true, foto: null })
+  it('almacén caído: no se guardó; se reintenta y no se pierde nada', () => {
+    const e = de(503, 'ALMACEN_NO_DISPONIBLE')
+    expect(falloDeSubida(e, 'pdf')).toEqual({ texto: 'No se pudo subir.', reintenta: true, foto: null, dudoso: false })
+    expect(falloDeSubida(e, 'fotos')).toEqual({ texto: 'No se pudo subir. Tus fotos siguen aquí.', reintenta: true, foto: null, dudoso: false })
+  })
+  it('se perdió la respuesta: no se sabe si se guardó, y repetir es seguro', () => {
+    for (const e of [errorDeRed(), comoErrorDeApi(504, undefined), de(500, 'ERROR_INTERNO')]) {
+      expect(falloDeSubida(e, 'pdf')).toEqual({ texto: 'Reintenta: no se sube dos veces.', reintenta: true, foto: null, dudoso: true })
+      expect(falloDeSubida(e, 'fotos')).toEqual({ texto: 'Tus fotos siguen aquí. Reintenta: no se sube dos veces.', reintenta: true, foto: null, dudoso: true })
     }
   })
   it('un 413 del proxy, sin el formato de la API, dice lo mismo que el de la API', () => {
     expect(falloDeSubida(comoErrorDeApi(413, undefined), 'pdf').texto).toContain('más de 10 MB')
   })
   it('una foto ilegible dice cuál', () => {
-    expect(falloDeSubida(de(422, 'FOTO_INVALIDA', { foto: 3 }), 'fotos')).toEqual({ texto: 'La foto 3 no se puede leer. Repítela para poder subir.', reintenta: false, foto: 3 })
+    expect(falloDeSubida(de(422, 'FOTO_INVALIDA', { foto: 3 }), 'fotos')).toEqual({ texto: 'La foto 3 no se puede leer. Repítela para poder subir.', reintenta: false, foto: 3, dudoso: false })
   })
 })
 

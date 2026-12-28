@@ -19,7 +19,7 @@ export type Bloque =
 const TITULO = /^(#{1,6})\s+(.*?)\s*#*\s*$/
 const CITA = /^>\s?(.*)$/
 const VINETA = /^\s*[-*+]\s+(.*)$/
-const NUMERO = /^\s*(\d+)[.)]\s+(.*)$/
+const NUMERO = /^\s*(\d{1,9})[.)]\s+(.*)$/
 
 const iniciaBloque = (l: string) => TITULO.test(l) || CITA.test(l) || VINETA.test(l) || NUMERO.test(l)
 

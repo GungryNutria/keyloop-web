@@ -451,7 +451,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const conFactura = quiereFactura === true && estanCompletos(fiscales)
   const ayudaFactura = quiereFactura === null ? (catalogo ? 'Elige si requiere factura para confirmar' : 'Reintenta o elige cobrar sin factura para confirmar') : quiereFactura && !conFactura ? 'Agrega los datos de facturación para confirmar' : null
   const grupoFactura = useRef<HTMLDivElement>(null)
-  const sinFactura = useRef<HTMLButtonElement>(null)
+  const sinSaberFactura = useRef<HTMLDivElement>(null)
   const rol = useSesion().data?.usuario.rol
   // Un cajero no entrega sin cobro a un personal especial (403 de la API): su TAG nuevo no lo vende, y la reposición la cobra.
   const soloCobrando = entrega && tipo === 'personal_especial' && rol === 'cajero'
@@ -726,7 +726,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       return
     }
     // El foco va al grupo y no a un botón: un segundo Enter no debe elegir un método sin querer.
-    if (ayudaFactura) { (grupoFactura.current ?? sinFactura.current)?.focus(); return }
+    if (ayudaFactura) { (grupoFactura.current ?? sinSaberFactura.current)?.focus(); return }
     if (pideMetodo && !metodo) { grupoMetodo.current?.focus(); return }
     if (pideForma && !formaDevolucion) { grupoDevolucion.current?.focus(); return }
     if (vista && !calculando && !vistaPrevia.isError && !confirmar.isPending) {
@@ -1130,10 +1130,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             <Box><Campo etiqueta="Motivo del ajuste" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Obligatorio si hay ajuste" error={!!ajuste && !motivo.trim()} helperText={ajuste && !motivo.trim() ? 'Escribe el motivo del ajuste.' : undefined} /></Box>
           </Box>}
           {onSaberFacturacion && (
-            <SinSaberFacturacion titulo="No se pudo preguntar por la factura" texto={estanCompletos(fiscales) ? 'Reintenta, o cobra sin factura.' : 'Puedes cobrar sin factura, o reintentar.'}
+            <SinSaberFacturacion ref={sinSaberFactura} nombre="Factura" titulo="No se pudo preguntar por la factura" texto={estanCompletos(fiscales) ? 'Reintenta, o cobra sin factura.' : 'Puedes cobrar sin factura, o reintentar.'}
               // Si ahora sí se puede preguntar, se pregunta, aunque ya hubiera elegido cobrar sin factura.
               onReintentar={() => onSaberFacturacion().then((si) => { if (si) setRespuesta(null) })}>
-              {estanCompletos(fiscales) && <Button ref={sinFactura} variant={respuesta === false ? 'contained' : 'outlined'} aria-pressed={respuesta === false} onClick={() => setRespuesta(false)} sx={{ minHeight: { xs: 44, md: 36 } }}>Cobrar sin factura</Button>}
+              {estanCompletos(fiscales) && <Button variant={respuesta === false ? 'contained' : 'outlined'} aria-pressed={respuesta === false} onClick={() => setRespuesta(false)} sx={{ minHeight: { xs: 44, md: 36 } }}>Cobrar sin factura</Button>}
             </SinSaberFacturacion>
           )}
           {catalogo && (

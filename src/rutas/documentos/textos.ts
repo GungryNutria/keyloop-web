@@ -32,7 +32,7 @@ export const textoDelSubido = (d: Documento, zona?: string): string => `${cuanto
 /** «27 dic 2026» */
 export const diaDe = (iso: string, zona?: string): string => formatoFechaHora(iso, zona).split(',')[0]!
 
-export interface Fallo { texto: string; /** Volver a mandar lo mismo puede servir. */ reintenta: boolean; /** Cuál no se puede leer, contando desde 1. */ foto: number | null }
+export interface Fallo { texto: string; /** Volver a mandar lo mismo puede servir. */ reintenta: boolean; /** Cuál no se puede leer, contando desde 1. */ foto: number | null; /** Se perdió la respuesta: pudo guardarse. Repetir lo mismo no lo duplica. */ dudoso: boolean }
 export const DEMASIADAS = `Son más de ${MAX_FOTOS} fotos. Quita algunas o sube un PDF.`
 const PRUEBA = 'Prueba con «Tomar fotos».'
 const DE_CODIGO: Record<string, string> = {
@@ -43,17 +43,23 @@ const DE_CODIGO: Record<string, string> = {
   DOCUMENTO_YA_EXISTE: 'Otra persona ya lo subió. La lista está al día.',
   DOCUMENTO_CAMBIO: 'El que ibas a reemplazar ya no está. La lista está al día.',
 }
-export const fotoIlegible = (n: number) => `La foto ${n} no se puede leer. Repítela para poder subir.`
+/** Un HEIC solo lo lee Safari: en otro navegador, repetirlo no sirve. */
+export const fotoIlegible = (n: number, heic = false) => (heic ? `La foto ${n} es HEIC y este navegador no la lee. Usa un JPG o sube un PDF.` : `La foto ${n} no se puede leer. Repítela para poder subir.`)
+/** «No se subió la INE.», solo si se sabe. */
+export const tituloDelFallo = (f: Fallo, el: string): string => (f.dudoso ? `No sabemos si se subió ${el}.` : `No se subió ${el}.`)
 
 /** Por qué no se subió y qué hacer. */
 export function falloDeSubida(e: unknown, que: 'pdf' | 'fotos'): Fallo {
-  const fijo = (texto: string): Fallo => ({ texto, reintenta: false, foto: null })
+  const fijo = (texto: string): Fallo => ({ texto, reintenta: false, foto: null, dudoso: false })
   if (e instanceof ErrorDeApi && e.estado > 0 && e.estado < 500) {
     const { codigo, detalles } = e.error
-    if (codigo === 'SUBIDAS_OCUPADAS') return { texto: 'Se están subiendo otros documentos. Intenta en un momento.', reintenta: true, foto: null }
+    if (codigo === 'SUBIDAS_OCUPADAS') return { texto: 'Se están subiendo otros documentos. Intenta en un momento.', reintenta: true, foto: null, dudoso: false }
     if (codigo === 'FOTO_INVALIDA' && typeof detalles?.foto === 'number') return { ...fijo(fotoIlegible(detalles.foto)), foto: detalles.foto }
     // El proxy también corta por tamaño, sin el formato de la API.
     return fijo(DE_CODIGO[e.estado === 413 ? 'ARCHIVO_DEMASIADO_GRANDE' : codigo] ?? e.message)
   }
-  return { texto: `No se pudo subir.${que === 'fotos' ? ' Tus fotos siguen aquí.' : ''}`, reintenta: true, foto: null }
+  const siguen = que === 'fotos' ? 'Tus fotos siguen aquí.' : ''
+  // Sin almacén no se guarda nada. Con cualquier otra falla, la respuesta pudo perderse después de guardar.
+  const dudoso = !(e instanceof ErrorDeApi && e.error.codigo === 'ALMACEN_NO_DISPONIBLE')
+  return { texto: (dudoso ? [siguen, 'Reintenta: no se sube dos veces.'] : ['No se pudo subir.', siguen]).filter(Boolean).join(' '), reintenta: true, foto: null, dudoso }
 }

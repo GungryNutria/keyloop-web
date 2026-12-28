@@ -47,6 +47,15 @@ function mandar(ruta, mb, aMedias) {
 
 const fallas = []
 const pide = (que, si, visto) => { console.log(`${si ? 'ok   ' : 'FALLA'} ${que}${si ? '' : ` · se vio ${JSON.stringify(visto)}`}`); if (!si) fallas.push(que) }
+// Docker Hub a veces no contesta o limita las descargas: no es un error de nginx.conf, y se dice así.
+for (let i = 1; ; i++) {
+  try { docker('pull', '--quiet', IMAGEN); break } catch (e) {
+    const motivo = String(e.stderr || e.message).trim().split('\n').at(-1)
+    if (i < 4) { console.log(`No se pudo bajar ${IMAGEN} (intento ${i} de 4): ${motivo}`); await espera(i * 10_000); continue }
+    console.error(`::error title=No se pudo bajar la imagen de nginx::Docker Hub no entregó ${IMAGEN} tras 4 intentos, así que nginx.conf quedó sin probar. No es un error del cambio: vuelve a correr este trabajo («Re-run failed jobs»). ${motivo}`)
+    process.exit(1)
+  }
+}
 let nginx
 try {
   const puente = docker('network', 'inspect', 'bridge', '--format', '{{(index .IPAM.Config 0).Gateway}}')

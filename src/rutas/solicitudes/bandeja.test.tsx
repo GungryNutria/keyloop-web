@@ -73,6 +73,8 @@ function pulsar(tipo: 'click' | 'keyDown', el: Element, en: number, datos?: obje
   Object.defineProperty(e, 'timeStamp', { value: en })
   fireEvent(el, e)
 }
+/** Con el ticket ya leído: justo cuando aparece, un clic todavía no cuenta. */
+const abrirYLeer = async () => { await abrir(); await pasar() }
 const aprobar = () => screen.getByRole('button', { name: /^Aprobar/ })
 const bandeja = () => screen.getByRole('group', { name: 'Por autorizar' })
 
@@ -102,6 +104,8 @@ describe('Por autorizar: una anulación sin su ticket', () => {
     expect(await screen.findByRole('textbox', { name: 'Cuánto se devuelve' })).toBeTruthy()
     expect(screen.getByText('Cobrado en efectivo').parentElement!.textContent).toBe('Cobrado en efectivo$540.00')
     expect(screen.queryByText(/No se pudo abrir/)).toBeNull()
+    // Lo que se aprueba acaba de aparecer: un clic apresurado no cuenta.
+    await pasar()
     fireEvent.click(aprobar())
     await waitFor(() => expect(api.aprobadas).toEqual(['s1']))
   })
@@ -154,6 +158,26 @@ describe('Por autorizar: el ticket llega después que la solicitud', () => {
     await propuesta()
     expect([motivo() === campo, campo.value]).toEqual([true, 'No es de esta persona'])
   })
+  it('un Enter o un clic que iba para antes no aprueba lo que acaba de aparecer', async () => {
+    let llega = () => {}
+    api.espera = new Promise((ok) => { llega = ok })
+    api.pendientes = [anulacion('a1', 120)]
+    montar()
+    const lista = await screen.findByRole('listbox', { name: 'Solicitudes pendientes' })
+    await pasar()
+    const t = ahora()
+    act(() => llega())
+    await propuesta()
+    // El foco no se mueve: solo se espera.
+    expect(document.activeElement).toBe(lista)
+    await pintado()
+    pulsar('keyDown', lista, t + 250, { key: 'Enter' })
+    pulsar('click', aprobar(), t + 300)
+    await pasar()
+    expect(api.aprobadas).toEqual([])
+    fireEvent.keyDown(lista, { key: 'Enter' })
+    await waitFor(() => expect(api.aprobadas).toEqual(['a1']))
+  })
   it('al pasar a otra solicitud, sí empieza de cero', async () => {
     api.pendientes = [anulacion('a2', 121), anulacion('a1', 120)]
     montar()
@@ -188,7 +212,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
   })
 
   it.each(['aprobar', 'rechazar'])('409 SOLICITUD_RESUELTA al %s: se relee ya, se conserva el aviso y la siguiente queda protegida', async (accion) => {
-    await abrir()
+    await abrirYLeer()
     const relecturas = api.lecturas
     const t = ahora()
     api.aprobar = () => { api.pendientes = [anulacion('s2', 102)]; return { estado: 409, cuerpo: { codigo: 'SOLICITUD_RESUELTA', mensaje: 'La solicitud ya se resolvió.' } } }
@@ -212,7 +236,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
   })
 
   it('al aprobar, sale de la lista en ese momento, se anuncia, y el clic seguido no aprueba la siguiente; uno posterior sí', async () => {
-    await abrir()
+    await abrirYLeer()
     const t = ahora()
     fireEvent.click(aprobar())
     await waitFor(() => expect(document.activeElement).toBe(bandeja()))
@@ -230,7 +254,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
 
   it('elegir otra con la flecha es a propósito: se puede aprobar sin esperar', async () => {
     api.pendientes = [anulacion('s3', 103), ...api.pendientes]
-    await abrir()
+    await abrirYLeer()
     fireEvent.click(aprobar())
     await waitFor(() => expect(document.activeElement).toBe(bandeja()))
     // Desde el grupo, la flecha solo regresa a la lista: no se salta la que se muestra.
@@ -244,7 +268,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
   })
 
   it('elegir con un clic la que ya se mostraba también es a propósito', async () => {
-    await abrir()
+    await abrirYLeer()
     fireEvent.click(aprobar())
     await waitFor(() => expect(document.activeElement).toBe(bandeja()))
     fireEvent.click(screen.getByRole('option'))
@@ -253,7 +277,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
   })
 
   it('una ráfaga no atraviesa la espera: cada clic que no cuenta la reinicia', async () => {
-    await abrir()
+    await abrirYLeer()
     const t = ahora()
     fireEvent.click(aprobar())
     await waitFor(() => expect(document.activeElement).toBe(bandeja()))
@@ -265,7 +289,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
   })
 
   it('la espera cuenta desde que la siguiente se pintó: lo que se pulsó antes no la aprueba, por mucho que haya tardado', async () => {
-    await abrir()
+    await abrirYLeer()
     await pintado()
     // La página no pinta hasta que se le diga.
     const cuadros: FrameRequestCallback[] = []
@@ -288,7 +312,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
   })
 
   it('R en el grupo no lleva al motivo de la siguiente, y Confirmar rechazo también espera', async () => {
-    await abrir()
+    await abrirYLeer()
     const t = ahora()
     fireEvent.click(aprobar())
     await waitFor(() => expect(document.activeElement).toBe(bandeja()))
@@ -304,7 +328,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
   })
 
   it('rechazar también se anuncia y deja el foco en la bandeja', async () => {
-    await abrir()
+    await abrirYLeer()
     fireEvent.change(screen.getByRole('textbox', { name: 'Rechazar siempre pide motivo' }), { target: { value: 'No procede' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar rechazo' }))
     expect((await screen.findByText('Solicitud rechazada.')).getAttribute('role')).toBe('status')

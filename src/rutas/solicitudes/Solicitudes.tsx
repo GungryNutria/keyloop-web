@@ -122,7 +122,7 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   // La lista toma el foco solo al abrir: una solicitud que llega después no se lo quita a nadie.
   const cargada = lista.data !== undefined
   useEffect(() => { if (cargada) caja.current?.focus() }, [cargada])
-  const esMismoImpulso = useCambioSinElegir({ id: cargada ? actual?.id ?? '' : null, version: claveDelSugerido(actual?.suspension?.sugerido), elegida, destino: bandeja, lista: caja })
+  const esMismoImpulso = useCambioSinElegir({ id: cargada ? actual?.id ?? '' : null, version: claveDelSugerido(actual?.suspension?.sugerido), completa: !actual?.ticketId || !!tickets.get(actual.ticketId)?.data, elegida, destino: bandeja, lista: caja })
 
   // La API dice si este usuario la puede autorizar (AC-UX-37): ni lo que pidió ni lo que cobró.
   const noAutoriza = (s: Solicitud) => !s.autorizable

@@ -39,8 +39,9 @@ export function Documentos() {
     onSuccess: (nueva) => clientes.setQueryData(['titular', id], nueva),
   })
 
-  if (ficha.isError) return <ErrorConReintento error={ficha.error} onReintentar={() => void ficha.refetch()} />
-  if (q.isError) return <ErrorConReintento error={q.error} onReintentar={() => void q.refetch()} />
+  // Si lo que falla es una relectura se queda lo que hay: aquí puede haber fotos sin subir.
+  if (ficha.isError && !f) return <ErrorConReintento error={ficha.error} onReintentar={() => void ficha.refetch()} />
+  if (q.isError && !q.data) return <ErrorConReintento error={q.error} onReintentar={() => void q.refetch()} />
   if (!f || q.isPending) return <Cargando />
   const aLaFicha = `/titular/${id}`
   // Apagada, de una API anterior, dado de baja o alguien a quien no se le pide nada.

@@ -15,7 +15,7 @@ import { colores } from '../../tema/tokens'
 import { SelectorDeArchivo, tomar } from './SelectorDeArchivo'
 import { subirDocumento } from './datos'
 import { Avance, AvisoDeError, TOCA } from './piezas'
-import { DOCUMENTO, falloDeSubida, fotoIlegible, DEMASIADAS, MAX_FOTOS, type Clase, type Fallo, type ListaDeDocumentos } from './textos'
+import { DOCUMENTO, falloDeSubida, fotoIlegible, tituloDelFallo, DEMASIADAS, MAX_FOTOS, type Clase, type Fallo, type ListaDeDocumentos } from './textos'
 import { useFotos } from './useFotos'
 
 const enfocar = (...ids: string[]) => setTimeout(() => {
@@ -46,7 +46,7 @@ export function Fotos({ titularId, clase, reemplaza, iniciales, onCerrar, onSubi
   const subiendo = avance !== null
   const mala = fotos.findIndex((f) => f.estado === 'mala')
   const deMas = n > MAX_FOTOS
-  const error = deMas ? DEMASIADAS : mala >= 0 ? fotoIlegible(mala + 1) : fallo?.foto === null ? fallo.texto : null
+  const error = deMas ? DEMASIADAS : mala >= 0 ? fotoIlegible(mala + 1, fotos[mala]!.heic) : fallo?.foto === null ? fallo.texto : null
 
   useDeclararSinGuardar(n > 0 ? `Las fotos ${DOCUMENTO[clase].del} se descartan: no se han subido.` : null)
   // «Atrás» o un enlace: también se pregunta. Al recargar o cerrar, lo pregunta el navegador.
@@ -124,7 +124,7 @@ export function Fotos({ titularId, clase, reemplaza, iniciales, onCerrar, onSubi
             ))}
           </Box>
           {subiendo ? <Avance que={DOCUMENTO[clase].el} parte={avance} onCancelar={() => control.current?.abort()} />
-            : error && <AvisoDeError titulo={fallo && error === fallo.texto ? `No se subió ${DOCUMENTO[clase].el}.` : undefined}
+            : error && <AvisoDeError titulo={fallo && error === fallo.texto ? tituloDelFallo(fallo, DOCUMENTO[clase].el) : undefined}
               accion={fallo?.reintenta && error === fallo.texto && <Button variant="outlined" onClick={() => void subir()} sx={TOCA}>Reintentar</Button>}>{error}</AvisoDeError>}
           <SelectorDeArchivo ref={otra} etiqueta="Más fotos del documento" que="fotos" onElegir={(a) => { setFallo(null); agregar(a) }} />
           <SelectorDeArchivo ref={repeticion} etiqueta="Repetir la foto" que="fotos" una onElegir={(a) => { if (porRepetir.current !== null && a[0]) { setFallo(null); repetir(porRepetir.current, a[0]) } }} />

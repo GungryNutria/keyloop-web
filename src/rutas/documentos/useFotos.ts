@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { convertirFoto } from './foto'
 
-export interface FotoEnLista { id: number; estado: 'leyendo' | 'lista' | 'mala'; foto: Blob | null; miniatura: string | null }
+export interface FotoEnLista { id: number; estado: 'leyendo' | 'lista' | 'mala'; foto: Blob | null; miniatura: string | null; heic?: boolean }
+
+/** Se mira el nombre porque muchos navegadores no dicen el tipo; no se guarda ni se muestra. */
+const esHeic = (a: File) => /^image\/hei[cf]/.test(a.type) || /\.hei[cf]$/i.test(a.name)
 
 /**
  * Las fotos de un documento, en orden. Se convierten de una en una (una original de cámara ocupa decenas de MB) y una sola vez: al reintentar viajan
@@ -28,7 +31,7 @@ export function useFotos(iniciales: File[]) {
       soltar(id)
       const miniatura = r && URL.createObjectURL(r.miniatura)
       if (miniatura) urls.current.set(id, miniatura)
-      setFotos((fs) => fs.map((f) => (f.id === id ? { id, estado: r ? 'lista' : 'mala', foto: r?.foto ?? null, miniatura } : f)))
+      setFotos((fs) => fs.map((f) => (f.id === id ? { id, estado: r ? 'lista' : 'mala', foto: r?.foto ?? null, miniatura, heic: esHeic(archivo) } : f)))
     })
   }, [soltar])
 
@@ -62,6 +65,6 @@ export function useFotos(iniciales: File[]) {
     ;[n[i], n[i + d]] = [n[i + d]!, n[i]!]
     return n
   })
-  const marcarMala = (n: number) => setFotos((fs) => fs.map((f, i) => (i === n - 1 ? { ...f, estado: 'mala' } : f)))
+  const marcarMala = (n: number) => setFotos((fs) => fs.map((f, i) => (i === n - 1 ? { ...f, estado: 'mala', heic: false } : f)))
   return { fotos, agregar, repetir, quitar, mover, marcarMala }
 }

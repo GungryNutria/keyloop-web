@@ -14,6 +14,10 @@ describe('leerMarkdown', () => {
     ])
   })
 
+  it('un número de más de 9 cifras no es una lista: la API lo lee igual', () => {
+    expect(leerMarkdown('123456789. Uno')[0]!.tipo).toBe('lista')
+    expect(leerMarkdown('1234567890. Uno')).toEqual([{ tipo: 'parrafo', hijos: [{ tipo: 'texto', texto: '1234567890. Uno' }] }])
+  })
   it('listas con viñeta y numeradas; un párrafo pegado a la lista se corta antes de ella', () => {
     expect(leerMarkdown('Datos:\n- Nombre\n* Celular\n\n1. Uno\n2) Dos')).toEqual([
       { tipo: 'parrafo', hijos: [{ tipo: 'texto', texto: 'Datos:' }] },
