@@ -31,7 +31,7 @@ export function FichaUnidad() {
   const u = unidad.data
   const residentes = u.titulares.filter((t) => t.estado === 'activo' && t.tipo === 'residente')
   return (
-    <Box sx={{ display: 'grid', gap: 4, maxWidth: 900 }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
       <Box>
         <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: u.clave }]} />
         <Typography variant="h1" component="h1">{u.clave}</Typography>

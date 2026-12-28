@@ -8,7 +8,8 @@ import { tema } from '../../tema/tema'
 import { DatosReglamentos } from './DatosReglamentos'
 
 // Spec 045 (frame 28): lo que llevan los reglamentos de la privada activa. Nombres inventados.
-const DATOS = { fraccionamientoNombre: 'Fraccionamiento Demo Norte', casetaResidentes: 'Caseta Norte', casetaVisitas: null as string | null, asociacionColonos: 'Asociación de Colonos Demo Norte' }
+// Como la API de hoy: los otros tres todavía llegan, y ya no se usan.
+const DATOS = { fraccionamientoNombre: 'Fraccionamiento Demo Norte', casetaResidentes: 'Caseta Norte', casetaVisitas: null, asociacionColonos: 'Asociación de Colonos Demo Norte' }
 const api = vi.hoisted(() => ({ config: {} as Record<string, unknown>, parches: [] as unknown[], falla: null as object | null }))
 vi.mock('../../api/cliente', async (original) => {
   const m = await original<typeof import('../../api/cliente')>()
@@ -35,38 +36,40 @@ const campo = (n: string) => screen.findByRole<HTMLInputElement>('textbox', { na
 const guardar = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Guardar' })
 
 describe('Datos para los reglamentos', () => {
-  it('dice de qué privada son, qué falta y qué detiene; guarda solo lo que cambió', async () => {
-    montar()
-    const visitas = await campo('Caseta de visitas')
+  it('solo el nombre del fraccionamiento: dice de qué privada es y qué detiene, y guarda solo eso', async () => {
+    montar({ ...DATOS, fraccionamientoNombre: null })
+    const c = await campo('Nombre del fraccionamiento')
     expect(await screen.findByRole('heading', { name: 'Datos para los reglamentos · Demo Norte' })).toBeTruthy()
-    expect((await campo('Nombre del fraccionamiento')).value).toBe('Fraccionamiento Demo Norte')
-    expect(screen.getByText('Falta la caseta de visitas. Sin ella no se firma el reglamento de residentes.')).toBeTruthy()
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+    expect(document.body.textContent).not.toMatch(/caseta|colonos/i)
+    expect(screen.getByText('Falta el nombre del fraccionamiento. Sin él no se firma el reglamento de residentes.')).toBeTruthy()
     expect(guardar().disabled).toBe(true)
-    fireEvent.change(visitas, { target: { value: ' Caseta Sur ' } })
+    fireEvent.change(c, { target: { value: ' Fraccionamiento Demo Sur ' } })
     expect(screen.getByText('Vale para lo que se firme desde ahora.')).toBeTruthy()
     fireEvent.click(guardar())
     expect(await screen.findByText('Datos guardados.')).toBeTruthy()
-    expect(api.parches).toEqual([{ casetaVisitas: 'Caseta Sur' }])
+    expect(api.parches).toEqual([{ fraccionamientoNombre: 'Fraccionamiento Demo Sur' }])
     await waitFor(() => expect(screen.queryByText(/^Falta/)).toBeNull())
-    expect((await campo('Caseta de visitas')).value).toBe('Caseta Sur')
+    expect((await campo('Nombre del fraccionamiento')).value).toBe('Fraccionamiento Demo Sur')
   })
-  it('varios', async () => {
-    montar({ ...DATOS, asociacionColonos: null })
-    expect(await screen.findByText('Faltan la caseta de visitas y la asociación de colonos. Sin ellas no se firma el reglamento de residentes.')).toBeTruthy()
-    cleanup()
-    montar({ ...DATOS, fraccionamientoNombre: null, casetaVisitas: 'Caseta Sur' })
-    expect(await screen.findByText('Falta el nombre del fraccionamiento. Sin él no se firma el reglamento de residentes.')).toBeTruthy()
+  it('con el fraccionamiento ya no falta nada, aunque los otros sigan vacíos o la API ya no los mande', async () => {
+    for (const x of [DATOS, { fraccionamientoNombre: DATOS.fraccionamientoNombre }]) {
+      montar(x)
+      expect((await campo('Nombre del fraccionamiento')).value).toBe('Fraccionamiento Demo Norte')
+      expect(screen.queryByText(/^Falta/)).toBeNull()
+      cleanup()
+    }
   })
-  it('se puede vaciar uno', async () => {
+  it('se puede vaciar', async () => {
     montar()
-    fireEvent.change(await campo('Caseta de residentes'), { target: { value: '' } })
+    fireEvent.change(await campo('Nombre del fraccionamiento'), { target: { value: '' } })
     fireEvent.click(guardar())
-    await waitFor(() => expect(api.parches).toEqual([{ casetaResidentes: '' }]))
+    await waitFor(() => expect(api.parches).toEqual([{ fraccionamientoNombre: '' }]))
   })
   it('lo que podría cambiar el formato del documento se dice en su campo, sin mandarlo', async () => {
     montar()
-    const c = await campo('Caseta de visitas')
-    for (const v of ['1. Caseta', '**Caseta**', 'Caseta <b>', `C${'a'.repeat(120)}`]) {
+    const c = await campo('Nombre del fraccionamiento')
+    for (const v of ['1. Villa', '**Villa**', 'Villa <b>', `C${'a'.repeat(120)}`]) {
       fireEvent.change(c, { target: { value: v } })
       expect([v, screen.getByRole('alert').textContent, guardar().disabled]).toEqual([v, 'Empieza con una letra y usa solo letras del español, números y signos comunes, hasta 120.', true])
     }
@@ -74,21 +77,21 @@ describe('Datos para los reglamentos', () => {
   })
   it('un acento escrito suelto (así lo pega una Mac) vale, y se guarda unido', async () => {
     montar()
-    fireEvent.change(await campo('Caseta de visitas'), { target: { value: 'Caseta Jose\u0301' } })
+    fireEvent.change(await campo('Nombre del fraccionamiento'), { target: { value: 'Villa Jose\u0301' } })
     expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.click(guardar())
-    await waitFor(() => expect(api.parches).toEqual([{ casetaVisitas: 'Caseta Jos\u00e9' }]))
+    await waitFor(() => expect(api.parches).toEqual([{ fraccionamientoNombre: 'Villa Jos\u00e9' }]))
   })
   it('si la API lo rechaza, se dice y no se pierde lo escrito', async () => {
     montar()
-    api.falla = { codigo: 'VALIDACION', mensaje: 'x', campos: [{ campo: 'casetaVisitas', codigo: 'datoPrivada', mensaje: 'No es válido.' }] }
-    fireEvent.change(await campo('Caseta de visitas'), { target: { value: 'Caseta Sur' } })
+    api.falla = { codigo: 'VALIDACION', mensaje: 'x', campos: [{ campo: 'fraccionamientoNombre', codigo: 'datoPrivada', mensaje: 'No es válido.' }] }
+    fireEvent.change(await campo('Nombre del fraccionamiento'), { target: { value: 'Villa Sur' } })
     fireEvent.click(guardar())
     expect((await screen.findByRole('alert')).textContent).toBe('No es válido.')
-    expect((await campo('Caseta de visitas')).value).toBe('Caseta Sur')
+    expect((await campo('Nombre del fraccionamiento')).value).toBe('Villa Sur')
   })
   it('una API que todavía no los tiene: no aparece', async () => {
-    montar({ fraccionamientoNombre: undefined, casetaResidentes: undefined, casetaVisitas: undefined, asociacionColonos: undefined })
+    montar({ fraccionamientoNombre: undefined })
     await new Promise((ok) => setTimeout(ok, 50))
     expect(document.body.textContent).not.toContain('reglamentos')
   })
