@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { components } from '../../api/tipos'
+import type { ListaDeDocumentos } from '../documentos/textos'
 import { detalleDeFirma, detalleDePendiente, loQueFalta, renglonesDeFirma } from './textos'
 
 // Spec 045 (diseño, secciones 1, 3 y 6). Personas, versiones y privadas inventadas.
-type Lista = components['schemas']['DocumentosTitularDto']
+type Lista = ListaDeDocumentos
 type Firma = Lista['firmas'][number]
 type Pendiente = Lista['firmasPendientes'][number]
 const ZONA = 'America/Monterrey'

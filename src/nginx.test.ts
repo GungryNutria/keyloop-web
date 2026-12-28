@@ -16,7 +16,7 @@ describe('nginx.conf', () => {
     for (const que of ['documentos', 'firmas/papel']) expect(lineas(`/api/v1/titulares/${ID}/${que}`), que).toEqual([...PROXY, 'client_max_body_size 100m;', 'proxy_request_buffering off;', 'proxy_read_timeout 120s;'])
   })
   it('lo que lleva datos de la persona, de ida o de vuelta: sin copias temporales', () => {
-    for (const ruta of [`documentos/${ID}/archivo`, `titulares/${ID}/firmas`, `titulares/${ID}/firmas/impresion`, `titulares/${ID}/firmas/reglamento/texto`]) {
+    for (const ruta of [`documentos/${ID}/archivo`, `titulares/${ID}/firmas`, `titulares/${ID}/firmas/impresion`, `titulares/${ID}/firmas/reglamento/texto`, 'firma/abrir', 'firma/texto', 'firma/firmar']) {
       expect(lineas(`/api/v1/${ruta}`), ruta).toEqual([...PROXY, 'client_max_body_size 5m;', 'proxy_buffering off;', 'proxy_request_buffering off;', 'proxy_read_timeout 120s;'])
     }
   })
@@ -26,7 +26,19 @@ describe('nginx.conf', () => {
     }
     expect(lineas('/api/v1/tickets')).toEqual([...PROXY, 'client_max_body_size 5m;'])
   })
-  it('ningún bloque agrega cabeceras propias: así heredan las de seguridad', () => {
-    for (const b of bloques) expect(b.cuerpo, b.ruta).not.toContain('add_header')
+  it('ningún otro bloque agrega cabeceras propias: así heredan las de seguridad', () => {
+    for (const b of bloques) if (b.ruta !== '= /firma') expect(b.cuerpo, b.ruta).not.toContain('add_header')
+  })
+  it('la página pública de firma: otro HTML, sin guardarse, sin buscadores, sin `Referer` y con una política más cerrada', () => {
+    const b = bloques.find((x) => x.ruta === '= /firma')!
+    expect(b.cuerpo).toContain('try_files /firma.html =404;')
+    // Por su nombre no se abre: saldría sin estas cabeceras.
+    expect(bloques.find((x) => x.ruta === '= /firma.html')?.cuerpo.trim()).toBe('internal;')
+    // Con una cabecera propia, nginx ya no hereda ninguna: tienen que estar todas.
+    const cabeceras = Object.fromEntries([...b.cuerpo.matchAll(/add_header (\S+) "([^"]+)" always;/g)].map((m) => [m[1], m[2]]))
+    expect(cabeceras).toEqual({
+      'Strict-Transport-Security': 'max-age=31536000; includeSubDomains', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'Cache-Control': 'no-store',
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    })
   })
 })

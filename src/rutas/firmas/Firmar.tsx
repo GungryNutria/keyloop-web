@@ -16,15 +16,14 @@ import { formatoFechaHora } from '../../lib/formato'
 import { cobranza, colores } from '../../tema/tokens'
 import { mensajeDe } from '../configuracion/datos'
 import { leerDocumentos } from '../documentos/datos'
-import { AvisoDeError, Dato, FALTA, SOLO_LECTOR, TOCA } from '../documentos/piezas'
+import { AvisoDeError, Dato, TOCA } from '../documentos/piezas'
 import type { ListaDeDocumentos } from '../documentos/textos'
 import { firmar, useTextoFirma } from './datos'
-import { Leer } from './Leer'
-import { Recuadro, SIN_DIBUJO, type Dibujo } from './Recuadro'
-import { detenido, FIRMA, textoDelDomicilio, type ClaseFirma, type Firma } from './textos'
-import { esMuyCorta, MAX_LINEAS, paraEnviar } from './trazo'
+import { PantallaDeFirma, PantallaDeLectura } from './pantallas'
+import { SIN_DIBUJO, type Dibujo } from './Recuadro'
+import { detenido, FIRMA, MUY_CORTA, textoDelDomicilio, type ClaseFirma, type Firma } from './textos'
+import { esMuyCorta, paraEnviar } from './trazo'
 
-const MUY_CORTA = 'La firma quedó muy corta. Repítela.'
 /** Lo que se mostró ya no es lo de ahora: se lee y se firma otra vez. */
 const REABRE: Record<string, string> = {
   DATOS_CAMBIARON: 'Los datos cambiaron mientras se leía. Hay que leerlo y firmarlo otra vez.',
@@ -160,43 +159,14 @@ function UnaFirma({ titularId, nombre, atendio, zona, d, clase, apertura, aviso,
       </Box>
     )
   } else if (fase === 'leer') {
-    cuerpo = (
-      <>
-        {aviso && <Box sx={{ px: 4, pt: 3, bgcolor: 'background.paper' }}><AvisoDeError>{aviso}</AvisoDeError></Box>}
-        <Leer texto={t} onFinal={alFinal} />
-        <Box sx={{ borderTop: 1, borderColor: 'hairline', bgcolor: 'background.paper', px: 4, py: 3, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'flex-end', gap: { xs: 2, sm: 4 } }}>
-          <Box role="status" sx={{ position: 'relative', textAlign: 'center', ...FALTA }}>{leido ? <Box component="span" sx={SOLO_LECTOR}>Ya puedes firmar.</Box> : 'Baja hasta el final para poder firmar.'}</Box>
-          <Button variant="contained" disabled={!leido} onClick={() => { setError(null); setFase('firmar') }} sx={{ minHeight: 52, minWidth: { sm: 240 }, fontSize: 17, order: { sm: 2 } }}>Firmar</Button>
-          <Button variant="text" onClick={() => onPapel(clase)} sx={TOCA}>Firmar en papel</Button>
-        </Box>
-      </>
-    )
+    cuerpo = <PantallaDeLectura texto={t} aviso={aviso} leido={leido} onFinal={alFinal} onFirmar={() => { setError(null); setFase('firmar') }} otra={<Button variant="text" onClick={() => onPapel(clase)} sx={TOCA}>Firmar en papel</Button>} />
   } else {
-    cuerpo = (
-      <>
-        <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'none' }}>
-          <Box sx={{ maxWidth: 952, mx: 'auto', p: 4, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 3 }}>
-            <Box id={`${id}-declara`} sx={{ fontSize: 18 }}>{FIRMA[clase].declaracion}</Box>
-            <Recuadro dibujo={dibujo} onDibujo={(x) => { setError(null); setDibujo(x) }} apagado={guardando} />
-            {error && <AvisoDeError>{error}</AvisoDeError>}
-            {dibujo.lineas.length >= MAX_LINEAS && <AvisoDeError>Ya no caben más trazos. Si falta algo, borra y repite la firma.</AvisoDeError>}
-            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'stretch', sm: 'flex-start' }, gap: 3 }}>
-              <Box sx={{ display: 'grid', gap: 1, overflowWrap: 'anywhere' }}>
-                <Dato k="Nombre completo">{t.impreso.nombre}</Dato>
-                <Dato k="Domicilio">{textoDelDomicilio(t.impreso.domicilio)}</Dato>
-                <Dato k="Atendió">{atendio}</Dato>
-                <Box sx={{ color: 'text.secondary' }}>La fecha y la hora se ponen al firmar.</Box>
-              </Box>
-              <Button variant="outlined" disabled={guardando || !hayFirma} onClick={() => { setDibujo(SIN_DIBUJO); setError(null) }} sx={{ ...TOCA, flexShrink: 0 }}>Borrar y repetir</Button>
-            </Box>
-          </Box>
-        </Box>
-        <Box sx={{ borderTop: 1, borderColor: 'hairline', bgcolor: 'background.paper', px: 4, py: 3, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'flex-end', gap: { xs: 2, sm: 4 } }}>
-          <Box role="status">{guardando ? 'Guardando la firma…' : ''}</Box>
-          <Button variant="contained" disabled={!hayFirma} loading={guardando} onClick={() => void guardar()} sx={{ minHeight: 52, minWidth: { sm: 260 }, fontSize: 17 }}>Aceptar y firmar</Button>
-        </Box>
-      </>
-    )
+    cuerpo = <PantallaDeFirma clase={clase} dibujo={dibujo} onDibujo={setDibujo} error={error} onSinError={() => setError(null)} guardando={guardando} onGuardar={() => void guardar()} datos={<>
+      <Dato k="Nombre completo">{t.impreso.nombre}</Dato>
+      <Dato k="Domicilio">{textoDelDomicilio(t.impreso.domicilio)}</Dato>
+      <Dato k="Atendió">{atendio}</Dato>
+      <Box sx={{ color: 'text.secondary' }}>La fecha y la hora se ponen al firmar.</Box>
+    </>} />
   }
   const firmando = fase === 'firmar' && !firmado
   return (
