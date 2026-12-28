@@ -62,8 +62,9 @@ import { DialogoReanudar, DialogoSolicitarSuspension, enfocarSolicitar } from '.
 import { DialogoSuspender, useFocoTrasSuspender } from './DialogoSuspender'
 import { useSuspensionesPendientes } from '../solicitudes/datos'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
-import { llevaFactura, useCatalogoFiscal } from '../facturacion/datos'
+import { llevaFactura, useFacturacion } from '../facturacion/datos'
 import { SeccionFacturacion } from '../facturacion/SeccionFacturacion'
+import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { conVista, vistaDe, type Vista } from './historial'
 import { HistorialDelTitular } from './HistorialDelTitular'
 import { Seccion, SUPERFICIE } from './Seccion'
@@ -178,7 +179,7 @@ export function FichaTitular() {
   const config = useConfiguracion()
   const tarifa = useTarifa()
   // Spec 044: `null` mientras la API no tenga facturación; entonces la ficha queda como antes.
-  const catalogo = useCatalogoFiscal(!!ficha.data && llevaFactura(ficha.data.tipo))
+  const { catalogo, fallo: falloFacturacion, reintentar: saberFacturacion } = useFacturacion(!!ficha.data && llevaFactura(ficha.data.tipo))
   // Spec 028: solo un escolar necesita saber si el acceso está suspendido. Si no se puede leer, la ficha queda como antes.
   const acceso = useAccesoPadres(ficha.data?.tipo === 'escolar')
   // Spec 008: en una privada por casa, la unidad dice qué TAGs cubre la casa (también los de otros residentes).
@@ -488,6 +489,7 @@ export function FichaTitular() {
             ))}
           </Box>
         </Seccion>
+        {falloFacturacion && <SinSaberFacturacion titulo="No se pudo abrir la facturación" texto="Lo demás de la ficha está al día." onReintentar={saberFacturacion} />}
         {catalogo && <SeccionFacturacion titularId={id} guardados={f.datosFiscales[0] ?? null} catalogo={catalogo} activo={activo} supervisa={supervisa} />}
         </Box>
 

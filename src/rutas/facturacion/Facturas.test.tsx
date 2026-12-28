@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { components } from '../../api/tipos'
@@ -25,7 +25,7 @@ const TICKET = {
   renglones: [{ tipo: 'mensual', tagId: 'tm1', numero: '10000001', sinNumero: false, desdeMes: '2026-12', hastaMes: '2026-12', mesesCubiertos: 1, mesesCobrados: 1, mesesRegalo: 0, cantidadRegalo: 0, vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: 9000, importeCentavos: 9000 }],
   requiereFactura: true, factura: { id: 'f125', estado: 'pendiente', datosFiscales: DATOS, folioFiscal: null, motivo: null } as object | null, plazoAnular: { hasta: '2026-12-29T17:20:00.000Z', vencido: false }, sustituyeA: null, tagsReutilizables: [],
 }
-const inicial = () => ({ rol: 'supervisor', facturas: [factura(125, 'pendiente'), factura(112, 'por_cancelar', { folioFiscal: FOLIO })], ticket: TICKET as object, listas: [] as string[], posts: [] as { ruta: string; cuerpo: unknown }[], fallo: null as { estado: number; cuerpo: object } | null, conCatalogo: true })
+const inicial = () => ({ rol: 'supervisor', facturas: [factura(125, 'pendiente'), factura(112, 'por_cancelar', { folioFiscal: FOLIO })], ticket: TICKET as object, listas: [] as string[], posts: [] as { ruta: string; cuerpo: unknown }[], fallo: null as { estado: number; cuerpo: object } | null, conCatalogo: true, falloCatalogo: null as number | null })
 const api = inicial()
 
 vi.mock('../../lib/impresion', () => ({ imprimirTicket: () => Promise.resolve() }))
@@ -38,6 +38,10 @@ vi.mock('../../api/cliente', async (original) => {
     const ruta = url.pathname.replace('/api/v1', '')
     if (ruta === '/sesion') return json(200, { usuario: { id: 'u', nombre: 'Demo', rol: api.rol }, privadas: [], privadaActiva: { id: 'p1', nombre: 'Demo Norte' } })
     if (ruta === '/configuracion') return json(200, { zonaHoraria: 'America/Monterrey', periodoEnCurso: '2026-12', hoy: '2026-12-27' })
+    if (ruta === '/catalogos/fiscales' && api.falloCatalogo !== null) {
+      if (api.falloCatalogo === 0) throw new TypeError('red caída')
+      return json(api.falloCatalogo, { codigo: 'ERROR_INTERNO', mensaje: 'Ocurrió un error inesperado.' })
+    }
     if (ruta === '/catalogos/fiscales' && api.conCatalogo) return json(200, { regimenes: [{ clave: '612', nombre: 'Actividades empresariales', fisica: true, moral: false }], usos: [{ clave: 'G03', nombre: 'Gastos en general', regimenes: ['612'] }] })
     if (ruta === '/facturas') {
       api.listas.push(url.search)
@@ -148,7 +152,10 @@ describe('la pestaña Facturas', () => {
     montar('/solicitudes?vista=facturas')
     const d = within(await detalle(112))
     expect(d.getByText('El ticket 112 se anuló.')).toBeTruthy()
-    clic(d.getByRole('button', { name: 'Ya la cancelé' }))
+    // Los dos antes de que React repinte, y un tercero después.
+    const boton = d.getByRole('button', { name: 'Ya la cancelé' })
+    act(() => { boton.click(); boton.click() })
+    clic(boton)
     await waitFor(() => expect(within(lista()).getAllByRole('button')).toHaveLength(1))
     expect(within(await detalle(112)).getByText('Cancelada')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Ya la cancelé' })).toBeNull()
@@ -165,6 +172,15 @@ describe('la pestaña Facturas', () => {
     const queda = within(await detalle(125))
     expect(await queda.findByText('AAAAAAAA-2222-4333-8444-555555555555')).toBeTruthy()
     expect(queda.getByRole('alert').textContent).toBe('Otra persona ya la atendió. Así quedó.')
+  })
+  it.each([['un 500', 500], ['la red', 0]])('%s no apaga la facturación: lo dice y deja reintentar', async (_, estado) => {
+    api.falloCatalogo = estado
+    montar('/solicitudes?vista=facturas')
+    const reintentar = await screen.findByRole('button', { name: /Reintentar/ })
+    expect(screen.getByRole('tab', { name: 'Facturas', selected: true })).toBeTruthy()
+    api.falloCatalogo = null
+    clic(reintentar)
+    expect(await detalle(125)).toBeTruthy()
   })
   it('exportar manda lo filtrado', async () => {
     montar('/solicitudes?vista=facturas&estado=todas&mes=2026-12')

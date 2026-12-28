@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { api } from '../../api/cliente'
 import type { components } from '../../api/tipos'
+import { ErrorDeApi } from '../../api/errores'
 import { exigir } from '../../sesion/sesion'
 
-// Spec 044. Todo lo que se habla con la API de facturación vive aquí. Mientras `GET /catalogos/fiscales` no responda, la función está apagada: ni
+// Spec 044. Todo lo que se habla con la API de facturación vive aquí. Si la API no tiene `GET /catalogos/fiscales`, la función está apagada: ni
 // se ofrece ni se manda nada, así que esta web se puede publicar antes que esa API.
 
 type Titular = components['schemas']['CrearTitularDto']
@@ -25,25 +26,36 @@ export type Factura = components['schemas']['FacturaDto']
 export type EstadoFactura = Factura['estado']
 
 const texto = (x: unknown) => typeof x === 'string' && x !== ''
-/** Un catálogo a medias (otra versión de la API) cuenta como que no hay. */
-function comoCatalogo(x: unknown): CatalogoFiscal {
+/** Con otra forma (otra versión de la API) cuenta como que no hay. */
+function comoCatalogo(x: unknown): CatalogoFiscal | null {
   const c = x as Partial<CatalogoFiscal> | null
   const bueno = !!c && Array.isArray(c.regimenes) && Array.isArray(c.usos) && c.regimenes.length > 0 && c.usos.length > 0
     && c.regimenes.every((r) => texto(r.clave) && texto(r.nombre) && typeof r.fisica === 'boolean' && typeof r.moral === 'boolean')
     && c.usos.every((u) => texto(u.clave) && texto(u.nombre) && Array.isArray(u.regimenes))
-  if (!bueno) throw new Error('El catálogo fiscal no trae lo que se espera.')
-  return c as CatalogoFiscal
+  return bueno ? c as CatalogoFiscal : null
 }
+/** `null` solo si la API no tiene facturación. Un 500 o un corte no dicen eso: rechazan, y se puede reintentar. */
+const leerCatalogo = () => exigir(api.GET('/api/v1/catalogos/fiscales')).then(comoCatalogo, (e: unknown) => {
+  if (e instanceof ErrorDeApi && e.estado === 404) return null
+  throw e
+})
 
-/**
- * El catálogo del SAT, o `null` si la facturación está apagada. `esperando`: todavía no se sabe. Solo la primera vez: tras un fallo, releer al volver la
- * red regresa a `isPending`, y quien esperara otra vez desmontaría lo que ya se capturó.
- */
-export function useFacturacion(habilitado: boolean): { catalogo: CatalogoFiscal | null; esperando: boolean } {
-  const q = useQuery({ queryKey: ['catalogo-fiscal'], enabled: habilitado, staleTime: Infinity, queryFn: async () => comoCatalogo(await exigir(api.GET('/api/v1/catalogos/fiscales'))) })
-  return { catalogo: habilitado ? q.data ?? null : null, esperando: habilitado && q.isLoading && !q.isFetchedAfterMount }
+export interface Facturacion {
+  /** El catálogo del SAT, o `null` si la facturación está apagada o todavía no se sabe. */
+  catalogo: CatalogoFiscal | null
+  /** Solo la primera vez: tras un fallo, releer al volver la red regresa a `isPending`, y quien esperara otra vez desmontaría lo que ya se capturó. */
+  esperando: boolean
+  /** No se pudo saber si hay facturación. */
+  fallo: Error | null
+  reintentar: () => Promise<CatalogoFiscal | null>
 }
-export const useCatalogoFiscal = (habilitado: boolean): CatalogoFiscal | null => useFacturacion(habilitado).catalogo
+export function useFacturacion(habilitado: boolean): Facturacion {
+  const q = useQuery({ queryKey: ['catalogo-fiscal'], enabled: habilitado, staleTime: ({ state }) => (state.data ? Infinity : 0), queryFn: leerCatalogo })
+  return {
+    catalogo: habilitado ? q.data ?? null : null, esperando: habilitado && q.isLoading && !q.isFetchedAfterMount, fallo: habilitado && !q.data ? q.error : null,
+    reintentar: () => q.refetch().then((r) => r.data ?? null),
+  }
+}
 
 /** Sirven para pedir una factura: no falta ninguno. Si no van entre sí, lo dice la API al calcular. */
 export const estanCompletos = (d: DatosFiscalesGuardados | DatosFiscales | null | undefined): d is DatosFiscales & { id?: string } =>
