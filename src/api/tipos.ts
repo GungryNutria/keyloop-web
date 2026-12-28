@@ -3591,6 +3591,7 @@ export interface components {
             tagRepetido: number;
             tagInvalido: number;
             mesInvalido: number;
+            tagMovido?: number;
         };
         HistorialResumenDto: {
             rango: components["schemas"]["RangoMesesDto"] | null;
@@ -3616,6 +3617,8 @@ export interface components {
             tags: components["schemas"]["TagImportadoDto"][];
             titularesNuevos: number;
             titularesQueCambian?: components["schemas"]["TitularesQueCambianDto"];
+            tagsQueCambianDePersona?: components["schemas"]["TagsQueCambianDePersonaDto"];
+            tagsQueNoSeMueven?: components["schemas"]["TagsQueNoSeMuevenDto"];
             diferenciasEstatus: {
                 porTag: number;
                 totales: {
@@ -3642,6 +3645,7 @@ export interface components {
             estado: string;
             conteos: components["schemas"]["ConteosDto"];
             omitidos: components["schemas"]["TagOmitidoDto"][];
+            tagsQueCambiaronDePersona: number;
         };
         CelularDto: {
             celular: string;
@@ -4861,17 +4865,17 @@ export interface components {
             tenencia: string | null;
         };
         TitularQueCambiaDto: {
+            conserva?: ("datosFacturacion" | "documentos" | "firmas")[];
             titularId: string;
             fila: number;
             /** @enum {string} */
-            reconocidoPor: "clave" | "tag";
+            reconocidoPor: "nombre" | "clave" | "tag";
             tag: string | null;
             tagAjeno: string | null;
             otraPersona: boolean;
             enBaja: boolean;
             campos: ("nombre" | "celular" | "correo" | "tenencia" | "razonSocial" | "claveExterna" | "casa")[];
             otrosDatos: ("conFactura" | "escuela" | "puesto" | "alumno" | "nivel" | "dependenciaMotivo" | "comentarios")[];
-            conserva: ("datosFacturacion" | "documentos" | "firmas")[];
             antes: components["schemas"]["DatosTitularDto"];
             despues: components["schemas"]["DatosTitularDto"];
         };
@@ -5014,6 +5018,41 @@ export interface components {
             leidoCompleto: boolean;
             trazo: components["schemas"]["TrazoDto"];
             token: string;
+        };
+        TagQueCambiaDePersonaDto: {
+            fila: number;
+            numero: string;
+            loTiene: string;
+            leQuedan: number;
+            pasaA: string;
+            /** @enum {string} */
+            ficha: "nueva" | "existente" | "aparte";
+            parecidaA: string | null;
+            pagadoAntes: string | null;
+            pagadoDespues: string | null;
+        };
+        TagsQueCambianDePersonaDto: {
+            total: number;
+            personasSinTag: number;
+            tagsDelArchivo: number;
+            resaltar: boolean;
+            lista: components["schemas"]["TagQueCambiaDePersonaDto"][];
+        };
+        TagQueNoSeMueveDto: {
+            fila: number;
+            numero: string;
+            loTiene: string | null;
+            loTuvo: string | null;
+            enElArchivo: string;
+            /** @enum {string} */
+            motivo: "REPUESTO" | "BLOQUEADO" | "SOLICITUD_PENDIENTE" | "VENTA_ANULADA" | "PAGO_EN_LINEA";
+            /** @enum {string|null} */
+            bloqueo: "danado" | "perdido" | "robado" | null;
+            repuestoPor: string | null;
+        };
+        TagsQueNoSeMuevenDto: {
+            total: number;
+            lista: components["schemas"]["TagQueNoSeMueveDto"][];
         };
     };
     responses: never;
