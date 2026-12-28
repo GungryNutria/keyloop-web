@@ -611,7 +611,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       // Spec 008 (P-7): un ticket que solo vende plástico no trae `casa`; la Confirmación necesita cómo queda la casa para decir si el TAG entra en la carga.
       // Si se quitó la casa que se iba a reanudar, el plástico nace suspendido con ella: tampoco entra (como en Moroso).
       const quedaLaCasa = vista?.casa ? { estadoNuevo: casaQuitada ? 'SUSPENDER' : vista.casa.estadoNuevo, pagadoHastaNuevo: vista.casa.pagadoHastaNuevo } : null
-      navegar(`/ticket/${t.id}`, { replace: true, state: { tagsCreados: t.tagsCreados, solicitudDescuentoId: t.solicitudDescuentoId, solicitudDescuentoEstado: t.solicitudDescuentoEstado, casa: quedaLaCasa } })
+      navegar(`/ticket/${t.id}`, { replace: true, state: { tagsCreados: t.tagsCreados, solicitudDescuentoId: t.solicitudDescuentoId, solicitudDescuentoEstado: t.solicitudDescuentoEstado, casa: quedaLaCasa, ...(alta?.titular ? { alta: entrega ? 'Entrega' : 'Cobro' } : {}) } })
     },
     // Si salió bien no se suelta: la pantalla ya va al ticket y otro clic no debe mandar nada.
     onSettled: (_, e) => { if (e) candado.soltar() },
