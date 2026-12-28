@@ -19,6 +19,9 @@ import { mensajeDe } from '../configuracion/datos'
 import type { TicketDetalle } from '../titular/datos'
 import { ErrorDeApi } from '../../api/errores'
 import { avisoDeResolucion, CAMBIO_DEL_SUGERIDO, cuerpoDeAprobar, erroresDeDecision, hayErrores, montosDeDecision, SIN_ERRORES, textoDeAprobar } from '../../lib/suspension'
+import { useBajoSm } from '../../lib/medidas'
+import { useFacturacion } from '../facturacion/datos'
+import { Facturas } from '../facturacion/Facturas'
 import { HistorialDeSolicitudes, MarcaAutomatica } from './HistorialDeSolicitudes'
 import { ReembolsoAprobado } from './ReembolsoAprobado'
 import { AlAprobar, claveDelSugerido, DatosDeSuspension, enfocarErrorDeReembolso, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
@@ -58,20 +61,27 @@ const ESQUEMA: Record<string, string> = { mensual: 'Mensualidad', anual: 'Anuali
 
 const nombreDe = (t?: TicketDetalle) => (t?.titular as { nombre?: string } | undefined)?.nombre
 
-type Vista = 'autorizar' | 'mias' | 'historial'
-const VISTA: Record<Vista, string> = { autorizar: 'Por autorizar', mias: 'Mis solicitudes', historial: 'Historial' }
+type Vista = 'autorizar' | 'mias' | 'facturas' | 'historial'
+const VISTA: Record<Vista, string> = { autorizar: 'Por autorizar', mias: 'Mis solicitudes', facturas: 'Facturas', historial: 'Historial' }
 
 // Captura 11 (T-21) y FX-11: la bandeja del supervisor y del administrador, y "Mis solicitudes" de todos.
 export function Solicitudes({ sesion }: { sesion: SesionVista }) {
   const supervisa = sesion.usuario.rol !== 'cajero'
   // Spec 035 (R6): el Historial va en la URL con sus filtros y su página; es de supervisor y administrador (la API da 403 al cajero).
   const [params, setParams] = useSearchParams()
+  const movil = useBajoSm()
   const [lista, setLista] = useState<'autorizar' | 'mias'>(supervisa ? 'autorizar' : 'mias')
-  const vista: Vista = supervisa && params.get('vista') === 'historial' ? 'historial' : lista
+  // Spec 044: «Facturas» igual; con una API que todavía no factura, no está.
+  const { catalogo, esperando, fallo, reintentar } = useFacturacion(supervisa)
+  const hayFacturas = !!catalogo || !!fallo
+  const enUrl = supervisa ? params.get('vista') : null
+  const esperaFacturas = enUrl === 'facturas' && esperando
+  const vista: Vista = enUrl === 'historial' || (enUrl === 'facturas' && (hayFacturas || esperando)) ? enUrl : lista
   // Entre «Por autorizar» y «Mis solicitudes» la URL no cambia: «Atrás» sale de Solicitudes, como siempre.
   const irA = (v: Vista) => {
-    if (v !== 'historial') setLista(v)
-    if (v === 'historial' || vista === 'historial') setParams(v === 'historial' ? { vista: v } : {})
+    const propia = v === 'historial' || v === 'facturas'
+    if (!propia) setLista(v)
+    if (propia || enUrl) setParams(propia ? { vista: v } : {})
   }
   const privada = sesion.privadaActiva?.nombre ?? ''
   return (
@@ -80,13 +90,14 @@ export function Solicitudes({ sesion }: { sesion: SesionVista }) {
       <Typography variant="h1" component="h1">Solicitudes</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{VISTA[vista]} · {privada}</Typography>
       {supervisa && (
-        <Tabs value={vista} onChange={(_, v: Vista) => irA(v)} aria-label="Solicitudes" sx={{ mb: 3, minHeight: 36, '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, px: { xs: 2, sm: 4 }, textTransform: 'none', fontSize: 15 } }}>
+        <Tabs value={vista} variant={movil ? 'scrollable' : 'standard'} scrollButtons={false} onChange={(_, v: Vista) => irA(v)} aria-label="Solicitudes" sx={{ mb: 3, minHeight: 36, '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, px: { xs: 2, sm: 4 }, textTransform: 'none', fontSize: 15 } }}>
           <Tab value="autorizar" label={VISTA.autorizar} />
           <Tab value="mias" label={VISTA.mias} />
+          {(hayFacturas || esperaFacturas) && <Tab value="facturas" label={VISTA.facturas} />}
           <Tab value="historial" label={VISTA.historial} />
         </Tabs>
       )}
-      {vista === 'historial' ? <HistorialDeSolicitudes /> : vista === 'autorizar' ? <Bandeja sesion={sesion} /> : <Mias sesion={sesion} />}
+      {vista === 'historial' ? <HistorialDeSolicitudes /> : vista === 'facturas' ? (catalogo ? <Facturas catalogo={catalogo} /> : fallo ? <ErrorConReintento error={fallo} onReintentar={() => void reintentar()} /> : <Cargando />) : vista === 'autorizar' ? <Bandeja sesion={sesion} /> : <Mias sesion={sesion} />}
     </>
   )
 }
