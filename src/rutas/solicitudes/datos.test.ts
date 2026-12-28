@@ -17,6 +17,8 @@ describe('textoDeRegreso (REQ-29)', () => {
   it('dice qué pasará con cada TAG al anular', () => {
     expect(textoDeRegreso({ tagId: 'a', numero: '10000777', pagadoHasta: '2026-10', efecto: 'se_cancela', estadoAdminNuevo: 'cancelado', suspendidoDesde: null })).toBe('10000777 se cancelará')
     expect(textoDeRegreso({ tagId: 'b', numero: '10000002', pagadoHasta: '2026-09', efecto: 'vuelve_a_estado', estadoAdminNuevo: 'activo', suspendidoDesde: null })).toBe('10000002 vuelve a activo con pagado hasta sep 2026')
+    // Spec 041: se repuso y ya no es de esta persona.
+    expect(textoDeRegreso({ tagId: 'b', numero: '10000002', pagadoHasta: '2026-09', efecto: 'no_regresa', estadoAdminNuevo: 'cancelado', suspendidoDesde: null })).toBe('10000002 no regresa: ya no es de esta persona')
     expect(textoDeRegreso({ tagId: 'c', numero: '10000001', pagadoHasta: null, efecto: 'regresa_pagado', estadoAdminNuevo: null, suspendidoDesde: null })).toBe('10000001 regresa a pagado hasta sin pago')
     // Spec 036: el que ese ticket reactivó vuelve a quedar suspendido.
     expect(textoDeRegreso({ tagId: 'c', numero: '10000001', pagadoHasta: '2026-09', efecto: 'regresa_pagado', estadoAdminNuevo: null, suspendidoDesde: '2026-10' })).toBe('10000001 vuelve a quedar suspendido desde oct 2026')

@@ -23,6 +23,8 @@ export const SECCIONES: readonly SeccionDelRiel[] = [
   // Spec 020 F2 (frame 12): entrada propia entre «Corte de caja» y «Carga al panel», con el número de alertas abiertas.
   { id: 'pagos-en-linea', etiqueta: 'Pagos en línea', ruta: '/pagos-en-linea', roles: ROLES_PAGO_VER },
   { id: 'carga', etiqueta: 'Carga al panel', ruta: '/carga', roles: ['supervisor', 'administrador'], soloEscritorioBajo: 600 },
+  // Spec 041: `inventario.gestionar` en la matriz de keyloop-api. También en celular.
+  { id: 'inventario', etiqueta: 'Inventario', ruta: '/inventario', roles: ['supervisor', 'administrador'] },
   { id: 'reportes', etiqueta: 'Reportes', ruta: '/reportes', roles: CSA },
   { id: 'configuracion', etiqueta: 'Configuración', ruta: '/configuracion', roles: ['administrador'], soloEscritorioBajo: 600 },
 ]

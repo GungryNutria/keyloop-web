@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test'
+import { InventarioFalso } from './inventario-falso'
 import type { components } from '../src/api/tipos'
 import { filasDeCorrida, historialF1, proyeccionNorte, proyeccionTodas } from './proyeccion-f1'
 import { reporteF1 } from './reporte-f1'
@@ -283,6 +284,9 @@ export class ApiFalsa {
   importacion: unknown = null
   /** Ids recibidos por POST /importaciones/:id/confirmar, en orden. */
   importacionesConfirmadas: string[] = []
+  /** Spec 041: lo que cambió después de la vista previa y no se escribió. */
+  omitidos: components['schemas']['TagOmitidoDto'][] = []
+  inventario = new InventarioFalso()
   /** Cada petición a la API, como "GET /api/v1/...", para comprobar que una pantalla no pidió nada. */
   peticiones: string[] = []
   /** Cuerpos recibidos por POST /tickets. */
@@ -756,6 +760,8 @@ export class ApiFalsa {
         this.privadasNuevas.push({ id, nombre: cuerpo.nombre })
         return this.json(ruta, 201, { id })
       }
+      const inventario = this.inventarioApi(ruta, url, metodo)
+      if (inventario) return inventario
       const acceso = this.acceso028(ruta, url, metodo)
       if (acceso) return acceso
       const titulares = this.titularesApi(ruta, url.pathname, metodo)
@@ -781,10 +787,28 @@ export class ApiFalsa {
       if (confirmada && metodo === 'POST' && this.importacion) {
         // Como keyloop-api: ConfirmadaDto trae solo los conteos de filas; el historial no viene (D-11 de la spec 015).
         this.importacionesConfirmadas.push(confirmada[1])
-        return this.json(ruta, 201, { id: confirmada[1], estado: 'confirmada', conteos: (this.importacion as Resumen).conteos })
+        return this.json(ruta, 201, { id: confirmada[1], estado: 'confirmada', conteos: (this.importacion as Resumen).conteos, omitidos: this.omitidos })
       }
       return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
     })
+  }
+
+  /** Spec 041: `/inventario` (supervisor y administrador) y la disponibilidad de un número (los tres roles). */
+  private inventarioApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
+    const gestiona = this.persona!.rol !== 'cajero'
+    const responder = (r: { estado: number; cuerpo: unknown } | undefined) => r && this.json(ruta, r.estado, r.cuerpo)
+    if (url.pathname === '/api/v1/tags/disponibilidad') {
+      const numero = url.searchParams.get('numero')!
+      const hallado = [...this.titulares.values()].find((f) => (f.tags as { numero: string }[] | undefined)?.some((t) => t.numero === numero))
+      // Sin fichas cargadas, el 10000001 es de María, como en `/busqueda`.
+      const dueno = hallado ? { titularId: String(hallado.id), nombre: String(hallado.nombre) } : numero === '10000001' ? { titularId: 'maria', nombre: 'María Ejemplo' } : null
+      const reutilizable = !!this.detalles[url.searchParams.get('sustituyeTicketId') ?? '']?.tagsReutilizables.some((t) => t.numero === numero)
+      return responder(this.inventario.disponibilidad(numero, gestiona, dueno, reutilizable))
+    }
+    if (!url.pathname.startsWith('/api/v1/inventario/')) return undefined
+    if (!gestiona) return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+    const req = ruta.request()
+    return responder(this.inventario.atender(metodo, url, () => req.postDataJSON() as unknown, req.headers()['idempotency-key'] ?? '', this.persona!.nombre, `${this.hoyPrivada}T18:00:00.000Z`))
   }
 
   /** GET y PATCH /configuracion responden la configuración completa, como keyloop-api. */
