@@ -11,6 +11,7 @@ import { Panel, PanelConfirmar } from '../../componentes/Panel'
 import { claveSesion, exigir } from '../../sesion/sesion'
 import type { Modalidad } from '../../lib/casa'
 import { mensajeDe } from './datos'
+import { DatosReglamentos } from './DatosReglamentos'
 import { NOMBRE_MODALIDAD, OpcionesDeModalidad } from './ModalidadCobro'
 
 const SOLO_ENTEROS = /^\d+$/
@@ -122,6 +123,7 @@ export function Privadas() {
         </Box>
         <Button variant="outlined" sx={{ mt: 2 }} onClick={() => setNueva(true)}>Nueva privada</Button>
       </Panel>
+      <DatosReglamentos />
     </Box>
   )
 }
