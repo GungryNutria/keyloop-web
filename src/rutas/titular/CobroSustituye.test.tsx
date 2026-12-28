@@ -14,7 +14,7 @@ import { Cobro } from './Cobro'
 // Spec 043: el ticket 120 se cobró en $540.00, se devolvieron $40.00 y quedaron $500.00. El que lo sustituye cuesta $600.00, $500.00 o
 // $300.00. API simulada: las cuentas del saldo las hace ella, como la real. Datos ficticios; cada mes, $100.00.
 interface Cuerpo { metodo: string; sustituyeTicketId?: string; devolucionMetodo?: string; renglones: { tagId?: string; meses: number }[] }
-type Fallo = { estado: number; codigo: string; mensaje: string }
+type Fallo = { estado: number; codigo: string; mensaje: string; campos?: { campo: string; codigo: string; mensaje: string }[] }
 const inicial = () => ({
   meses: 6, saldo: 50000, pagado: 'efectivo',
   vistas: [] as Cuerpo[], tickets: [] as { cuerpo: Cuerpo; llave: string | null }[],
@@ -163,6 +163,18 @@ describe('el ticket que sustituye al 120, con $500.00 sin devolver', () => {
     await u.keyboard('{Enter}')
     await screen.findByText('Ticket guardado')
     expect(api.tickets).toHaveLength(1)
+  })
+
+  it.each([['al sustituir', true], ['en un cobro normal', false]])('un rechazo al confirmar dice lo que manda la API, no el detalle del campo: %s', async (_, sustituye) => {
+    api.falloTicket = { estado: 422, codigo: 'DESDE_REQUERIDO', mensaje: 'Recarga la página para cobrar.', campos: [{ campo: 'renglones.0.desde', codigo: 'requerido', mensaje: 'Falta el mes desde el que se cobra.' }] }
+    const u = montar(sustituye)
+    await screen.findByRole('region', { name: 'Vista previa del cobro' })
+    await u.click(screen.getByRole('button', { name: 'Tarjeta' }))
+    await waitFor(() => expect(confirmar().disabled).toBe(false))
+    await u.click(confirmar())
+    expect((await within(talon()).findByRole('alert')).textContent).toContain('Recarga la página para cobrar.')
+    expect(document.body.textContent).not.toContain('Falta el mes desde')
+    expect(screen.queryByText('Ticket guardado')).toBeNull()
   })
 
   it('con la caja de hoy cerrada no se devuelve lo que sobra, y lo capturado se conserva', async () => {
