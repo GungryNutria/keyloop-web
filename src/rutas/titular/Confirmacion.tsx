@@ -28,6 +28,7 @@ import { useSesion } from '../../sesion/sesion'
 import { textosDeRegreso, useSolicitudes } from '../solicitudes/datos'
 import { useAtajo } from '../shell/Shell'
 import { AnularTicket } from './AnularTicket'
+import { FacturaDelTicket } from '../facturacion/FacturaDelTicket'
 import { AutorEnLinea, AvisoAnulacionEnLinea } from './CobroEnLinea'
 import { useFicha, useTicket, type TicketCreado } from './datos'
 import { SolicitarAnulacion } from './SolicitarAnulacion'
@@ -241,13 +242,21 @@ export function Confirmacion() {
               <span style={MONO}>−{formatoMoneda(t.descuentoCentavos)}</span>
             </Box>
           )}
+          {t.ivaCentavos > 0 && (
+            <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2, display: 'grid', gap: 1 }}>
+              {([['Subtotal', t.totalSinIvaCentavos], [`IVA ${t.ivaBp / 100} %`, t.ivaCentavos]] as const).map(([k, v]) => (
+                <Box key={k} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}><span>{k}</span><span style={MONO}>{formatoMoneda(v)}</span></Box>
+              ))}
+            </Box>
+          )}
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
             <Typography>Total</Typography>
             <Typography variant="cifra" component="span">{formatoMoneda(t.totalCentavos)}</Typography>
           </Box>
           <ConSaldo t={t} />
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{sinCobro ? 'Entrega sin cobro' : cuentaConSaldo(t) ? 'Sin factura' : `${etiquetaDeMetodo(t.metodo)} · sin factura`}</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{sinCobro ? 'Entrega sin cobro' : cuentaConSaldo(t) ? (t.requiereFactura ? 'Con factura' : 'Sin factura') : `${etiquetaDeMetodo(t.metodo)} · ${t.requiereFactura ? 'con' : 'sin'} factura`}</Typography>
           {enLinea && <AutorEnLinea fecha={t.fecha} />}
+          {t.factura && <FacturaDelTicket factura={t.factura} />}
           {/* Spec 008 (frame 18): después del total, cómo quedan los TAGs con la casa. */}
           {t.casa && !sinEfecto && <TagsDeLaCasa reabierto={!nuevo} casa={t.casa} titularId={titular.id} creados={creados.filter((c) => c.origen === 'nuevo')} />}
         </Box>

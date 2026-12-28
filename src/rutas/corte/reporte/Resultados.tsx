@@ -4,7 +4,7 @@ import { MarcaEnLinea } from '../../../componentes/MarcaEnLinea'
 import { Panel } from '../../../componentes/Panel'
 import { formatoMoneda } from '../../../lib/formato'
 import { Desplazable, NUM, Nota, TABLA, TOTAL } from './piezas'
-import { etiquetasDePeriodo, METODO, montoNegativo, notaDeResultados, type Periodo, type Reporte } from './textos'
+import { etiquetasDePeriodo, METODO, montoNegativo, NOTA_IVA, notaDeResultados, type Periodo, type Reporte } from './textos'
 
 const PERIODOS: readonly Periodo[] = ['dia', 'mtd', 'ytd']
 // Neto cierra cada grupo con una línea a su derecha (separa DÍA | MTD | YTD).
@@ -14,6 +14,27 @@ const SEPARADOR = { borderRight: 1, borderRightColor: 'hairline' } as const
  * celda no ensanche su columna; a 1366 la tabla cabe entera, sin desplazarse (seguimiento de la T-0 019).
  */
 const DESGLOSE = { display: 'block', fontSize: 11, color: 'text.secondary', whiteSpace: 'normal' } as const
+
+/**
+ * Renglón bajo «Total» que no se suma: «—» en Ingresos y Gastos y el monto en Neto, como en el PDF. `centavos`: el de cada periodo.
+ */
+function Informativo({ titulo, centavos }: { titulo: string; centavos: (p: Periodo) => number | undefined }) {
+  return (
+    <Box component="tr" sx={{ color: 'text.secondary', fontStyle: 'italic', '& > *': { borderTop: '1px dashed', borderTopColor: 'hairline' } }}>
+      <th scope="row" style={{ fontWeight: 400 }}>
+        {titulo}
+        <Box component="span" sx={{ display: 'block', fontSize: 12 }}>informativo · fuera del total</Box>
+      </th>
+      {PERIODOS.map((p, i) => (
+        <Fragment key={p}>
+          <Box component="td" sx={NUM}>—</Box>
+          <Box component="td" sx={NUM}>—</Box>
+          <Box component="td" sx={{ ...NUM, ...(i < 2 ? SEPARADOR : {}) }}>{formatoMoneda(centavos(p) ?? 0)}</Box>
+        </Fragment>
+      ))}
+    </Box>
+  )
+}
 
 /**
  * B1 · Resultados (UX-D9, D-10): una sola rejilla que junta al pintar las 3 `TablaConTotales` de la API. Cada periodo lleva su
@@ -26,6 +47,9 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
   // Spec 019 (frame 25): la API manda la fila en los 3 periodos solo si hubo reembolsos en el año; sin ella la tabla queda igual. T-0 019
   // (frame 08): «En línea» (devoluciones a la tarjeta) va con efectivo y transferencia, en los mismos 3 periodos.
   const conReembolsos = PERIODOS.some((p) => !!reporte.resultados[p].reembolsos)
+
+  // Spec 044: la API lo manda en los 3 periodos solo si hubo en el año.
+  const conIva = PERIODOS.some((p) => !!reporte.resultados[p].ivaIncluido)
 
   return (
     <Panel titulo="Resultados: ingresos, gastos y neto" idTitulo={idTitulo}>
@@ -104,9 +128,11 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
                 )
               })}
             </Box>
+            {conIva && <Informativo titulo="IVA incluido" centavos={(p) => reporte.resultados[p].ivaIncluido?.centavos} />}
           </tbody>
         </Box>
       </Desplazable>
+      {conIva && <Nota>{NOTA_IVA}</Nota>}
       <Nota>{notaDeResultados(conReembolsos, reporte.metodos.includes('en_linea'), PERIODOS.some((p) => reporte.resultados[p].reembolsos?.porMetodo.some((x) => x.metodo === 'en_linea')))}</Nota>
     </Panel>
   )

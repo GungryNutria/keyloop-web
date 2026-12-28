@@ -62,6 +62,9 @@ import { DialogoReanudar, DialogoSolicitarSuspension, enfocarSolicitar } from '.
 import { DialogoSuspender, useFocoTrasSuspender } from './DialogoSuspender'
 import { useSuspensionesPendientes } from '../solicitudes/datos'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
+import { llevaFactura, useFacturacion } from '../facturacion/datos'
+import { SeccionFacturacion } from '../facturacion/SeccionFacturacion'
+import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { conVista, vistaDe, type Vista } from './historial'
 import { HistorialDelTitular } from './HistorialDelTitular'
 import { Seccion, SUPERFICIE } from './Seccion'
@@ -175,6 +178,8 @@ export function FichaTitular() {
   })
   const config = useConfiguracion()
   const tarifa = useTarifa()
+  // Spec 044: `null` mientras la API no tenga facturación; entonces la ficha queda como antes.
+  const { catalogo, fallo: falloFacturacion, reintentar: saberFacturacion } = useFacturacion(!!ficha.data && llevaFactura(ficha.data.tipo))
   // Spec 028: solo un escolar necesita saber si el acceso está suspendido. Si no se puede leer, la ficha queda como antes.
   const acceso = useAccesoPadres(ficha.data?.tipo === 'escolar')
   // Spec 008: en una privada por casa, la unidad dice qué TAGs cubre la casa (también los de otros residentes).
@@ -470,6 +475,8 @@ export function FichaTitular() {
 
       {/* UX-3: Datos · Vehículos · Últimos tickets en 3 columnas desde lg (la ficha cabe en 1366 × 768); 2 en md y 1 en móvil. */}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' }, gap: 'inherit', alignItems: 'start' }}>
+        {/* «Facturación» va debajo de Datos, en su misma columna. */}
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 'inherit', minWidth: 0 }}>
         <Seccion id="sec-datos" enfocable titulo="Datos"
           accion={!f.nota && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} data-agregar-nota onClick={() => setAccion('nota')} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar nota</Button> : undefined}>
           <Box component="dl" sx={{ m: 0 }}>
@@ -482,6 +489,9 @@ export function FichaTitular() {
             ))}
           </Box>
         </Seccion>
+        {falloFacturacion && <SinSaberFacturacion titulo="No se pudo abrir la facturación" texto="Lo demás de la ficha está al día." onReintentar={saberFacturacion} />}
+        {catalogo && <SeccionFacturacion titularId={id} guardados={f.datosFiscales[0] ?? null} catalogo={catalogo} activo={activo} supervisa={supervisa} />}
+        </Box>
 
         <Seccion id="sec-vehiculos" titulo={`Vehículos (${f.vehiculos.length})`}>
           {f.vehiculos.length === 0 ? (
@@ -551,7 +561,7 @@ export function FichaTitular() {
           )
         )}
       </Seccion>
-      {f.datosFiscales.length > 0 && (
+      {!catalogo && f.datosFiscales.length > 0 && (
         <Seccion id="sec-fiscales" titulo="Datos fiscales">
           <Box component="ul" aria-label="Datos fiscales del titular" sx={{ m: 0, p: 0, listStyle: 'none' }}>
             {f.datosFiscales.map((d) => (
