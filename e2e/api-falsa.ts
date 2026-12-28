@@ -317,10 +317,7 @@ export class ApiFalsa {
   nombreDeCobro: string | null = null
   /** Estados de cobranza de los TAGs de la propuesta (tm1, tm2, tm3); `null` es MOROSO y SUSPENDER. Los OK traen el mes siguiente. */
   estadosDePropuesta: string[] | null = null
-  /**
-   * Spec 044 (F4): el catálogo del SAT. `null` como la API de hoy, que no tiene la ruta: la facturación no se ofrece. El contrato es el
-   * propuesto por la web (`src/rutas/facturacion/datos.ts`); al publicarse F1, compáralo con su openapi.json.
-   */
+  /** Spec 044: el catálogo del SAT. `null`, como una API anterior, que no tiene la ruta: la facturación no se ofrece. */
   catalogoFiscal: { regimenes: { clave: string; nombre: string; fisica: boolean; moral: boolean }[]; usos: { clave: string; nombre: string; regimenes: string[] }[] } | null = null
   /** Cuerpos de `PUT /titulares/:id/datos-fiscales`. */
   readonly fiscalesGuardados: Record<string, unknown>[] = []
@@ -2299,10 +2296,11 @@ export class ApiFalsa {
       } as unknown as (typeof renglones)[number])
     }
     const sinIva = renglones.reduce((a, r) => a + r.importeCentavos, 0)
-    // El IVA solo aplica con factura (REQ-102); estos cobros son sin factura.
-    const iva = 0
     const d = b.descuento
     const descuento = !d ? 0 : d.alcance === 'total' ? d.montoCentavos ?? 0 : (d.tags ?? []).reduce((a, t) => a + t.montoCentavos, 0)
+    // Spec 044: el IVA solo se suma con factura, una vez y sobre todo lo cobrado.
+    const ivaBp = b.requiereFactura ? 1600 : 0
+    const iva = Math.round(((sinIva - descuento) * ivaBp) / 10_000)
     return {
       renglones,
       ...(casa ? { casa } : {}),
@@ -2313,7 +2311,7 @@ export class ApiFalsa {
           tagId: r.tagId, numero: r.numero!, estadoActual: this.estadoDe(x.recalculado), estadoNuevo: 'OK', suspensionActual: null, suspensionNueva: null, pagadoHastaAnterior: x.recalculado, pagadoHastaNuevo: r.hastaMes, reanuda: x.reanuda,
         } : ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', suspensionActual: null, suspensionNueva: null, pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' || r.tipo === 'ciclo' ? r.hastaMes : '2026-11', reanuda: null })
       }),
-      subtotalCentavos: sinIva - descuento, ajusteCentavos: 0, descuentoCentavos: descuento, extrasCentavos: extras, totalSinIvaCentavos: sinIva - descuento, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva - descuento + iva,
+      subtotalCentavos: sinIva - descuento, ajusteCentavos: 0, descuentoCentavos: descuento, extrasCentavos: extras, totalSinIvaCentavos: sinIva - descuento, ivaBp, ivaCentavos: iva, totalCentavos: sinIva - descuento + iva,
     }
   }
 
@@ -2364,14 +2362,19 @@ export class ApiFalsa {
       devolucionSobrante: s && vista.porDevolverCentavos > 0 ? { montoCentavos: vista.porDevolverCentavos, metodo: this.cobrado!.devolucionMetodo!, en: `${this.hoyPrivada}T18:00:00.000Z`, autorizo: { id: 'u1', nombre: 'caja.norte' } } : null,
       plazoAnular: { hasta: '2026-12-31T16:00:00.000Z', vencido: false }, plazoCobrarDeNuevo: null,
     }
+    // Spec 044: los datos del momento del cobro.
+    const pide = id === 't1' && !!this.cobrado?.requiereFactura
+    const fiscales = pide ? (this.cobrado!.alta?.titular as { datosFiscales?: object } | undefined)?.datosFiscales ?? (this.titulares.get(this.cobrado!.titularId ?? '')?.datosFiscales as object[] | undefined)?.[0] : null
+    const de044 = { requiereFactura: pide, factura: pide ? { id: 'f101', estado: 'pendiente', datosFiscales: fiscales, folioFiscal: null, motivo: null } : null }
     return {
-      ...vista, ...de043, ...(casa && cuerpo.cuotaCasa ? { casa } : {}), id, folio, estado: 'vigente', fecha: id === 't1' && this.vistaCobrada ? `${this.hoyPrivada}T17:05:00.000Z` : '2026-11-28T16:00:00.000Z',
+      ...vista, ...de043, ...de044, ...(casa && cuerpo.cuotaCasa ? { casa } : {}), id, folio, estado: 'vigente', fecha: id === 't1' && this.vistaCobrada ? `${this.hoyPrivada}T17:05:00.000Z` : '2026-11-28T16:00:00.000Z',
       titular: (id === 't1' && this.titularDelTicket) || { id: 'maria', nombre: 'María Ejemplo' }, cajero: { id: 'u1', nombre: 'caja.norte' }, autor: 'usuario', metodo: (id === 't1' && this.cobrado?.metodo) || 'efectivo', referencia: null, observaciones: null, anuladoEn: null, anuladoMotivo: null,
     }
   }
 }
 
 interface CuerpoCobro {
+  requiereFactura?: boolean
   sustituyeTicketId?: string
   devolucionMetodo?: 'efectivo' | 'transferencia'
   metodo?: string
