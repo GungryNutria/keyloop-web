@@ -13,9 +13,9 @@ import { cobranza } from '../../tema/tokens'
 import { useConfiguracion } from '../configuracion/datos'
 import { textoDe } from '../titular/campos'
 import { ValorCompletable } from '../titular/Completar'
-import { DatosImpresos, useDomicilio } from '../firmas/DatosImpresos'
+import { DatosImpresos } from '../firmas/DatosImpresos'
 import { ListaDeFirmas } from '../firmas/ListaDeFirmas'
-import { detenido, renglonesDeFirma } from '../firmas/textos'
+import { renglonesDeFirma } from '../firmas/textos'
 import { TIPO_TITULAR, useFicha } from '../titular/datos'
 import { SUPERFICIE } from '../titular/Seccion'
 import { useDocumentos } from './datos'
@@ -39,7 +39,6 @@ export function Documentos() {
   const sesion = useSesion().data
   const rol = sesion?.usuario.rol
   const privada = sesion?.privadaActiva?.nombre ?? ''
-  const domicilio = useDomicilio(f?.unidad, privada)
   const bajoMd = useBajoMd()
   const completar = useMutation({
     mutationFn: (tenencia: string) => exigir(api.POST('/api/v1/titulares/{id}/completar', { params: { path: { id } }, body: { tenencia: tenencia as 'propietario' | 'inquilino' } })),
@@ -57,6 +56,7 @@ export function Documentos() {
   if (!d || f.estado !== 'activo' || (!paraSubir && !paraFirmar)) return <Navigate to={aLaFicha} replace state={desde === 'sinTag' ? { sinTag: true } : null} />
 
   const faltan = cuantosFaltan(d)
+  const firmable = d.firmasPendientes.find((p) => p.faltanDatos.length === 0)
   const terminar = () => {
     if (desde && desde !== 'sinTag') void navegar('/')
     else void navegar(aLaFicha, { state: desde === 'sinTag' ? { sinTag: true } : null })
@@ -92,13 +92,13 @@ export function Documentos() {
       )}
       {paraSubir && <Box component="section" aria-labelledby="para-subir" sx={SUPERFICIE}>
         <Typography id="para-subir" component="h2" sx={{ fontSize: 16, fontWeight: 700, px: 4, py: 2.5 }}>Para subir</Typography>
-        <ListaDeDocumentos titularId={id} nombre={f.nombre} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
+        <ListaDeDocumentos key={id} titularId={id} nombre={f.nombre} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
       </Box>}
       {paraFirmar && <Box component="section" aria-labelledby="para-firmar" sx={SUPERFICIE}>
         {/* Aquí, a la derecha del título, va «Firmar en su celular» (frame 14) cuando su API esté lista. */}
         <Typography id="para-firmar" component="h2" sx={{ fontSize: 16, fontWeight: 700, px: 4, py: 2.5 }}>Para firmar</Typography>
-        {d.firmasPendientes.some((p) => !detenido(p)) && <DatosImpresos titularId={id} nombre={f.nombre} domicilio={domicilio} />}
-        <ListaDeFirmas titularId={id} tipo={f.tipo} nombre={f.nombre} domicilio={domicilio.domicilio} privada={privada} atendio={sesion?.usuario.nombre ?? ''} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
+        {firmable && <DatosImpresos titularId={id} clase={firmable.clase} />}
+        <ListaDeFirmas key={id} titularId={id} tipo={f.tipo} nombre={f.nombre} privada={privada} atendio={sesion?.usuario.nombre ?? ''} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
       </Box>}
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'stretch', md: 'center' }, justifyContent: 'flex-end', gap: 3 }}>
         {faltan > 0 && <Box sx={{ color: 'text.secondary' }}>La ficha dirá «Faltan documentos».</Box>}

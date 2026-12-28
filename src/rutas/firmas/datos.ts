@@ -6,13 +6,22 @@ import type { ClaseFirma } from './textos'
 
 // Spec 045: lo que se habla con la API para firmar.
 
-export type TextoFirma = components['schemas']['TextoFirmaDto']
-export type CuerpoFirma = components['schemas']['FirmarDto']
+export type TextoFirma = components['schemas']['TextoFirmaCajaDto'] & {
+  /** De lo que se enseñó como impreso; se regresa al firmar. Una API anterior no la manda ni la acepta. */
+  huellaImpreso?: string
+}
+export type CuerpoFirma = components['schemas']['FirmarDto'] & { huellaImpreso?: string }
+
+const leerTexto = (titularId: string, clase: ClaseFirma): Promise<TextoFirma> => exigir(api.GET('/api/v1/titulares/{id}/firmas/{clase}/texto', { params: { path: { id: titularId, clase } } }))
 
 /** `apertura`: cada vez que se abre se lee de nuevo, y mientras está abierto no cambia: se firma lo que se está viendo. */
 export const useTextoFirma = (titularId: string, clase: ClaseFirma, apertura: number) => useQuery({
   queryKey: ['firma-texto', titularId, clase, apertura], networkMode: 'always', staleTime: Infinity, gcTime: 0, refetchOnReconnect: false,
-  queryFn: () => exigir(api.GET('/api/v1/titulares/{id}/firmas/{clase}/texto', { params: { path: { id: titularId, clase } } })),
+  queryFn: () => leerTexto(titularId, clase),
+})
+/** El nombre y el domicilio que salen impresos, de la misma función de la API que imprime. Son los mismos en todos los documentos. */
+export const useImpreso = (titularId: string, clase: ClaseFirma | undefined) => useQuery({
+  queryKey: ['firma-impreso', titularId, clase], enabled: !!clase, networkMode: 'always', gcTime: 0, queryFn: () => leerTexto(titularId, clase!).then((t) => t.impreso),
 })
 
 export const firmar = (titularId: string, cuerpo: CuerpoFirma) => exigir(api.POST('/api/v1/titulares/{id}/firmas', { params: { path: { id: titularId } }, body: cuerpo }))
@@ -22,7 +31,3 @@ export const pedirImpresion = async (titularId: string, clase: ClaseFirma): Prom
   const datos = (await exigir(api.POST('/api/v1/titulares/{id}/firmas/impresion', { params: { path: { id: titularId } }, body: { clase }, parseAs: 'blob' }))) as unknown as Blob
   return new Blob([datos], { type: 'application/pdf' })
 }
-
-export const useUnidad = (id: string | undefined) => useQuery({
-  queryKey: ['unidad', id], enabled: !!id, networkMode: 'always', queryFn: () => exigir(api.GET('/api/v1/unidades/{id}', { params: { path: { id: id! } } })),
-})

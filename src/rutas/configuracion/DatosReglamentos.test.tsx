@@ -68,9 +68,16 @@ describe('Datos para los reglamentos', () => {
     const c = await campo('Caseta de visitas')
     for (const v of ['1. Caseta', '**Caseta**', 'Caseta <b>', `C${'a'.repeat(120)}`]) {
       fireEvent.change(c, { target: { value: v } })
-      expect([v, screen.getByRole('alert').textContent, guardar().disabled]).toEqual([v, 'Empieza con una letra y usa solo letras, números y signos comunes, hasta 120.', true])
+      expect([v, screen.getByRole('alert').textContent, guardar().disabled]).toEqual([v, 'Empieza con una letra y usa solo letras del español, números y signos comunes, hasta 120.', true])
     }
     expect(api.parches).toEqual([])
+  })
+  it('un acento escrito suelto (así lo pega una Mac) vale, y se guarda unido', async () => {
+    montar()
+    fireEvent.change(await campo('Caseta de visitas'), { target: { value: 'Caseta Jose\u0301' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(guardar())
+    await waitFor(() => expect(api.parches).toEqual([{ casetaVisitas: 'Caseta Jos\u00e9' }]))
   })
   it('si la API lo rechaza, se dice y no se pierde lo escrito', async () => {
     montar()

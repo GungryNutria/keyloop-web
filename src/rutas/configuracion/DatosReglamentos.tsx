@@ -22,16 +22,18 @@ const CAMPOS: { campo: DatoPrivada; etiqueta: string; ejemplo: string; ancho?: t
 ]
 /** La misma regla de la API (`DATO_PRIVADA`): así un dato no cambia el formato del documento donde se pone. */
 const VALIDO = /^\p{L}[\p{L}\p{N} .,;:'’°ºª()/&"“”-]{0,119}$/u
-const NO_VALIDO = 'Empieza con una letra y usa solo letras, números y signos comunes, hasta 120.'
+/** Como lo guarda la API: con los acentos unidos a su letra (una Mac los puede pegar sueltos). */
+const limpio = (v: string) => v.trim().normalize('NFC')
+const NO_VALIDO = 'Empieza con una letra y usa solo letras del español, números y signos comunes, hasta 120.'
 const SIN: Record<string, string> = { lo: 'él', la: 'ella', los: 'ellos', las: 'ellas' }
 
 function Formulario({ guardados, privada }: { guardados: Datos; privada: string }) {
   const clientes = useQueryClient()
   const avisar = useAviso()
   const [d, setD] = useState(guardados)
-  const cambios = Object.fromEntries(CAMPOS.filter(({ campo }) => d[campo].trim() !== guardados[campo]).map(({ campo }) => [campo, d[campo].trim()])) as Partial<Datos>
+  const cambios = Object.fromEntries(CAMPOS.filter(({ campo }) => limpio(d[campo]) !== guardados[campo]).map(({ campo }) => [campo, limpio(d[campo])])) as Partial<Datos>
   const cambia = Object.keys(cambios).length > 0
-  const malo = (v: string) => v.trim() !== '' && !VALIDO.test(v.trim())
+  const malo = (v: string) => limpio(v) !== '' && !VALIDO.test(limpio(v))
   const faltan = CAMPOS.map((c) => c.campo).filter((c) => !guardados[c])
   const guardar = useMutation({
     mutationFn: () => exigir(api.PATCH('/api/v1/configuracion', { body: cambios })),

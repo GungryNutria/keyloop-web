@@ -65,6 +65,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await expect(boton(page, 'Firmar')).toBeEnabled()
       await boton(page, 'Firmar').click()
       await expect(boton(page, 'Aceptar y firmar')).toBeDisabled()
+      await expect(page.getByRole('dialog')).toContainText('Nombre completo: María Ejemplo Demo')
       const antes = await recuadro(page).boundingBox()
       await rubrica(page, dedo)
       // Al firmar no se movió nada.
@@ -72,7 +73,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await revisar(page, '12-firmar', DIALOGO)
       docs.sigueFirma = 'cae'
       await boton(page, 'Aceptar y firmar').click()
-      await expect(page.getByRole('alert')).toHaveText('No se guardó la firma. Reintenta.')
+      await expect(page.getByRole('alert')).toHaveText('No sabemos si se guardó la firma. Reintenta: no se guarda dos veces.')
       await revisar(page, '12-firmar-sin-conexion', DIALOGO)
       docs.sigueFirma = 'pierde'
       await boton(page, 'Aceptar y firmar').click()
@@ -80,7 +81,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await revisar(page, '13-firmado', DIALOGO)
       expect(docs.firmados[1]).toEqual(docs.firmados[0])
       const [{ trazo, ...lo }] = docs.firmados as [DocumentosFalsos['firmados'][number]]
-      expect(lo).toEqual({ clase: 'reglamento', version: '2026-12-27', huella: 'a'.repeat(64), leidoCompleto: true })
+      expect(lo).toEqual({ clase: 'reglamento', version: '2026-12-27', huella: 'a'.repeat(64), huellaImpreso: 'b'.repeat(64), leidoCompleto: true })
       expect(trazo.lineas).toHaveLength(1)
       expect(trazo.lineas[0]!.length).toBeGreaterThan(20)
       expect(trazo.lineas.flat(2).every((n) => Math.abs(n * 10 - Math.round(n * 10)) < 1e-6)).toBe(true)
@@ -189,7 +190,7 @@ test.describe('girar el iPad', () => {
 })
 
 test('un proveedor solo firma: aviso y su reglamento (frame 08)', async ({ page }) => {
-  await entrar(page, 'caja.norte', '/titular/maria/documentos', (d, api) => { d.conFirmas = true; api.titulares.set('maria', { ...fichaDeMaria(), tipo: 'proveedor', tenencia: null, unidad: null }) })
+  await entrar(page, 'caja.norte', '/titular/maria/documentos', (d, api) => { d.conFirmas = true; api.titulares.set('maria', { ...fichaDeMaria(), tipo: 'proveedor', tenencia: null, unidad: null }); d.impreso.domicilio = null })
   await expect(page.getByText('Faltan 2', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Para subir' })).toHaveCount(0)
   await expect(page.getByRole('group', { name: 'Datos que salen impresos' })).toContainText('sin casa registrada, sale vacío')
