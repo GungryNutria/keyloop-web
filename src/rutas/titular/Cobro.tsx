@@ -666,7 +666,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const ayudaMetodo = pideMetodo ? (metodo ? null : AYUDA_METODO) : pideForma && !formaDevolucion ? AYUDA_DEVOLVER : null
   const alSustituir = (e: Error) => errorDeSustituir(e, sustitucion?.folio ?? null, sustitucion?.saldo ?? 0, sustitucion?.venceEn ?? null)
   // Al confirmar manda el mensaje de la API, que dice qué hacer («Recarga la página para cobrar»), y no el detalle del campo.
-  const decir = (e: Error) => alSustituir(e) ?? e.message
+  // En VALIDACION es al revés: su mensaje es general.
+  const decir = (e: Error) => alSustituir(e) ?? (e instanceof ErrorDeApi && e.error.codigo === 'VALIDACION' ? mensajeDe(e) : null) ?? e.message
   // El Enter que abrió este cobro no lo confirma: puede venir sin nada que elegir.
   const vistaDesde = useRef(Infinity)
   const hayVista = vista !== undefined
