@@ -2148,6 +2148,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titulares/{id}/enlaces-firma": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EnlacesFirmaController_crear_v1"];
+        delete: operations["EnlacesFirmaController_cancelar_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/firma/abrir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmaCelularController_abrir_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/firma/texto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmaCelularController_texto_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/firma/firmar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmaCelularController_firmar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4775,6 +4839,7 @@ export interface components {
             documentos: components["schemas"]["DocumentoDto"][];
             firmas: components["schemas"]["FirmaTitularDto"][];
             firmasPendientes: components["schemas"]["FirmaPendienteDto"][];
+            enlaceFirma: components["schemas"]["EnlaceFirmaDto"] | null;
         };
         SubirDocumentoDto: {
             /** @enum {string} */
@@ -4873,6 +4938,52 @@ export interface components {
             borrador: boolean;
             texto: string;
             huella: string;
+        };
+        EnlaceFirmaDto: {
+            id: string;
+            venceEn: string;
+            abiertoEn: string | null;
+            por: components["schemas"]["PersonaDocumentoDto"];
+        };
+        DocumentoPorFirmarDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+        };
+        EnlaceCreadoDto: {
+            id: string;
+            token: string;
+            venceEn: string;
+            documentos: components["schemas"]["DocumentoPorFirmarDto"][];
+        };
+        AbrirEnCelularDto: {
+            token: string;
+        };
+        DocumentoCelularDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+            borrador: boolean;
+        };
+        FirmaCelularDto: {
+            nombre: string;
+            privada: string;
+            venceEn: string;
+            documentos: components["schemas"]["DocumentoCelularDto"][];
+        };
+        LeerEnCelularDto: {
+            token: string;
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+        };
+        FirmarEnCelularDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            version: string;
+            huella: string;
+            leidoCompleto: boolean;
+            trazo: components["schemas"]["TrazoDto"];
+            token: string;
         };
     };
     responses: never;
@@ -8388,6 +8499,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentosTitularDto"];
+                };
+            };
+        };
+    };
+    EnlacesFirmaController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnlaceCreadoDto"];
+                };
+            };
+        };
+    };
+    EnlacesFirmaController_cancelar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FirmaCelularController_abrir_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AbrirEnCelularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmaCelularDto"];
+                };
+            };
+        };
+    };
+    FirmaCelularController_texto_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeerEnCelularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextoFirmaDto"];
+                };
+            };
+        };
+    };
+    FirmaCelularController_firmar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirmarEnCelularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmaCelularDto"];
                 };
             };
         };
