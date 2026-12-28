@@ -16,7 +16,7 @@ type Clase = ListaDeDocumentos['firmas'][number]['clase']
 const YO = { id: 'u1', nombre: 'caja.norte' }
 const AHORA = Date.parse('2026-12-27T17:30:00.000Z')
 const TITULO = { aviso_privacidad: 'Aviso de privacidad', reglamento: 'Reglamento de residentes' }
-const inicial = () => ({ deAntes: false, conCelular: true, firmadas: [] as Clase[], enlace: null as ListaDeDocumentos['enlaceFirma'], creados: 0, cancelados: 0, lecturas: 0, falla: null as { estado: number; codigo: string } | null, faltan: [] as 'casetaVisitas'[], impreso: { nombre: 'María Ejemplo Demo', domicilio: 'Calle Uno, int. 101, Demo Norte' as string | null }, sinTexto: false, retiene: null as Promise<void> | null, retenidas: 0, sinResponder: null as Promise<void> | null })
+const inicial = () => ({ deAntes: false, conCelular: true, firmadas: [] as Clase[], enlace: null as ListaDeDocumentos['enlaceFirma'], creados: 0, cancelados: 0, lecturas: 0, falla: null as { estado: number; codigo: string } | null, faltan: [] as 'fraccionamientoNombre'[], impreso: { nombre: 'María Ejemplo Demo', domicilio: 'Calle Uno, int. 101, Demo Norte' as string | null }, sinTexto: false, retiene: null as Promise<void> | null, retenidas: 0, sinResponder: null as Promise<void> | null })
 const api = inicial()
 const lista = (): ListaDeDocumentos => ({
   habilitado: true, acepta: [], requeridos: [], faltan: [], documentos: [],
@@ -246,7 +246,7 @@ describe('firmar en su celular, desde la caja', () => {
     await waitFor(() => expect(api.lecturas).toBeGreaterThan(antes))
   })
   it('solo lleva lo que sí se puede firmar', async () => {
-    api.faltan = ['casetaVisitas']
+    api.faltan = ['fraccionamientoNombre']
     montar()
     const d = await conQr()
     expect(d.textContent).toContain('En su celular lee y firma el aviso.')
@@ -258,7 +258,7 @@ describe('firmar en su celular, desde la caja', () => {
     await screen.findByRole('button', { name: 'Leer y firmar el reglamento' })
     expect(document.body.textContent).not.toMatch(/celular/i)
     cleanup()
-    Object.assign(api, { conCelular: true, firmadas: ['aviso_privacidad'], faltan: ['casetaVisitas'] })
+    Object.assign(api, { conCelular: true, firmadas: ['aviso_privacidad'], faltan: ['fraccionamientoNombre'] })
     montar()
     await screen.findByText('Todavía no se puede firmar.')
     expect(screen.queryByRole('button', { name: 'Firmar en su celular' })).toBeNull()

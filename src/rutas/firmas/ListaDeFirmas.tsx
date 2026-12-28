@@ -21,7 +21,7 @@ function FaltaEnPrivada({ p, privada, administra }: { p: Pendiente; privada: str
   return (
     <Box role="note" sx={{ borderLeft: 4, borderColor: cobranza.avisar.ink, bgcolor: cobranza.avisar.bg, borderRadius: 1, px: 3, py: 2 }}>
       <div><strong>{f.titulo}</strong> {f.resto}</div>
-      {administra ? <Link component={Enlace} to="/configuracion/privadas" sx={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontWeight: 600 }}>{f.enlace}</Link> : <div>{f.pide}</div>}
+      {administra && f.enlace ? <Link component={Enlace} to="/configuracion/privadas" sx={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontWeight: 600 }}>{f.enlace}</Link> : <div>{f.pide}</div>}
     </Box>
   )
 }

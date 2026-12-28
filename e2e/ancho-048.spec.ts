@@ -157,3 +157,28 @@ for (const [nombre, { usuario, ruta, anchos = ANCHOS, preparar, despues, ultima 
     }
   })
 }
+
+test('Configuración, Privadas: solo se captura el nombre del fraccionamiento', async ({ page }) => {
+  await entrar(page, 'admin.demo', '/configuracion/privadas', (_, api) => { api.reglamentos.fraccionamientoNombre = null })
+  const datos = page.getByRole('region', { name: /^Datos para los reglamentos/ })
+  for (const [width, height] of ANCHOS.filter(([w]) => w >= 600)) {
+    await page.setViewportSize({ width, height })
+    await expect(datos.getByRole('textbox')).toHaveCount(1)
+    await expect(datos).toContainText('Falta el nombre del fraccionamiento.')
+    await revisar(page, `privadas a ${width}`, '[aria-label^="Datos para los reglamentos"]')
+    await datos.scrollIntoViewIfNeeded()
+    await capturar(page, '20-privadas')
+  }
+})
+
+test('con una API que todavía espera las casetas, el reglamento no manda a capturarlas', async ({ page }) => {
+  await entrar(page, 'admin.demo', '/titular/maria/documentos', (d, api) => { faltan(d, api); d.faltanDatos = ['casetaVisitas', 'asociacionColonos']; d.firmas = [firma('aviso_privacidad')] })
+  const r = page.getByRole('group', { name: 'Reglamento', exact: true })
+  for (const [width, height] of ANCHOS) {
+    await page.setViewportSize({ width, height })
+    await expect(r).toContainText('Falta actualizar el sistema. No es un dato que se capture aquí.')
+    await expect(r.getByRole('link')).toHaveCount(0)
+    await revisar(page, `api anterior a ${width}`)
+    await capturar(page, '21-api-anterior')
+  }
+})

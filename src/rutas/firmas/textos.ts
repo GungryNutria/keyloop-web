@@ -6,7 +6,7 @@ import { diaDe, type ListaDeDocumentos } from '../documentos/textos'
 export type Firma = ListaDeDocumentos['firmas'][number]
 export type Pendiente = ListaDeDocumentos['firmasPendientes'][number]
 export type ClaseFirma = Firma['clase']
-export type DatoPrivada = Pendiente['faltanDatos'][number]
+type DatoPrivada = Pendiente['faltanDatos'][number]
 
 interface Textos { corto: string; el: string; del: string; declaracion: string }
 export const FIRMA: Record<ClaseFirma, Textos> = {
@@ -17,21 +17,16 @@ const CLASES = Object.keys(FIRMA) as ClaseFirma[]
 
 // --- lo que le falta a la privada ---
 
-const DATO: Record<DatoPrivada, string> = {
-  fraccionamientoNombre: 'el nombre del fraccionamiento', casetaResidentes: 'la caseta de residentes', casetaVisitas: 'la caseta de visitas', asociacionColonos: 'la asociación de colonos',
-}
 export const enLista = (x: string[]): string => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} y ${x.at(-1)}`)
-export const nombresDe = (faltan: DatoPrivada[]): string => enLista(faltan.map((k) => DATO[k]))
-/** «lo», «la», «los» o «las». */
-export const pronombre = (faltan: DatoPrivada[]): string => `${faltan.every((k) => DATO[k].startsWith('la ')) ? 'la' : 'lo'}${faltan.length > 1 ? 's' : ''}`
 
-export function loQueFalta(faltan: DatoPrivada[], privada: string) {
-  const varios = faltan.length > 1
-  const p = pronombre(faltan)
-  return {
-    titulo: `A ${privada} le ${varios ? 'faltan' : 'falta'} ${nombresDe(faltan)},`, resto: `que ${varios ? 'van' : 'va'} en el texto.`,
-    pide: `Pide a un administrador que ${p} capture en Configuración, Privadas.`, enlace: `Capturar${p} ahora`,
-  }
+/**
+ * Lo único que se captura es el nombre del fraccionamiento. Una API anterior todavía detiene la firma por otros datos (casetas, asociación de colonos): no
+ * se piden, porque ya no hay dónde escribirlos, y aquí no se puede firmar sin que ella lo acepte.
+ */
+export function loQueFalta(faltan: DatoPrivada[], privada: string): { titulo: string; resto: string; pide: string; enlace: string | null } {
+  return faltan.includes('fraccionamientoNombre')
+    ? { titulo: `A ${privada} le falta el nombre del fraccionamiento,`, resto: 'que va en el texto.', pide: 'Pide a un administrador que lo capture en Configuración, Privadas.', enlace: 'Capturarlo ahora' }
+    : { titulo: 'Falta actualizar el sistema.', resto: 'No es un dato que se capture aquí.', pide: 'Avisa a soporte.', enlace: null }
 }
 
 // --- los renglones ---
