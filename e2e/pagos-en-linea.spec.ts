@@ -174,7 +174,7 @@ test.describe('Spec 020 F2, T-7: «Pagos en línea»', () => {
     const api = await entrar(page, 'super.norte')
     const entrada = riel(page).getByRole('link', { name: /^Pagos en línea/ })
     // Entre «Corte de caja» y «Carga al panel», con el número de alertas abiertas.
-    await expect(riel(page).getByRole('listitem')).toHaveText([/^Caja/, /^Solicitudes/, /^Corte de caja/, 'Pagos en línea3 alertas abiertas', 'Carga al panel', 'Reportes'])
+    await expect(riel(page).getByRole('listitem')).toHaveText([/^Caja/, /^Solicitudes/, /^Corte de caja/, 'Pagos en línea3 alertas abiertas', 'Carga al panel', 'Inventario', 'Reportes'])
     await entrada.click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pagos en línea · Demo Norte')
     await expect(page.getByRole('button', { name: 'Con alerta' })).toHaveAttribute('aria-pressed', 'true')

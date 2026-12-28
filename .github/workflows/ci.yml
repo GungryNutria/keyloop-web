@@ -32,6 +32,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # Spec 045: el tope de 100 MB es solo de la subida de documentos, y no se guarda en el proxy.
+      - name: nginx.conf con la imagen real
+        run: node scripts/probar-nginx.mjs
       - name: Textos prohibidos en dist/ (autoprueba del script)
         run: |
           mkdir -p "$RUNNER_TEMP/dist-malo" "$RUNNER_TEMP/dist-limpio"

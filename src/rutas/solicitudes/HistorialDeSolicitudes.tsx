@@ -166,14 +166,14 @@ function EnLista({ items, zona, ocupada }: PropsFilas) {
   )
 }
 
-function Pie({ pagina, total, movil, onPagina }: { pagina: number; total: number; movil: boolean; onPagina: (n: number) => void }) {
+export function Pie({ nombre = 'Páginas del historial', pagina, total, movil, onPagina }: { nombre?: string; pagina: number; total: number; movil: boolean; onPagina: (n: number) => void }) {
   const paginas = paginasDe(total, TAMANO_HISTORIAL)
   if (movil) {
     return (
       <Box sx={{ p: 3, display: 'grid', gap: 2 }}>
         <Typography sx={{ ...SECUNDARIO, textAlign: 'center' }}>{textoPagina(pagina, paginas, total)}</Typography>
         {paginas > 1 && (
-          <Box component="nav" aria-label="Páginas del historial" sx={{ display: 'flex', gap: 2 }}>
+          <Box component="nav" aria-label={nombre} sx={{ display: 'flex', gap: 2 }}>
             <Button variant="outlined" disabled={pagina <= 1} onClick={() => onPagina(pagina - 1)} sx={{ flex: 1 }}><span aria-hidden="true">‹&nbsp;</span>Anterior</Button>
             <Button variant="outlined" disabled={pagina >= paginas} onClick={() => onPagina(pagina + 1)} sx={{ flex: 1 }}>Siguiente<span aria-hidden="true">&nbsp;›</span></Button>
           </Box>
@@ -185,7 +185,7 @@ function Pie({ pagina, total, movil, onPagina }: { pagina: number; total: number
     <Box sx={{ px: 4, py: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, flexWrap: 'wrap' }}>
       <Typography sx={SECUNDARIO}>{textoConteo(pagina, total)}</Typography>
       {paginas > 1 && (
-        <Pagination aria-label="Páginas del historial" count={paginas} page={pagina} color="primary" onChange={(_, n) => onPagina(n)}
+        <Pagination aria-label={nombre} count={paginas} page={pagina} color="primary" onChange={(_, n) => onPagina(n)}
           getItemAriaLabel={(tipo, n, actual) => tipo === 'previous' ? 'Página anterior' : tipo === 'next' ? 'Página siguiente' : actual ? `Página ${n}` : `Ir a la página ${n}`} />
       )}
     </Box>
