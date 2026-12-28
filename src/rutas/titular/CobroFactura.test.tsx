@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +16,7 @@ import { Cobro } from './Cobro'
 type Cuerpo = components['schemas']['CrearTicketDto']
 const DATOS = { rfc: 'EEMA800101AB1', razonSocial: 'MARIA EJEMPLO DEMO', regimenFiscal: '612', codigoPostal: '64000', usoCfdi: 'G03', correo: 'facturas@ejemplo.test' }
 const inicial = () => ({
-  tipo: 'residente', rol: 'cajero', ivaBp: 1600, conCatalogo: true, fiscales: null as object | null, anulado: null as object | null, saldo: 0,
+  tipo: 'residente', rol: 'cajero', ivaBp: 1600, conCatalogo: true, falloCatalogo: false, fiscales: null as object | null, anulado: null as object | null, saldo: 0,
   vistas: [] as Cuerpo[], tickets: [] as Cuerpo[], guardados: [] as unknown[],
 })
 const api = inicial()
@@ -40,6 +40,7 @@ vi.mock('../../api/cliente', async (original) => {
     const cuerpo = entrada.method === 'GET' ? null : ((await entrada.clone().json()) as Cuerpo)
     if (ruta === '/configuracion') return json(200, { modalidadCobro: 'por_tag', periodoEnCurso: '2026-12', hoy: '2026-12-27', portaTagGratis: false, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' } })
     if (ruta === '/tarifas/vigente') return json(200, { id: 'tf', mensualResidente: 9000, mensualPersonalEspecial: 5000, nuevoTag: 20000, reposicion: 15000, portaTag: 3000 })
+    if (ruta === '/catalogos/fiscales' && api.falloCatalogo) return json(500, { codigo: 'ERROR_INTERNO', mensaje: 'x' })
     if (ruta === '/catalogos/fiscales' && api.conCatalogo) {
       return json(200, { regimenes: [{ clave: '612', nombre: 'Actividades empresariales', fisica: true, moral: false }], usos: [{ clave: 'G03', nombre: 'Gastos en general', regimenes: ['612'] }] })
     }
@@ -142,6 +143,26 @@ describe('con datos de facturación guardados', () => {
     expect(api.tickets[0]).not.toHaveProperty('requiereFactura')
   })
 
+  it('Confirmar justo después de cambiar la respuesta no cobra lo de antes', async () => {
+    api.fiscales = { id: 'df1', ...DATOS }
+    const u = montar()
+    await queda('Total $90.00')
+    await u.click(opcion('Sí'))
+    await efectivo(u)
+    await queda('Total $104.40')
+    fireEvent.click(opcion('No'))
+    fireEvent.click(boton(/^Confirmar/))
+    fireEvent.click(opcion('Sí'))
+    fireEvent.click(opcion('No'))
+    fireEvent.click(boton(/^Confirmar/))
+    expect(api.tickets).toEqual([])
+    await queda('Total $90.00')
+    await confirmar(u)
+    expect(api.tickets).toHaveLength(1)
+    expect(api.tickets[0]).toMatchObject({ totalEsperadoCentavos: 9000 })
+    expect(api.tickets[0]).not.toHaveProperty('requiereFactura')
+  })
+
   it('«Ver datos» los enseña; un cajero no los edita', async () => {
     api.fiscales = { id: 'df1', ...DATOS }
     const u = montar()
@@ -218,6 +239,19 @@ describe('a quién se le pregunta', () => {
     montar()
     await screen.findByRole('region', { name: 'Vista previa del cobro' })
     expect(screen.queryByRole('group', { name: '¿Requiere factura?' })).toBeNull()
+  })
+  it('si no se pudo saber, se dice; se puede cobrar sin factura o reintentar', async () => {
+    Object.assign(api, { falloCatalogo: true, fiscales: { id: 'df1', ...DATOS } })
+    const u = montar()
+    await queda('Total $90.00')
+    expect(screen.queryByRole('group', { name: '¿Requiere factura?' })).toBeNull()
+    expect(screen.getByRole('alert').textContent).toBe('No se pudo preguntar por la facturaPuedes cobrar sin factura, o reintentar.')
+    await efectivo(u)
+    await waitFor(() => expect(boton(/^Confirmar/).disabled).toBe(false))
+    api.falloCatalogo = false
+    await u.click(boton('Reintentar'))
+    await screen.findByRole('group', { name: '¿Requiere factura?' })
+    expect(boton(/^Confirmar/).disabled).toBe(true)
   })
   it('si la API todavía no factura, no se pregunta y el cobro es el de siempre', async () => {
     Object.assign(api, { conCatalogo: false, fiscales: { id: 'df1', rfc: DATOS.rfc, razonSocial: DATOS.razonSocial } })

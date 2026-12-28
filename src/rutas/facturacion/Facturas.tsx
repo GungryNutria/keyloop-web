@@ -12,6 +12,7 @@ import { useAviso } from '../../componentes/Avisos'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { enQue } from '../../lib/anulacion'
+import { crearCandado } from '../../lib/candado'
 import { descargarArchivo } from '../../lib/descarga'
 import { formatoMes, formatoMoneda, ZONA_POR_OMISION } from '../../lib/formato'
 import { textoDeRenglon } from '../../lib/renglones'
@@ -152,7 +153,9 @@ function Detalle({ f, catalogo, onCambio }: { f: Factura; catalogo: CatalogoFisc
     },
   })
   const abrir = (m: typeof modo) => { accion.reset(); setEscrito(''); setFalta(null); setDeOtra(false); setModo(m) }
-  const mandar = (a: Accion) => { if (!accion.isPending) accion.mutate(a) }
+  // Dos clics antes de que React repinte mandaban dos veces.
+  const [candado] = useState(crearCandado)
+  const mandar = (a: Accion) => { if (!candado.tomar()) return; setDeOtra(false); accion.mutate(a, { onSettled: candado.soltar }) }
   const enviar = (e: FormEvent) => {
     e.preventDefault()
     if (modo === 'hecha') {

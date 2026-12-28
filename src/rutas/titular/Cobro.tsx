@@ -48,6 +48,7 @@ import { useFicha, useTicket, type Borrador, type Ficha, type Propuesta, type Vi
 import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type DescuentoAplicado, type TagElegible } from './descuento'
 import { conDatosFiscales, estanCompletos, llevaFactura, useFacturacion, type CatalogoFiscal } from '../facturacion/datos'
 import { FacturaDelCobro } from '../facturacion/FacturaDelCobro'
+import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { DialogoDescuento } from './DialogoDescuento'
 import { NotaReanudar } from './NotaReanudar'
 import { AvisoPorAutorizar, porAutorizar, type PorAutorizar } from './AnulacionPorAutorizar'
@@ -353,6 +354,8 @@ interface EntradaCobro {
   cobradosInicial?: Record<string, boolean>
   /** Spec 044: a este titular se le puede facturar; nulo si no, o si la API todavía no factura. */
   catalogo?: CatalogoFiscal | null
+  /** No se pudo saber si hay facturación: se dice, y se puede cobrar sin factura o volver a preguntar. */
+  onSaberFacturacion?: (() => Promise<unknown>) | null
   /** Spec 036: vuelve a leer la ficha, la configuración y la propuesta después de un aviso de que cambiaron. */
   onActualizar?: (e: ErrorDeApi) => void
   actualizando?: boolean
@@ -380,7 +383,7 @@ const OTRA_CAJA = 'Otra caja ya cobró esos meses. Revisa lo que queda por cobra
 const CAMBIO_DE_CASA = new Set(['MODALIDAD_CAMBIO', 'TAG_CUBIERTO_POR_CASA', 'CUOTA_CASA_NO_APLICA'])
 const MARCO ={ display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', bgcolor: 'action.hover' } as const
 
-function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, vigencia, porReleer, onPagadoCambio, avisado, onDuda, candado, dudoso, onDudoso, casa, motivoReanudar, sinAcceso, onActualizar, actualizando = false, pendientes = [], casaPendiente = false, sustitucion, reponiendoInicial, entrega = false, cobradosInicial, catalogo = null }: EntradaCobro) {
+function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, vigencia, porReleer, onPagadoCambio, avisado, onDuda, candado, dudoso, onDudoso, casa, motivoReanudar, sinAcceso, onActualizar, actualizando = false, pendientes = [], casaPendiente = false, sustitucion, reponiendoInicial, entrega = false, cobradosInicial, catalogo = null, onSaberFacturacion = null }: EntradaCobro) {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   // Spec 036: por debajo de 1280 px, el TAG que se reactiva lleva el vehículo y «Suspendido › Al corriente» (sin el mes) bajo el número.
@@ -1124,6 +1127,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             <CampoMonto etiqueta="Ajuste (solo positivo)" valor={ajuste} onCambio={setAjuste} />
             <Box><Campo etiqueta="Motivo del ajuste" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Obligatorio si hay ajuste" error={!!ajuste && !motivo.trim()} helperText={ajuste && !motivo.trim() ? 'Escribe el motivo del ajuste.' : undefined} /></Box>
           </Box>}
+          {onSaberFacturacion && <SinSaberFacturacion titulo="No se pudo preguntar por la factura" texto="Puedes cobrar sin factura, o reintentar." onReintentar={onSaberFacturacion} />}
           {catalogo && (
             <FacturaDelCobro ref={grupoFactura} valor={quiereFactura} onElegir={setRespuesta} datos={fiscales} catalogo={catalogo} titularId={titularId} onDatosDelAlta={alta?.titular ? setFiscalesDelAlta : null} supervisa={rol === 'supervisor' || rol === 'administrador'} />
           )}
@@ -1333,7 +1337,7 @@ export function Cobro() {
   // Se espera a saber si hay facturación: la pregunta no puede aparecer a medio cobro.
   const factura = !!tipo && llevaFactura(tipo)
   const facturacion = useFacturacion(factura)
-  const [catalogoAlAbrir, setCatalogoAlAbrir] = useState<CatalogoFiscal | null>()
+  const [catalogoAlAbrir, setCatalogoAlAbrir] = useState<CatalogoFiscal | null | 'sin saber'>()
   if (esSinTarifa(tarifa.error)) return <SinPrecios />
   // Spec 042: si paga mensualidad lo dice su tipo y, en un personal especial, la tarifa. Sin saberlo no se arma nada: serían dos tickets distintos.
   const cobraMeses = tipo ? cobraComo(tipo as TipoTitular, tarifa.data?.mensualPersonalEspecial ?? null) : true
@@ -1341,8 +1345,11 @@ export function Cobro() {
   const entrega = !cobraMeses
   if (facturacion.esperando) return <Cargando />
   // Se decide al abrir: si la API empieza a facturar a medio cobro, la pregunta sale en el siguiente.
-  if (factura && catalogoAlAbrir === undefined) setCatalogoAlAbrir(facturacion.catalogo)
-  const catalogo = factura ? catalogoAlAbrir ?? null : null
+  if (factura && catalogoAlAbrir === undefined) setCatalogoAlAbrir(facturacion.fallo ? 'sin saber' : facturacion.catalogo)
+  const sinSaberFacturacion = factura && catalogoAlAbrir === 'sin saber'
+  const catalogo = factura && catalogoAlAbrir !== 'sin saber' ? catalogoAlAbrir ?? null : null
+  // Lo pide la cajera, así que aquí la pregunta sí puede aparecer.
+  const onSaberFacturacion = sinSaberFacturacion ? () => facturacion.reintentar().then((c) => { if (c) setCatalogoAlAbrir(c) }) : null
   if (alta) {
     const conPropuesta = !!alta.titularId
     if (config.isPending || (idFicha && ficha.isPending) || (conPropuesta && propuesta.isPending) || esperaCiclo || esperaConfig || (unidadAlta && (unidad.isPending || tarifa.isPending))) return <Cargando />
@@ -1361,7 +1368,7 @@ export function Cobro() {
     return (
       <>
         {avisos}
-        <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} pendientes={propuesto ? porAutorizar(propuesto) : []} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda} candado={candado} dudoso={dudoso} onDudoso={onDudoso} casa={casa} entrega={entrega} catalogo={catalogo} />
+        <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} pendientes={propuesto ? porAutorizar(propuesto) : []} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda} candado={candado} dudoso={dudoso} onDudoso={onDudoso} casa={casa} entrega={entrega} catalogo={catalogo} onSaberFacturacion={onSaberFacturacion} />
       </>
     )
   }
@@ -1397,7 +1404,7 @@ export function Cobro() {
     <>
       {avisos}
       <FormCobro key={`${vuelta} ${sustituye ?? ''} ${entrega} ${JSON.stringify(p)}`} titularId={id} nombre={p.nombre} filas={partida?.filas ?? deSiempre} avisos={partida?.avisos ?? p.avisos} reponerInicial={reponer} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia}
-        pendientes={porAutorizar(p)} casaPendiente={!!p.casaPorAutorizar} sustitucion={sustitucion} reponiendoInicial={partida?.reponiendo} entrega={entrega} catalogo={catalogo} cobradosInicial={partida?.cobrados} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda} candado={candado} dudoso={dudoso} onDudoso={onDudoso}
+        pendientes={porAutorizar(p)} casaPendiente={!!p.casaPorAutorizar} sustitucion={sustitucion} reponiendoInicial={partida?.reponiendo} entrega={entrega} catalogo={catalogo} onSaberFacturacion={onSaberFacturacion} cobradosInicial={partida?.cobrados} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda} candado={candado} dudoso={dudoso} onDudoso={onDudoso}
         casa={casa && partida?.mesesCasa ? { ...casa, meses: partida.mesesCasa } : casa}
         motivoReanudar={reactiva ? reanudar?.motivo : undefined} sinAcceso={sinAcceso} onActualizar={(e) => void actualizar(e)} actualizando={actualizando} />
     </>
