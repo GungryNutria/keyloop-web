@@ -16,23 +16,29 @@ const leerOApagada = (id: string) => leer(id).catch((e: unknown) => { if (e inst
 
 /**
  * La lista de un titular. `segun`: su tipo y su tenencia, de los que depende lo que se le pide; al cambiar, se vuelve a leer. `vigente` es `null` si la
- * función está apagada o si no se pudo leer.
+ * función está apagada o si no se pudo leer; `fallo`, por qué no se pudo: no es lo mismo que apagada, así que se dice.
  */
 export function useDocumentos(titularId: string, segun = '', activo = true) {
   const clientes = useQueryClient()
-  const q = useQuery({ queryKey: clave(titularId, segun), enabled: activo && titularId !== '', queryFn: () => leerOApagada(titularId) })
+  const q = useQuery({ queryKey: clave(titularId, segun), enabled: activo && titularId !== '',
+    // Sin red también se intenta, y falla: en pausa parecería apagada.
+    networkMode: 'always', queryFn: () => leerOApagada(titularId) })
   const poner = useCallback((d: ListaDeDocumentos) => {
     // Lo que diga la otra pantalla (la ficha, el ticket) se vuelve a leer.
     void clientes.invalidateQueries({ queryKey: ['documentos', titularId], refetchType: 'none' })
     clientes.setQueryData(clave(titularId, segun), d)
   }, [clientes, titularId, segun])
   const releer = useCallback(() => void clientes.invalidateQueries({ queryKey: ['documentos', titularId] }), [clientes, titularId])
-  return useMemo(() => ({ q, vigente: q.data?.habilitado ? q.data : null, poner, releer }), [q, poner, releer])
+  return useMemo(() => ({ q, vigente: q.data?.habilitado ? q.data : null, fallo: activo && !q.data ? q.error : null, poner, releer }), [q, activo, poner, releer])
 }
 
-/** Al terminar un alta sin TAG: ¿sigue el paso de documentos? Si no se puede saber, no. */
+const TOPE_MS = 4_000
+/** Al terminar un alta sin TAG: ¿sigue el paso de documentos? Si no se puede saber en unos segundos, no: el alta ya se guardó y la ficha lo dice. */
 export const faltanDocumentos = (clientes: QueryClient, titularId: string): Promise<boolean> =>
-  clientes.fetchQuery({ queryKey: clave(titularId, ''), queryFn: () => leerOApagada(titularId) }).then((d) => d.faltan.length > 0, () => false)
+  Promise.race([
+    clientes.fetchQuery({ queryKey: clave(titularId, ''), networkMode: 'always', queryFn: () => leerOApagada(titularId) }).then((d) => d.faltan.length > 0, () => false),
+    new Promise<boolean>((listo) => { setTimeout(() => listo(false), TOPE_MS) }),
+  ])
 
 /** El archivo va con un nombre fijo: el original puede traer el de la persona. */
 export type Archivos = { pdf: Blob } | { fotos: Blob[] }
@@ -46,8 +52,9 @@ export function subirDocumento(titularId: string, clase: Clase, archivos: Archiv
   return subirFormulario(`/api/v1/titulares/${encodeURIComponent(titularId)}/documentos`, f, x) as Promise<ListaDeDocumentos>
 }
 
-/** Cada llamada queda registrada en la API: se hace una por clic, y lo descargado se reutiliza. */
+/** Cada llamada queda registrada en la API: se hace una por clic, y lo descargado se reutiliza. Quien la usa hace `reset()` al cerrar: con `gcTime` en 0, el archivo sale de la memoria. */
 export const useAbrirDocumento = () => useMutation({
+  gcTime: 0,
   networkMode: 'always',
   mutationFn: async ({ doc }: { doc: Documento }) => {
     const datos = (await exigir(api.GET('/api/v1/documentos/{id}/archivo', { params: { path: { id: doc.id } }, parseAs: 'blob' }))) as unknown as Blob

@@ -151,7 +151,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       expect((await elegir).isMultiple()).toBe(!dedo)
       await tomar(page, [await hoja(page, 'CONTRATO DE EJEMPLO 1'), await hoja(page, 'CONTRATO DE EJEMPLO 2', 900, 600), ILEGIBLE])
       const d = page.getByRole('dialog', { name: 'Fotos del contrato de arrendamiento' })
-      await expect(d.getByRole('alert')).toHaveText('La foto 3 no se puede leer. Repítela para poder subir.')
+      await expect(d.getByRole('alert')).toHaveText('La foto 3 es HEIC y este navegador no la lee. Usa un JPG o sube un PDF.')
       await expect(d.getByRole('button', { name: 'Subir 3 fotos' })).toBeDisabled()
       await expect(d.getByRole('img', { name: 'Foto 1' })).toBeVisible()
       await revisar(page, '09-fotos', '[role=dialog]')
@@ -161,7 +161,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await expect(d.getByRole('button', { name: 'Mover la foto 1 después' })).toBeFocused()
       docs.sigue = 'pierde'
       await d.getByRole('button', { name: 'Subir 2 fotos' }).click()
-      await expect(d.getByRole('alert')).toHaveText('No se subió el contrato.No se pudo subir. Tus fotos siguen aquí.')
+      await expect(d.getByRole('alert')).toHaveText('No sabemos si se subió el contrato.Tus fotos siguen aquí. Reintenta: no se sube dos veces.')
       await revisar(page, '10-fotos-sin-conexion', '[role=dialog]')
       await d.getByRole('button', { name: 'Reintentar' }).click()
       await expect(d).toHaveCount(0)

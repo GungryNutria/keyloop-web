@@ -31,6 +31,7 @@ export function VerDocumento({ doc, url, nombre, zona, onCerrar }: { doc: Docume
           {doc.paginas !== null && dato('Fotos', String(doc.paginas))}
           <Box sx={{ color: 'text.secondary' }}>Queda registrado que lo abriste.</Box>
           {conDedo && <Button variant="contained" component="a" href={url} target="_blank" rel="noopener" sx={TOCA}>Ver el PDF</Button>}
+          {conDedo && <Box sx={{ color: 'text.secondary' }}>Se abre en otra pestaña. Ciérrala para volver aquí.</Box>}
           <Button variant="outlined" component="a" href={url} download={`${doc.clase.replaceAll('_', '-')}.pdf`} sx={TOCA}>Descargar PDF</Button>
         </Box>
         {!conDedo && <Box component="iframe" title={`${t.titulo} en PDF`} src={url} sx={{ width: '100%', height: '100%', border: 0, borderRadius: 1, bgcolor: '#5F636B' }} />}

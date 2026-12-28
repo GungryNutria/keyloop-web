@@ -25,9 +25,10 @@ const APAGADA: Lista = { habilitado: false, acepta: [], requeridos: [], faltan: 
 interface Subida { campos: [string, string][]; archivos: { campo: string; nombre: string; bytes: string }[]; onAvance?: (x: number) => void; senal?: AbortSignal }
 const inicial = () => ({
   rol: 'cajero', tenencia: 'propietario' as string | null, estado: 'activo', documentos: [] as Doc[], respuesta: null as { estado: number; cuerpo: object } | null, apagada: false,
-  subidas: [] as Subida[], responde: null as ((s: Subida) => Promise<unknown>) | null, abiertos: [] as string[], eliminados: [] as unknown[], malas: [] as string[],
+  listaCaida: false, subidas: [] as Subida[], responde: null as ((s: Subida) => Promise<unknown>) | null, abiertos: [] as string[], eliminados: [] as unknown[], malas: [] as string[],
 })
 const api = inicial()
+let clientes: QueryClient
 const actual = () => (api.apagada ? APAGADA : lista(api.tenencia, api.documentos))
 
 vi.mock('../../lib/impresion', () => ({ imprimirTicket: () => Promise.resolve() }))
@@ -52,6 +53,7 @@ vi.mock('../../api/cliente', async (original) => {
     if (ruta === '/configuracion') return json(200, { zonaHoraria: 'America/Monterrey', periodoEnCurso: '2026-12', hoy: '2026-12-27', modalidadCobro: 'por_tag', metodosPago: { activos: ['efectivo'], porOmision: 'efectivo' } })
     if (ruta === '/titulares/maria/completar') { api.tenencia = ((await r.json()) as { tenencia: string }).tenencia; return json(200, ficha()) }
     if (ruta === '/titulares/maria') return json(200, ficha())
+    if (ruta === '/titulares/maria/documentos' && api.listaCaida) return json(500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' })
     if (ruta === '/titulares/maria/documentos') return api.respuesta ? json(api.respuesta.estado, api.respuesta.cuerpo) : json(200, actual())
     const archivo = /^\/documentos\/([^/]+)\/archivo$/.exec(ruta)
     if (archivo) { api.abiertos.push(archivo[1]!); return new Response('%PDF-falso', { status: 200, headers: { 'Content-Type': 'application/pdf' } }) }
@@ -67,15 +69,16 @@ const ficha = () => ({
   dependenciaMotivo: null, comentarios: null, nota: null, unidad: { id: 'u101', clave: 'UNO-A-101' }, vehiculos: [], ultimosTickets: [], datosFiscales: [], tags: [], avisosWhatsapp: { acepta: false, actualizadoEn: null, origen: null },
 })
 beforeEach(() => { URL.createObjectURL = vi.fn(() => 'blob:prueba'); URL.revokeObjectURL = vi.fn() })
-afterEach(() => { cleanup(); Object.assign(api, inicial()); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); Object.assign(api, inicial()); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 function montar(ruta: string, state: unknown = null) {
   const [pathname, search = ''] = ruta.split('?')
   const enrutador = createMemoryRouter([
     { path: '/', element: <p>La caja</p> }, { path: '/titular/:id', element: <FichaTitular /> }, { path: '/titular/:id/documentos', element: <Documentos /> }, { path: '/ticket/:id', element: <Confirmacion /> },
   ], { initialEntries: [{ pathname, search, state }] })
+  clientes = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={clientes}>
       <ThemeProvider theme={tema}><AvisosProvider><DatosSinGuardarProvider><RouterProvider router={enrutador} /></DatosSinGuardarProvider></AvisosProvider></ThemeProvider>
     </QueryClientProvider>,
   )
@@ -85,7 +88,8 @@ const PAGINA = '/titular/maria/documentos'
 const renglon = (nombre: string) => screen.findByRole('group', { name: nombre })
 const clic = (donde: HTMLElement, nombre: string | RegExp) => fireEvent.click(within(donde).getByRole('button', { name: nombre }))
 const elegir = (campo: string, archivos: File[]) => { const x = screen.getByLabelText(campo); Object.defineProperty(x, 'files', { value: archivos, configurable: true }); fireEvent.change(x) }
-const foto = (texto: string) => new File([texto], `INE de Maria ${texto}.heic`, { type: 'image/heic' })
+const foto = (texto: string) => new File([texto], `INE de Maria ${texto}.jpg`, { type: 'image/jpeg' })
+const heic = (texto: string) => new File([texto], `INE de Maria ${texto}.HEIC`)
 const pdf = (texto = '%PDF-1.4 inventado') => new File([texto], 'INE Maria Ejemplo.pdf', { type: 'application/pdf' })
 async function conFotos(clase: string, ...textos: string[]) {
   clic(await renglon(clase), 'Tomar fotos')
@@ -176,7 +180,7 @@ describe('subir un PDF', () => {
     montar(PAGINA)
     clic(await renglon('INE'), 'Subir PDF')
     elegir('Documento en PDF', [pdf()])
-    expect((await screen.findByRole('alert')).textContent).toBe('No se subió la INE.No se pudo subir.')
+    expect((await screen.findByRole('alert')).textContent).toBe('No sabemos si se subió la INE.Reintenta: no se sube dos veces.')
     api.responde = null
     clic(await renglon('INE'), 'Reintentar')
     await waitFor(() => expect(api.documentos).toHaveLength(1))
@@ -227,12 +231,32 @@ describe('fotos', () => {
     montar(PAGINA)
     const d = await conFotos('INE', 'a', 'b')
     clic(d, 'Subir 2 fotos')
-    await waitFor(() => expect(within(d).getByRole('alert').textContent).toContain('No se pudo subir. Tus fotos siguen aquí.'))
+    await waitFor(() => expect(within(d).getByRole('alert').textContent).toBe('No sabemos si se subió la INE.Tus fotos siguen aquí. Reintenta: no se sube dos veces.'))
     expect(within(d).getAllByRole('listitem')).toHaveLength(2)
     api.responde = null
     clic(d, 'Reintentar')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(api.subidas[1]!.archivos).toEqual(api.subidas[0]!.archivos)
+  })
+  it('sin red tampoco se puede releer la lista: las fotos siguen ahí', async () => {
+    montar(PAGINA)
+    const d = await conFotos('INE', 'a', 'b')
+    api.responde = () => Promise.reject(errorDeRed())
+    api.listaCaida = true
+    clic(d, 'Subir 2 fotos')
+    await waitFor(() => expect(within(d).getByRole('alert').textContent).toContain('Tus fotos siguen aquí.'))
+    await waitFor(() => expect(clientes.isFetching()).toBe(0))
+    expect(within(screen.getByRole('dialog')).getAllByRole('listitem')).toHaveLength(2)
+    Object.assign(api, { responde: null, listaCaida: false })
+    clic(screen.getByRole('dialog'), 'Reintentar')
+    await waitFor(() => expect(api.documentos).toHaveLength(1))
+  })
+  it('un HEIC que el navegador no lee: repetirla no sirve, se sugiere JPG o PDF', async () => {
+    api.malas = ['b']
+    montar(PAGINA)
+    clic(await renglon('INE'), 'Tomar fotos')
+    elegir('Fotos del documento', [foto('a'), heic('b')])
+    expect((await screen.findByRole('alert')).textContent).toBe('La foto 2 es HEIC y este navegador no la lee. Usa un JPG o sube un PDF.')
   })
   it('salir sin subirlas pide confirmar, también con «Atrás»', async () => {
     const r = montar(PAGINA)
@@ -280,6 +304,38 @@ describe('la ficha', () => {
     elegir('Documento en PDF', [pdf()])
     await waitFor(() => expect(api.subidas).toHaveLength(1))
     expect(api.subidas[0]!.campos).toEqual([['clase', 'ine'], ['reemplaza', 'd-ine']])
+  })
+  it('no se pudo saber qué documentos tiene: se dice y se reintenta, no calla como si estuviera apagada', async () => {
+    api.listaCaida = true
+    montar('/titular/maria')
+    expect((await screen.findByText('No se pudieron abrir los documentos')).closest('[role=alert]')).toBeTruthy()
+    api.listaCaida = false
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('region', { name: 'Documentos' })).toBeTruthy()
+    expect(screen.queryByText('No se pudieron abrir los documentos')).toBeNull()
+  })
+  it('doble clic en «Abrir»: una sola apertura registrada; al cerrar, el archivo no queda en memoria', async () => {
+    Object.assign(api, { rol: 'supervisor', documentos: [doc('ine')] })
+    montar('/titular/maria')
+    const abrir = await screen.findByRole('button', { name: 'Abrir la INE' })
+    act(() => { abrir.click(); abrir.click() })
+    const visor = await screen.findByRole('dialog', { name: 'INE' })
+    expect(api.abiertos).toEqual(['d-ine'])
+    clic(visor, 'Cerrar')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(clientes.getMutationCache().getAll()).toEqual([]))
+    clic(await screen.findByRole('group', { name: 'INE' }), 'Abrir la INE')
+    await screen.findByRole('dialog', { name: 'INE' })
+    expect(api.abiertos).toHaveLength(2)
+  })
+  it('con el dedo avisa que se abre en otra pestaña', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('coarse'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }))
+    Object.assign(api, { rol: 'supervisor', documentos: [doc('ine')] })
+    montar('/titular/maria')
+    fireEvent.click(await screen.findByRole('button', { name: 'Abrir la INE' }))
+    const visor = await screen.findByRole('dialog', { name: 'INE' })
+    expect(within(visor).getByRole('link', { name: 'Ver el PDF' })).toBeTruthy()
+    expect(visor.textContent).toContain('Se abre en otra pestaña. Ciérrala para volver aquí.')
   })
   it('administrador: elimina con motivo', async () => {
     Object.assign(api, { rol: 'administrador', documentos: [doc('ine')] })

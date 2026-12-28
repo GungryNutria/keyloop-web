@@ -30,6 +30,7 @@ El e2e corre solo en local (`npm run test:e2e` o `npx playwright test e2e/<spec>
 | textos prohibidos en dist/ | `calidad` | `VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true VERIFICAR_ESTADOS=true node scripts/verificar-textos-dist.mjs dist` (tras `npm run build`) | specialist |
 | aviso de privacidad igual al de keyloop-api (misma rama base) | `calidad` | `curl -sSfL -o "${TMPDIR:-/tmp}/aviso-api.ts" https://raw.githubusercontent.com/GungryNutria/keyloop-api/develop/src/core/aviso-privacidad.ts && node scripts/verificar-aviso-api.mjs "${TMPDIR:-/tmp}/aviso-api.ts"` | specialist |
 | términos del pago en línea iguales a los de keyloop-api (misma rama base) | `calidad` | `curl -sSfL -o "${TMPDIR:-/tmp}/terminos-api.ts" https://raw.githubusercontent.com/GungryNutria/keyloop-api/develop/src/core/terminos-pago.ts && node scripts/verificar-terminos-api.mjs "${TMPDIR:-/tmp}/terminos-api.ts"` | specialist |
+| `nginx.conf` con la imagen real (tope de la subida de documentos) | `calidad` | `npx vitest run src/nginx.test.ts`; con Docker, `node scripts/probar-nginx.mjs`. Si dice que no pudo bajar la imagen, es Docker Hub: se vuelve a correr el trabajo | specialist |
 | avisos publicados (`versiones/*.md`) sin cambios respecto a la base | `calidad` (solo en PR) | `git diff --no-renames --name-only --diff-filter=DMT origin/develop...HEAD -- 'src/residente/aviso-privacidad/versiones/*.md'` (tras commitear; debe salir vacío) | specialist |
 | gitleaks (historial completo) | `gitleaks` | n/a | CI-only |
 

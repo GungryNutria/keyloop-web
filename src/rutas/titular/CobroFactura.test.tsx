@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -259,6 +259,18 @@ describe('a quién se le pregunta', () => {
     await confirmar(u)
     expect(api.tickets).toHaveLength(1)
     expect(api.tickets[0]).not.toHaveProperty('requiereFactura')
+  })
+  it('sin decidirlo, Enter lleva al grupo y no a «Cobrar sin factura»: otro Enter no decide', async () => {
+    Object.assign(api, { falloCatalogo: true, fiscales: { id: 'df1', ...DATOS } })
+    const u = montar()
+    await queda('Total $90.00')
+    await efectivo(u)
+    act(() => (document.activeElement as HTMLElement).blur())
+    await u.keyboard('{Enter}')
+    expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Factura' }))
+    await u.keyboard('{Enter}')
+    expect(boton('Cobrar sin factura').getAttribute('aria-pressed')).toBe('false')
+    expect(api.tickets).toEqual([])
   })
   it('reintentar con éxito trae la pregunta, aunque ya se hubiera elegido cobrar sin factura', async () => {
     Object.assign(api, { falloCatalogo: true, fiscales: { id: 'df1', ...DATOS } })

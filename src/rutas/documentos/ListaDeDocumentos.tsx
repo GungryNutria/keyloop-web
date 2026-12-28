@@ -7,13 +7,14 @@ import MenuItem from '@mui/material/MenuItem'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ErrorDeApi } from '../../api/errores'
 import { useAviso } from '../../componentes/Avisos'
+import { crearCandado } from '../../lib/candado'
 import { mensajeDe } from '../configuracion/datos'
 import { subirDocumento, useAbrirDocumento } from './datos'
 import { EliminarDocumento } from './EliminarDocumento'
 import { Fotos } from './Fotos'
 import { Avance, AvisoDeError, FALTA, IconoDeEstado, TOCA } from './piezas'
 import { SelectorDeArchivo, tomar } from './SelectorDeArchivo'
-import { diaDe, DOCUMENTO, falloDeSubida, MAX_PDF, renglones, textoDelSubido, type Clase, type Documento, type Fallo, type ListaDeDocumentos as Lista } from './textos'
+import { diaDe, DOCUMENTO, falloDeSubida, MAX_PDF, renglones, textoDelSubido, tituloDelFallo, type Clase, type Documento, type Fallo, type ListaDeDocumentos as Lista } from './textos'
 import { VerDocumento } from './VerDocumento'
 
 interface Destino { clase: Clase; reemplaza: string | undefined }
@@ -46,6 +47,7 @@ export function ListaDeDocumentos({ titularId, nombre, d, rol, zona, activo, enF
   const soltar = () => { if (abierto.current) URL.revokeObjectURL(abierto.current); abierto.current = null }
   const [eliminando, setEliminando] = useState<Documento | null>(null)
   const abrir = useAbrirDocumento()
+  const abriendo = useRef(crearCandado())
   const control = useRef<AbortController | null>(null)
   const destino = useRef<Destino | null>(null)
   const campoPdf = useRef<HTMLInputElement>(null)
@@ -55,8 +57,9 @@ export function ListaDeDocumentos({ titularId, nombre, d, rol, zona, activo, enF
 
   const elegir = (que: 'fotos' | 'pdf', x: Destino) => { destino.current = x; setFallo(null); abrir.reset(); tomar(que === 'pdf' ? campoPdf : campoFotos) }
   const verlo = (doc: Documento) => {
-    if (abrir.isPending) return
-    abrir.mutate({ doc }, { onSuccess: (b) => { soltar(); abierto.current = URL.createObjectURL(b); setViendo({ doc, url: abierto.current }) }, onError: onReleer })
+    // Cada apertura queda registrada: dos clics seguidos son una.
+    if (!abriendo.current.tomar()) return
+    abrir.mutate({ doc }, { onSuccess: (b) => { soltar(); abierto.current = URL.createObjectURL(b); setViendo({ doc, url: abierto.current }) }, onError: onReleer, onSettled: () => abriendo.current.soltar() })
   }
   const listo = (lista: Lista, clase: Clase) => {
     onLista(lista)
@@ -116,8 +119,9 @@ export function ListaDeDocumentos({ titularId, nombre, d, rol, zona, activo, enF
               {acciones && <Box sx={{ display: 'flex', gap: enFicha ? 0 : 2, alignItems: 'center', flexShrink: 0, ...(enFicha ? { ml: 6 } : { '& .MuiButton-root': { flex: { xs: 1, sm: 'none' } } }) }}>{acciones}</Box>}
             </Box>
             {pdf?.clase === clase && <Avance que={t.el} parte={pdf.parte} onCancelar={() => control.current?.abort()} />}
-            {fallo?.clase === clase && !pdf && (
-              <AvisoDeError titulo={`No se subió ${t.el}.`} accion={fallo.fallo.reintenta && <Button variant="outlined" onClick={() => void mandarPdf(fallo, fallo.archivo)} sx={TOCA}>Reintentar</Button>}>{fallo.fallo.texto}</AvisoDeError>
+            {/* En duda y ya hay otro en la lista: sí se subió. */}
+            {fallo?.clase === clase && !pdf && !(fallo.fallo.dudoso && doc?.id !== fallo.reemplaza) && (
+              <AvisoDeError titulo={tituloDelFallo(fallo.fallo, t.el)} accion={fallo.fallo.reintenta && <Button variant="outlined" onClick={() => void mandarPdf(fallo, fallo.archivo)} sx={TOCA}>Reintentar</Button>}>{fallo.fallo.texto}</AvisoDeError>
             )}
             {abrir.error && abrir.variables?.doc.clase === clase && <AvisoDeError titulo={`No se pudo abrir ${t.el}.`}>{mensajeDe(abrir.error)}</AvisoDeError>}
           </Box>
@@ -126,7 +130,7 @@ export function ListaDeDocumentos({ titularId, nombre, d, rol, zona, activo, enF
       <SelectorDeArchivo ref={campoPdf} etiqueta="Documento en PDF" que="pdf" onElegir={([a]) => { if (destino.current && a) void mandarPdf(destino.current, a) }} />
       <SelectorDeArchivo ref={campoFotos} etiqueta="Fotos del documento" que="fotos" onElegir={(archivos) => { if (destino.current) setFotos({ ...destino.current, archivos }) }} />
       {fotos && <Fotos titularId={titularId} clase={fotos.clase} reemplaza={fotos.reemplaza} iniciales={fotos.archivos} onCerrar={() => setFotos(null)} onFallo={onReleer} onSubido={(lista) => { setFotos(null); listo(lista, fotos.clase) }} />}
-      {viendo && <VerDocumento doc={viendo.doc} url={viendo.url} nombre={nombre} zona={zona} onCerrar={() => { setViendo(null); soltar() }} />}
+      {viendo && <VerDocumento doc={viendo.doc} url={viendo.url} nombre={nombre} zona={zona} onCerrar={() => { setViendo(null); soltar(); abrir.reset() }} />}
       {eliminando && <EliminarDocumento doc={eliminando} onCerrar={() => setEliminando(null)} onListo={(lista) => { onLista(lista); setEliminando(null); avisar('Documento eliminado') }} onFallo={onReleer} />}
     </>
   )
