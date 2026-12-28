@@ -56,14 +56,10 @@ export function useGuardarAlta(alGuardar: (f: Ficha) => void) {
   const enCurso = error instanceof ErrorDeApi && error.error.codigo === EN_CURSO
 
   return {
-    /** Los TAGs de un alta en camino o de la que no se supo: si se guardó ya son de esa persona, así que no se revisan. */
-    tagsEnviados: [...dudas.map((x) => JSON.parse(x) as CuerpoAlta), ...(guardar.isPending ? [guardar.variables] : [])].flatMap((c) => (c.tags ?? []).map((t) => t.numero)),
     guardando: guardar.isPending,
     guardar: (cuerpo: CuerpoAlta) => { if (candado.tomar()) guardar.mutate(cuerpo) },
     /** El último rechazo de la API, con su mensaje; `null` si lo que pasó es que no se sabe. */
     rechazo: enCurso || (error instanceof ErrorDeApi && enDuda(error)) ? null : mensajeDe(error),
-    /** Su TAG no se puede entregar: se corrige en el paso de TAGs. */
-    tagDuplicado: error instanceof ErrorDeApi && (error.error.codigo === 'TAG_DUPLICADO' || error.error.codigo === 'TAG_NO_DISPONIBLE'),
     /** Qué decir de lo que está en duda, según lo que se enviaría ahora. */
     aviso: (cuerpo: CuerpoAlta): string | null => {
       if (guardar.isPending || dudas.length === 0) return null
