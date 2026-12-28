@@ -24,8 +24,8 @@ import { exigir, type SesionVista } from '../sesion/sesion'
 
 const ESTADO: Record<string, string> = { vigente: 'Vigente', anulado: 'Anulado', en_espera: 'En espera', descartado: 'Descartado' }
 
-/** Spec 042: una entrega en $0.00 no tuvo método. */
-const metodoDe = (t: { metodo: string; totalCentavos: number }) => (t.totalCentavos === 0 ? 'Sin cobro' : etiquetaDeMetodo(t.metodo))
+/** Spec 042: una entrega en $0.00 no tuvo método. Spec 044: «con factura», como en el ticket; de los que no la pidieron no se dice nada. */
+const metodoDe = (t: { metodo: string; totalCentavos: number; requiereFactura?: boolean }) => (t.totalCentavos === 0 ? 'Sin cobro' : `${etiquetaDeMetodo(t.metodo)}${t.requiereFactura ? ' · con factura' : ''}`)
 type Fila = { metodo: string; cajeroNombre: string }
 // Spec 020 F2 (frame 09): quién cobró; un ticket en línea no tiene cajero y lleva la marca «En línea».
 const cobro = (t: Fila) => (cobradoEnLinea(t) ? <MarcaEnLinea /> : t.cajeroNombre)
