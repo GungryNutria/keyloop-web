@@ -107,7 +107,7 @@ type AccionDeTag = Exclude<components['schemas']['CambiarEstadoTagDto']['accion'
 
 // Spec 017 (D-8): Sacar y Reintegrar ya no existen; un cancelado se reactiva (UX-W3-3) y su texto depende de su pagado.
 const ACCION_DE_TAG: Record<AccionDeTag, { verbo: string; texto?: string; placeholder: string }> = {
-  cancelar: { verbo: 'Cancelar', texto: 'Sale de la carga al panel; su historial se conserva. Un supervisor puede reactivarlo.', placeholder: 'Por qué se cancela' },
+  cancelar: { verbo: 'Cancelar', texto: 'Sale de la carga al panel; su historial se conserva. Puedes reactivarlo aquí mismo, en «Dados de baja».', placeholder: 'Por qué se cancela' },
   activar: { verbo: 'Activar', texto: 'Queda activo y entra en la siguiente carga al panel. Se cobra con normalidad.', placeholder: 'Por qué se activa' },
   reactivar: { verbo: 'Reactivar', placeholder: 'Por qué se reactiva' },
 }
@@ -460,7 +460,7 @@ export function FichaTitular() {
       {f.tags.some((t) => t.estadoAdmin === 'pendiente_activar') && (
         <Box role="note" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} quedó pendiente de activar antes de que la reposición dejara el TAG nuevo activo al cobrar. Un supervisor lo resuelve a mano. Hasta entonces queda fuera de la carga al panel.
+            {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} quedó pendiente de activar antes de que la reposición dejara el TAG nuevo activo al cobrar. {supervisa ? 'Actívalo aquí.' : 'Un supervisor lo resuelve a mano.'} Hasta entonces queda fuera de la carga al panel.
           </Typography>
           {supervisa && activo && f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => (
             <Button key={t.id} variant="outlined" size="small" onClick={() => setAccion({ tag: t, tipo: 'activar' })} aria-label={`Activar el TAG ${t.numero}`}>Activar</Button>
