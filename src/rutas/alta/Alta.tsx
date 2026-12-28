@@ -24,7 +24,7 @@ import { camposDeEscolar, NIVELES, TENENCIAS, type CampoEscolar } from '../titul
 import { cobraComo } from '../titular/cambioDeTipo'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
 import { useTarifa } from '../configuracion/datos'
-import { ayudaDeNumero, REPETIDO, useDisponibilidad, useRevisarNumero } from '../titular/disponibilidad'
+import { ayudaDeNumero, hayQueNoSirve, REPETIDO, TAG_QUE_NO_SIRVE, useDisponibilidad, useRevisarNumero } from '../titular/disponibilidad'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
@@ -131,6 +131,7 @@ export function Alta() {
   const avisoDeDuda = paso === 4 ? aviso(cuerpo()) : null
   // Se revisan al completar los 8 dígitos y al volver a la pestaña; fuera de su paso no hace falta.
   const disponibilidad = useDisponibilidad(paso === 3 ? tags.map((t) => t.numero) : [])
+  const noSirve = hayQueNoSirve(disponibilidad)
   const revisar = useRevisarNumero()
 
   async function siguiente(e?: FormEvent) {
@@ -220,9 +221,11 @@ export function Alta() {
   )
   // En móvil y tableta, Atrás y Siguiente van en la barra fija de abajo (UX-D7); `form` liga Siguiente a su formulario.
   const botones = (
+    <>
+    {noSirve && <Typography id="tag-no-sirve" color="text.secondary" sx={{ mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{TAG_QUE_NO_SIRVE}</Typography>}
     <Box sx={bajoMd ? { display: 'flex', flexDirection: 'row-reverse', gap: 3 } : { display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
       {paso < 4 ? (
-        <Button id="alta-siguiente" type="submit" form="alta-form" variant="contained" sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+        <Button id="alta-siguiente" disabled={noSirve} aria-describedby={noSirve ? 'tag-no-sirve' : undefined} type="submit" form="alta-form" variant="contained" sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : conTicket ? (
         <Button variant="contained" onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{entrega ? 'Ir a la entrega' : 'Cobrar el alta'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : (
@@ -230,6 +233,7 @@ export function Alta() {
       )}
       <Button variant="outlined" onClick={() => (paso === 1 ? navegar('/') : setPaso(paso - 1))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{paso === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
     </Box>
+    </>
   )
 
   return (
@@ -370,6 +374,7 @@ export function AgregarTag() {
   const [errores, setErrores] = useState<Errores>({})
   useEffect(() => enfocarPrimero(errores), [errores])
   const disponibilidad = useDisponibilidad(tags.map((t) => t.numero))
+  const noSirve = hayQueNoSirve(disponibilidad)
   const revisar = useRevisarNumero()
   if (ficha.isPending) return <Cargando />
   if (ficha.isError) return <ErrorConReintento error={ficha.error} onReintentar={() => void ficha.refetch()} />
@@ -422,9 +427,10 @@ export function AgregarTag() {
             </Box>
           ))}
           <Box><Button variant="text" onClick={() => setTags([...tags, TAG_VACIO])}>+ Agregar otro TAG</Button></Box>
+          {noSirve && <Typography id="tag-no-sirve" color="text.secondary" sx={{ textAlign: 'right' }}>{TAG_QUE_NO_SIRVE}</Typography>}
           <Box sx={{ display: 'flex', gap: 3, justifyContent: 'flex-end' }}>
             <Button variant="outlined" onClick={() => navegar(`/titular/${id}`)} sx={{ gap: 2 }}>Cancelar <Tecla>Esc</Tecla></Button>
-            <Button type="submit" variant="contained" sx={{ gap: 2 }}>{entrega ? 'Ir a la entrega' : 'Cobrar'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+            <Button type="submit" variant="contained" disabled={noSirve} aria-describedby={noSirve ? 'tag-no-sirve' : undefined} sx={{ gap: 2 }}>{entrega ? 'Ir a la entrega' : 'Cobrar'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
           </Box>
         </Box>
       </Panel>

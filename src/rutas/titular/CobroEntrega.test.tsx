@@ -19,7 +19,7 @@ type Cuerpo = components['schemas']['CrearTicketDto']
 const inicial = () => ({
   tipo: 'personal_especial', mensualEspecial: 0, rol: 'supervisor', reponible: true,
   vistas: [] as Cuerpo[], tickets: [] as Cuerpo[], atajos: {} as Record<string, () => void>,
-  anulado: null as object | null, saldo: 0,
+  anulado: null as object | null, saldo: 0, malos: {} as Record<string, string>, avisos: [{ tagId: 'te', numero: '10000100', motivo: 'SIN_COBRO' }] as object[], renglones: [] as object[],
 })
 const api = inicial()
 const NOMBRE: Record<string, string> = { personal_especial: 'Personal especial', visita_programada: 'Visita programada' }
@@ -56,11 +56,11 @@ vi.mock('../../api/cliente', async (original) => {
     const cuerpo = entrada.method === 'POST' ? ((await entrada.clone().json()) as Cuerpo) : null
     if (ruta === '/configuracion') return json(200, { modalidadCobro: 'por_tag', periodoEnCurso: '2026-12', hoy: '2026-12-27', portaTagGratis: false, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' } })
     if (ruta === '/tarifas/vigente') return json(200, { id: 'tf', mensualResidente: 9000, mensualProveedor: 9000, mensualPersonalEspecial: api.mensualEspecial, cicloEscolar: 90000, nuevoTag: 20000, reposicion: 15000, portaTag: 3000 })
-    if (ruta === '/cobro/propuesta') return json(200, { titularId: 'pedro', nombre: 'Pedro Prueba', renglones: [], avisos: [{ tagId: 'te', numero: '10000100', motivo: 'SIN_COBRO' }] })
+    if (ruta === '/cobro/propuesta') return json(200, { titularId: 'pedro', nombre: 'Pedro Prueba', renglones: api.renglones, avisos: api.avisos })
     if (ruta === '/titulares/pedro') {
       return json(200, { id: 'pedro', nombre: 'Pedro Prueba', tipo: api.tipo, nota: null, vehiculos: [], tags: [{ id: 'te', numero: '10000100', pagadoHasta: null, estadoCobranza: 'OK', estadoAdmin: 'activo', sinCobro: true, vehiculo: null }] })
     }
-    if (ruta === '/tags/disponibilidad') { const numero = url.searchParams.get('numero'); return json(200, { numero, disponible: true, estado: 'LIBRE', persona: null, motivoBloqueo: null, mensaje: null }) }
+    if (ruta === '/tags/disponibilidad') { const numero = url.searchParams.get('numero'); const mensaje = api.malos[numero!] ?? null; return json(200, { numero, disponible: !mensaje, estado: mensaje ? 'NO_REGISTRADO' : 'LIBRE', persona: null, motivoBloqueo: null, mensaje }) }
     if (ruta === '/tickets/t120' && api.anulado) return json(200, api.anulado)
     if (ruta === '/cobro/vista-previa') { api.vistas.push(cuerpo!); return json(200, vistaDe(cuerpo!)) }
     if (ruta === '/tickets') { api.tickets.push(cuerpo!); return json(201, { ...vistaDe(cuerpo!), id: 't1', tagsCreados: [] }) }
@@ -101,6 +101,35 @@ const enter = (x: KeyboardEventInit = {}) => {
   act(() => { document.body.dispatchEvent(e) })
 }
 const pausa = () => act(() => new Promise((r) => setTimeout(r, MISMO_IMPULSO_MS + 100)))
+
+describe('un TAG que no se puede usar', () => {
+  const NO = 'El TAG 77777777 no está en el inventario. Agrégalo en Inventario.'
+  it.each(['nuevo', 'reposición'])('%s: Confirmar está apagado también con el método elegido, y el motivo a la vista', async (cual) => {
+    Object.assign(api, { tipo: 'residente', malos: { 77777777: NO }, avisos: [], renglones: [{ tagId: 'te', numero: '10000100', vehiculo: null, esquema: 'mensual', mesesSugeridos: 1, adeudoMeses: 0, desdeMes: '2026-12', pagadoHasta: '2026-11', estadoActual: 'OK', admiteAnualidad: true, minimoMeses: 0 }] })
+    const u = montar(null)
+    await u.click(await screen.findByRole('button', { name: cual === 'nuevo' ? /^Agregar TAG nuevo/ : 'Reponer' }))
+    const campo = await screen.findByRole('textbox', { name: /Número del TAG nuevo/ })
+    await u.clear(campo)
+    await u.type(campo, '77777777')
+    expect((await screen.findByRole('alert')).textContent).toBe(NO)
+    await u.click(within(metodos()!).getByRole('button', { name: 'Efectivo' }))
+    expect(boton(/^Confirmar/).disabled).toBe(true)
+    expect(screen.getByText('Ese TAG no se puede usar: mira el aviso junto a su número.')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('Usa otro TAG')
+    // Con el número a medias sí se enciende: lleva al campo.
+    await u.clear(campo)
+    await u.type(campo, '1000')
+    await waitFor(() => expect(boton(/^Confirmar/).disabled).toBe(false))
+    await u.click(boton(/^Confirmar/))
+    expect(document.activeElement).toBe(campo)
+    expect(api.tickets).toEqual([])
+  })
+  it.each([['cajero', 'primero un supervisor lo reactiva en la ficha.'], ['supervisor', 'primero reactívalo en la ficha.'], ['administrador', 'primero reactívalo en la ficha.']])('un TAG cancelado: al %s le dice «%s»', async (rol, dice) => {
+    Object.assign(api, { rol, tipo: 'residente', avisos: [{ tagId: 'tc', numero: '10000300', motivo: 'CANCELADO' }] })
+    montar(null)
+    expect((await screen.findByText(/^El TAG 10000300 no se cobra/)).textContent).toBe(`El TAG 10000300 no se cobra: está cancelado. Para cobrarlo o reponerlo, ${dice}`)
+  })
+})
 
 describe('alta de quien no paga mensualidad', () => {
   it('en $0.00: sin meses, sin descuento y sin método; «Registrar entrega» manda un ticket sin cargos', async () => {

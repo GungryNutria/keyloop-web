@@ -264,6 +264,9 @@ describe('el número al capturarlo', () => {
   it('dice por qué no, con el mensaje de la API, y no deja seguir; al volver a la pestaña se revisa solo', async () => {
     const c = await escribir()
     expect((await screen.findByRole('alert')).textContent).toBe(NO)
+    // No se ve encendido lo que no avanza, y se dice por qué.
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Cobrar/ }).disabled).toBe(true)
+    expect(screen.getByText('Ese TAG no se puede usar: mira el aviso junto a su número.')).toBeTruthy()
     fireEvent.submit(c.closest('form')!)
     await waitFor(() => expect(de(LEER).length).toBeGreaterThanOrEqual(2))
     expect(screen.getByRole('alert').textContent).toBe(NO)
@@ -271,6 +274,7 @@ describe('el número al capturarlo', () => {
     act(() => { focusManager.setFocused(false); focusManager.setFocused(true) })
     expect((await screen.findByText('Libre')).getAttribute('role')).toBe('status')
     expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Cobrar/ }).disabled).toBe(false)
   })
 
   it('manda `disponible`, no `estado`; si no se pudo revisar no dice que esté libre', async () => {
@@ -306,6 +310,8 @@ describe('el número al capturarlo', () => {
     vendido = true
     siguiente()
     expect((await screen.findByRole('alert')).textContent).toBe('El TAG 10000002 ya existe y es de José Muestra.')
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Siguiente/ }).disabled).toBe(true))
+    expect(screen.getByText('Ese TAG no se puede usar: mira el aviso junto a su número.')).toBeTruthy()
     expect(screen.queryByText('Libre')).toBeNull()
     expect(screen.getByText(/^Paso 3/)).toBeTruthy()
   })

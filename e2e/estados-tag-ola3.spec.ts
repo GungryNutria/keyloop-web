@@ -146,12 +146,12 @@ test.describe('W-3 · Ficha del supervisor (frames 07 y 08)', () => {
     await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0)
   })
 
-  test('el diálogo Cancelar dice que un supervisor puede reactivarlo', async ({ page }) => {
+  test('el diálogo Cancelar dice que se puede reactivar', async ({ page }) => {
     const api = await entrar(page)
     await abrirFicha(page, api)
     await page.getByRole('button', { name: 'Más acciones del TAG 10000001' }).click()
     await page.getByRole('menuitem', { name: 'Cancelar TAG' }).click()
-    await expect(page.getByRole('dialog', { name: 'Cancelar el TAG 10000001' })).toContainText('Sale de la carga al panel; su historial se conserva. Un supervisor puede reactivarlo.')
+    await expect(page.getByRole('dialog', { name: 'Cancelar el TAG 10000001' })).toContainText('Sale de la carga al panel; su historial se conserva. Puedes reactivarlo aquí mismo, en «Dados de baja».')
   })
 })
 
@@ -203,7 +203,7 @@ test.describe('W-3 · Cobro e Historial', () => {
     api.avisosDePropuesta = [{ tagId: 'b1', numero: '00037745', motivo: 'CANCELADO' }]
     await page.goto('/titular/maria/cobrar')
     await expect(page.getByRole('note').filter({ hasText: '00037745' })).toHaveText(
-      'El TAG 00037745 no se cobra: está cancelado. Para cobrarlo o reponerlo, primero un supervisor lo reactiva en la ficha.')
+      'El TAG 00037745 no se cobra: está cancelado. Para cobrarlo o reponerlo, primero reactívalo en la ficha.')
   })
 
   test('historial: la migración la firma "Sistema" (cancelado, era SACADO) y la reactivación la firma el supervisor', async ({ page }) => {
