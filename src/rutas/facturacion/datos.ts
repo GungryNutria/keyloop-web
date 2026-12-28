@@ -50,7 +50,9 @@ export interface Facturacion {
   reintentar: () => Promise<CatalogoFiscal | null>
 }
 export function useFacturacion(habilitado: boolean): Facturacion {
-  const q = useQuery({ queryKey: ['catalogo-fiscal'], enabled: habilitado, staleTime: ({ state }) => (state.data ? Infinity : 0), queryFn: leerCatalogo })
+  const q = useQuery({ queryKey: ['catalogo-fiscal'], enabled: habilitado,
+    // Sin red también se intenta, y falla: en pausa parecería que la API no factura.
+    networkMode: 'always', staleTime: ({ state }) => (state.data ? Infinity : 0), queryFn: leerCatalogo })
   return {
     catalogo: habilitado ? q.data ?? null : null, esperando: habilitado && q.isLoading && !q.isFetchedAfterMount, fallo: habilitado && !q.data ? q.error : null,
     reintentar: () => q.refetch().then((r) => r.data ?? null),
