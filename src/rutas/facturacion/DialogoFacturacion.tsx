@@ -63,7 +63,8 @@ export function DialogoFacturacion({ catalogo, inicial, guardando = false, error
   const archivoFoto = useRef<HTMLInputElement>(null)
   // Lo que termine de leerse después de cerrar no cuenta.
   const abierto = useRef(true)
-  useEffect(() => { abierto.current = true; return () => { abierto.current = false } }, [])
+  const lectura = useRef<AbortController | null>(null)
+  useEffect(() => { abierto.current = true; return () => { abierto.current = false; lectura.current?.abort() } }, [])
 
   const fallar = (falla: Falla) => {
     setPaso({ en: 'elegir', falla })
@@ -71,11 +72,13 @@ export function DialogoFacturacion({ catalogo, inicial, guardando = false, error
   }
   const cargarPdf = async (archivo: File) => {
     setLeyendo('pdf')
-    const leer = await import('./pdf').then((m) => m.leerPdf, () => null)
-    const leido = await leer?.(archivo)
+    const control = new AbortController()
+    lectura.current = control
+    // Rechaza si el módulo no se pudo bajar o si el lector se cayó: ninguna es culpa del archivo.
+    const leido = await import('./pdf').then((m) => m.leerPdf(archivo, control.signal)).catch(() => undefined)
     if (!abierto.current) return
     setLeyendo(null)
-    if (!leer) return fallar('lector')
+    if (leido === undefined) return fallar('lector')
     if (!leido) return fallar('pdf')
     const { regimenes, ...datos } = leido
     // Si el catálogo no tiene alguno, no se limita la lista ni se elige por la persona. Con varios, elige ella.

@@ -20,9 +20,10 @@ import { textoDeRelacion } from '../../lib/accesoPadres'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { useSesion } from '../../sesion/sesion'
-import { conDatosFiscales, llevaFactura, useCatalogoFiscal, type DatosFiscales } from '../facturacion/datos'
+import { conDatosFiscales, llevaFactura, useFacturacion, type DatosFiscales } from '../facturacion/datos'
 import { DialogoFacturacion } from '../facturacion/DialogoFacturacion'
 import { FacturacionDelAlta } from '../facturacion/FacturacionDelAlta'
+import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { camposDeEscolar, NIVELES, TENENCIAS, type CampoEscolar } from '../titular/campos'
 import { cobraComo } from '../titular/cambioDeTipo'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
@@ -65,7 +66,7 @@ export function Alta() {
   const [tags, setTags] = useState<{ numero: string; vehiculo: string }[]>(restaurado?.tags ?? [])
   const [errores, setErrores] = useState<Errores>({})
   // Spec 044: `null` mientras la API no tenga facturación; entonces no se ofrece.
-  const catalogo = useCatalogoFiscal(llevaFactura(tipo))
+  const { catalogo, fallo: falloFacturacion, reintentar: saberFacturacion } = useFacturacion(llevaFactura(tipo))
   const [fiscales, setFiscales] = useState<DatosFiscales | null>(restaurado?.fiscales ?? null)
   const [capturandoFiscales, setCapturandoFiscales] = useState(false)
   const alBotonFiscal = () => setTimeout(() => document.getElementById('alta-facturacion')?.focus(), 0)
@@ -302,6 +303,7 @@ export function Alta() {
                   )}
                 </Box>
                 {tipo === 'residente' && <SelectorUnidad elegida={unidad} onElegir={elegirUnidad} error={errores['alta-unidad']} />}
+                {falloFacturacion && <SinSaberFacturacion titulo="No se pudo abrir la facturación" texto="Los datos también se pueden agregar después, en su ficha." onReintentar={saberFacturacion} />}
                 {catalogo && <FacturacionDelAlta datos={fiscales} onAbrir={() => setCapturandoFiscales(true)} onQuitar={() => { setFiscales(null); alBotonFiscal() }} />}
               </>
             )}

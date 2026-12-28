@@ -265,6 +265,18 @@ test('escanear: la cámara se ve, y al cancelar se apaga', async ({ page }) => {
   expect(await pista(page)).toBe('ended')
 })
 
+test('si el navegador no deja cargar el lector de PDF, se dice y se puede seguir de otra forma', async ({ page }) => {
+  await entrar(page, 'caja.norte')
+  await page.route(/pdf\.worker/, (r) => r.abort())
+  await page.goto('/titular/maria')
+  await seccion(page).getByRole('button', { name: 'Agregar' }).click()
+  await cargarPdf(page, pdfDe(PERSONA))
+  await expect(dialogo(page).getByRole('alert')).toHaveText('No se pudo abrir el lectorRevisa la conexión y reintenta, o escribe los datos.')
+  await expect(dialogo(page).getByText('Leyendo la constancia…')).toHaveCount(0)
+  await dialogo(page).getByRole('button', { name: /^Escribir los datos/ }).click()
+  await expect(dialogo(page).getByLabel('RFC')).toBeFocused()
+})
+
 test('sin cámara en el equipo se ofrece la foto', async ({ page }) => {
   await camara(page, 'no-hay')
   await entrar(page, 'caja.norte')
