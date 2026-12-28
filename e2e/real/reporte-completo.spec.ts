@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { altaCobrada, cambiarA, entrarComo, pedir, sinViolacionesGraves, sufijo } from './f1'
 
-// Spec 037 T-3 contra keyloop-api de verdad: dos altas cobradas, una anulada, y dos gastos, uno cancelado. Los ajustes salen en su sección y lo
-// anulado no cuenta en los ingresos. Otras pruebas cobran el mismo día: por eso se comparan los registros propios y el cuadre, no totales fijos.
+// Spec 037 T-3 contra keyloop-api de verdad: dos altas cobradas, una anulada, y dos gastos, uno cancelado. Los ajustes salen en su sección. El
+// anulado sin devolver sigue en los ingresos, marcado (spec 043: conserva lo que entró). Otras pruebas cobran el mismo día: por eso se comparan los registros propios y el cuadre, no totales fijos.
 
 const filas = (page: Page, seccion: RegExp) => page.getByRole('region', { name: seccion }).getByRole('row')
   .evaluateAll((trs) => trs.map((tr) => Array.from((tr as HTMLTableRowElement).cells, (c) => c.textContent ?? '')))
@@ -43,10 +43,17 @@ test('reporte de cierre completo: ingresos, horas, gasto diario y ajustes con lo
   const propio = ingresos.find((f) => f[0] === String(vigente.folio))!
   expect(propio[2]).toBe(vigente.nombre)
   expect(propio[3]).toMatch(/^[a-z]{3} \d{4} · TAG nuevo$/)
-  expect(ingresos.some((f) => f[0] === String(anulado.folio))).toBe(false)
+  // Las dos altas cobran lo mismo. Anulado sin devolver, su dinero se quedó: sale con su importe y con la marca, que el vigente no lleva.
+  const suyo = ingresos.find((f) => f[0] === String(anulado.folio))!
+  expect(suyo[2]).toBe(anulado.nombre)
+  expect(suyo[3]).toBe(`${propio[3]} · Anulado`)
+  expect(suyo.at(-1)).toBe(propio.at(-1))
 
   // El cuadre del T-0 §4: ingresos, horas, resultados y el último día de la recaudación dan lo mismo.
-  const total = ingresos.at(-1)!.at(-1)
+  const total = ingresos.at(-1)!.at(-1)!
+  // Los renglones suman el total, con el anulado dentro. El importe va al principio de la celda; un ticket pagado con saldo trae después su nota.
+  const centavos = (x: string) => Math.round(Number(/^-?\$[\d,]+\.\d{2}/.exec(x)![0].replace(/[$,]/g, '')) * 100)
+  expect(ingresos.slice(1, -1).reduce((s, f) => s + centavos(f.at(-1)!), 0)).toBe(centavos(total))
   const horas = await filas(page, /^Productividad hora por hora$/)
   expect(horas.at(-1)!.at(-1)).toBe(total)
   expect((await filas(page, /^Resultados: /)).find((f) => f[0] === 'Total')?.[1]).toBe(total)
