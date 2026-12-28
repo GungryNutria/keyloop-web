@@ -429,7 +429,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["TitularesController_crear_v1"];
+        post: operations["AltasController_crear_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -605,7 +605,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["TitularesController_crearTag_v1"];
+        post: operations["AltasController_crearTag_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1780,6 +1780,438 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventario/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InventarioController_listar_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventario/tags/{numero}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InventarioController_detalle_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventario/tags/{numero}/estado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InventarioController_estado_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventario/bloques": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InventarioController_bloques_v1"];
+        put?: never;
+        post: operations["InventarioController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventario/bloques/vista-previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InventarioController_vistaPrevia_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventario/bloques/{id}/deshacer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InventarioController_deshacer_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tags/disponibilidad": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DisponibilidadController_disponibilidad_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalogos/fiscales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CatalogosFiscalesController_fiscales_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/datos-fiscales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["TitularesController_datosFiscales_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facturas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FacturasController_listar_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facturas/pendientes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FacturasController_pendientes_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facturas/exportar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FacturasController_exportar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facturas/{id}/hecha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FacturasController_hecha_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facturas/{id}/rechazar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FacturasController_rechazar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facturas/{id}/cancelada": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FacturasController_cancelada_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/documentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentosTitularController_listar_v1"];
+        put?: never;
+        post: operations["DocumentosTitularController_subir_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/{id}/archivo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentosController_archivo_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DocumentosController_eliminar_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/borrado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentosController_estadoBorrado_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/firmas/{clase}/texto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FirmasController_texto_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/firmas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmasController_firmar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/firmas/impresion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmasController_imprimir_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/firmas/papel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmasController_papel_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/enlaces-firma": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EnlacesFirmaController_crear_v1"];
+        delete: operations["EnlacesFirmaController_cancelar_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/firma/abrir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmaCelularController_abrir_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/firma/texto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmaCelularController_texto_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/firma/firmar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmaCelularController_firmar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1981,6 +2413,8 @@ export interface components {
             casasDisparejas: number;
         };
         ConfiguracionDto: {
+            /** @deprecated */
+            telefonoEmergencia: string | null;
             privadaId: string;
             nombre: string;
             mesesGracia: number;
@@ -1991,7 +2425,10 @@ export interface components {
             formatoTicket: "carta" | "80mm";
             textoAgradecimiento: string | null;
             textoPublicitario: string | null;
-            telefonoEmergencia: string | null;
+            fraccionamientoNombre: string | null;
+            casetaResidentes: string | null;
+            casetaVisitas: string | null;
+            asociacionColonos: string | null;
             categoriasCarga: {
                 [key: string]: unknown;
             };
@@ -2022,6 +2459,8 @@ export interface components {
             };
         };
         EditarConfiguracionDto: {
+            /** @deprecated */
+            telefonoEmergencia?: string | null;
             mesesGracia?: number;
             diasAviso?: number;
             diaInicioPeriodo?: number;
@@ -2030,7 +2469,10 @@ export interface components {
             formatoTicket?: "carta" | "80mm";
             textoAgradecimiento?: string;
             textoPublicitario?: string;
-            telefonoEmergencia?: string | null;
+            fraccionamientoNombre?: string | null;
+            casetaResidentes?: string | null;
+            casetaVisitas?: string | null;
+            asociacionColonos?: string | null;
             categoriasCarga?: components["schemas"]["CategoriasCargaDto"];
             topeVigenciaEscolarMeses?: number;
             metodosPago?: components["schemas"]["MetodosPagoDto"];
@@ -2138,7 +2580,7 @@ export interface components {
             /** @enum {string} */
             estadoAdmin: "activo" | "cancelado" | "pendiente_activar";
             /** @enum {string|null} */
-            noReactivable: "REPUESTO" | "ANULADO" | null;
+            noReactivable: "REASIGNADO" | "REPUESTO" | "ANULADO" | null;
             sinCobro: boolean;
             vehiculo: components["schemas"]["VehiculoDeTagDto"] | null;
             motivoEstado: string | null;
@@ -2216,6 +2658,7 @@ export interface components {
             nivel?: string;
             dependenciaMotivo?: string;
             comentarios?: string;
+            datosFiscales?: components["schemas"]["DatosFiscalesDto"];
             vehiculos?: components["schemas"]["VehiculoNuevoDto"][];
             tags?: components["schemas"]["TagNuevoDto"][];
         };
@@ -2240,6 +2683,10 @@ export interface components {
             id: string;
             rfc: string;
             razonSocial: string;
+            regimenFiscal: string;
+            codigoPostal: string;
+            usoCfdi: string;
+            correo: string | null;
         };
         PersonaRefDto: {
             id: string;
@@ -2513,6 +2960,7 @@ export interface components {
             /** Format: uuid */
             tagAnteriorId: string;
             numeroNuevo: string;
+            cobrar?: boolean;
         };
         ExtrasDto: {
             nuevoTag?: number;
@@ -2617,6 +3065,7 @@ export interface components {
             ivaCentavos: number;
             totalCentavos: number;
             portaTagGratis?: boolean;
+            entrega?: components["schemas"]["EntregaDto"];
             saldoAFavorCentavos?: number;
             saldoAplicadoCentavos?: number;
             porCobrarCentavos?: number;
@@ -2678,6 +3127,7 @@ export interface components {
             ivaCentavos: number;
             totalCentavos: number;
             portaTagGratis?: boolean;
+            entrega?: components["schemas"]["EntregaDto"];
             saldoAFavorCentavos?: number;
             saldoAplicadoCentavos?: number;
             porCobrarCentavos?: number;
@@ -2686,6 +3136,8 @@ export interface components {
             id: string;
             folio: number;
             estado: string;
+            requiereFactura: boolean;
+            factura: components["schemas"]["FacturaTicketDto"] | null;
             tagsCreados: components["schemas"]["TagCreadoDto"][];
             descuento: components["schemas"]["DescuentoTicketDto"] | null;
             solicitudDescuentoId: string | null;
@@ -2705,6 +3157,7 @@ export interface components {
             metodo: string;
             totalCentavos: number;
             entroCentavos: number;
+            requiereFactura: boolean;
             privada: {
                 id: string;
                 nombre: string;
@@ -2788,11 +3241,14 @@ export interface components {
             ivaCentavos: number;
             totalCentavos: number;
             portaTagGratis?: boolean;
+            entrega?: components["schemas"]["EntregaDto"];
             saldoAFavorCentavos?: number;
             saldoAplicadoCentavos?: number;
             porCobrarCentavos?: number;
             porDevolverCentavos?: number;
             saldoVenceEn?: string | null;
+            requiereFactura: boolean;
+            factura: components["schemas"]["FacturaTicketDto"] | null;
             id: string;
             folio: number | null;
             estado: string;
@@ -2866,7 +3322,7 @@ export interface components {
             numero: string;
             pagadoHasta: string | null;
             /** @enum {string} */
-            efecto: "regresa_pagado" | "se_cancela" | "vuelve_a_estado";
+            efecto: "regresa_pagado" | "se_cancela" | "vuelve_a_estado" | "no_regresa";
             /** @enum {string|null} */
             estadoAdminNuevo: "activo" | "cancelado" | null;
             suspendidoDesde: string | null;
@@ -3185,6 +3641,7 @@ export interface components {
             id: string;
             estado: string;
             conteos: components["schemas"]["ConteosDto"];
+            omitidos: components["schemas"]["TagOmitidoDto"][];
         };
         CelularDto: {
             celular: string;
@@ -3601,6 +4058,7 @@ export interface components {
             reembolsos?: components["schemas"]["ReembolsosResultadoDto"];
             totalesColumna: number[];
             cargoServicio?: components["schemas"]["CargoServicioResultadoDto"];
+            ivaIncluido?: components["schemas"]["CargoServicioResultadoDto"];
             granTotal: number;
         };
         ResultadosDto: {
@@ -4154,6 +4612,245 @@ export interface components {
             diferenciaCentavos: number;
             motivo: string | null;
         };
+        TagOmitidoDto: {
+            numero: string;
+            motivo: string;
+        };
+        PersonaDeTagDto: {
+            titularId: string;
+            nombre: string;
+        };
+        TagInventarioDto: {
+            numero: string;
+            /** @enum {string} */
+            estado: "bloqueado" | "libre" | "en_uso" | "no_devuelto";
+            /** @enum {string|null} */
+            motivoBloqueo: "danado" | "perdido" | "robado" | null;
+            persona: components["schemas"]["PersonaDeTagDto"] | null;
+            desde: string;
+        };
+        TotalesInventarioDto: {
+            todos: number;
+            libres: number;
+            enUso: number;
+            noDevueltos: number;
+            bloqueados: number;
+        };
+        ListaInventarioDto: {
+            items: components["schemas"]["TagInventarioDto"][];
+            cantidad: number;
+            pagina: number;
+            tamano: number;
+            totales: components["schemas"]["TotalesInventarioDto"];
+        };
+        CambioInventarioDto: {
+            nombre: string;
+            en: string;
+        };
+        AsignacionDto: {
+            tagId: string;
+            titularId: string;
+            nombre: string;
+            desde: string;
+            hasta: string | null;
+            /** @enum {string} */
+            fin: "CANCELADO" | "LO_TIENE" | "DEVUELTO";
+            motivo: string | null;
+        };
+        TagInventarioDetalleDto: {
+            numero: string;
+            /** @enum {string} */
+            estado: "bloqueado" | "libre" | "en_uso" | "no_devuelto";
+            /** @enum {string|null} */
+            motivoBloqueo: "danado" | "perdido" | "robado" | null;
+            persona: components["schemas"]["PersonaDeTagDto"] | null;
+            desde: string;
+            cambio: components["schemas"]["CambioInventarioDto"] | null;
+            acciones: ("no_devuelto" | "devolver" | "bloquear" | "desbloquear")[];
+            asignaciones: components["schemas"]["AsignacionDto"][];
+        };
+        CambiarEstadoInventarioDto: {
+            /** @enum {string} */
+            accion: "devolver" | "no_devuelto" | "bloquear" | "desbloquear";
+            /** @enum {string} */
+            motivo?: "perdido" | "robado" | "danado";
+        };
+        QuienAgregoDto: {
+            id: string;
+            nombre: string;
+        };
+        BloqueAgregadoDto: {
+            id: string;
+            primero: string;
+            ultimo: string;
+            agregados: number;
+            en: string;
+            por: components["schemas"]["QuienAgregoDto"] | null;
+            porQuitar: number;
+            quitados: number;
+            seQuedan: number;
+            deshechoEn: string | null;
+        };
+        ListaBloquesDto: {
+            items: components["schemas"]["BloqueAgregadoDto"][];
+            siguienteNumero: string | null;
+        };
+        BloqueDto: {
+            primero: string;
+            cantidad: number;
+        };
+        VistaPreviaBloqueDto: {
+            primero: string;
+            ultimo: string;
+            cantidad: number;
+            nuevos: number;
+            enUsoSinRegistrar: number;
+            yaRegistrados: number;
+            numerosRegistrados: string[];
+        };
+        CrearBloqueDto: {
+            primero: string;
+            cantidad: number;
+            nuevosEsperados: number;
+        };
+        BloqueDeshechoDto: {
+            id: string;
+            quitados: number;
+            seQuedaron: number;
+        };
+        DisponibilidadTagDto: {
+            numero: string;
+            disponible: boolean;
+            /** @enum {string} */
+            estado: "LIBRE" | "EN_USO" | "NO_DEVUELTO" | "BLOQUEADO" | "NO_REGISTRADO";
+            persona: components["schemas"]["PersonaDeTagDto"] | null;
+            /** @enum {string|null} */
+            motivoBloqueo: "danado" | "perdido" | "robado" | null;
+            mensaje: string | null;
+        };
+        EntregaDto: {
+            /** @enum {string} */
+            tipo: "visita_programada" | "personal_especial";
+            leyenda: string;
+            deTag: boolean;
+        };
+        RegimenFiscalDto: {
+            clave: string;
+            nombre: string;
+            fisica: boolean;
+            moral: boolean;
+        };
+        UsoCfdiDto: {
+            clave: string;
+            nombre: string;
+            regimenes: string[];
+        };
+        CatalogosFiscalesDto: {
+            regimenes: components["schemas"]["RegimenFiscalDto"][];
+            usos: components["schemas"]["UsoCfdiDto"][];
+        };
+        DatosFiscalesDto: {
+            rfc: string;
+            razonSocial: string;
+            regimenFiscal: string;
+            codigoPostal: string;
+            usoCfdi: string;
+            correo: string;
+        };
+        FacturaTicketDto: {
+            id: string;
+            /** @enum {string} */
+            estado: "pendiente" | "hecha" | "rechazada" | "cancelada" | "por_cancelar";
+            datosFiscales: components["schemas"]["DatosFiscalesDto"];
+            folioFiscal: string | null;
+            motivo: string | null;
+        };
+        TicketDeFacturaDto: {
+            id: string;
+            folio: number;
+            estado: string;
+            metodo: string;
+        };
+        TitularDeFacturaDto: {
+            id: string;
+            nombre: string;
+            tipo: string;
+        };
+        PersonaFacturaDto: {
+            id: string;
+            nombre: string;
+        };
+        FacturaDto: {
+            id: string;
+            /** @enum {string} */
+            estado: "pendiente" | "hecha" | "rechazada" | "cancelada" | "por_cancelar";
+            solicitadaEn: string;
+            ticket: components["schemas"]["TicketDeFacturaDto"];
+            titular: components["schemas"]["TitularDeFacturaDto"];
+            datosFiscales: components["schemas"]["DatosFiscalesDto"];
+            subtotalCentavos: number;
+            ivaCentavos: number;
+            totalCentavos: number;
+            folioFiscal: string | null;
+            motivo: string | null;
+            atendidaEn: string | null;
+            atendidaPor: components["schemas"]["PersonaFacturaDto"] | null;
+        };
+        ListaFacturasDto: {
+            items: components["schemas"]["FacturaDto"][];
+            total: number;
+            pagina: number;
+            tamano: number;
+            porAtender: number;
+        };
+        PorAtenderDto: {
+            porAtender: number;
+        };
+        FiltroFacturasDto: {
+            /** @enum {string} */
+            estado?: "por_atender" | "todas" | "pendiente" | "hecha" | "rechazada" | "cancelada" | "por_cancelar";
+            mes?: string;
+        };
+        FacturaHechaDto: {
+            folioFiscal: string;
+        };
+        RechazarFacturaDto: {
+            motivo?: string;
+        };
+        PersonaDocumentoDto: {
+            id: string;
+            nombre: string;
+        };
+        DocumentoDto: {
+            id: string;
+            /** @enum {string} */
+            clase: "ine" | "comprobante_domicilio" | "contrato_arrendamiento";
+            /** @enum {string} */
+            origen: "pdf" | "fotos";
+            paginas: number | null;
+            bytes: number;
+            subidoEn: string;
+            subidoPor: components["schemas"]["PersonaDocumentoDto"];
+        };
+        DocumentosTitularDto: {
+            habilitado: boolean;
+            acepta: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
+            requeridos: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
+            faltan: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
+            documentos: components["schemas"]["DocumentoDto"][];
+            firmas: components["schemas"]["FirmaTitularDto"][];
+            firmasPendientes: components["schemas"]["FirmaPendienteDto"][];
+            enlaceFirma: components["schemas"]["EnlaceFirmaDto"] | null;
+        };
+        SubirDocumentoDto: {
+            /** @enum {string} */
+            clase: "ine" | "comprobante_domicilio" | "contrato_arrendamiento";
+            /** Format: uuid */
+            reemplaza?: string;
+        };
+        EliminarDocumentoDto: {
+            motivo?: string;
+        };
         DatosTitularDto: {
             nombre: string;
             celular: string | null;
@@ -4174,6 +4871,7 @@ export interface components {
             enBaja: boolean;
             campos: ("nombre" | "celular" | "correo" | "tenencia" | "razonSocial" | "claveExterna" | "casa")[];
             otrosDatos: ("conFactura" | "escuela" | "puesto" | "alumno" | "nivel" | "dependenciaMotivo" | "comentarios")[];
+            conserva: ("datosFacturacion" | "documentos" | "firmas")[];
             antes: components["schemas"]["DatosTitularDto"];
             despues: components["schemas"]["DatosTitularDto"];
         };
@@ -4181,6 +4879,141 @@ export interface components {
             total: number;
             otraPersona: number;
             lista: components["schemas"]["TitularQueCambiaDto"][];
+        };
+        FirmaTitularDto: {
+            id: string;
+            documentoId: string;
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+            /** @enum {string} */
+            tipoPersona: "residente" | "proveedor" | "escolar";
+            version: string;
+            firmadoEn: string;
+            /** @enum {string} */
+            medio: "celular" | "caja" | "papel";
+            paginas: number | null;
+            atendio: components["schemas"]["PersonaDocumentoDto"];
+            alCorriente: boolean;
+        };
+        ImpresionFirmaDto: {
+            id: string;
+            version: string;
+            en: string;
+            por: components["schemas"]["PersonaDocumentoDto"];
+            vale: boolean;
+        };
+        FirmaPendienteDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+            version: string;
+            borrador: boolean;
+            volverAFirmar: boolean;
+            faltanDatos: ("fraccionamientoNombre" | "casetaResidentes" | "casetaVisitas" | "asociacionColonos")[];
+            impreso: components["schemas"]["ImpresionFirmaDto"] | null;
+        };
+        EstadoBorradoDto: {
+            habilitado: boolean;
+            ultimaCorridaEn: string | null;
+            borrados: number;
+            fallidos: number;
+            vencidos: number;
+            alerta: boolean;
+        };
+        TextoFirmaDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+            version: string;
+            borrador: boolean;
+            texto: string;
+            huella: string;
+        };
+        TrazoDto: {
+            lineas: number[][][];
+            ancho: number;
+            alto: number;
+        };
+        FirmarDto: {
+            huellaImpreso: string;
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            version: string;
+            huella: string;
+            leidoCompleto: boolean;
+            trazo: components["schemas"]["TrazoDto"];
+        };
+        ImprimirFirmaDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+        };
+        FirmaEnPapelDto: {
+            /** Format: uuid */
+            impresionId?: string;
+            /** Format: uuid */
+            reemplaza?: string;
+        };
+        DatosImpresosDto: {
+            nombre: string;
+            domicilio: string | null;
+        };
+        TextoFirmaCajaDto: {
+            impreso: components["schemas"]["DatosImpresosDto"];
+            huellaImpreso: string;
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+            version: string;
+            borrador: boolean;
+            texto: string;
+            huella: string;
+        };
+        EnlaceFirmaDto: {
+            id: string;
+            venceEn: string;
+            abiertoEn: string | null;
+            por: components["schemas"]["PersonaDocumentoDto"];
+        };
+        DocumentoPorFirmarDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+        };
+        EnlaceCreadoDto: {
+            id: string;
+            token: string;
+            venceEn: string;
+            documentos: components["schemas"]["DocumentoPorFirmarDto"][];
+        };
+        AbrirEnCelularDto: {
+            token: string;
+        };
+        DocumentoCelularDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+            borrador: boolean;
+        };
+        FirmaCelularDto: {
+            nombre: string;
+            privada: string;
+            venceEn: string;
+            documentos: components["schemas"]["DocumentoCelularDto"][];
+        };
+        LeerEnCelularDto: {
+            token: string;
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+        };
+        FirmarEnCelularDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            version: string;
+            huella: string;
+            leidoCompleto: boolean;
+            trazo: components["schemas"]["TrazoDto"];
+            token: string;
         };
     };
     responses: never;
@@ -5061,32 +5894,6 @@ export interface operations {
             };
         };
     };
-    TitularesController_crear_v1: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Opcional, hasta 100 caracteres: la misma llave devuelve la ficha ya creada. */
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CrearTitularDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitularFichaDto"];
-                };
-            };
-        };
-    };
     TitularesController_sinTelefono_v1: {
         parameters: {
             query?: never;
@@ -5335,31 +6142,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CrearVehiculoDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitularFichaDto"];
-                };
-            };
-        };
-    };
-    TitularesController_crearTag_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CrearTagDto"];
             };
         };
         responses: {
@@ -7125,6 +7907,737 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagVistaDto"];
+                };
+            };
+        };
+    };
+    InventarioController_listar_v1: {
+        parameters: {
+            query?: {
+                estado?: "libre" | "en_uso" | "no_devuelto" | "bloqueado";
+                q?: string;
+                pagina?: number;
+                tamano?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaInventarioDto"];
+                };
+            };
+        };
+    };
+    InventarioController_detalle_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                numero: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagInventarioDetalleDto"];
+                };
+            };
+        };
+    };
+    InventarioController_estado_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                numero: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarEstadoInventarioDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagInventarioDetalleDto"];
+                };
+            };
+        };
+    };
+    InventarioController_bloques_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaBloquesDto"];
+                };
+            };
+        };
+    };
+    InventarioController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearBloqueDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BloqueAgregadoDto"];
+                };
+            };
+        };
+    };
+    InventarioController_vistaPrevia_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BloqueDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VistaPreviaBloqueDto"];
+                };
+            };
+        };
+    };
+    InventarioController_deshacer_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BloqueDeshechoDto"];
+                };
+            };
+        };
+    };
+    DisponibilidadController_disponibilidad_v1: {
+        parameters: {
+            query: {
+                numero: string;
+                sustituyeTicketId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisponibilidadTagDto"];
+                };
+            };
+        };
+    };
+    AltasController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Opcional, hasta 100 caracteres: la misma llave devuelve la ficha ya creada. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearTitularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    AltasController_crearTag_v1: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Opcional, hasta 100 caracteres; solo cuenta si se emite un ticket de entrega. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearTagDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    CatalogosFiscalesController_fiscales_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogosFiscalesDto"];
+                };
+            };
+        };
+    };
+    TitularesController_datosFiscales_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosFiscalesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    FacturasController_listar_v1: {
+        parameters: {
+            query?: {
+                pagina?: number;
+                estado?: "por_atender" | "todas" | "pendiente" | "hecha" | "rechazada" | "cancelada" | "por_cancelar";
+                mes?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaFacturasDto"];
+                };
+            };
+        };
+    };
+    FacturasController_pendientes_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PorAtenderDto"];
+                };
+            };
+        };
+    };
+    FacturasController_exportar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FiltroFacturasDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FacturasController_hecha_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacturaHechaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacturaDto"];
+                };
+            };
+        };
+    };
+    FacturasController_rechazar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RechazarFacturaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacturaDto"];
+                };
+            };
+        };
+    };
+    FacturasController_cancelada_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacturaDto"];
+                };
+            };
+        };
+    };
+    DocumentosTitularController_listar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosTitularDto"];
+                };
+            };
+        };
+    };
+    DocumentosTitularController_subir_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SubirDocumentoDto"] & {
+                    /** Format: binary */
+                    archivo?: string;
+                    fotos?: string[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosTitularDto"];
+                };
+            };
+        };
+    };
+    DocumentosController_archivo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DocumentosController_eliminar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EliminarDocumentoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosTitularDto"];
+                };
+            };
+        };
+    };
+    DocumentosController_estadoBorrado_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoBorradoDto"];
+                };
+            };
+        };
+    };
+    FirmasController_texto_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                clase: "aviso_privacidad" | "reglamento";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextoFirmaCajaDto"];
+                };
+            };
+        };
+    };
+    FirmasController_firmar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirmarDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosTitularDto"];
+                };
+            };
+        };
+    };
+    FirmasController_imprimir_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImprimirFirmaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FirmasController_papel_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FirmaEnPapelDto"] & {
+                    /** Format: binary */
+                    archivo?: string;
+                    fotos?: string[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosTitularDto"];
+                };
+            };
+        };
+    };
+    EnlacesFirmaController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnlaceCreadoDto"];
+                };
+            };
+        };
+    };
+    EnlacesFirmaController_cancelar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FirmaCelularController_abrir_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AbrirEnCelularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmaCelularDto"];
+                };
+            };
+        };
+    };
+    FirmaCelularController_texto_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeerEnCelularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextoFirmaDto"];
+                };
+            };
+        };
+    };
+    FirmaCelularController_firmar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirmarEnCelularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmaCelularDto"];
                 };
             };
         };

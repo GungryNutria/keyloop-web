@@ -4,9 +4,9 @@ import MenuItem from '@mui/material/MenuItem'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { api } from '../../api/cliente'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { CampoPlacas } from '../../componentes/CampoPlacas'
@@ -20,9 +20,17 @@ import { Tecla } from '../../componentes/Tecla'
 import { textoDeRelacion } from '../../lib/accesoPadres'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
-import { exigir, useSesion } from '../../sesion/sesion'
+import { useSesion } from '../../sesion/sesion'
+import { conDatosFiscales, llevaFactura, useFacturacion, type DatosFiscales } from '../facturacion/datos'
+import { faltanDocumentos } from '../documentos/datos'
+import { DialogoFacturacion } from '../facturacion/DialogoFacturacion'
+import { FacturacionDelAlta } from '../facturacion/FacturacionDelAlta'
+import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { camposDeEscolar, NIVELES, TENENCIAS, type CampoEscolar } from '../titular/campos'
+import { cobraComo } from '../titular/cambioDeTipo'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
+import { useTarifa } from '../configuracion/datos'
+import { ayudaDeNumero, hayQueNoSirve, REPETIDO, TAG_QUE_NO_SIRVE, useDisponibilidad, useRevisarNumero } from '../titular/disponibilidad'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
@@ -43,9 +51,10 @@ const enfocarPrimero = (e: Errores) => {
   if (primero) setTimeout(() => document.getElementById(primero)?.focus(), 0)
 }
 
-// FX-9 y capturas B1 a B3: alta guiada en 4 pasos. Con TAGs que se cobran, el último paso es el cobro (REQ-54).
+// FX-9 y capturas B1 a B3: alta guiada en 4 pasos. Con TAGs, el último paso es el cobro (REQ-54) o la entrega (spec 042).
 export function Alta() {
   const navegar = useNavigate()
+  const clientes = useQueryClient()
   const sesion = useSesion().data
   const bajoMd = useBajoMd()
   const bajoSm = useBajoSm()
@@ -59,6 +68,12 @@ export function Alta() {
   const [vehiculos, setVehiculos] = useState<{ marcaModelo: string; placas: string }[]>(restaurado?.vehiculos ?? [])
   const [tags, setTags] = useState<{ numero: string; vehiculo: string }[]>(restaurado?.tags ?? [])
   const [errores, setErrores] = useState<Errores>({})
+  // Spec 044: `null` mientras la API no tenga facturación; entonces no se ofrece.
+  const { catalogo, fallo: falloFacturacion, reintentar: saberFacturacion } = useFacturacion(llevaFactura(tipo))
+  const [fiscales, setFiscales] = useState<DatosFiscales | null>(restaurado?.fiscales ?? null)
+  const [capturandoFiscales, setCapturandoFiscales] = useState(false)
+  const alBotonFiscal = () => setTimeout(() => document.getElementById('alta-facturacion')?.focus(), 0)
+  const elegirTipo = (t: Tipo) => { setTipo(t); if (!llevaFactura(t)) setFiscales(null) }
 
   useDeclararSinGuardar(d.nombre.trim() ? `El alta en curso se descarta: ${d.nombre.trim()}.` : null)
   useEffect(() => enfocarPrimero(errores), [errores])
@@ -69,7 +84,7 @@ export function Alta() {
   // Lo escrito para la otra relación se conserva por si regresa, pero ni se ve ni se manda.
   const escolares = tipo === 'escolar' ? camposDeEscolar(d.puesto) : []
 
-  const titular = (): CrearTitular => ({
+  const titular = (): CrearTitular => conDatosFiscales({
     tipo,
     nombre: d.nombre.trim(),
     ...(d.celular.trim() ? { celular: limpiarCelular(d.celular) } : {}),
@@ -78,7 +93,7 @@ export function Alta() {
     ...(tipo === 'proveedor' && d.razonSocial.trim() ? { razonSocial: d.razonSocial.trim() } : {}),
     ...(tipo === 'escolar' ? { ...(d.puesto ? { puesto: d.puesto } : {}), ...Object.fromEntries(escolares.filter((c) => d[c].trim()).map((c) => [c, d[c].trim()])) } : {}),
     ...(SIN_COBRO.includes(tipo) && d.dependenciaMotivo.trim() ? { dependenciaMotivo: d.dependenciaMotivo.trim() } : {}),
-  })
+  }, fiscales)
   const vehiculosLlenos = vehiculos.filter((v) => v.marcaModelo.trim() || v.placas.trim())
   const tagsLlenos = tags.filter((t) => t.numero.trim())
   const alta = (): AltaPayload => ({
@@ -114,15 +129,26 @@ export function Alta() {
     setTags(tags.filter((_, k) => k !== i))
     setTimeout(() => document.getElementById('alta-agregar-tag')?.focus(), 0)
   }
-  const cobrable = !SIN_COBRO.includes(tipo) && tagsLlenos.length > 0
+  // Spec 042: con TAG siempre sigue un ticket, el de su cobro o el de su entrega; aquí solo se guarda sin TAG.
+  const conTicket = tagsLlenos.length > 0
+  // Sin la tarifa no se sabe si un especial paga mensualidad: lo dice la pantalla que sigue.
+  const tarifa = useTarifa(tipo === 'personal_especial')
+  const entrega = !cobraComo(tipo, tarifa.data?.mensualPersonalEspecial ?? null)
 
   const cuerpo = (): CuerpoAlta => {
     const a = alta()
-    return { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}), ...(a.tags.length ? { tags: a.tags } : {}) }
+    return { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}) }
   }
   // Sin TAG la ficha lo avisa y deja el foco en Agregar TAG (FX-9, AC-UX-78).
-  const { guardar, guardando, rechazo, tagDuplicado, aviso } = useGuardarAlta((f) => navegar(`/titular/${f.id}`, { replace: true, state: { sinTag: tagsLlenos.length === 0 } }))
+  const { guardar, guardando, rechazo, aviso } = useGuardarAlta((f) => {
+    // Spec 045: sin ticket, los documentos siguen al guardar. Mientras se averigua, el candado del alta sigue tomado.
+    void faltanDocumentos(clientes, f.id).then((si) => navegar(si ? `/titular/${f.id}/documentos` : `/titular/${f.id}`, { replace: true, state: si ? { alta: 'sinTag' } : { sinTag: true } }))
+  })
   const avisoDeDuda = paso === 4 ? aviso(cuerpo()) : null
+  // Se revisan al completar los 8 dígitos y al volver a la pestaña; fuera de su paso no hace falta.
+  const disponibilidad = useDisponibilidad(paso === 3 ? tags.map((t) => t.numero) : [])
+  const noSirve = hayQueNoSirve(disponibilidad)
+  const revisar = useRevisarNumero()
 
   async function siguiente(e?: FormEvent) {
     e?.preventDefault()
@@ -151,17 +177,16 @@ export function Alta() {
         const n = t.numero.trim()
         if (!n) { nuevos[`alta-tag-${i}`] = 'Escribe el número del TAG o quita este renglón.'; continue }
         if (!NUMERO_DE_TAG.test(n)) nuevos[`alta-tag-${i}`] = `Faltan dígitos: un TAG tiene 8 y escribiste ${n.length}.`
-        else if (vistos.has(n)) nuevos[`alta-tag-${i}`] = 'Este TAG está repetido en la lista.'
+        else if (vistos.has(n)) nuevos[`alta-tag-${i}`] = REPETIDO
         vistos.add(n)
       }
       if (Object.keys(nuevos).length === 0) {
-        // El TAG que ya existe se avisa aquí, con el nombre de su titular (AC-UX-11), y no hasta el cobro.
+        // El TAG que la caja no puede vender se avisa aquí (AC-UX-11 y spec 041), y no hasta el cobro.
         for (const [i, t] of tags.entries()) {
           const n = t.numero.trim()
           if (!n) continue
-          const r = await exigir(api.GET('/api/v1/busqueda', { params: { query: { q: n, incluirBajas: true } } })).catch(() => null)
-          const dueno = r?.resultados.find((x) => x.tipo === 'tag' && x.exacta)
-          if (dueno) nuevos[`alta-tag-${i}`] = `Este TAG ya es de ${dueno.titularNombre ?? 'otro titular'}.`
+          const x = await revisar(n)
+          if (x && !x.disponible) nuevos[`alta-tag-${i}`] = x.mensaje ?? 'Este TAG no se puede vender.'
         }
       }
     }
@@ -183,9 +208,11 @@ export function Alta() {
       {tipo === 'residente' && fila('Residente', TENENCIAS.find(([v]) => v === d.tenencia)?.[1] ?? '', { marcar: true, texto: '' })}
       {tipo === 'proveedor' && fila('Razón social', d.razonSocial.trim(), { marcar: true, texto: '' })}
       {tipo === 'escolar' && fila('Relación con la escuela', textoDeRelacion(d.puesto) ?? '', { marcar: true, texto: '' })}
+      {SIN_COBRO.includes(tipo) && (tipo === 'personal_especial' || d.dependenciaMotivo.trim()) && fila('Dependencia o motivo', d.dependenciaMotivo.trim(), { marcar: true, texto: '' })}
       {escolares.includes('escuela') && fila('Escuela', d.escuela.trim(), { marcar: true, texto: '' })}
       {escolares.includes('alumno') && fila('Alumno', d.alumno.trim(), { marcar: true, texto: '' })}
       {escolares.includes('nivel') && fila('Nivel', NIVELES.find(([v]) => v === d.nivel)?.[1] ?? '', { marcar: true, texto: '' })}
+      {fiscales && fila('Datos de facturación', fiscales.rfc, { marcar: true, texto: '' })}
       {vehiculosLlenos.map((v, i) => (
         <Box key={i} sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography component="dt" color="text.secondary">Vehículo {i + 1}</Typography>
@@ -204,23 +231,26 @@ export function Alta() {
   )
 
   if (!sesion || (rol !== 'cajero' && rol !== 'supervisor' && rol !== 'administrador')) return <SinPermiso pantalla="Dar de alta" rol={rol ?? 'cajero'} />
-  const aCobro = () => navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador: { tipo, d, unidad, vehiculos, tags } } } })
+  const aCobro = () => navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador: { tipo, d, unidad, vehiculos, tags, fiscales } } } })
   // En un escolar el correo va al final (frame 16): la relación queda junto a los datos de la escuela.
   const correo = (
     <Campo etiqueta="Correo (opcional)" id="alta-correo" value={d.correo} onChange={poner('correo')} placeholder="nombre@correo.example" error={!!errores['alta-correo']} helperText={errores['alta-correo']} />
   )
   // En móvil y tableta, Atrás y Siguiente van en la barra fija de abajo (UX-D7); `form` liga Siguiente a su formulario.
   const botones = (
+    <>
+    {noSirve && <Typography id="tag-no-sirve" color="text.secondary" sx={{ mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{TAG_QUE_NO_SIRVE}</Typography>}
     <Box sx={bajoMd ? { display: 'flex', flexDirection: 'row-reverse', gap: 3 } : { display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
       {paso < 4 ? (
-        <Button id="alta-siguiente" type="submit" form="alta-form" variant="contained" sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
-      ) : cobrable ? (
-        <Button variant="contained" onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Cobrar el alta <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+        <Button id="alta-siguiente" disabled={noSirve} aria-describedby={noSirve ? 'tag-no-sirve' : undefined} type="submit" form="alta-form" variant="contained" sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+      ) : conTicket ? (
+        <Button variant="contained" onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{entrega ? 'Ir a la entrega' : 'Cobrar el alta'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : (
         <Button variant="contained" disabled={guardando} onClick={() => guardar(cuerpo())} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       )}
       <Button variant="outlined" onClick={() => (paso === 1 ? navegar('/') : setPaso(paso - 1))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{paso === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
     </Box>
+    </>
   )
 
   return (
@@ -250,7 +280,7 @@ export function Alta() {
               <>
                 <Box>
                   <Typography variant="subtitle2" id="alta-tipo" sx={{ mb: 1 }}>Tipo de titular</Typography>
-                  <ToggleButtonGroup exclusive size="small" color="primary" value={tipo} aria-labelledby="alta-tipo" orientation={bajoSm ? 'vertical' : 'horizontal'} fullWidth={bajoSm} onChange={(_, v: Tipo | null) => v && setTipo(v)}>
+                  <ToggleButtonGroup exclusive size="small" color="primary" value={tipo} aria-labelledby="alta-tipo" orientation={bajoSm ? 'vertical' : 'horizontal'} fullWidth={bajoSm} onChange={(_, v: Tipo | null) => v && elegirTipo(v)}>
                     {tipos.map((t) => <ToggleButton key={t} value={t} sx={{ textTransform: 'none', height: { xs: 44, md: 36 }, px: 3 }}>{TIPO_TITULAR[t]}</ToggleButton>)}
                   </ToggleButtonGroup>
                 </Box>
@@ -283,6 +313,8 @@ export function Alta() {
                   )}
                 </Box>
                 {tipo === 'residente' && <SelectorUnidad elegida={unidad} onElegir={elegirUnidad} error={errores['alta-unidad']} />}
+                {falloFacturacion && <SinSaberFacturacion titulo="No se pudo abrir la facturación" texto="Los datos también se pueden agregar después, en su ficha." onReintentar={saberFacturacion} />}
+                {catalogo && <FacturacionDelAlta datos={fiscales} onAbrir={() => setCapturandoFiscales(true)} onQuitar={() => { setFiscales(null); alBotonFiscal() }} />}
               </>
             )}
 
@@ -308,7 +340,7 @@ export function Alta() {
                   <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr auto' }, gap: 3, alignItems: 'start' }}>
                     <Campo etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`alta-tag-${i}`} inputMode="numeric" value={t.numero}
                       onChange={(e) => setTags(tags.map((x, k) => (k === i ? { ...x, numero: e.target.value.replace(/\D/g, '').slice(0, 8) } : x)))}
-                      error={!!errores[`alta-tag-${i}`]} helperText={errores[`alta-tag-${i}`]} />
+                      {...ayudaDeNumero(disponibilidad.get(t.numero), errores[`alta-tag-${i}`])} />
                     <Campo etiqueta="Vehículo (opcional)" select value={t.vehiculo} slotProps={{ select: { displayEmpty: true } }} onChange={(e) => setTags(tags.map((x, k) => (k === i ? { ...x, vehiculo: e.target.value } : x)))}>
                       <MenuItem value="">Sin vehículo</MenuItem>
                       {vehiculos.map((v, k) => <MenuItem key={k} value={String(k)}>{[v.marcaModelo, v.placas].filter(Boolean).join(' · ')}</MenuItem>)}
@@ -328,13 +360,12 @@ export function Alta() {
                 <Typography color="text.secondary">
                   {tagsLlenos.length === 0
                     ? 'Sin TAG: se guarda sin cobro. Después se le agrega uno desde su ficha.'
-                    : cobrable
+                    : !entrega
                       ? 'Los TAGs que se cobran se dan de alta junto con su primer cobro: si el ticket no se confirma, no queda nada guardado. El TAG nuevo se propone en el cobro y lo puedes quitar.'
-                      : 'Sin cobro: el titular y sus TAGs se guardan ahora y los TAGs entran en la siguiente carga al panel.'}
+                      : `${TIPO_TITULAR[tipo]}, sin cobro. Al registrar la entrega se guarda todo y sale un ticket en $0.00.`}
                 </Typography>
                 {rechazo && <Typography role="alert" color="error">{rechazo}</Typography>}
                 {avisoDeDuda && <Typography role="alert" color="error">{avisoDeDuda}</Typography>}
-                {tagDuplicado && <Typography role="alert" color="error">Vuelve al paso de TAGs y corrige el número.</Typography>}
               </>
             )}
 
@@ -345,6 +376,11 @@ export function Alta() {
       </Box>
     </Box>
     {bajoMd && <BarraDeAccion aria-label="Atrás y Siguiente">{botones}</BarraDeAccion>}
+    {/* Fuera del formulario y de su Esc: en React, lo que pasa en un diálogo sube a quien lo pinta. */}
+    {capturandoFiscales && catalogo && (
+      <DialogoFacturacion catalogo={catalogo} inicial={fiscales} onCerrar={() => setCapturandoFiscales(false)}
+        onGuardar={(datos) => { setFiscales(datos); setCapturandoFiscales(false); alBotonFiscal() }} />
+    )}
     </>
   )
 }
@@ -357,12 +393,17 @@ export function AgregarTag() {
   const { id = '' } = useParams()
   const navegar = useNavigate()
   const ficha = useFicha(id)
+  const tarifa = useTarifa(ficha.data?.tipo === 'personal_especial')
   const [tags, setTags] = useState<TagConVehiculo[]>([TAG_VACIO])
   const [errores, setErrores] = useState<Errores>({})
   useEffect(() => enfocarPrimero(errores), [errores])
+  const disponibilidad = useDisponibilidad(tags.map((t) => t.numero))
+  const noSirve = hayQueNoSirve(disponibilidad)
+  const revisar = useRevisarNumero()
   if (ficha.isPending) return <Cargando />
   if (ficha.isError) return <ErrorConReintento error={ficha.error} onReintentar={() => void ficha.refetch()} />
   const vehiculosDelTitular = ficha.data.vehiculos
+  const entrega = !cobraComo(ficha.data.tipo, tarifa.data?.mensualPersonalEspecial ?? null)
   const cambiar = (i: number, cambio: Partial<TagConVehiculo>) => setTags(tags.map((x, k) => (k === i ? { ...x, ...cambio } : x)))
 
   async function seguir(e: FormEvent) {
@@ -373,9 +414,8 @@ export function AgregarTag() {
     for (const t of llenos) {
       if (!NUMERO_DE_TAG.test(t.numero)) nuevos[`agregar-tag-${t.i}`] = `Faltan dígitos: un TAG tiene 8 y escribiste ${t.numero.length}.`
       else {
-        const r = await exigir(api.GET('/api/v1/busqueda', { params: { query: { q: t.numero, incluirBajas: true } } })).catch(() => null)
-        const dueno = r?.resultados.find((x) => x.tipo === 'tag' && x.exacta)
-        if (dueno) nuevos[`agregar-tag-${t.i}`] = `Este TAG ya es de ${dueno.titularNombre ?? 'otro titular'}.`
+        const x = await revisar(t.numero)
+        if (x && !x.disponible) nuevos[`agregar-tag-${t.i}`] = x.mensaje ?? 'Este TAG no se puede vender.'
       }
       if (faltaVehiculoNuevo(t)) nuevos[`agregar-veh-${t.i}`] = MSG_VEHICULO_NUEVO
     }
@@ -395,14 +435,14 @@ export function AgregarTag() {
             <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: ficha.data.nombre, a: `/titular/${id}` }, { etiqueta: 'Agregar TAG' }]} />
             <Typography variant="h1" component="h1">Agregar TAG a {ficha.data.nombre}</Typography>
           </Box>
-          <Typography color="text.secondary">Los TAGs nuevos y sus vehículos nuevos se dan de alta junto con su cobro; si no se confirma, no se guarda nada.</Typography>
+          <Typography color="text.secondary">Los TAGs nuevos y sus vehículos nuevos se dan de alta junto con {entrega ? 'su entrega; si no se registra' : 'su cobro; si no se confirma'}, no se guarda nada.</Typography>
           {tags.map((t, i) => (
             <Box key={i} role="group" aria-labelledby={`agregar-grupo-${i}`} sx={{ display: 'grid', gap: 3, borderTop: 1, borderColor: 'hairline', pt: 3 }}>
               <Typography id={`agregar-grupo-${i}`} component="h3" sx={{ m: 0, fontSize: 13, fontWeight: 700 }}>TAG {i + 1}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 3, alignItems: 'start' }}>
                 <Campo etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`agregar-tag-${i}`} autoFocus={i === 0} inputMode="numeric" value={t.numero}
                   onChange={(e) => cambiar(i, { numero: e.target.value.replace(/\D/g, '').slice(0, 8) })}
-                  error={!!errores[`agregar-tag-${i}`]} helperText={errores[`agregar-tag-${i}`]} />
+                  {...ayudaDeNumero(disponibilidad.get(t.numero), errores[`agregar-tag-${i}`])} />
                 <SelectorVehiculo etiqueta={`Vehículo del TAG ${i + 1} (opcional)`} valor={t.vehiculo} vehiculos={vehiculosDelTitular} onCambio={(vehiculo) => cambiar(i, { vehiculo })} />
               </Box>
               {t.vehiculo === VEHICULO_NUEVO && (
@@ -411,9 +451,10 @@ export function AgregarTag() {
             </Box>
           ))}
           <Box><Button variant="text" onClick={() => setTags([...tags, TAG_VACIO])}>+ Agregar otro TAG</Button></Box>
+          {noSirve && <Typography id="tag-no-sirve" color="text.secondary" sx={{ textAlign: 'right' }}>{TAG_QUE_NO_SIRVE}</Typography>}
           <Box sx={{ display: 'flex', gap: 3, justifyContent: 'flex-end' }}>
             <Button variant="outlined" onClick={() => navegar(`/titular/${id}`)} sx={{ gap: 2 }}>Cancelar <Tecla>Esc</Tecla></Button>
-            <Button type="submit" variant="contained" sx={{ gap: 2 }}>Cobrar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+            <Button type="submit" variant="contained" disabled={noSirve} aria-describedby={noSirve ? 'tag-no-sirve' : undefined} sx={{ gap: 2 }}>{entrega ? 'Ir a la entrega' : 'Cobrar'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
           </Box>
         </Box>
       </Panel>

@@ -34,7 +34,7 @@ function conServicio(f: Fila, s: Servicio | null): Fila {
 }
 
 /** Un TAG al corriente no viene en la propuesta si otro del titular debe: la fila sale de su ficha. */
-function filaDeFicha(t: Ficha['tags'][number], tipo: string, hoy: string): Fila {
+export function filaDeFicha(t: Ficha['tags'][number], tipo: string, hoy: string): Fila {
   const desde = t.pagadoHasta ? sumarMeses(t.pagadoHasta, 1) : hoy
   const escolar = tipo === 'escolar'
   return {
@@ -60,9 +60,11 @@ export interface PuntoDePartida {
   sinRearmar: SinRearmar[]
   /** Los porta tag que llevaba el anulado. */
   portaTags: number
+  /** Spec 042: en una entrega, lo que el anulado sí cobró (`cobrados` del cobro). En $0.00, el sistema propondría devolver ese dinero. */
+  cobrados: Record<string, boolean>
 }
 
-export function puntoDePartida({ anulado, propuestas, avisos, ficha, tipo, hoy, enCasa, nueva }: {
+export function puntoDePartida({ anulado, propuestas, avisos, ficha, tipo, hoy, enCasa, entrega = false, nueva }: {
   anulado: Pick<TicketDetalle, 'renglones' | 'tags' | 'tagsReutilizables'>
   /** Las filas de la propuesta de siempre. */
   propuestas: Fila[]
@@ -71,12 +73,16 @@ export function puntoDePartida({ anulado, propuestas, avisos, ficha, tipo, hoy, 
   tipo: string; hoy: string
   /** El titular paga la cuota de su casa: sus TAGs no llevan meses propios. */
   enCasa: boolean
+  /** Spec 042: no paga mensualidad; sus filas no llevan meses y «sin cobro» no impide nada. */
+  entrega?: boolean
   /** La fila de un TAG nuevo de este titular. */
   nueva: (clave: string, numero: string) => Fila
 }): PuntoDePartida {
   const reutilizables = (anulado.tagsReutilizables ?? []) as Reutilizable[]
   const numeros = reutilizables.map((x) => x.numero)
-  const noSeCobra = new Set(avisos.map((a) => a.tagId))
+  const impedimentos = entrega ? avisos.filter((a) => a.motivo !== 'SIN_COBRO') : avisos
+  const noSeCobra = new Set(impedimentos.map((a) => a.tagId))
+  const servicio = (f: Fila, s: Servicio | null): Fila => (entrega ? { ...f, esquema: 'mensual', meses: 0 } : conServicio(f, s))
   const filaDelTag = (tagId: string): Fila | null => {
     if (enCasa || noSeCobra.has(tagId)) return null
     const enFicha = ficha.tags.find((t) => t.id === tagId)
@@ -90,15 +96,15 @@ export function puntoDePartida({ anulado, propuestas, avisos, ficha, tipo, hoy, 
     if (x.origen !== 'reposicion') continue
     if (!x.repone) { sinRearmar.push({ numero: x.numero, repone: null, motivo: null }); continue }
     // Lo que cubre la casa se repone desde su lista; lo suspendido o con una anulación por autorizar, no.
-    const impide = avisos.find((a) => a.tagId === x.repone!.tagId && a.motivo !== 'CUBIERTO_POR_CASA')?.motivo
+    const impide = impedimentos.find((a) => a.tagId === x.repone!.tagId && a.motivo !== 'CUBIERTO_POR_CASA')?.motivo
     if (impide) { sinRearmar.push({ numero: x.numero, repone: x.repone.numero, motivo: impide }); continue }
     // En una casa el TAG que se repone está en la lista de la cuota, sin fila propia.
     const fila = filaDelTag(x.repone.tagId)
     if (!fila && !enCasa) { sinRearmar.push({ numero: x.numero, repone: x.repone.numero, motivo: null }); continue }
     reponiendo[x.repone.tagId] = x.numero
-    if (fila) armadas.set(x.repone.tagId, conServicio(fila, servicioDe(anulado, [x.numero, x.repone.numero], [x.tagId, x.repone.tagId])))
+    if (fila) armadas.set(x.repone.tagId, servicio(fila, servicioDe(anulado, [x.numero, x.repone.numero], [x.tagId, x.repone.tagId])))
   }
-  for (const t of anulado.tags) {
+  for (const t of entrega ? [] : anulado.tags) {
     if (!t.tagId || !t.numero || numeros.includes(t.numero) || armadas.has(t.tagId)) continue
     const fila = filaDelTag(t.tagId)
     if (fila) armadas.set(t.tagId, conServicio(fila, servicioDe(anulado, [t.numero], [t.tagId])))
@@ -108,12 +114,20 @@ export function puntoDePartida({ anulado, propuestas, avisos, ficha, tipo, hoy, 
   const nuevas = reutilizables.filter((x) => x.origen === 'nuevo').map((x, i): Fila => {
     const fila = nueva(`reuso-${i}`, x.numero)
     const vehiculo = ficha.vehiculos.some((v) => v.id === x.vehiculoId) ? x.vehiculoId! : ''
-    return { ...(enCasa ? { ...fila, meses: 0 } : conServicio(fila, servicioDe(anulado, [x.numero], [x.tagId]) ?? { esquema: 'mensual', meses: 1 })), nuevo: { vehiculo, marcaModelo: '', placas: '', porta: null } }
+    return { ...(enCasa ? { ...fila, meses: 0 } : servicio(fila, servicioDe(anulado, [x.numero], [x.tagId]) ?? { esquema: 'mensual', meses: 1 })), nuevo: { vehiculo, marcaModelo: '', placas: '', porta: null } }
   })
+  const cobrados: Record<string, boolean> = {}
+  if (entrega) {
+    const cobradas = (tipo: string) => anulado.renglones.filter((r) => r.tipo === tipo && r.importeCentavos > 0)
+    // El ticket dice cuántos TAGs nuevos se cobraron, no cuáles: todos cuestan lo mismo.
+    const plasticos = cobradas('nuevo_tag').reduce((n, r) => n + r.cantidad, 0)
+    for (const f of nuevas.slice(0, plasticos)) cobrados[f.clave] = true
+    for (const [tagId, numero] of Object.entries(reponiendo)) if (cobradas('reposicion').some((r) => r.numero === numero)) cobrados[`repone-${tagId}`] = true
+  }
   const cuota = anulado.renglones.find((r) => r.tipo === 'cuota_unidad')
   return {
     filas: [...armadas.values(), ...otras].sort((a, b) => a.numero.localeCompare(b.numero)).concat(nuevas),
-    reponiendo, numeros,
+    reponiendo, numeros, cobrados,
     mesesCasa: cuota ? cuota.mesesCubiertos ?? cuota.cantidad : null,
     // «Está cancelado» no se dice de un TAG que aquí sí se puede usar.
     avisos: avisos.filter((a) => !numeros.includes(a.numero)),

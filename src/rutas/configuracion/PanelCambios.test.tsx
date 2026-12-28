@@ -2,13 +2,12 @@
 import { ThemeProvider } from '@mui/material/styles'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { components } from '../../api/tipos'
 import { tema } from '../../tema/tema'
 import { PanelCambios, POR_TANDA } from './PanelCambios'
+import type { Cambios, PersonaQueCambia } from './textosCambios'
 
 // Spec 046: a quién le cambiaría los datos la importación. Personas, TAGs y casas inventados.
-type Cambios = components['schemas']['TitularesQueCambianDto']
-type Persona = Cambios['lista'][number]
+type Persona = PersonaQueCambia
 const DATOS = { nombre: 'María Ejemplo', celular: '5555550100', razonSocial: null, claveExterna: 'A-1', casa: 'Calle Uno, 101', correo: null, tenencia: 'propietario' }
 const persona = (x: Partial<Omit<Persona, 'antes' | 'despues'>> & { despues?: Partial<Persona['despues']>; antes?: Partial<Persona['antes']> } = {}): Persona => {
   const antes = { ...DATOS, ...x.antes }
@@ -70,6 +69,18 @@ describe('Personas que van a cambiar', () => {
   ])('la casa: de «%s» a «%s» dice «%s»', (a, b, dice) => {
     montar(cambios([persona({ campos: ['casa'], antes: { casa: a }, despues: { casa: b } })]))
     expect([...grupos()[0]!.querySelectorAll('td')].map((x) => x.textContent)).toEqual(['Casa', a, dice])
+  })
+  it.each([
+    [['firmas', 'datosFacturacion', 'documentos'], 'Conserva los datos de facturación, los documentos y las firmas de Ana Prueba.'],
+    [['documentos'], 'Conserva los documentos de Ana Prueba.'],
+    [['firmas', 'documentos'], 'Conserva los documentos y las firmas de Ana Prueba.'],
+  ] as const)('si parece otra persona, dice lo que se queda de la de antes: %j', (conserva, dice) => {
+    montar(cambios([persona({ campos: ['nombre'], otraPersona: true, conserva: [...conserva], antes: { nombre: 'Ana Prueba' }, despues: { nombre: 'Luisa Inventada' } })]))
+    expect(screen.getByText(dice)).toBeTruthy()
+  })
+  it('sin nada que conservar, sin el dato, o si es la misma persona, no dice nada', () => {
+    montar(cambios([persona({ fila: 2, campos: ['nombre'], otraPersona: true, conserva: [] }), persona({ fila: 3, campos: ['nombre'], otraPersona: true }), persona({ fila: 4, campos: ['celular'], conserva: ['documentos', 'firmas'] })]))
+    expect(document.body.textContent).not.toContain('Conserva')
   })
   it('con miles no se pintan todas: van por tandas, sin perder la cuenta ni el foco', async () => {
     montar(cambios(Array.from({ length: 3_000 }, (_, i) => persona({ fila: i + 2, titularId: `t${i}`, campos: ['celular'], antes: { nombre: `Persona ${i}` }, despues: { celular: '5555550199' } }))))

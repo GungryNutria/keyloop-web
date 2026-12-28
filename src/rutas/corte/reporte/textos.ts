@@ -64,6 +64,9 @@ export const montoNegativo = (centavos: number): string => (centavos === 0 ? for
  * La nota de Resultados: con reembolsos, el Total los descuenta y restan en el periodo en que se aprobaron. T-0 019 (frame 08): con
  * devoluciones a la tarjeta, dice que «En línea» cuenta el día en que Openpay la hizo y no sale de la caja.
  */
+/** Spec 044: la misma nota que el PDF del reporte. */
+export const NOTA_IVA = 'IVA de los tickets vigentes con factura; puede no coincidir con lo que entró ese día.'
+
 export const notaDeResultados = (conReembolsos: boolean, conEnLinea = false, conDevoluciones = false): string => (conDevoluciones
   ? `Neto = ingresos − gastos; el Total descuenta además las devoluciones (efectivo, transferencia y en línea). Todos los gastos son en efectivo. ${NOTA_DEVOLUCIONES}`
   : conReembolsos

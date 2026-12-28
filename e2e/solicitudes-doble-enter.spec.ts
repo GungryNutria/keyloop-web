@@ -10,6 +10,8 @@ const [A, B, C] = ['ss-1', 'ss-2', 'ss-3'] as const
 
 interface Escenario { api: ApiFalsa; salieron: string[]; detalle: Locator; bandeja: Locator; lista: Locator }
 
+/** El motivo está cerrado hasta que se pide rechazar. */
+const rechazar = (e: { detalle: Locator }) => e.detalle.getByRole('button', { name: /^Rechazar/ }).click()
 async function abrir(page: Page, { usuario = 'super.norte', demora = 0, ids = [A, B, C] as string[] } = {}): Promise<Escenario> {
   const api = new ApiFalsa()
   api.solicitudesPendientes = 0
@@ -118,12 +120,12 @@ async function medir(page: Page, e: Escenario, congela = 0, nombre: string | Reg
       await page.waitForTimeout(1_000)
     },
     /** Pase lo que pase con el equipo: toda resolución salió de una pulsación hecha 500 ms o más después de pintarse lo que resolvió. */
-    comprobar: async () => {
+    comprobar: async (fuera = 0) => {
       const m = await page.evaluate(() => {
         const x = (window as unknown as { __m: { clics: number[]; fuera: number; pintados: number[]; envios: { clic: number; pintado: number | null }[] } }).__m
         return { ...x, envios: x.envios.map((v) => ({ ...v, espera: v.pintado === null ? null : v.clic - v.pintado })) }
       })
-      expect(m.fuera, 'clics fuera del botón').toBe(0)
+      expect(m.fuera, 'clics fuera del botón').toBe(fuera)
       expect(m.envios.length).toBeGreaterThan(0)
       for (const v of m.envios.slice(1)) expect(v.espera, JSON.stringify(m)).toBeGreaterThanOrEqual(500)
       return m
@@ -181,6 +183,7 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
     await soloSalio(page, e, [`aprobar ${A}`])
     await expect(page.getByRole('alert')).toHaveCount(0)
     await expect(e.lista.getByRole('option')).toHaveCount(2)
+    await rechazar(e)
     await e.detalle.getByLabel('Rechazar siempre pide motivo').fill('Prueba')
     await e.detalle.getByRole('button', { name: 'Confirmar rechazo' }).evaluate((b: HTMLElement) => { b.click(); b.click() })
     await soloSalio(page, e, [`aprobar ${A}`, `rechazar ${B}`])
@@ -189,7 +192,7 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
   for (const accion of ['aprobar', 'rechazar'] as const) {
     test(`${accion} sin red falla en el momento y no sale solo al volver la conexión`, async ({ page }) => {
       const e = await abrir(page)
-      if (accion === 'rechazar') await e.detalle.getByLabel('Rechazar siempre pide motivo').fill('Prueba')
+      if (accion === 'rechazar') { await rechazar(e); await e.detalle.getByLabel('Rechazar siempre pide motivo').fill('Prueba') }
       const boton = e.detalle.getByRole('button', { name: accion === 'aprobar' ? APROBAR : 'Confirmar rechazo' })
       // La API simulada contesta aun sin red: además se corta. Lo que se prueba es `navigator.onLine` en falso.
       e.api.sinRed = /POST .*\/(aprobar|rechazar)$/
@@ -286,11 +289,15 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
   test('con la página congelada 1.3 s tras el cambio, dos clics a 1 s en Confirmar rechazo rechazan solo la primera; después, la siguiente se rechaza', async ({ page }) => {
     const e = await abrir(page)
     const motivo = e.detalle.getByLabel('Rechazar siempre pide motivo')
+    await rechazar(e)
     await motivo.fill('No procede')
     const r = await medir(page, e, 1_300, 'Confirmar rechazo')
     await r.pulsar('clics', 2, 1_000)
-    await r.comprobar()
+    // El motivo se cerró con la primera: el segundo clic ya no tiene qué pulsar.
+    await r.comprobar(1)
+    await expect(e.detalle.getByRole('button', { name: 'Confirmar rechazo' })).toHaveCount(0)
     await soloSalio(page, e, [`rechazar ${A}`])
+    await rechazar(e)
     await motivo.fill('No procede')
     await e.detalle.getByRole('button', { name: 'Confirmar rechazo' }).click()
     await soloSalio(page, e, [`rechazar ${A}`, `rechazar ${B}`])
@@ -299,6 +306,7 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
   test('Confirmar rechazo con doble Enter y con doble clic rechaza solo la primera', async ({ page }) => {
     const e = await abrir(page)
     const confirmar = e.detalle.getByRole('button', { name: 'Confirmar rechazo' })
+    await rechazar(e)
     await e.detalle.getByRole('textbox', { name: 'Rechazar siempre pide motivo' }).fill('No procede')
     await confirmar.focus()
     await page.keyboard.press('Enter')
@@ -306,6 +314,7 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
     await page.keyboard.press('Enter')
     await soloSalio(page, e, [`rechazar ${A}`])
     await expect(e.bandeja).toBeFocused()
+    await rechazar(e)
     await e.detalle.getByRole('textbox', { name: 'Rechazar siempre pide motivo' }).fill('No procede')
     await confirmar.dblclick({ delay: 20 })
     await soloSalio(page, e, [`rechazar ${A}`, `rechazar ${B}`])
@@ -360,7 +369,8 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
     test.setTimeout(60_000)
     const e = await abrir(page)
     const motivo = e.detalle.getByRole('textbox', { name: 'Rechazar siempre pide motivo' })
-    await motivo.focus()
+    await rechazar(e)
+    await expect(motivo).toBeFocused()
     e.api.suspensiones.find((x) => x.id === A)!.estado = 'aprobada'
     // Sigue tecleando hasta que la bandeja se relee sola (cada 30 s), y un poco más.
     await expect(async () => {
@@ -369,8 +379,8 @@ test.describe('Solicitudes · Por autorizar: una pulsación, una solicitud', () 
     }).toPass({ timeout: 40_000, intervals: [10] })
     await page.keyboard.type('por error, revisar recibo', { delay: 30 })
     await expect(e.detalle).toContainText('90000002')
-    await expect(motivo).toHaveValue('')
-    await e.detalle.getByRole('button', { name: 'Confirmar rechazo' }).click({ force: true })
+    await expect(motivo).toHaveCount(0)
+    await expect(e.detalle.getByRole('button', { name: 'Confirmar rechazo' })).toHaveCount(0)
     await soloSalio(page, e, [])
   })
 

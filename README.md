@@ -59,4 +59,4 @@ docker exec kl-pg psql -U postgres -c "ALTER ROLE keyloop_app LOGIN PASSWORD 'ap
 npm run sembrar:f1 && npm run build && node dist/main.js
 ```
 
-Con la API en `http://localhost:3000`: `npx playwright test e2e/real`. Si la API corre en otro puerto (`PORT=3100`), se arranca el servidor de desarrollo con `KEYLOOP_API=http://localhost:3100 npx vite --port 5173` y las pruebas con `KEYLOOP_URL=http://localhost:5173`. Las pruebas crean registros con nombres únicos, así que se pueden repetir; para empezar limpio, se recrea el contenedor.
+Con la API en `http://localhost:3000`: `npx playwright test e2e/real`. Antes corre sola la preparación (`e2e/real/preparacion.setup.ts`), que registra en el inventario de Demo Norte y Demo Sur los TAGs que venden las pruebas; por eso van en el proyecto `real` y no en `chromium`. Si la API corre en otro puerto (`PORT=3100`), se arranca el servidor de desarrollo con `KEYLOOP_API=http://localhost:3100 npx vite --port 5173` y las pruebas con `KEYLOOP_URL=http://localhost:5173`. Las pruebas crean registros con nombres únicos, así que se pueden repetir; para empezar limpio, se recrea el contenedor.

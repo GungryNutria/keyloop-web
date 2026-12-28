@@ -2,8 +2,11 @@ import type { components } from '../../api/tipos'
 
 // Spec 046: a quién le cambiaría los datos la importación. Sin DOM.
 
-export type Cambios = components['schemas']['TitularesQueCambianDto']
-export type PersonaQueCambia = Cambios['lista'][number]
+type DeLaApi = components['schemas']['TitularesQueCambianDto']
+type PersonaDeLaApi = DeLaApi['lista'][number]
+/** `conserva` falta en una API o una vista previa anterior: no se dice nada. */
+export type PersonaQueCambia = Omit<PersonaDeLaApi, 'conserva'> & Partial<Pick<PersonaDeLaApi, 'conserva'>>
+export type Cambios = Omit<DeLaApi, 'lista'> & { lista: PersonaQueCambia[] }
 type Campo = PersonaQueCambia['campos'][number]
 
 const CAMPO: Record<Campo, string> = { nombre: 'Nombre', celular: 'Teléfono', casa: 'Casa', tenencia: 'Tipo de residente', correo: 'Correo', razonSocial: 'Razón social', claveExterna: 'Clave' }
@@ -25,6 +28,14 @@ export const otrosDe = (p: PersonaQueCambia): string | null => {
   const n = ORDEN_OTROS.filter((c) => p.otrosDatos.includes(c)).map((c) => OTRO[c])
   if (n.length === 0) return null
   return `${n.length > 1 ? 'También cambian' : 'También cambia'}: ${enLista(n)}.`
+}
+
+const CONSERVA: Record<PersonaDeLaApi['conserva'][number], string> = { datosFacturacion: 'los datos de facturación', documentos: 'los documentos', firmas: 'las firmas' }
+const ORDEN_CONSERVA = Object.keys(CONSERVA) as (keyof typeof CONSERVA)[]
+/** Con otro nombre, lo que ya se guardó sigue siendo de la persona de antes. Si es la misma, es lo normal y no se dice. */
+export function conservaDe(p: PersonaQueCambia): string | null {
+  const n = ORDEN_CONSERVA.filter((c) => p.conserva?.includes(c)).map((c) => CONSERVA[c])
+  return p.otraPersona && n.length > 0 ? `Conserva ${enLista(n)} de ${p.antes.nombre}.` : null
 }
 
 export interface Marca { tono: 'otra' | 'baja'; texto: string; porque: string }

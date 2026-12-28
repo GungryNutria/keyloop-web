@@ -29,7 +29,18 @@ export const unico = (base: string) => `${base} ${Date.now().toString(36)}`
 
 // Ayudas compartidas por las pruebas de T-26 y T-28.
 export const sufijo = () => Date.now().toString(36) + Math.floor(Math.random() * 36 ** 2).toString(36)
-export const numeroTag = (p: string) => p + String(Date.now() + Math.floor(Math.random() * 1000)).slice(-7)
+/** Los prefijos que venden las pruebas: `preparacion.setup.ts` registra un bloque de 1,000 de cada uno en las dos privadas. Los que se importan van con 1. */
+export const PREFIJOS = ['3', '4', '5', '6', '7', '8', '9']
+/** La misma en toda la corrida (`playwright.config.ts`) y otra en la siguiente: así se puede repetir sin limpiar la base. */
+export const primeroDe = (p: string) => `${p}${process.env.TANDA_TAGS}000`
+const dados = new Map<string, number>()
+/** Un número que nadie ha usado. Cada proceso de Playwright tiene su tramo de 40 por prefijo; al reiniciarse uno, cambia de tramo. */
+export function numeroTag(p: string): string {
+  const n = dados.get(p) ?? 0
+  dados.set(p, n + 1)
+  if (n >= 40) throw new Error(`Se acabó el tramo de números con ${p}: sube el tamaño en numeroTag`)
+  return String(Number(primeroDe(p)) + ((Number(process.env.TEST_WORKER_INDEX ?? 0) % 25) * 40) + n)
+}
 export const buscador = (page: Page) => page.getByRole('combobox', { name: 'Buscar' })
 
 // Alta de un residente con unidad nueva y un TAG, cobrada. Termina en la ficha del titular.
@@ -70,7 +81,7 @@ export async function importarTitular(page: Page, pagados: string[], tipo: 'prov
   await entrarComo(page, 'admin.demo', 'Demo Norte')
   const s = sufijo()
   const nombre = `Importado ${s}`
-  const tags = pagados.map((_, i) => numeroTag(String(2 + i)))
+  const tags = pagados.map(() => numeroTag('1'))
   const importar = async (archivo: string, filas: string, n: number) => {
     await page.goto('/configuracion/importar')
     await page.getByTestId('archivo-importacion').setInputFiles({ name: archivo, mimeType: 'text/csv', buffer: Buffer.from(filas) })
@@ -103,10 +114,10 @@ export async function cambiarA(page: Page, usuario: string, privada?: string) {
 }
 
 /** Llama a la API con la sesión de la página. */
-export const pedir = (p: Page, metodo: string, ruta: string, cuerpo?: unknown) => p.evaluate(async ([m, r, c]) => {
-  const x = await fetch(`/api/v1${r}`, { method: m as string, headers: { 'Content-Type': 'application/json' }, ...(c ? { body: JSON.stringify(c) } : {}) })
+export const pedir = (p: Page, metodo: string, ruta: string, cuerpo?: unknown, llave?: string) => p.evaluate(async ([m, r, c, l]) => {
+  const x = await fetch(`/api/v1${r}`, { method: m as string, headers: { 'Content-Type': 'application/json', ...(l ? { 'Idempotency-Key': l as string } : {}) }, ...(c ? { body: JSON.stringify(c) } : {}) })
   return { estado: x.status, cuerpo: (await x.json().catch(() => null)) as Record<string, unknown> | null }
-}, [metodo, ruta, cuerpo] as const)
+}, [metodo, ruta, cuerpo, llave] as const)
 
 /** Suspende como administrador el único TAG del titular. Deja la sesión en la caja. */
 export async function suspender(page: Page, nombre: string) {
