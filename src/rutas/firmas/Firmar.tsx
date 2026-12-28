@@ -16,12 +16,12 @@ import { formatoFechaHora } from '../../lib/formato'
 import { cobranza, colores } from '../../tema/tokens'
 import { mensajeDe } from '../configuracion/datos'
 import { leerDocumentos } from '../documentos/datos'
-import { AvisoDeError, FALTA, SOLO_LECTOR, TOCA } from '../documentos/piezas'
+import { AvisoDeError, Dato, FALTA, SOLO_LECTOR, TOCA } from '../documentos/piezas'
 import type { ListaDeDocumentos } from '../documentos/textos'
 import { firmar, useTextoFirma } from './datos'
 import { Leer } from './Leer'
 import { Recuadro, SIN_DIBUJO, type Dibujo } from './Recuadro'
-import { detenido, FIRMA, type ClaseFirma } from './textos'
+import { detenido, FIRMA, textoDelDomicilio, type ClaseFirma } from './textos'
 import { esMuyCorta, MAX_LINEAS, paraEnviar } from './trazo'
 
 const MUY_CORTA = 'La firma quedó muy corta. Repítela.'
@@ -35,8 +35,6 @@ const REABRE: Record<string, string> = {
 interface Comun {
   titularId: string
   nombre: string
-  /** Vacío: sin casa registrada. */
-  domicilio: string
   atendio: string
   zona: string | undefined
   d: ListaDeDocumentos
@@ -55,7 +53,7 @@ export function Firmar({ inicial, ...x }: Comun & { inicial: ClaseFirma }) {
   return <UnaFirma key={cual.apertura} {...x} {...cual} onAbrir={abrir} />
 }
 
-function UnaFirma({ titularId, nombre, domicilio, atendio, zona, d, clase, apertura, aviso, onAbrir, onLista, onReleer, onCerrar, onPapel }: Comun & {
+function UnaFirma({ titularId, nombre, atendio, zona, d, clase, apertura, aviso, onAbrir, onLista, onReleer, onCerrar, onPapel }: Comun & {
   clase: ClaseFirma; apertura: number; aviso: string | null; onAbrir: (c: ClaseFirma, aviso?: string) => void
 }) {
   const id = useId()
@@ -105,24 +103,25 @@ function UnaFirma({ titularId, nombre, domicilio, atendio, zona, d, clase, apert
     if (codigo in REABRE) {
       onReleer()
       void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
-      void clientes.invalidateQueries({ queryKey: ['unidad'] })
+      void clientes.invalidateQueries({ queryKey: ['firma-impreso', titularId] })
       onAbrir(clase, REABRE[codigo])
       return
     }
     if (codigo === 'TRAZO_INVALIDO') { setError(MUY_CORTA); return }
     if (codigo === 'ALMACEN_NO_DISPONIBLE') { setError('No se guardó la firma. Reintenta.'); return }
     if (e instanceof ErrorDeApi && e.estado > 0 && e.estado < 500) { onReleer(); setError(`No se guardó la firma. ${mensajeDe(e)}`); return }
-    // Se perdió la respuesta: pudo guardarse. Se pregunta antes de decir algo; reintentar manda lo mismo y la API no lo firma dos veces.
+    // Se perdió la respuesta: pudo guardarse. Solo consta si la lista trae la firma de lo que se leyó; si no está, la API puede seguir generando el
+    // PDF. Reintentar manda lo mismo y no lo firma dos veces.
     const nueva = await leerDocumentos(titularId).catch(() => null)
-    if (nueva && !nueva.firmasPendientes.some((p) => p.clase === clase)) { listo(nueva); return }
-    setError(nueva ? 'No se guardó la firma. Reintenta.' : 'No sabemos si se guardó la firma. Reintenta: no se guarda dos veces.')
+    if (nueva?.firmas.some((f) => f.clase === clase && f.version === t?.version)) { listo(nueva); return }
+    setError('No sabemos si se guardó la firma. Reintenta: no se guarda dos veces.')
   }
   const guardar = async () => {
     if (!t || !dibujo.hoja || !hayFirma || !candado.current.tomar()) return
     setError(null)
     if (esMuyCorta(dibujo.lineas, dibujo.hoja)) { setError(MUY_CORTA); candado.current.soltar(); return }
     setGuardando(true)
-    try { listo(await firmar(titularId, { clase, version: t.version, huella: t.huella, leidoCompleto: leido, trazo: paraEnviar(dibujo.lineas, dibujo.hoja) })) }
+    try { listo(await firmar(titularId, { clase, version: t.version, huella: t.huella, ...(t.huellaImpreso ? { huellaImpreso: t.huellaImpreso } : {}), leidoCompleto: leido, trazo: paraEnviar(dibujo.lineas, dibujo.hoja) })) }
     catch (e) { await alFallar(e) }
     finally { setGuardando(false); candado.current.soltar() }
   }
@@ -139,7 +138,7 @@ function UnaFirma({ titularId, nombre, domicilio, atendio, zona, d, clase, apert
           <CheckCircleIcon aria-hidden="true" sx={{ color: cobranza.ok.ink, fontSize: 60, justifySelf: 'center' }} />
           <Typography component="h3" tabIndex={-1} ref={(e: HTMLElement | null) => e?.focus()} sx={{ fontSize: 24, fontWeight: 700, outline: 'none' }}>{firmado.yaEstaba ? 'Ya estaba firmado' : 'Firmado'}</Typography>
           <Box sx={{ mb: 2 }}>
-            <Box sx={{ overflowWrap: 'anywhere' }}>{nombre}{firmado.en && ` · ${formatoFechaHora(firmado.en, zona)}`}</Box>
+            <Box sx={{ overflowWrap: 'anywhere' }}>{t?.impreso.nombre ?? nombre}{firmado.en && ` · ${formatoFechaHora(firmado.en, zona)}`}</Box>
             <div>{firmado.yaEstaba ? 'No se guardó otra firma: vale la que ya tenía.' : 'El PDF firmado ya está en su ficha.'}</div>
           </Box>
           {sigue && <Button variant="contained" onClick={() => onAbrir(sigue.clase)} sx={{ minHeight: 52 }}>Seguir con {FIRMA[sigue.clase].el}</Button>}
@@ -171,7 +170,6 @@ function UnaFirma({ titularId, nombre, domicilio, atendio, zona, d, clase, apert
       </>
     )
   } else {
-    const dato = (k: string, v: string) => <div><Box component="span" sx={{ color: 'text.secondary' }}>{k}:</Box> {v}</div>
     cuerpo = (
       <>
         <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'none' }}>
@@ -182,9 +180,9 @@ function UnaFirma({ titularId, nombre, domicilio, atendio, zona, d, clase, apert
             {dibujo.lineas.length >= MAX_LINEAS && <AvisoDeError>Ya no caben más trazos. Si falta algo, borra y repite la firma.</AvisoDeError>}
             <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'stretch', sm: 'flex-start' }, gap: 3 }}>
               <Box sx={{ display: 'grid', gap: 1, overflowWrap: 'anywhere' }}>
-                {dato('Nombre completo', nombre)}
-                {dato('Domicilio', domicilio || 'sin casa registrada, sale vacío')}
-                {dato('Atendió', atendio)}
+                <Dato k="Nombre completo">{t.impreso.nombre}</Dato>
+                <Dato k="Domicilio">{textoDelDomicilio(t.impreso.domicilio)}</Dato>
+                <Dato k="Atendió">{atendio}</Dato>
                 <Box sx={{ color: 'text.secondary' }}>La fecha y la hora se ponen al firmar.</Box>
               </Box>
               <Button variant="outlined" disabled={guardando || !hayFirma} onClick={() => { setDibujo(SIN_DIBUJO); setError(null) }} sx={{ ...TOCA, flexShrink: 0 }}>Borrar y repetir</Button>

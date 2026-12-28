@@ -30,10 +30,8 @@ function FaltaEnPrivada({ p, privada, administra }: { p: Pendiente; privada: str
  * Lo que se firma, un renglón por documento: en el paso «Documentos», donde se firma, y en la ficha (`enFicha`). El cajero recaba la firma y no la abre.
  * Lo firmado en pantalla no se cambia; lo firmado en papel lo corrige supervisor o administrador. Nada de esto se elimina.
  */
-export function ListaDeFirmas({ titularId, tipo, nombre, domicilio = null, privada, atendio = '', d, rol, zona, activo, enFicha, onLista, onReleer }: {
+export function ListaDeFirmas({ titularId, tipo, nombre, privada, atendio = '', d, rol, zona, activo, enFicha, onLista, onReleer }: {
   titularId: string; tipo: string; nombre: string
-  /** El que sale impreso; nulo mientras no se sabe: no se firma sin poder confirmarlo. En la ficha no hace falta. */
-  domicilio?: string | null
   privada: string; atendio?: string
   d: ListaDeDocumentos; rol: string | undefined; zona: string | undefined; activo: boolean; enFicha: boolean
   onLista: (d: ListaDeDocumentos) => void; onReleer: () => void
@@ -45,7 +43,7 @@ export function ListaDeFirmas({ titularId, tipo, nombre, domicilio = null, priva
   const visor = useVisor(onReleer)
   const enfocar = (clase: ClaseFirma) => setTimeout(() => document.getElementById(`documento-${clase}`)?.focus(), 0)
   const guardado = (clase: ClaseFirma) => { avisar(`${FIRMA[clase].corto}: firmado guardado`); enfocar(clase) }
-  const subida = useSubida({ etiquetas: { pdf: 'Corrección en PDF', fotos: 'Fotos de la corrección' }, onReleer, onListo: (lista, e) => { onLista(lista); avisar('Documento guardado'); setTimeout(() => document.getElementById(`firma-${e.clave}`)?.focus(), 0) } })
+  const subida = useSubida({ etiquetas: { pdf: 'Corrección en PDF', fotos: 'Fotos de la corrección' }, onReleer, onListo: (lista, e) => { onLista(lista); avisar('Documento guardado'); setTimeout(() => document.getElementById(e.clave)?.focus(), 0) } })
   const cerrarFirma = useCallback((clase: ClaseFirma) => { setFirmando(null); enfocar(clase) }, [])
 
   const ver = (f: Firma) => visor.ver({
@@ -55,14 +53,15 @@ export function ListaDeFirmas({ titularId, tipo, nombre, domicilio = null, priva
       ...(f.medio === 'papel' ? [['Dónde', 'Firmado en papel'], ['Subido', formatoFechaHora(f.firmadoEn, zona)], ['Lo subió', f.atendio.nombre]]
         : [['Firmó', formatoFechaHora(f.firmadoEn, zona)], ['Dónde', f.medio === 'celular' ? 'En su celular' : 'En la caja'], ['Atendió', f.atendio.nombre]]) as [string, string][]],
   })
-  const correccion = (f: Firma): Envio => ({ clave: f.clase === 'reglamento' ? `reglamento-${f.version}-${f.tipoPersona}` : `aviso-${f.version}`, el: `${FIRMA[f.clase].el} firmado`, del: `${FIRMA[f.clase].del} firmado`, reemplaza: f.documentoId, mandar: (a, x) => subirFirmado(titularId, { reemplaza: f.documentoId }, a, x) })
+  /** `clave`: el renglón, que recibe el foco al terminar. */
+  const correccion = (f: Firma, anterior: boolean): Envio => ({ clave: anterior ? `firma-${f.clase}-${f.version}-${f.tipoPersona}` : `documento-${f.clase}`, el: `${FIRMA[f.clase].el} firmado`, del: `${FIRMA[f.clase].del} firmado`, reemplaza: f.documentoId, mandar: (a, x) => subirFirmado(titularId, { reemplaza: f.documentoId }, a, x) })
   const deFirma = (f: Firma, anterior: boolean) => {
     const { fuerte, resto } = detalleDeFirma(f, enFicha, zona)
-    const e = correccion(f)
+    const e = correccion(f, anterior)
     const el = anterior ? `${f.titulo}, versión ${f.version}` : e.el
     const nombreDelRenglon = anterior ? `${f.titulo}, versión ${f.version}` : FIRMA[f.clase].corto
     return (
-      <Renglon key={f.id} nombre={nombreDelRenglon} idFoco={anterior ? `firma-${e.clave}` : `documento-${f.clase}`} titulo={nombreDelRenglon} listo falta={false} enFicha={enFicha}
+      <Renglon key={f.id} nombre={nombreDelRenglon} idFoco={e.clave} titulo={nombreDelRenglon} listo falta={false} enFicha={enFicha}
         detalle={<>{fuerte && <strong>{fuerte}</strong>}{resto}</>}
         acciones={supervisa && <>
           <Accion enFicha={enFicha} apagado={subida.ocupado} etiqueta={`Abrir ${el}`} onClick={() => ver(f)}>{visor.abriendo === f.documentoId ? 'Abriendo…' : 'Abrir'}</Accion>
@@ -82,7 +81,7 @@ export function ListaDeFirmas({ titularId, tipo, nombre, domicilio = null, priva
         if (!p) return null
         const t = FIRMA[clase]
         const comun = { enFicha, apagado: subida.ocupado }
-        const leer = <Accion {...comun} apagado={domicilio === null} principal={!p.impreso} etiqueta={`${p.volverAFirmar ? 'Firmar versión nueva' : 'Leer y firmar'} ${p.volverAFirmar ? t.del : t.el}`} onClick={() => setFirmando(clase)}>{p.volverAFirmar ? 'Firmar versión nueva' : 'Leer y firmar'}</Accion>
+        const leer = <Accion {...comun} principal={!p.impreso} etiqueta={`${p.volverAFirmar ? 'Firmar versión nueva' : 'Leer y firmar'} ${p.volverAFirmar ? t.del : t.el}`} onClick={() => setFirmando(clase)}>{p.volverAFirmar ? 'Firmar versión nueva' : 'Leer y firmar'}</Accion>
         const papel = p.impreso && <Accion {...comun} principal etiqueta={`${porSubir(p) ? 'Subir el firmado' : 'Imprimir otra vez'} ${porSubir(p) ? t.del : t.el}`} onClick={() => setEnPapel(clase)}>{porSubir(p) ? 'Subir el firmado' : 'Imprimir otra vez'}</Accion>
         const detalle = detalleDePendiente(p, d.firmas, zona)
         return (
@@ -96,7 +95,7 @@ export function ListaDeFirmas({ titularId, tipo, nombre, domicilio = null, priva
       {enFicha && supervisa && anteriores.map((f) => deFirma(f, true))}
       {subida.campos}
       {visor.dialogo}
-      {firmando && domicilio !== null && <Firmar inicial={firmando} titularId={titularId} nombre={nombre} domicilio={domicilio} atendio={atendio} zona={zona} d={d} onLista={onLista} onReleer={onReleer} onCerrar={cerrarFirma} onPapel={(clase) => { setFirmando(null); setEnPapel(clase) }} />}
+      {firmando && <Firmar inicial={firmando} titularId={titularId} nombre={nombre} atendio={atendio} zona={zona} d={d} onLista={onLista} onReleer={onReleer} onCerrar={cerrarFirma} onPapel={(clase) => { setFirmando(null); setEnPapel(clase) }} />}
       {enPapel && <Papel titularId={titularId} clase={enPapel} pendiente={d.firmasPendientes.find((p) => p.clase === enPapel) ?? null} zona={zona} onLista={onLista} onReleer={onReleer} onCerrar={(si) => { setEnPapel(null); if (si) guardado(enPapel); else enfocar(enPapel) }} />}
     </>
   )

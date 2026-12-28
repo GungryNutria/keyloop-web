@@ -82,7 +82,7 @@ export function Papel({ titularId, clase, pendiente, zona, onLista, onReleer, on
           <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0 }}>
             <Paso n={1} hecho={vale} titulo={`Imprime ${t.el}`}>
               {pendiente.borrador && <Box sx={{ color: 'error.main', fontWeight: 600 }}>Texto de ejemplo</Box>}
-              {pendiente.impreso && (vale ? <Box sx={{ color: 'text.secondary' }}>Impreso el {formatoFechaHora(pendiente.impreso.en, zona)}</Box> : <Box sx={FALTA}>Hay una versión nueva {t.del}. Imprímela otra vez.</Box>)}
+              {pendiente.impreso && (vale ? <Box sx={{ color: 'text.secondary' }}>Impreso el {formatoFechaHora(pendiente.impreso.en, zona)}. Usa la última hoja impresa.</Box> : <Box sx={FALTA}>Hay una versión nueva {t.del}. Imprímela otra vez.</Box>)}
               <Button variant={vale ? 'outlined' : 'contained'} loading={imprimiendo} disabled={subida.ocupado} onClick={() => void imprimir()} sx={{ ...TOCA, width: { xs: '100%', sm: 'auto' } }}>{vale ? 'Imprimir otra vez' : 'Imprimir'}</Button>
               {enlace && <>
                 <Button variant="contained" component="a" href={enlace} target="_blank" rel="noopener" sx={{ ...TOCA, width: { xs: '100%', sm: 'auto' } }}>Abrir para imprimir</Button>

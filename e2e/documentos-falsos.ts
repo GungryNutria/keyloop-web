@@ -47,7 +47,9 @@ export class DocumentosFalsos {
   /** Lo que le falta a la privada. */
   faltanDatos: Pendiente['faltanDatos'] = []
   impresos: Partial<Record<Firma['clase'], NonNullable<Pendiente['impreso']>>> = {}
-  firmados: { clase: Firma['clase']; version: string; huella: string; leidoCompleto: boolean; trazo: { ancho: number; alto: number; lineas: number[][][] } }[] = []
+  firmados: { clase: Firma['clase']; version: string; huella: string; huellaImpreso: string; leidoCompleto: boolean; trazo: { ancho: number; alto: number; lineas: number[][][] } }[] = []
+  /** Lo que la API dice que se imprime. */
+  impreso: { nombre: string; domicilio: string | null } = { nombre: 'María Ejemplo Demo', domicilio: 'Calle Uno, edificio Torre A, int. 101, Demo Norte' }
   /** Cuántos párrafos lleva el texto. */
   largo = 14
   /** El siguiente POST de una firma. */
@@ -83,7 +85,7 @@ export class DocumentosFalsos {
       }
       if (resto.endsWith('/texto')) {
         const clase = resto.split('/')[0] as Firma['clase']
-        return json(200, { clase, titulo: this.titulo(clase, tipo), version: this.version, borrador: clase === 'reglamento', texto: this.texto(clase, tipo), huella: 'a'.repeat(64) })
+        return json(200, { clase, titulo: this.titulo(clase, tipo), version: this.version, borrador: clase === 'reglamento', texto: this.texto(clase, tipo), huella: 'a'.repeat(64), impreso: this.impreso, huellaImpreso: 'b'.repeat(64) })
       }
       if (resto === 'impresion') {
         const { clase } = r.request().postDataJSON() as { clase: Firma['clase'] }

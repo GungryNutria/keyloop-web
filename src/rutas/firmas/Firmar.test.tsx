@@ -22,15 +22,16 @@ const YO = { id: 'u1', nombre: 'caja.norte' }
 const TITULO: Record<Clase, string> = { aviso_privacidad: 'Aviso de privacidad', reglamento: 'Reglamento de residentes' }
 const firma = (clase: Clase, x: Partial<Firma> = {}): Firma => ({ id: `f-${clase}`, documentoId: `d-${clase}`, clase, titulo: TITULO[clase], tipoPersona: 'residente', version: 'v1', firmadoEn: '2026-12-27T17:30:00.000Z', medio: 'caja', paginas: 3, atendio: YO, alCorriente: true, ...x })
 const inicial = () => ({
-  rol: 'cajero', tipo: 'residente', estado: 'activo', unidad: { id: 'u101', clave: 'UNO-A-101' } as object | null, sinUnidad: false,
+  rol: 'cajero', tipo: 'residente', estado: 'activo',
   version: 'v1', borrador: false, faltanDatos: [] as Pendiente['faltanDatos'], impreso: {} as Partial<Record<Clase, Pendiente['impreso']>>, firmas: [] as Firma[], volver: false,
   texto: '# Reglamento de residentes\n\nTexto inventado.\n\n3. Tres\n5. Cinco', textos: 0, firmados: [] as { cuerpo: string }[], impresiones: [] as unknown[], subidas: [] as [string, string][][],
+  impresoEn: { nombre: 'María Ejemplo Demo', domicilio: 'Calle Uno, edificio A, int. 101, Demo Norte' as string | null }, huellaImpreso: 'b'.repeat(64) as string | undefined, sinTexto: false, sinPendientes: false,
   falla: null as Falla | null, listaCaida: false, espera: null as Promise<void> | null, abiertos: [] as string[],
 })
 const api = inicial()
 const lista = (): Lista => ({
   habilitado: true, acepta: [], requeridos: [], faltan: [], documentos: [], firmas: api.firmas,
-  firmasPendientes: (['aviso_privacidad', 'reglamento'] as const).filter((c) => !api.firmas.some((f) => f.clase === c && f.alCorriente)).map((clase) => ({
+  firmasPendientes: (api.sinPendientes ? [] : ['aviso_privacidad', 'reglamento'] as const).filter((c) => !api.firmas.some((f) => f.clase === c && f.alCorriente)).map((clase) => ({
     clase, titulo: TITULO[clase], version: api.version, borrador: api.borrador, volverAFirmar: api.volver && clase === 'reglamento', faltanDatos: clase === 'reglamento' ? api.faltanDatos : [], impreso: api.impreso[clase] ?? null,
   })),
 })
@@ -62,13 +63,16 @@ vi.mock('../../api/cliente', async (original) => {
     if (ruta === '/sesion') return json(200, { usuario: { ...YO, rol: api.rol }, privadas: [], privadaActiva: { id: 'p1', nombre: 'Demo Norte' } })
     if (ruta === '/configuracion') return json(200, { zonaHoraria: 'America/Monterrey', periodoEnCurso: '2026-12', hoy: '2026-12-27', modalidadCobro: 'por_tag', metodosPago: { activos: ['efectivo'], porOmision: 'efectivo' } })
     if (ruta === '/titulares/maria') return json(200, ficha())
-    if (ruta === '/unidades/u101') return api.sinUnidad ? json(500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' }) : json(200, { id: 'u101', clave: 'UNO-A-101', calle: 'Calle Uno', edificio: 'A', interior: '101', titulares: [] })
+    // Otra persona, con lo mismo por firmar y ya vista antes.
+    if (ruta === '/titulares/jose') return json(200, { ...ficha(), id: 'jose', nombre: 'José Muestra' })
+    if (ruta === '/titulares/jose/documentos') return json(200, lista())
     if (ruta === '/titulares/maria/documentos') return api.listaCaida ? json(500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' }) : json(200, lista())
     const texto = /^\/titulares\/maria\/firmas\/(\w+)\/texto$/.exec(ruta)
     if (texto) {
       api.textos++
+      if (api.sinTexto) return json(500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' })
       if (api.falla && typeof api.falla === 'object') return json(api.falla.estado, { codigo: api.falla.codigo, mensaje: 'De la API.' })
-      return json(200, { clase: texto[1], titulo: TITULO[texto[1] as Clase], version: api.version, borrador: api.borrador, texto: api.texto, huella: 'a'.repeat(64) })
+      return json(200, { clase: texto[1], titulo: TITULO[texto[1] as Clase], version: api.version, borrador: api.borrador, texto: api.texto, huella: 'a'.repeat(64), impreso: api.impresoEn, huellaImpreso: api.huellaImpreso })
     }
     if (ruta === '/titulares/maria/firmas') {
       const cuerpo = await r.text()
@@ -99,7 +103,7 @@ vi.mock('../../api/cliente', async (original) => {
 })
 const ficha = () => ({
   id: 'maria', tipo: api.tipo, nombre: 'María Ejemplo Demo', celular: '5555550100', telefonoProvisional: false, correo: null, estado: api.estado, motivoBaja: null, tenencia: 'propietario', razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
-  dependenciaMotivo: null, comentarios: null, nota: null, unidad: api.unidad, vehiculos: [], ultimosTickets: [], datosFiscales: [], tags: [], avisosWhatsapp: { acepta: false, actualizadoEn: null, origen: null },
+  dependenciaMotivo: null, comentarios: null, nota: null, unidad: { id: 'u101', clave: 'UNO-A-101' }, vehiculos: [], ultimosTickets: [], datosFiscales: [], tags: [], avisosWhatsapp: { acepta: false, actualizadoEn: null, origen: null },
 })
 
 /** jsdom no mide: el texto mide `alto` y se ven 500. */
@@ -164,20 +168,19 @@ describe('Documentos: lo que falta por firmar', () => {
     expect(document.body.textContent).not.toMatch(/celular|código/i)
   })
   it('un proveedor solo firma, y sin casa el domicilio sale vacío', async () => {
-    Object.assign(api, { tipo: 'proveedor', unidad: null })
+    Object.assign(api, { tipo: 'proveedor', impresoEn: { nombre: 'María Ejemplo Demo', domicilio: null } })
     montar()
     await renglon('Reglamento')
     expect(screen.queryByText('Para subir')).toBeNull()
-    expect((await screen.findByRole('group', { name: 'Datos que salen impresos' })).textContent).toContain('Domicilio: sin casa registrada, sale vacío')
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Datos que salen impresos' }).textContent).toContain('Domicilio: sin casa registrada, sale vacío'))
   })
-  it('sin saber el domicilio no se firma a ciegas: se reintenta', async () => {
-    api.sinUnidad = true
+  it('si no se pueden leer los datos impresos, se dice y se reintenta', async () => {
+    api.sinTexto = true
     montar()
-    expect((await screen.findByRole('alert')).textContent).toContain('No se pudo leer el domicilio')
-    expect(boton('Leer y firmar el reglamento').disabled).toBe(true)
-    api.sinUnidad = false
+    expect((await screen.findByRole('alert')).textContent).toContain('No se pudieron leer los datos que salen impresos.')
+    api.sinTexto = false
     clic('Reintentar')
-    await waitFor(() => expect(boton('Leer y firmar el reglamento').disabled).toBe(false))
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Datos que salen impresos' }).textContent).toContain('Domicilio: Calle Uno'))
   })
   it('si a la privada le falta un dato, dice cuál y a quién pedirlo; el aviso no se detiene', async () => {
     api.faltanDatos = ['casetaVisitas']
@@ -239,9 +242,9 @@ describe('leer', () => {
   })
   it.each([['FALTAN_DATOS_PRIVADA', 409], ['TITULAR_EN_BAJA', 409], ['DOCUMENTO_NO_DISPONIBLE', 409]])('%s al abrirlo: lo dice y se regresa', async (codigo, estado) => {
     montar()
-    api.falla = { estado, codigo }
     const b = await screen.findByRole<HTMLButtonElement>('button', { name: 'Leer y firmar el reglamento' })
-    await waitFor(() => expect(b.disabled).toBe(false))
+    await screen.findByText('Calle Uno, edificio A, int. 101, Demo Norte', { exact: false })
+    api.falla = { estado, codigo }
     fireEvent.click(b)
     expect((await within(await screen.findByRole('dialog')).findByRole('alert')).textContent).toContain('De la API.')
     expect(screen.queryByRole('button', { name: 'Firmar' })).toBeNull()
@@ -264,7 +267,7 @@ describe('firmar en pantalla', () => {
     clic('Aceptar y firmar')
     const listo = await screen.findByRole('heading', { name: 'Firmado' })
     expect(listo.closest('[role=dialog]')!.textContent).toContain('María Ejemplo Demo · 27 dic 2026, 11:30')
-    expect(api.firmados.map((x) => JSON.parse(x.cuerpo))).toEqual([{ clase: 'reglamento', version: 'v1', huella: 'a'.repeat(64), leidoCompleto: true, trazo: { ancho: 900, alto: 300, lineas: [[[10.1, 20], [100, 200.6], [400, 90]], [[500, 50], [600, 60]]] } }])
+    expect(api.firmados.map((x) => JSON.parse(x.cuerpo))).toEqual([{ clase: 'reglamento', version: 'v1', huella: 'a'.repeat(64), huellaImpreso: 'b'.repeat(64), leidoCompleto: true, trazo: { ancho: 900, alto: 300, lineas: [[[10.1, 20], [100, 200.6], [400, 90]], [[500, 50], [600, 60]]] } }])
     clic('Seguir con el aviso de privacidad')
     expect(await screen.findByRole('region', { name: /^Texto de/ })).toBeTruthy()
     expect(boton('Firmar').disabled).toBe(true)
@@ -324,17 +327,41 @@ describe('firmar en pantalla', () => {
     expect(await screen.findByRole('heading', { name: 'Firmado' })).toBeTruthy()
     expect(api.firmados).toHaveLength(1)
   })
-  it.each([['sin red', 'sin red' as const], ['almacén caído', { estado: 503, codigo: 'ALMACEN_NO_DISPONIBLE' }]])('%s: el trazo sigue ahí y reintentar manda exactamente lo mismo', async (_, falla) => {
+  it('con una API que no manda la huella de lo impreso, no se inventa', async () => {
+    api.huellaImpreso = undefined
+    montar()
+    await hastaFirmar()
+    trazar([10, 20], [600, 90])
+    clic('Aceptar y firmar')
+    await screen.findByRole('heading', { name: 'Firmado' })
+    expect(JSON.parse(api.firmados[0]!.cuerpo)).not.toHaveProperty('huellaImpreso')
+  })
+  const NO_SE_SABE = 'No sabemos si se guardó la firma. Reintenta: no se guarda dos veces.'
+  // Pudo quedarse a medio generar el PDF: que siga pendiente no prueba que no se guardó.
+  it.each([['sin red', 'sin red' as const, NO_SE_SABE], ['almacén caído', { estado: 503, codigo: 'ALMACEN_NO_DISPONIBLE' }, 'No se guardó la firma. Reintenta.']])('%s: el trazo sigue ahí y reintentar manda exactamente lo mismo', async (_, falla, dice) => {
     montar()
     await hastaFirmar()
     trazar([10, 20], [600, 90])
     api.falla = falla
     clic('Aceptar y firmar')
-    expect((await screen.findByRole('alert')).textContent).toBe('No se guardó la firma. Reintenta.')
+    expect((await screen.findByRole('alert')).textContent).toBe(dice)
     expect(recuadro().querySelector('path')!.getAttribute('d')).toBe('M10 20L600 90')
     clic('Aceptar y firmar')
     await screen.findByRole('heading', { name: 'Firmado' })
     expect(api.firmados[1]!.cuerpo).toBe(api.firmados[0]!.cuerpo)
+  })
+  it.each([
+    ['ya no se le pide', () => { api.sinPendientes = true }],
+    ['firmó otra versión', () => { api.firmas = [firma('reglamento', { version: 'v9' })] }],
+  ])('se perdió la respuesta y %s: no se da por firmado lo que no consta', async (_, cambia) => {
+    montar()
+    await hastaFirmar()
+    trazar([10, 20], [600, 90])
+    api.falla = 'sin red'
+    cambia()
+    clic('Aceptar y firmar')
+    expect((await screen.findByRole('alert')).textContent).toBe(NO_SE_SABE)
+    expect(screen.queryByRole('heading', { name: 'Firmado' })).toBeNull()
   })
   it('si tampoco se puede averiguar, no afirma que no se guardó', async () => {
     montar()
@@ -342,7 +369,7 @@ describe('firmar en pantalla', () => {
     trazar([10, 20], [600, 90])
     Object.assign(api, { falla: 'sin red', listaCaida: true })
     clic('Aceptar y firmar')
-    expect((await screen.findByRole('alert')).textContent).toBe('No sabemos si se guardó la firma. Reintenta: no se guarda dos veces.')
+    expect((await screen.findByRole('alert')).textContent).toBe(NO_SE_SABE)
     expect(recuadro()).toBeTruthy()
   })
   it('YA_FIRMADO: no hay una segunda firma, y se dice', async () => {
@@ -360,17 +387,22 @@ describe('firmar en pantalla', () => {
     trazar([10, 20], [600, 90])
     api.falla = { estado: 409, codigo }
     api.version = 'v2'
+    // La ficha puede ir atrasada: junto a la firma va lo que dice la API que se imprime.
+    Object.assign(api, { impresoEn: { nombre: 'María Ejemplo Corregida', domicilio: 'Calle Dos, int. 9, Demo Norte' }, huellaImpreso: 'c'.repeat(64) })
     clic('Aceptar y firmar')
     const region = await screen.findByRole('region', { name: /^Texto de/ })
     expect(screen.getByRole('alert').textContent).toBe(codigo === 'DATOS_CAMBIARON' ? 'Los datos cambiaron mientras se leía. Hay que leerlo y firmarlo otra vez.' : 'Hay una versión nueva. Hay que leerla y firmarla.')
     expect(boton('Firmar').disabled).toBe(true)
     alFinal(region)
     clic('Firmar')
+    const d = screen.getByRole('dialog').textContent
+    expect(d).toContain('Nombre completo: María Ejemplo Corregida')
+    expect(d).toContain('Domicilio: Calle Dos, int. 9, Demo Norte')
     expect(boton('Aceptar y firmar').disabled).toBe(true)
     trazar([10, 20], [600, 90])
     clic('Aceptar y firmar')
     await screen.findByRole('heading', { name: 'Firmado' })
-    expect(JSON.parse(api.firmados[1]!.cuerpo).version).toBe('v2')
+    expect(JSON.parse(api.firmados[1]!.cuerpo)).toMatchObject({ version: 'v2', huellaImpreso: 'c'.repeat(64) })
   })
   it('un rechazo que no se arregla reintentando dice por qué', async () => {
     montar()
@@ -419,6 +451,7 @@ describe('firmar en papel', () => {
     await waitFor(() => expect(d.textContent).toContain('Impreso el 27 dic 2026, 11:40'))
     expect([api.impresiones, imprimir.mock.calls.length]).toEqual([['reglamento'], 1])
     expect(within(d).getByRole('button', { name: 'Imprimir otra vez' })).toBeTruthy()
+    expect(d.textContent).toContain('Usa la última hoja impresa.')
     fireEvent.click(within(d).getByRole('button', { name: 'Subir PDF' }))
     elegirPdf()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -537,6 +570,20 @@ describe('la ficha', () => {
     Object.defineProperty(x, 'files', { value: [new File(['%PDF-1.4'], 'x.pdf', { type: 'application/pdf' })], configurable: true })
     fireEvent.change(x)
     await waitFor(() => expect(api.subidas).toEqual([[['ruta', '/api/v1/titulares/maria/firmas/papel'], ['reemplaza', 'd-papel'], ['archivo', 'documento.pdf']]]))
+    await waitFor(() => expect(document.activeElement?.id).toBe('documento-reglamento'))
+  })
+  it('al pasar a otra persona no se queda nada abierto de la anterior', async () => {
+    api.impreso.reglamento = { id: 'i7', version: 'v1', en: '2026-12-27T17:40:00.000Z', por: YO, vale: true }
+    // José ya se vio: su ficha está en memoria y la pantalla no pasa por «cargando».
+    const r = montar('/titular/jose/documentos')
+    await screen.findByRole('button', { name: 'Subir el firmado del reglamento' })
+    act(() => { void r.navigate('/titular/maria/documentos') })
+    await screen.findByRole('heading', { level: 1, name: 'Documentos de María Ejemplo Demo' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Subir el firmado del reglamento' }))
+    await screen.findByRole('dialog', { name: 'Firmar en papel · Reglamento' })
+    act(() => { void r.navigate('/titular/jose/documentos') })
+    await screen.findByRole('heading', { level: 1, name: 'Documentos de José Muestra' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
   it('lo que firmó antes se puede abrir', async () => {
     Object.assign(api, { rol: 'supervisor', version: 'v2', volver: true, firmas: [firma('aviso_privacidad'), firma('reglamento', { alCorriente: false })] })

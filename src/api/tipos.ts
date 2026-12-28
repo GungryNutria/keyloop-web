@@ -4858,6 +4858,20 @@ export interface components {
             /** Format: uuid */
             reemplaza?: string;
         };
+        DatosImpresosDto: {
+            nombre: string;
+            domicilio: string | null;
+        };
+        TextoFirmaCajaDto: {
+            impreso: components["schemas"]["DatosImpresosDto"];
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+            version: string;
+            borrador: boolean;
+            texto: string;
+            huella: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -8294,7 +8308,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TextoFirmaDto"];
+                    "application/json": components["schemas"]["TextoFirmaCajaDto"];
                 };
             };
         };

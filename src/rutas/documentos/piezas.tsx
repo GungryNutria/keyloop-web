@@ -19,6 +19,8 @@ export const IconoDeEstado = ({ listo }: { listo: boolean }) => (listo
   ? <CheckCircleIcon aria-hidden="true" sx={{ color: cobranza.ok.ink, fontSize: 22, flexShrink: 0 }} />
   : <ErrorIcon aria-hidden="true" sx={{ color: cobranza.avisar.ink, fontSize: 22, flexShrink: 0 }} />)
 
+export const Dato = ({ k, children }: { k: string; children: ReactNode }) => <div><Box component="span" sx={{ color: 'text.secondary' }}>{k}:</Box> {children}</div>
+
 export const AvisoDeError = ({ titulo, children, accion }: { titulo?: string; children: ReactNode; accion?: ReactNode }) => (
   <Box sx={{ border: 1, borderLeft: 4, borderColor: 'error.main', borderRadius: 1, bgcolor: 'background.paper', px: 3, py: 2, display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
     <Box role="alert" sx={{ minWidth: 0 }}>{titulo && <Box component="strong" sx={{ display: 'block' }}>{titulo}</Box>}{children}</Box>

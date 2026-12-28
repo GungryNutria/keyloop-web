@@ -29,8 +29,8 @@ export function SeccionDocumentos({ titularId, tipo, nombre, privada, documentos
     <Seccion id="sec-documentos" titulo="Documentos" accion={!activo ? undefined : cuantosFaltan(d) > 0
       ? <Button variant="text" size="small" aria-label="Completar los documentos" onClick={() => void navegar(`/titular/${titularId}/documentos`)} sx={TOCA}>Completar</Button>
       : <Box component="span" sx={{ color: cobranza.ok.ink, fontWeight: 600, fontSize: 14 }}>Completos</Box>}>
-      <ListaDeDocumentos titularId={titularId} nombre={nombre} d={suyo} rol={rol} zona={zona} activo={activo} enFicha onLista={poner} onReleer={releer} />
-      <ListaDeFirmas titularId={titularId} tipo={tipo} nombre={nombre} privada={privada} d={suyo} rol={rol} zona={zona} activo={activo} enFicha onLista={poner} onReleer={releer} />
+      <ListaDeDocumentos key={titularId} titularId={titularId} nombre={nombre} d={suyo} rol={rol} zona={zona} activo={activo} enFicha onLista={poner} onReleer={releer} />
+      <ListaDeFirmas key={titularId} titularId={titularId} tipo={tipo} nombre={nombre} privada={privada} d={suyo} rol={rol} zona={zona} activo={activo} enFicha onLista={poner} onReleer={releer} />
     </Seccion>
   )
 }

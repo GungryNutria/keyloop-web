@@ -70,6 +70,5 @@ export function detalleDeFirma(f: Firma, enFicha: boolean, zona?: string): { fue
   return { fuerte: 'Firmado en papel', resto: ` · ${f.paginas === null ? 'PDF' : `${f.paginas} ${f.paginas === 1 ? 'foto' : 'fotos'}`} · ${cuando} · ${f.atendio.nombre}` }
 }
 
-/** Como lo imprime la API: calle, edificio, interior y privada. Sin casa, vacío. */
-export const domicilioDe = (u: { calle: string; edificio: string | null; interior: string }, privada: string): string =>
-  [u.calle, u.edificio && `edificio ${u.edificio}`, u.interior && `int. ${u.interior}`, privada].filter(Boolean).join(', ')
+/** Sin casa registrada, el renglón del PDF sale vacío. */
+export const textoDelDomicilio = (domicilio: string | null): string => domicilio ?? 'sin casa registrada, sale vacío'
