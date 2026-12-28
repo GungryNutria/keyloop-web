@@ -817,8 +817,11 @@ export class ApiFalsa {
   }
 
   /** GET y PATCH /configuracion responden la configuración completa, como keyloop-api. */
+  /** Spec 045: los cuatro datos de la privada que llevan los reglamentos. */
+  reglamentos: Record<string, string | null> = { fraccionamientoNombre: 'Fraccionamiento Demo Norte', casetaResidentes: 'Caseta Norte', casetaVisitas: 'Caseta Sur', asociacionColonos: 'Asociación de Colonos Demo Norte' }
   private configuracion() {
     return {
+      ...this.reglamentos,
       privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', ...this.cobranza, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: this.ticketConfig.textoPublicitario, telefonoEmergencia: this.ticketConfig.telefonoEmergencia,
       categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: this.metodosPago,
       logo: { origen: 'ninguno' }, zonaHoraria: 'America/Monterrey', hoy: this.hoyPrivada, periodoEnCurso: periodoDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo),
@@ -1851,6 +1854,7 @@ export class ApiFalsa {
       if (typeof b.telefonoEmergencia === 'string' && b.telefonoEmergencia !== '' && !/^\d{10}$/.test(b.telefonoEmergencia)) return this.error400(ruta, 'telefonoEmergencia', 'telefonoEmergencia debe tener 10 dígitos')
       for (const k of ['mesesGracia', 'diasAviso', 'diaInicioPeriodo', 'diasParaPagar'] as const) if (k in b) this.cobranza[k] = b[k] as number
       for (const k of Object.keys(this.recordatorios) as (keyof typeof this.recordatorios)[]) if (k in b) Object.assign(this.recordatorios, { [k]: b[k] })
+      for (const k of Object.keys(this.reglamentos)) if (k in b) this.reglamentos[k] = (b[k] as string | null)?.trim() || null
       if ('textoPublicitario' in b) this.ticketConfig.textoPublicitario = (b.textoPublicitario as string) || null
       if ('telefonoEmergencia' in b) this.ticketConfig.telefonoEmergencia = (b.telefonoEmergencia as string) || null
       if (b.modalidadCobro === 'por_tag' || b.modalidadCobro === 'por_unidad') {
