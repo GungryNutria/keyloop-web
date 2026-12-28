@@ -3059,6 +3059,7 @@ export interface components {
             /** @enum {string} */
             autor: "sistema" | "usuario";
             metodo: string;
+            requiereFactura: boolean;
             totalCentavos: number;
             entroCentavos: number;
             privada: {
