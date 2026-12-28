@@ -61,6 +61,10 @@ export const SeVende = ({ children = 'Libre' }: { children?: ReactNode }) => (
   </Box>
 )
 
+/** Junto al botón que se apaga. El porqué, y qué hacer según el rol, lo dice la API junto al número. */
+export const TAG_QUE_NO_SIRVE = 'Ese TAG no se puede usar: mira el aviso junto a su número.'
+export const hayQueNoSirve = (d: Map<string, Disponibilidad | null | undefined>): boolean => [...d.values()].some((x) => x && !x.disponible)
+
 export const REPETIDO = 'Este TAG está repetido en la lista.'
 
 /** Error y ayuda del campo en el alta y en «Agregar TAG». El inventario se vuelve a leer solo, así que manda sobre lo que dijo el último intento. */
