@@ -31,6 +31,8 @@ interface PropsAcciones {
   /** Spec 035: el administrador suspende directo ("Suspender"); los demás lo solicitan. */
   directo: boolean
   pendiente: boolean
+  /** Spec 042: no paga mensualidad; sus TAGs también se reponen, y sale en $0.00. */
+  entrega: boolean
   /** Spec 036: hay algo que cobrarle, así que cualquier rol lo reanuda cobrando; si no, es directo y solo de quien supervisa, salvo con el mes en curso ya pagado. */
   cobrable: boolean
   periodoEnCurso: string
@@ -38,14 +40,14 @@ interface PropsAcciones {
 }
 
 /** Qué ofrece cada ranura (UX-2): la tabla y la tarjeta lo dibujan distinto, pero deciden igual. */
-function ranuras({ t, supervisa, pendiente, cobrable, periodoEnCurso }: PropsAcciones) {
+function ranuras({ t, supervisa, pendiente, cobrable, entrega, periodoEnCurso }: PropsAcciones) {
   const activo = t.estadoAdmin === 'activo'
   const suspendido = !!suspendidoVigente(t.suspendido)
   const segunda = !activo || (t.sinCobro && !suspendido) ? null
     : t.cubiertoPorCasa ? { tipo: 'texto' as const, texto: 'Con la casa' }
     : suspendido ? (supervisa || t.suspendido?.pagadoAlReanudar || (cobrable && !t.sinCobro) ? { tipo: 'reanudar' as const } : { tipo: 'texto' as const, texto: 'Lo reanuda un supervisor' })
     : { tipo: 'solicitar' as const, razon: razonNoSuspende(t, periodoEnCurso, pendiente) }
-  return { reponer: activo && !t.sinCobro && !suspendido, segunda, menu: supervisa && activo }
+  return { reponer: activo && (!t.sinCobro || entrega) && !suspendido, segunda, menu: supervisa && activo }
 }
 
 function MenuDelTag({ t, onCancelar, tarjeta }: { t: TagVista; onCancelar: () => void; tarjeta: boolean }) {

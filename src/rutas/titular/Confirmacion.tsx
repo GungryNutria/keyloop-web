@@ -28,6 +28,11 @@ import { useSesion } from '../../sesion/sesion'
 import { textosDeRegreso, useSolicitudes } from '../solicitudes/datos'
 import { useAtajo } from '../shell/Shell'
 import { AnularTicket } from './AnularTicket'
+import { FacturaDelTicket } from '../facturacion/FacturaDelTicket'
+import { useDocumentos } from '../documentos/datos'
+import type { DesdeElAlta } from '../documentos/Documentos'
+import { FALTA } from '../documentos/piezas'
+import { cuantosFaltan } from '../documentos/textos'
 import { AutorEnLinea, AvisoAnulacionEnLinea } from './CobroEnLinea'
 import { useFicha, useTicket, type TicketCreado } from './datos'
 import { SolicitarAnulacion } from './SolicitarAnulacion'
@@ -42,13 +47,18 @@ export function Confirmacion() {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   const ticket = useTicket(id)
-  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados']; solicitudDescuentoId?: string | null; solicitudDescuentoEstado?: TicketCreado['solicitudDescuentoEstado']; casa?: { estadoNuevo: string; pagadoHastaNuevo: string | null } | null } | null }
+  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados']; solicitudDescuentoId?: string | null; solicitudDescuentoEstado?: TicketCreado['solicitudDescuentoEstado']; casa?: { estadoNuevo: string; pagadoHastaNuevo: string | null } | null; alta?: DesdeElAlta } | null }
   // Con `state` el ticket acaba de cobrarse (imprime solo); sin él es "Ver ticket" desde la ficha.
   const nuevo = state !== null
   // Qué pasó con cada TAG sale de la respuesta del cobro: solo se conoce al llegar de cobrar (REQ-26, REQ-28).
   const creados = state?.tagsCreados ?? []
   // Spec 028: si el TAG nuevo es de un padre con el acceso suspendido lo dice la ficha; el ticket no lo trae.
   const idTitular = (ticket.data?.titular as { id?: string } | undefined)?.id ?? ''
+  // Spec 045: al terminar un alta siguen los documentos, si faltan. Se espera a saberlo: «Siguiente» no debe cambiar bajo el dedo.
+  const deAlta = state?.alta
+  const documentos = useDocumentos(idTitular, '', !!deAlta && idTitular !== '')
+  const faltan = deAlta && documentos.vigente ? cuantosFaltan(documentos.vigente) : 0
+  const esperaDocumentos = !!deAlta && documentos.q.isLoading
   const reactivados = (ticket.data?.tags ?? []).filter((x) => x.reanuda)
   const casaReactivada = ticket.data?.casa?.reanuda ? ticket.data.casa : null
   // Spec 043: a un titular dado de baja no se le cobra de nuevo.
@@ -56,7 +66,8 @@ export function Confirmacion() {
   const destinoDeCarga = (tagId: string) => !ficha.isSuccess || ficha.isFetching ? null
     : ficha.data.tags.find((x) => x.id === tagId)?.accesoPadresSuspendido === true ? ENTRA_AL_REABRIR : 'entra en la siguiente carga'
   // Spec 035: el administrador anula directo (AnularTicket); los demás roles, la solicitud de siempre.
-  const esAdmin = useSesion().data?.usuario.rol === 'administrador'
+  const rol = useSesion().data?.usuario.rol
+  const esAdmin = rol === 'administrador'
   // Tras anular, el foco va al recuadro ANULADO y no a «Volver»/«Siguiente»: un Enter oprimido o repetido lo sacaría del ticket. En un
   // efecto, porque el recuadro aparece al repintar.
   const anulado = useRef<HTMLDivElement>(null)
@@ -110,9 +121,14 @@ export function Confirmacion() {
   const fueraDePlazo = t.plazoAnular?.vencido === true
   const anulable = t.estado === 'vigente' && !porAutorizar && !fueraDePlazo
   const conCambio = t.casa ? creados.filter((c) => c.origen !== 'nuevo') : creados
+  const textoFaltan = `${faltan === 1 ? 'Falta 1 documento' : `Faltan ${faltan} documentos`} de ${titular.nombre ?? 'esta persona'}`
+  const seguir = () => navegar(`/titular/${idTitular}/documentos`, { state: { alta: deAlta } })
   const describe = avisoDescuento ? { 'aria-describedby': 'aviso-descuento' } : {}
   // Spec 020 F2 (frame 10): el ticket lo cobró la pasarela, sin cajero.
   const enLinea = cobradoEnLinea(t)
+  // Spec 042: en $0.00 no hubo método; la API guarda uno de relleno.
+  const sinCobro = !!t.entrega && t.totalCentavos === 0
+  const suTagNuevo = t.entrega ? creados.filter((c) => c.origen === 'nuevo') : []
 
   return (
     <>
@@ -137,7 +153,7 @@ export function Confirmacion() {
                 </Typography>
                 <Typography variant="body2">Motivo: {t.anuladoMotivo}</Typography>
               </Box>
-              <TrasAnular t={t} idTitular={idTitular} deBaja={ficha.data !== undefined && ficha.data.estado !== 'activo'} />
+              <TrasAnular t={t} idTitular={idTitular} deBaja={ficha.data !== undefined && ficha.data.estado !== 'activo'} rol={rol} />
             </Box>
           )}
           {porAutorizar && (
@@ -152,6 +168,7 @@ export function Confirmacion() {
             <Typography variant="cifra" component="h1" sx={{ fontSize: 40 }}>Folio {t.folio}</Typography>
             <Typography variant="body2" color="text.secondary">{formatoFechaHora(t.fecha)}</Typography>
           </Box>
+          {t.entrega && <Typography sx={{ fontWeight: 700 }}>{t.entrega.leyenda}</Typography>}
           {t.sustituyeA && <Typography>Sustituye al <TicketLigado t={t.sustituyeA} /></Typography>}
           {avisoDescuento && (state?.solicitudDescuentoEstado === 'aprobada' ? (
             <Typography id="aviso-descuento" role="status" variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, my: 2 }}>
@@ -180,7 +197,7 @@ export function Confirmacion() {
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
                       {/* Spec 008 (P-7): plástico sin cuota; el TAG nace con el estado de su casa (en Moroso: no entra en la carga). */}
-                      {c.origen === 'nuevo' && state?.casa ? textoDeTagEnConfirmacion(null, state.casa.estadoNuevo, state.casa.pagadoHastaNuevo)
+                      {t.entrega ? 'Entra en la siguiente carga' : c.origen === 'nuevo' && state?.casa ? textoDeTagEnConfirmacion(null, state.casa.estadoNuevo, state.casa.pagadoHastaNuevo)
                         : [hasta, c.origen === 'nuevo' && destinoDeCarga(c.tagId)].filter(Boolean).join(' · ')}
                     </Typography>
                   </Box>,
@@ -208,7 +225,7 @@ export function Confirmacion() {
               <Box key={i} sx={{ mb: 2 }}>
                 {/* El importe nunca se parte (360 px): la descripción es la que pasa a otra línea. */}
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
-                  <span>{textoDeRenglon(r)}</span>
+                  <span>{textoDeRenglon(r, r.tipo === 'nuevo_tag' && suTagNuevo.length === 1 ? suTagNuevo[0]!.numero : undefined)}</span>
                   <span style={{ ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(r.importeCentavos)}</span>
                 </Box>
                 {tag && !sinEfecto && (
@@ -236,13 +253,21 @@ export function Confirmacion() {
               <span style={MONO}>−{formatoMoneda(t.descuentoCentavos)}</span>
             </Box>
           )}
+          {t.ivaCentavos > 0 && (
+            <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2, display: 'grid', gap: 1 }}>
+              {([['Subtotal', t.totalSinIvaCentavos], [`IVA ${t.ivaBp / 100} %`, t.ivaCentavos]] as const).map(([k, v]) => (
+                <Box key={k} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}><span>{k}</span><span style={MONO}>{formatoMoneda(v)}</span></Box>
+              ))}
+            </Box>
+          )}
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
             <Typography>Total</Typography>
             <Typography variant="cifra" component="span">{formatoMoneda(t.totalCentavos)}</Typography>
           </Box>
           <ConSaldo t={t} />
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{cuentaConSaldo(t) ? 'Sin factura' : `${etiquetaDeMetodo(t.metodo)} · sin factura`}</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{sinCobro ? 'Entrega sin cobro' : cuentaConSaldo(t) ? (t.requiereFactura ? 'Con factura' : 'Sin factura') : `${etiquetaDeMetodo(t.metodo)} · ${t.requiereFactura ? 'con' : 'sin'} factura`}</Typography>
           {enLinea && <AutorEnLinea fecha={t.fecha} />}
+          {t.factura && <FacturaDelTicket factura={t.factura} />}
           {/* Spec 008 (frame 18): después del total, cómo quedan los TAGs con la casa. */}
           {t.casa && !sinEfecto && <TagsDeLaCasa reabierto={!nuevo} casa={t.casa} titularId={titular.id} creados={creados.filter((c) => c.origen === 'nuevo')} />}
         </Box>
@@ -257,9 +282,17 @@ export function Confirmacion() {
         {/* Foco inicial en "Siguiente" (FX-8 paso 8, AC-UX-23): Enter y listo. */}
         {!bajoMd && (
           <>
-            <Button variant="contained" autoFocus {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ gap: 2, height: 40 }}>
-              {nuevo ? 'Siguiente' : 'Volver'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
-            </Button>
+            {faltan > 0 ? (
+              <>
+                <Typography sx={{ ...FALTA, textAlign: 'center' }}>{textoFaltan}</Typography>
+                <Button variant="contained" autoFocus {...describe} onClick={seguir} sx={{ gap: 2, minHeight: 44 }}>Seguir con documentos <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+                <Button variant="outlined" onClick={() => navegar('/')} sx={{ minHeight: 44 }}>Terminar después</Button>
+              </>
+            ) : !esperaDocumentos && (
+              <Button variant="contained" autoFocus {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ gap: 2, height: 40 }}>
+                {nuevo ? 'Siguiente' : 'Volver'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
+              </Button>
+            )}
             <Button variant="outlined" onClick={imprimir} sx={{ gap: 2 }}>
               Reimprimir <Tecla>Alt R</Tecla>
             </Button>
@@ -269,7 +302,7 @@ export function Confirmacion() {
         {t.estado === 'vigente' && !porAutorizar && fueraDePlazo && (
           <Box role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, bgcolor: 'background.paper', p: 3 }}>
             <strong>Ya no se puede anular</strong>
-            <Typography>Solo se puede en las 48 horas después del cobro.{t.plazoAnular?.hasta && ` El plazo terminó el ${formatoPlazo(t.plazoAnular.hasta)}.`}</Typography>
+            <Typography>Solo se puede en las 48 horas después {sinCobro ? 'de la entrega' : 'del cobro'}.{t.plazoAnular?.hasta && ` El plazo terminó el ${formatoPlazo(t.plazoAnular.hasta)}.`}</Typography>
           </Box>
         )}
         {esAdmin && anulable && (
@@ -294,7 +327,13 @@ export function Confirmacion() {
       <BarraDeAccion aria-label="Acciones del ticket">
         <Box sx={{ display: 'grid', gap: 2 }}>
           {/* Foco inicial en "Siguiente" (FX-8 paso 8, AC-UX-23). */}
-          <Button variant="contained" autoFocus fullWidth {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ minHeight: 48 }}>{nuevo ? 'Siguiente' : 'Volver'}</Button>
+          {faltan > 0 ? (
+            <>
+              <Typography sx={{ ...FALTA, textAlign: 'center' }}>{textoFaltan}</Typography>
+              <Button variant="contained" autoFocus fullWidth {...describe} onClick={seguir} sx={{ minHeight: 48 }}>Seguir con documentos</Button>
+              <Button variant="outlined" fullWidth onClick={() => navegar('/')} sx={{ minHeight: 44 }}>Terminar después</Button>
+            </>
+          ) : !esperaDocumentos && <Button variant="contained" autoFocus fullWidth {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ minHeight: 48 }}>{nuevo ? 'Siguiente' : 'Volver'}</Button>}
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
             <Button variant="outlined" onClick={imprimir}>Imprimir</Button>
             <Button variant="outlined" onClick={descargarPdf}>Descargar PDF</Button>

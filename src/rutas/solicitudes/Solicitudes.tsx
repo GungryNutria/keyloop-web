@@ -19,6 +19,9 @@ import { mensajeDe } from '../configuracion/datos'
 import type { TicketDetalle } from '../titular/datos'
 import { ErrorDeApi } from '../../api/errores'
 import { avisoDeResolucion, CAMBIO_DEL_SUGERIDO, cuerpoDeAprobar, erroresDeDecision, hayErrores, montosDeDecision, SIN_ERRORES, textoDeAprobar } from '../../lib/suspension'
+import { useBajoSm } from '../../lib/medidas'
+import { useFacturacion } from '../facturacion/datos'
+import { Facturas } from '../facturacion/Facturas'
 import { HistorialDeSolicitudes, MarcaAutomatica } from './HistorialDeSolicitudes'
 import { ReembolsoAprobado } from './ReembolsoAprobado'
 import { AlAprobar, claveDelSugerido, DatosDeSuspension, enfocarErrorDeReembolso, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
@@ -58,20 +61,27 @@ const ESQUEMA: Record<string, string> = { mensual: 'Mensualidad', anual: 'Anuali
 
 const nombreDe = (t?: TicketDetalle) => (t?.titular as { nombre?: string } | undefined)?.nombre
 
-type Vista = 'autorizar' | 'mias' | 'historial'
-const VISTA: Record<Vista, string> = { autorizar: 'Por autorizar', mias: 'Mis solicitudes', historial: 'Historial' }
+type Vista = 'autorizar' | 'mias' | 'facturas' | 'historial'
+const VISTA: Record<Vista, string> = { autorizar: 'Por autorizar', mias: 'Mis solicitudes', facturas: 'Facturas', historial: 'Historial' }
 
 // Captura 11 (T-21) y FX-11: la bandeja del supervisor y del administrador, y "Mis solicitudes" de todos.
 export function Solicitudes({ sesion }: { sesion: SesionVista }) {
   const supervisa = sesion.usuario.rol !== 'cajero'
   // Spec 035 (R6): el Historial va en la URL con sus filtros y su página; es de supervisor y administrador (la API da 403 al cajero).
   const [params, setParams] = useSearchParams()
+  const movil = useBajoSm()
   const [lista, setLista] = useState<'autorizar' | 'mias'>(supervisa ? 'autorizar' : 'mias')
-  const vista: Vista = supervisa && params.get('vista') === 'historial' ? 'historial' : lista
+  // Spec 044: «Facturas» igual; con una API que todavía no factura, no está.
+  const { catalogo, esperando, fallo, reintentar } = useFacturacion(supervisa)
+  const hayFacturas = !!catalogo || !!fallo
+  const enUrl = supervisa ? params.get('vista') : null
+  const esperaFacturas = enUrl === 'facturas' && esperando
+  const vista: Vista = enUrl === 'historial' || (enUrl === 'facturas' && (hayFacturas || esperando)) ? enUrl : lista
   // Entre «Por autorizar» y «Mis solicitudes» la URL no cambia: «Atrás» sale de Solicitudes, como siempre.
   const irA = (v: Vista) => {
-    if (v !== 'historial') setLista(v)
-    if (v === 'historial' || vista === 'historial') setParams(v === 'historial' ? { vista: v } : {})
+    const propia = v === 'historial' || v === 'facturas'
+    if (!propia) setLista(v)
+    if (propia || enUrl) setParams(propia ? { vista: v } : {})
   }
   const privada = sesion.privadaActiva?.nombre ?? ''
   return (
@@ -80,13 +90,14 @@ export function Solicitudes({ sesion }: { sesion: SesionVista }) {
       <Typography variant="h1" component="h1">Solicitudes</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{VISTA[vista]} · {privada}</Typography>
       {supervisa && (
-        <Tabs value={vista} onChange={(_, v: Vista) => irA(v)} aria-label="Solicitudes" sx={{ mb: 3, minHeight: 36, '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, px: { xs: 2, sm: 4 }, textTransform: 'none', fontSize: 15 } }}>
+        <Tabs value={vista} variant={movil ? 'scrollable' : 'standard'} scrollButtons={false} onChange={(_, v: Vista) => irA(v)} aria-label="Solicitudes" sx={{ mb: 3, minHeight: 36, '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, px: { xs: 2, sm: 4 }, textTransform: 'none', fontSize: 15 } }}>
           <Tab value="autorizar" label={VISTA.autorizar} />
           <Tab value="mias" label={VISTA.mias} />
+          {(hayFacturas || esperaFacturas) && <Tab value="facturas" label={VISTA.facturas} />}
           <Tab value="historial" label={VISTA.historial} />
         </Tabs>
       )}
-      {vista === 'historial' ? <HistorialDeSolicitudes /> : vista === 'autorizar' ? <Bandeja sesion={sesion} /> : <Mias sesion={sesion} />}
+      {vista === 'historial' ? <HistorialDeSolicitudes /> : vista === 'facturas' ? (catalogo ? <Facturas catalogo={catalogo} /> : fallo ? <ErrorConReintento error={fallo} onReintentar={() => void reintentar()} /> : <Cargando />) : vista === 'autorizar' ? <Bandeja sesion={sesion} /> : <Mias sesion={sesion} />}
     </>
   )
 }
@@ -111,7 +122,7 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   // La lista toma el foco solo al abrir: una solicitud que llega después no se lo quita a nadie.
   const cargada = lista.data !== undefined
   useEffect(() => { if (cargada) caja.current?.focus() }, [cargada])
-  const esMismoImpulso = useCambioSinElegir({ id: cargada ? actual?.id ?? '' : null, version: claveDelSugerido(actual?.suspension?.sugerido), elegida, destino: bandeja, lista: caja })
+  const esMismoImpulso = useCambioSinElegir({ id: cargada ? actual?.id ?? '' : null, version: claveDelSugerido(actual?.suspension?.sugerido), completa: !actual?.ticketId || !!tickets.get(actual.ticketId)?.data, elegida, destino: bandeja, lista: caja })
 
   // La API dice si este usuario la puede autorizar (AC-UX-37): ni lo que pidió ni lo que cobró.
   const noAutoriza = (s: Solicitud) => !s.autorizable
@@ -137,7 +148,7 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
               // Un Enter oprimido o repetido (también el que abrió esta pantalla) no aprueba.
               if (!e.repeat && !esMismoImpulso(e.timeStamp, true)) document.getElementById('aprobar-solicitud')?.click()
             }
-            else if ((e.key === 'r' || e.key === 'R') && actual && !noAutoriza(actual)) { e.preventDefault(); document.getElementById('rechazo-motivo')?.focus() }
+            else if ((e.key === 'r' || e.key === 'R') && actual && !noAutoriza(actual)) { e.preventDefault(); document.getElementById('rechazar-solicitud')?.click() }
           }}
           sx={{ outline: 'none', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}
         >
@@ -227,6 +238,8 @@ function Detalle({ s, ticket, fallaTicket, onReleerTicket, ajena, esMismoImpulso
   const clientes = useQueryClient()
   const avisar = useAviso()
   const [motivo, setMotivo] = useState('')
+  // El motivo se abre al pedirlo; con otra solicitud empieza cerrado (`key` en la bandeja).
+  const [rechazando, setRechazando] = useState(false)
   // Spec 019 (UX-6) y T-0 019: la decisión del reembolso en dos partes; aprobar la manda SIEMPRE (las dos en 0 = sin reembolso).
   const sugerido = s.suspension?.sugerido
   const [decision, setDecision] = useDecisionReembolso(sugerido)
@@ -343,7 +356,7 @@ function Detalle({ s, ticket, fallaTicket, onReleerTicket, ajena, esMismoImpulso
       )}
       {s.tipo === 'anulacion' && ticket && (
         <Box sx={{ borderTop: 1, borderColor: 'hairline', mt: 2, pt: 2, display: 'grid', gap: 2 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}><span>Cobrado {enQue(ticket.metodo)}</span><span style={MONO}>{formatoMoneda(ticket.totalCentavos)}</span></Box>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}><span>{ticket.totalCentavos > 0 ? `Cobrado ${enQue(ticket.metodo)}` : 'Entrega sin cobro'}</span><span style={MONO}>{formatoMoneda(ticket.totalCentavos)}</span></Box>
           {!ajena ? devolucion.campos : s.devolucionPedida && <Typography>Pide {textoDePedida(s.devolucionPedida)}.</Typography>}
         </Box>
       )}
@@ -363,10 +376,15 @@ function Detalle({ s, ticket, fallaTicket, onReleerTicket, ajena, esMismoImpulso
             {s.tipo === 'activacion_reposicion'
               ? <Typography>Se resuelve desde la ficha del TAG (Activar)</Typography>
               : <Button id="aprobar-solicitud" variant="contained" disabled={ocupado || faltaTicket} onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault() }} onClick={(e) => alAprobar(e.timeStamp)} sx={{ gap: 2 }}>{textoAprobar} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>}
-            <Button variant="outlined" color="error" disabled={ocupado} onClick={() => document.getElementById('rechazo-motivo')?.focus()} sx={{ gap: 2 }}>Rechazar <Tecla>R</Tecla></Button>
+            <Button id="rechazar-solicitud" variant="outlined" color="error" aria-expanded={rechazando} disabled={ocupado} onClick={() => { setRechazando(true); document.getElementById('rechazo-motivo')?.focus() }} sx={{ gap: 2 }}>Rechazar <Tecla>R</Tecla></Button>
           </Box>
-          <Campo etiqueta="Rechazar siempre pide motivo" id="rechazo-motivo" multiline minRows={2} placeholder="Por qué se rechaza" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-          <Button variant="outlined" disabled={!motivo.trim() || ocupado} onClick={(e) => { if (!esMismoImpulso(e.timeStamp) && candado.tomar()) rechazar.mutate() }} sx={{ mt: 2 }}>Confirmar rechazo</Button>
+          {rechazando && <>
+            <Campo etiqueta="Rechazar siempre pide motivo" id="rechazo-motivo" autoFocus multiline minRows={2} placeholder="Por qué se rechaza" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+            <Box sx={{ display: 'flex', gap: 2, mt: 2 }}>
+              <Button variant="outlined" disabled={!motivo.trim() || ocupado} onClick={(e) => { if (!esMismoImpulso(e.timeStamp) && candado.tomar()) rechazar.mutate() }}>Confirmar rechazo</Button>
+              <Button variant="text" disabled={ocupado} onClick={() => { setMotivo(''); setRechazando(false); document.getElementById('rechazar-solicitud')?.focus() }}>Cancelar</Button>
+            </Box>
+          </>}
         </>
       )}
       {error && <Typography role="alert" color="error" sx={{ mt: 2 }}>{error}</Typography>}

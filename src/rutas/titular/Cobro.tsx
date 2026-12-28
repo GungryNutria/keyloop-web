@@ -43,12 +43,17 @@ import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type TagConVehiculo } from '../alta/datos'
 import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
-import { useDuenosDeTags, useFicha, useTicket, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
+import { CLAVE_DISPONIBILIDAD, numerosDelEnvio, SeVende, TAG_QUE_NO_SIRVE, useDisponibilidad } from './disponibilidad'
+import { useFicha, useTicket, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
 import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type DescuentoAplicado, type TagElegible } from './descuento'
+import { conDatosFiscales, estanCompletos, llevaFactura, useFacturacion, type CatalogoFiscal } from '../facturacion/datos'
+import { FacturaDelCobro } from '../facturacion/FacturaDelCobro'
+import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { DialogoDescuento } from './DialogoDescuento'
 import { NotaReanudar } from './NotaReanudar'
 import { AvisoPorAutorizar, porAutorizar, type PorAutorizar } from './AnulacionPorAutorizar'
-import { puntoDePartida, textoDePortaTags, textoSinRearmar } from './cobrarDeNuevo'
+import { cobraComo, type TipoTitular } from './cambioDeTipo'
+import { filaDeFicha, puntoDePartida, textoDePortaTags, textoSinRearmar } from './cobrarDeNuevo'
 import { AvisoDeSustituir, ComoSeDevuelve, CuentaDelSaldo, SePuedeUsar, type Sustitucion } from './Sustituir'
 import { periodoDe, SelectorMeses, TOPE_MESES } from './SelectorMeses'
 import { CantidadPortaTag } from './CantidadPortaTag'
@@ -62,6 +67,7 @@ const AYUDA_NUMERO = 'Escribe el número del TAG nuevo para confirmar'
 const FALTA_METODO = 'Falta elegir el método de pago.'
 const AYUDA_METODO = 'Elige el método de pago para confirmar'
 const AYUDA_DEVOLVER = 'Elige cómo se devuelve para confirmar'
+const REGISTRAR = 'Registrar entrega'
 const METODO: Record<MetodoPago, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' }
 
 export interface Fila {
@@ -148,13 +154,13 @@ const esDudoso = (e: ErrorDeApi | null) => e !== null && (e.estado === 0 || e.es
 const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se hizo, se abre ese mismo y no se cobra dos veces.'
 
 // Talón del cobro (DESIGN.md): banda con guilloché solo en pantalla, renglones por TAG y el total como la cifra más grande.
-function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar, compacto, numeroNuevoTag, numerosReposicion, ayudaNumero, efectos, puedeIntentar, descuento, sinTotal, enCasa, vacio, onActualizar, actualizando, cuenta, folioAnulado, ayuda, decir }: {
+function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar, compacto, numerosNuevos, numerosReposicion, ayudaNumero, efectos, puedeIntentar, descuento, sinTotal, enCasa, vacio, onActualizar, actualizando, cuenta, folioAnulado, ayuda, decir, registrar, conFactura, idAyuda }: {
   vista: VistaPrevia | undefined; cargando: boolean; error: string | null; metodo: MetodoPago | null; onConfirmar: () => void
   confirmando: boolean; onCancelar: () => void; errorConfirmar: ErrorDeApi | null
-  /** Número del TAG nuevo que se cobra (el alta), cuando el renglón no lo trae. */
-  numeroNuevoTag?: string
+  /** Los números de los TAGs nuevos de un renglón, que no los trae. */
+  numerosNuevos: (r: VistaPrevia['renglones'][number]) => string
   /** Falta el número del TAG nuevo de una reposición: no hay total todavía. */
-  ayudaNumero?: boolean
+  ayudaNumero?: string | null
   /** Números de los TAGs que se reponen, en el orden de los renglones de reposición. */
   numerosReposicion?: string[]
   /** Lo que pasará con cada TAG que se repone, dicho antes de confirmar (FX-5 paso 2). */
@@ -180,6 +186,12 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
   /** Qué falta elegir para confirmar; `null` si nada. */
   ayuda: string | null
   decir: (e: ErrorDeApi) => string
+  /** Spec 042: una entrega en $0.00 no se cobra, se registra. */
+  registrar: boolean
+  /** Spec 044: «con factura» o «sin factura»; vacío mientras no se elige. */
+  conFactura: string
+  /** Lo que describe a Confirmar mientras está apagado. */
+  idAyuda: string
 }) {
   const total = sinTotal ? undefined : vista?.totalCentavos
   let reposicion = 0
@@ -193,7 +205,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
           <Box key={i} sx={{ mb: 2 }}>
             {/* El importe nunca se parte (360 px): la descripción es la que pasa a otra línea, como en la Confirmación. */}
             <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
-              <span>{r.tipo === 'cuota_unidad' ? textoDeCuotas(r) : textoDeRenglon(r, r.tipo === 'nuevo_tag' ? numeroNuevoTag : r.tipo === 'reposicion' ? numerosReposicion?.[reposicion++] : undefined)}</span>
+              <span>{r.tipo === 'cuota_unidad' ? textoDeCuotas(r) : textoDeRenglon(r, r.tipo === 'nuevo_tag' ? numerosNuevos(r) : r.tipo === 'reposicion' ? numerosReposicion?.[reposicion++] : undefined)}</span>
               <span style={{ ...MONO, whiteSpace: 'nowrap' }}>{formatoMoneda(r.importeCentavos)}</span>
             </Box>
             {r.tipo === 'cuota_unidad' && vista.casa && (() => {
@@ -224,7 +236,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
         {vista && !sinTotal && (vista.ajusteCentavos > 0 || vista.ivaCentavos > 0) && (
           <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, mt: 2 }}>
             {vista.ajusteCentavos > 0 && <Linea k="Ajuste" v={formatoMoneda(vista.ajusteCentavos)} />}
-            {vista.ivaCentavos > 0 && <Linea k="Subtotal sin IVA" v={formatoMoneda(vista.totalSinIvaCentavos)} />}
+            {vista.ivaCentavos > 0 && <Linea k="Subtotal" v={formatoMoneda(vista.totalSinIvaCentavos)} />}
             {vista.ivaCentavos > 0 && <Linea k={`IVA ${vista.ivaBp / 100} %`} v={formatoMoneda(vista.ivaCentavos)} />}
           </Box>
         )}
@@ -235,9 +247,9 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
             {alFinal(total, cuenta).cifra}
           </Typography>
         </Box>
-        {ayudaNumero && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{AYUDA_NUMERO}</Typography>}
-        {ayuda ? !compacto && <Typography variant="body2" sx={{ mt: 1, mb: 3, fontWeight: 600 }}>{ayuda}</Typography>
-          : <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 3 }}>{metodo && `${METODO[metodo] ?? metodo} · sin factura`}</Typography>}
+        {ayudaNumero && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{ayudaNumero}</Typography>}
+        {ayuda ? !compacto && <Typography id="cobro-ayuda" variant="body2" sx={{ mt: 1, mb: 3, fontWeight: 600 }}>{ayuda}</Typography>
+          : <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 3 }}>{metodo && `${METODO[metodo] ?? metodo}${conFactura}`}</Typography>}
         {errorConfirmar && !compacto && (
           <Box sx={{ border: 1, borderColor: 'error.main', borderRadius: 1.5, p: 3, mb: 3 }}>
             <Box role="alert">
@@ -251,8 +263,8 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
         )}
         {!compacto && (
           <>
-            <Button variant="contained" fullWidth aria-describedby={ayuda ? 'metodo-falta' : undefined} disabled={!!ayuda || (!vista && !puedeIntentar) || cargando || confirmando || !!error || !!onActualizar} onClick={onConfirmar} sx={{ gap: 2, height: 40 }}>
-              {confirmando ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : esDudoso(errorConfirmar) ? 'Reintentar' : cuenta?.porDevolver ? `Confirmar y devolver ${formatoMoneda(cuenta.porDevolver)}` : 'Confirmar'}
+            <Button variant="contained" fullWidth aria-describedby={ayuda ? idAyuda : undefined} disabled={!!ayuda || (!vista && !puedeIntentar) || cargando || confirmando || !!error || !!onActualizar} onClick={onConfirmar} sx={{ gap: 2, height: 40 }}>
+              {confirmando ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : esDudoso(errorConfirmar) ? 'Reintentar' : cuenta?.porDevolver ? `Confirmar y devolver ${formatoMoneda(cuenta.porDevolver)}` : registrar ? REGISTRAR : 'Confirmar'}
               <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
             </Button>
             <Button variant="text" fullWidth onClick={onCancelar} sx={{ mt: 1, gap: 2 }}>
@@ -335,6 +347,14 @@ interface EntradaCobro {
   /** Spec 043: el ticket anulado al que sustituye este cobro, y las reposiciones que ya vienen puestas. */
   sustitucion?: Sustitucion
   reponiendoInicial?: Record<string, string>
+  /** Spec 042: no paga mensualidad. Sus TAGs salen en $0.00 y cobrarlos es opcional; no hay meses, descuento ni ajuste. */
+  entrega?: boolean
+  /** Lo que ya viene marcado para cobrarse: la clave de un TAG nuevo, o `repone-` y el id del que se repone. */
+  cobradosInicial?: Record<string, boolean>
+  /** Spec 044: a este titular se le puede facturar; nulo si no, o si la API todavía no factura. */
+  catalogo?: CatalogoFiscal | null
+  /** No se pudo saber si hay facturación: se dice, y se puede cobrar sin factura o volver a preguntar. */
+  onSaberFacturacion?: (() => Promise<boolean>) | null
   /** Spec 036: vuelve a leer la ficha, la configuración y la propuesta después de un aviso de que cambiaron. */
   onActualizar?: (e: ErrorDeApi) => void
   actualizando?: boolean
@@ -347,6 +367,8 @@ interface Envio { borrador: Borrador; total: number; clave: string }
 /** El primer mes por cobrar ya no es el que se ve: otra caja lo cobró, o se anuló un ticket y quedó un hueco. */
 const NO_COINCIDE = new Set(['MES_YA_PAGADO', 'MESES_CAMBIARON', 'ESQUEMA_INVALIDO'])
 const yaNoCoincide = (e: unknown): e is ErrorDeApi => e instanceof ErrorDeApi && NO_COINCIDE.has(e.error.codigo)
+/** Un TAG de este ticket no se puede entregar; `detalles.numero` dice cuál. */
+const esDeSusTags = (e: unknown): e is ErrorDeApi => e instanceof ErrorDeApi && (e.error.codigo === 'TAG_DUPLICADO' || e.error.codigo === 'TAG_NO_DISPONIBLE')
 /** Spec 036: con algo por reactivar, lo que cambió no se relee solo: se avisa y la cajera pulsa «Actualizar el cobro» (15 y 16). */
 const pideActualizar = (e: unknown): e is ErrorDeApi => e instanceof ErrorDeApi && (e.error.codigo === 'YA_REANUDADO' || NO_COINCIDE.has(e.error.codigo))
 /** Dependen de lo que se mandó: al cambiar los meses o el descuento dejan de ser ciertos. */
@@ -360,7 +382,7 @@ const OTRA_CAJA = 'Otra caja ya cobró esos meses. Revisa lo que queda por cobra
 const CAMBIO_DE_CASA = new Set(['MODALIDAD_CAMBIO', 'TAG_CUBIERTO_POR_CASA', 'CUOTA_CASA_NO_APLICA'])
 const MARCO ={ display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', bgcolor: 'action.hover' } as const
 
-function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, vigencia, porReleer, onPagadoCambio, avisado, onDuda, candado, dudoso, onDudoso, casa, motivoReanudar, sinAcceso, onActualizar, actualizando = false, pendientes = [], casaPendiente = false, sustitucion, reponiendoInicial }: EntradaCobro) {
+function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, vigencia, porReleer, onPagadoCambio, avisado, onDuda, candado, dudoso, onDudoso, casa, motivoReanudar, sinAcceso, onActualizar, actualizando = false, pendientes = [], casaPendiente = false, sustitucion, reponiendoInicial, entrega = false, cobradosInicial, catalogo = null, onSaberFacturacion = null }: EntradaCobro) {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   // Spec 036: por debajo de 1280 px, el TAG que se reactiva lleva el vehículo y «Suspendido › Al corriente» (sin el mes) bajo el número.
@@ -373,6 +395,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // TAGs nuevos son tarjetas (`fila.nuevo`) y esta casilla no existe.
   const [nuevoTag, setNuevoTag] = useState(!!alta)
   const nuevos = filas.filter((f) => f.nuevo)
+  const [cobrados, setCobrados] = useState<Record<string, boolean>>(cobradosInicial ?? {})
+  // Los TAGs nuevos de una entrega, por su clave: los del alta no tienen fila.
+  const porEntregar = useMemo(() => (!entrega ? [] : alta ? alta.tags.map((t, i) => ({ clave: `alta-${i}`, numero: t.numero })) : filas.filter((f) => f.nuevo).map((f) => ({ clave: f.clave, numero: f.numero }))), [entrega, alta, filas])
   const deben = filas.filter((f) => f.tagId && DEBEN.includes(f.estadoActual) && !f.reanuda).length
   const contadorNuevos = useRef(0)
   // La casilla del alta solo decide si se cobra el cargo: dice qué cobra (los números se capturaron en el alta).
@@ -405,7 +430,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Título y ruta salen de lo que lleva el ticket, no de cómo se llegó (REQ-23).
   const llevaReposicion = Object.keys(reponiendo).length > 0
   const llevaNuevo = alta ? nuevoTag : nuevos.length > 0
-  const operacion = llevaReposicion ? (llevaNuevo ? 'Reposición y TAG nuevo' : 'Reposición de TAG') : llevaNuevo ? 'Venta de TAG nuevo' : 'Cobro'
+  const deTag = entrega && (llevaNuevo || llevaReposicion)
+  const operacion = entrega ? (deTag ? 'Entrega' : 'Cobro') : llevaReposicion ? (llevaNuevo ? 'Reposición y TAG nuevo' : 'Reposición de TAG') : llevaNuevo ? 'Venta de TAG nuevo' : 'Cobro'
   const [ajuste, setAjuste] = useState<number | null>(null)
   const [motivo, setMotivo] = useState('')
   const [metodoElegido, setMetodoElegido] = useState<MetodoPago | null>(null)
@@ -414,7 +440,20 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const grupoDevolucion = useRef<HTMLDivElement>(null)
   const reusable = (n: string) => !!sustitucion?.numeros.includes(n)
   const contenedor = useRef<HTMLDivElement>(null)
+  // Spec 044: `null` = sin contestar. Con datos guardados hay que elegir; sin ellos abre en No, para no sumar un clic a cada cobro.
+  const [respuesta, setRespuesta] = useState<boolean | null>(null)
+  const [fiscalesDelAlta, setFiscalesDelAlta] = useState(alta?.titular?.datosFiscales ?? null)
+  const fiscales = alta?.titular ? fiscalesDelAlta : ficha?.datosFiscales?.[0] ?? null
+  // Sin saber si hay facturación vale igual: con datos guardados no se cobra sin factura hasta que alguien lo decida.
+  const quiereFactura = catalogo || onSaberFacturacion ? respuesta ?? (estanCompletos(fiscales) ? null : false) : false
+  // Sin los datos la API no calcula con factura: hasta tenerlos se sigue viendo el total sin IVA, y no se confirma.
+  const conFactura = quiereFactura === true && estanCompletos(fiscales)
+  const ayudaFactura = quiereFactura === null ? (catalogo ? 'Elige si requiere factura para confirmar' : 'Reintenta o elige cobrar sin factura para confirmar') : quiereFactura && !conFactura ? 'Agrega los datos de facturación para confirmar' : null
+  const grupoFactura = useRef<HTMLDivElement>(null)
+  const sinSaberFactura = useRef<HTMLDivElement>(null)
   const rol = useSesion().data?.usuario.rol
+  // Un cajero no entrega sin cobro a un personal especial (403 de la API): su TAG nuevo no lo vende, y la reposición la cobra.
+  const soloCobrando = entrega && tipo === 'personal_especial' && rol === 'cajero'
   const casaSuspendida = !reanudaCasa && ficha?.casa?.suspendido?.vigente ? ficha.casa.suspendido : null
 
   const metodos = config.data?.metodosPago.activos ?? []
@@ -433,16 +472,19 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     ...nuevos.map((f) => ({ id: f.clave, numero: f.numero })),
     ...Object.entries(reponiendo).map(([id, numero]) => ({ id: `repone-${id}`, numero })),
   ]
-  // Los que canceló la anulación siguen siendo del titular y aquí sí se pueden usar: no se busca su dueño.
-  const duenos = useDuenosDeTags(entradas.map((e) => e.numero).filter((n) => !reusable(n)))
-  type EstadoDeNumero = 'vacio' | 'parcial' | 'repetido' | 'buscando' | 'ocupado' | 'ok'
+  // Spec 041: manda el inventario. En el cobro que sustituye a un anulado, la API deja usar los TAGs que esa anulación canceló.
+  // Los de un envío en camino, o del que no se supo, no se revisan (`numerosDelEnvio`).
+  const [enCamino, setEnCamino] = useState<Envio | null>(null)
+  const enviados = new Set([...numerosDelEnvio(enCamino?.borrador), ...numerosDelEnvio(dudoso?.borrador)])
+  const disponibilidad = useDisponibilidad(entradas.map((e) => e.numero).filter((n) => !enviados.has(n)), sustitucion?.ticketId)
+  type EstadoDeNumero = 'vacio' | 'parcial' | 'repetido' | 'buscando' | 'noDisponible' | 'ok'
   const estadoDe = (e: { id: string; numero: string }): EstadoDeNumero => {
     if (e.numero === '') return 'vacio'
     if (!NUMERO_DE_TAG.test(e.numero)) return 'parcial'
     if (entradas.some((o) => o.id !== e.id && o.numero === e.numero)) return 'repetido'
-    if (reusable(e.numero)) return 'ok'
-    const d = duenos.get(e.numero)
-    return d === undefined ? 'buscando' : d ? 'ocupado' : 'ok'
+    if (enviados.has(e.numero)) return 'ok'
+    const d = disponibilidad.get(e.numero)
+    return d === undefined ? 'buscando' : d && !d.disponible ? 'noDisponible' : 'ok'
   }
   // Los mensajes de vacío y parcial esperan a que se intente confirmar (si salieran al salir del campo, moverían los botones bajo el cursor);
   // los demás salen al completar los 8 dígitos.
@@ -451,18 +493,22 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       case 'vacio': return intento ? 'Escriba el número del TAG nuevo: 8 dígitos.' : null
       case 'parcial': return intento ? 'Faltan dígitos: un TAG tiene 8.' : null
       case 'repetido': return 'Este número ya está en este ticket.'
-      case 'ocupado': return `Este TAG ya es de ${duenos.get(e.numero)!.nombre}.`
+      case 'noDisponible': return disponibilidad.get(e.numero)!.mensaje
       default: return null
     }
   }
   const incompleto = entradas.some((e) => estadoDe(e) !== 'ok')
+  // Ya está escrito, pero ese no se vende.
+  const ayudaNumero = !incompleto ? null : entradas.some((e) => ['noDisponible', 'repetido'].includes(estadoDe(e))) ? TAG_QUE_NO_SIRVE : AYUDA_NUMERO
   // El número de un TAG que se repone: de su tarjeta o, en una casa, de la lista de TAGs cubiertos.
   const numeroDeTag = (id: string) => filas.find((f) => f.tagId === id)?.numero ?? casa?.tagsCubiertos.find((t) => t.tagId === id)?.numero ?? ''
   const campoDeNumero = (entrada: { id: string; numero: string }, etiqueta: string, onNumero: (n: string) => void) => {
     const errorNumero = textoDeNumero(entrada)
+    // Si no se pudo revisar no se dice que esté libre.
+    const seVende = estadoDe(entrada) === 'ok' && !enviados.has(entrada.numero) && (reusable(entrada.numero) ? <SePuedeUsar folio={sustitucion!.folio} /> : disponibilidad.get(entrada.numero) && <SeVende />)
     return (
       <Campo etiqueta={etiqueta} id={`numero-${entrada.id}`} autoFocus={!reusable(entrada.numero)}
-        value={entrada.numero} slotProps={{ htmlInput: { inputMode: 'numeric' } }} error={!!errorNumero} helperText={errorNumero ?? (reusable(entrada.numero) ? <SePuedeUsar folio={sustitucion!.folio} /> : undefined)}
+        value={entrada.numero} slotProps={{ htmlInput: { inputMode: 'numeric' } }} error={!!errorNumero} helperText={errorNumero ?? (seVende || undefined)}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) intentarConfirmar() } }}
         onChange={(e) => onNumero(e.target.value.replace(/\D/g, '').slice(0, 8))} />
     )
@@ -473,6 +519,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Vacío o a medias, la vista previa calcula igual y marca el renglón "sin número"; con 8 dígitos el servidor valida dueño y repetido,
   // así que hasta que se sepa que están libres no se pregunta.
   const sinCalculo = entradas.some((e) => { const st = estadoDe(e); return st !== 'ok' && st !== 'vacio' && st !== 'parcial' })
+
+  // Confirmar encendido sin total solo lleva al campo que falta. Con un número que no se puede usar no avanza, así que se apaga.
+  const puedeIntentar = !sinCalculo && (incompleto || faltaVehiculo)
 
   // TAGs que pueden llevar descuento libre: los que pagan mensualidad, anualidad o ciclo en este ticket (spec 006, R-3).
   const elegibles = useMemo<TagElegible[]>(() => {
@@ -493,15 +542,16 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     // Spec 033 (D-1): el porta TAG de cada TAG nuevo va aparte del suelto; con la promo solo el primero sale en $0.
     const portasNuevos = alta ? portasAlta : nv.filter((f) => f.nuevo!.porta ?? portaGratis).length
     const alAlta = alta
-      ? { ...(alta.titular ? { titular: alta.titular } : {}), ...(alta.vehiculos?.length ? { vehiculos: alta.vehiculos } : {}), tags: alta.tags }
+      ? { ...(alta.titular ? { titular: conDatosFiscales(alta.titular, fiscalesDelAlta) } : {}), ...(alta.vehiculos?.length ? { vehiculos: alta.vehiculos } : {}), tags: alta.tags }
       : nv.length ? (() => { const a = tagsConVehiculos(nv.map(conVehiculo)); return { ...(a.vehiculos.length ? { vehiculos: a.vehiculos } : {}), tags: a.tags } })() : null
-    const cantidadNuevos = alta ? (nuevoTag ? alta.tags.length : 0) : nv.length
+    const cantidadNuevos = entrega ? porEntregar.filter((t) => cobrados[t.clave]).length : alta ? (nuevoTag ? alta.tags.length : 0) : nv.length
     return {
       ...(titularId ? { titularId } : {}),
       // La API usa `devolucionMetodo` solo si sobra saldo.
       ...(sustitucion ? { sustituyeTicketId: sustitucion.ticketId, ...(formaDevolucion ? { devolucionMetodo: formaDevolucion } : {}) } : {}),
       ...(alAlta ? { alta: alAlta } : {}),
       metodo: metodoDeCalculo,
+      ...(conFactura ? { requiereFactura: true } : {}),
       renglones: filas.filter((f) => f.esquema !== 'mensual' || f.meses > 0).flatMap((f) => {
         const tag = f.tagId ? { tagId: f.tagId } : { tagIndiceAlta: f.nuevo ? nv.indexOf(f) : f.altaIndice! }
         // La anualidad lleva primero los meses vencidos como mensualidades (REQ-59).
@@ -525,7 +575,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
               ...(portasNuevos ? { portaTagNuevo: portasNuevos } : {}),
               ...(portaTag ? { portaTag } : {}),
               ...(Object.keys(reponiendo).length > 0
-                ? { reposicion: Object.entries(reponiendo).map(([tagAnteriorId, numeroNuevo]) => ({ tagAnteriorId, numeroNuevo })) }
+                ? { reposicion: Object.entries(reponiendo).map(([tagAnteriorId, numeroNuevo]) => ({ tagAnteriorId, numeroNuevo, ...(entrega && (soloCobrando || cobrados[`repone-${tagAnteriorId}`]) ? { cobrar: true } : {}) })) }
                 : {}),
             },
           }
@@ -533,7 +583,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       ...(ajuste ? { ajuste: { montoCentavos: ajuste, ...(motivo.trim() ? { motivo: motivo.trim() } : {}) } } : {}),
       ...(mesesCuota > 0 ? { cuotaCasa: { ...(casa ? { desde: casa.desdeMes } : {}), meses: mesesCuota, ...(casa?.reanuda && motivoReanudar ? { reanudar: { motivo: motivoReanudar } } : {}) } } : {}),
     }
-  }, [titularId, alta, metodoDeCalculo, filas, nuevoTag, portaTag, portaGratis, portasAlta, reponiendo, ajuste, motivo, mesesCuota, casa, motivoReanudar, sustitucion, formaDevolucion])
+  }, [titularId, alta, metodoDeCalculo, filas, nuevoTag, portaTag, portaGratis, portasAlta, reponiendo, ajuste, motivo, mesesCuota, casa, motivoReanudar, sustitucion, formaDevolucion, entrega, porEntregar, cobrados, soloCobrando, conFactura, fiscalesDelAlta])
   const borrador = useMemo<Borrador>(() => (cuerpoDescuento ? { ...sinDescuento, descuento: cuerpoDescuento } : sinDescuento), [sinDescuento, cuerpoDescuento])
 
   // La cuenta la hace siempre el servidor; se pide 150 ms después del último cambio.
@@ -563,13 +613,16 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       // Spec 008 (P-7): un ticket que solo vende plástico no trae `casa`; la Confirmación necesita cómo queda la casa para decir si el TAG entra en la carga.
       // Si se quitó la casa que se iba a reanudar, el plástico nace suspendido con ella: tampoco entra (como en Moroso).
       const quedaLaCasa = vista?.casa ? { estadoNuevo: casaQuitada ? 'SUSPENDER' : vista.casa.estadoNuevo, pagadoHastaNuevo: vista.casa.pagadoHastaNuevo } : null
-      navegar(`/ticket/${t.id}`, { replace: true, state: { tagsCreados: t.tagsCreados, solicitudDescuentoId: t.solicitudDescuentoId, solicitudDescuentoEstado: t.solicitudDescuentoEstado, casa: quedaLaCasa } })
+      navegar(`/ticket/${t.id}`, { replace: true, state: { tagsCreados: t.tagsCreados, solicitudDescuentoId: t.solicitudDescuentoId, solicitudDescuentoEstado: t.solicitudDescuentoEstado, casa: quedaLaCasa, ...(alta?.titular ? { alta: entrega ? 'Entrega' : 'Cobro' } : {}) } })
     },
     // Si salió bien no se suelta: la pantalla ya va al ticket y otro clic no debe mandar nada.
     onSettled: (_, e) => { if (e) candado.soltar() },
     onError: (e, envio) => {
+      setEnCamino(null)
       onDudoso(envio, e instanceof ErrorDeApi && esDudoso(e))
       if (yaNoCoincide(e) && !aReanudar) onPagadoCambio(e)
+      // Otra caja se llevó el número, o lo bloquearon: el campo lo dice.
+      if (esDeSusTags(e)) void clientes.invalidateQueries({ queryKey: [CLAVE_DISPONIBILIDAD] })
       // El total cambió mientras se armaba (precio nuevo): se vuelve a calcular y el cajero lo ve antes de confirmar.
       if (e instanceof ErrorDeApi && e.error.codigo === 'TOTAL_CAMBIO') void clientes.invalidateQueries({ queryKey: ['vista-previa', JSON.stringify(pedido)] })
       // Spec 008: la modalidad o la cobertura de la casa cambió desde que se armó el ticket; se vuelven a leer la configuración y la
@@ -584,7 +637,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const enviado = confirmar.variables && JSON.stringify(confirmar.variables.borrador) === actual ? confirmar.variables : null
   // Sin respuesta no se sabe si el ticket se guardó: reintentar manda el mismo cuerpo con la misma llave, y la API devuelve el que ya hizo.
   const reintento = esDudoso(errorConfirmar) ? enviado : null
-  const mandar = (envio: Envio) => { if (candado.tomar()) confirmar.mutate(envio) }
+  const mandar = (envio: Envio) => {
+    if (!candado.tomar()) return
+    setEnCamino(envio)
+    confirmar.mutate(envio)
+  }
   // Mientras tanto no se recalcula ni se rearma: el propio ticket habría cambiado lo que debe el titular.
   const enDuda = confirmar.isPending || reintento !== null
   useEffect(() => { onDuda(enDuda) }, [enDuda, onDuda])
@@ -607,7 +664,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   useEffect(() => { if (yaNoCoincide(errorDeVista) && !seReanuda) onPagadoCambio(errorDeVista) }, [errorDeVista, onPagadoCambio, seReanuda])
   // Con un envío del que no se supo, «ya se había reactivado» o los meses que cambiaron pueden ser por este mismo cobro: no se culpa a nadie
   // ni se pide actualizar. Queda el aviso de Reintentar, que lo aclara.
-  const pudoSerEste = (e: unknown) => dudoso !== null && seReanuda && pideActualizar(e)
+  // Lo mismo con «ese TAG ya es de María»: pudo comprarlo en ese ticket.
+  const pudoSerEste = (e: unknown) => dudoso !== null && ((seReanuda && pideActualizar(e)) || (esDeSusTags(e) && enviados.has(String((e.error.detalles ?? {}).numero))))
   const porActualizar = seReanuda && !dudoso ? [errorConfirmar, errorDeVista].find(pideActualizar) ?? null : null
   const hayQueActualizar = porActualizar !== null
   useEffect(() => { if (hayQueActualizar) document.getElementById(ID_ACTUALIZAR)?.focus() }, [hayQueActualizar])
@@ -626,12 +684,16 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const total = vista?.totalCentavos
   // Spec 043: contra el saldo del anulado se cobra la diferencia, nada, o se devuelve lo que sobra. Las tres cifras son de la API.
   const cuenta = sustitucion ? cuentaConSaldo(vista) : null
-  const pideMetodo = !cuenta || cuenta.porCobrar > 0
+  // Spec 042: en $0.00 no se elige método; la API no lo usa.
+  const pideMetodo = cuenta ? cuenta.porCobrar > 0 : !entrega || (total ?? 0) > 0
+  const registrar = deTag && !cuenta && !pideMetodo
   const pideForma = !!cuenta && cuenta.porDevolver > 0
-  const ayudaMetodo = pideMetodo ? (metodo ? null : AYUDA_METODO) : pideForma && !formaDevolucion ? AYUDA_DEVOLVER : null
+  // Reintentar manda lo mismo que antes: no depende de lo que falte elegir ahora.
+  const ayudaMetodo = reintento ? null : ayudaFactura ? ayudaFactura : pideMetodo ? (metodo ? null : AYUDA_METODO) : pideForma && !formaDevolucion ? AYUDA_DEVOLVER : null
   const alSustituir = (e: Error) => errorDeSustituir(e, sustitucion?.folio ?? null, sustitucion?.saldo ?? 0, sustitucion?.venceEn ?? null)
   // Al confirmar manda el mensaje de la API, que dice qué hacer («Recarga la página para cobrar»), y no el detalle del campo.
-  const decir = (e: Error) => alSustituir(e) ?? e.message
+  // En VALIDACION es al revés: su mensaje es general.
+  const decir = (e: Error) => alSustituir(e) ?? (e instanceof ErrorDeApi && e.error.codigo === 'VALIDACION' ? mensajeDe(e) : null) ?? e.message
   // El Enter que abrió este cobro no lo confirma: puede venir sin nada que elegir.
   const vistaDesde = useRef(Infinity)
   const hayVista = vista !== undefined
@@ -666,6 +728,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       return
     }
     // El foco va al grupo y no a un botón: un segundo Enter no debe elegir un método sin querer.
+    if (ayudaFactura) { (grupoFactura.current ?? sinSaberFactura.current)?.focus(); return }
     if (pideMetodo && !metodo) { grupoMetodo.current?.focus(); return }
     if (pideForma && !formaDevolucion) { grupoDevolucion.current?.focus(); return }
     if (vista && !calculando && !vistaPrevia.isError && !confirmar.isPending) {
@@ -678,7 +741,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
 
   // Enter confirma y Esc cancela, salvo que el foco esté en un campo o un botón que ya hace lo suyo.
   // Un Enter que se deja oprimido no cuenta: tras un 409 confirmaría el total nuevo sin que se lea.
-  const recienAbierto = (en: number) => !!sustitucion && en - vistaDesde.current < MISMO_IMPULSO_MS
+  const recienAbierto = (en: number) => (!!sustitucion || entrega) && en - vistaDesde.current < MISMO_IMPULSO_MS
   const teclas = useRef({ intentarConfirmar, cancelar, recienAbierto })
   useEffect(() => { teclas.current = { intentarConfirmar, cancelar, recienAbierto } })
   useEffect(() => {
@@ -718,7 +781,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     setPortaTag(n)
     setAnuncio(`Porta tag suelto: ${n}${tarifa.data ? `, ${formatoMoneda(n * tarifa.data.portaTag)}` : ''}`)
   }
-  useAtajo('cobro-anualidad', () => setFilas((fs) => fs.map((f) => (soloPlastico(f) ? f : { ...f, esquema: todasAnuales || !f.anualidad ? f.original : 'anual' }))))
+  useAtajo('cobro-anualidad', () => !entrega && setFilas((fs) => fs.map((f) => (soloPlastico(f) ? f : { ...f, esquema: todasAnuales || !f.anualidad ? f.original : 'anual' }))))
   // Alt M sin método elige el primero; después pasa al siguiente. Si el foco estaba en un botón del método pasa al grupo: ahí, Enter
   // regresaría al método de ese botón en lugar de confirmar el que se ve elegido.
   useAtajo('cobro-metodo', () => {
@@ -730,7 +793,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Spec 006: Alt S abre "Agregar descuento" (o "Editar descuento" si ya hay uno).
   const [dialogoDescuento, setDialogoDescuento] = useState(false)
   const botonDescuento = useRef<HTMLButtonElement>(null)
-  useAtajo('cobro-descuento', () => setDialogoDescuento(true))
+  useAtajo('cobro-descuento', () => { if (!entrega) setDialogoDescuento(true) })
   const tagsDescontados = descuento && cuerpoDescuento ? tagsVigentes(descuento, elegibles) : []
   const resumenDescuento = !descuento || !cuerpoDescuento ? null
     : descuento.alcance === 'total' ? { etiqueta: 'Descuento del total', texto: 'del total' }
@@ -763,12 +826,14 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     // En una casa el TAG nuevo es solo el plástico (sin meses propios); si la casa no tiene pagos, el ticket lleva 1 mes de cuota (P-6).
     if (casa && casa.pagadoHasta === null && mesesCuota === 0) cambiarCuota(1)
     setFilas((fs) => [...fs, {
-      ...filaNueva({ clave, altaIndice: null, numero: '' }, tipo, hoy, vigencia), ...(casa ? { meses: 0 } : {}), nuevo: { vehiculo: '', marcaModelo: '', placas: '', porta: null },
+      ...filaNueva({ clave, altaIndice: null, numero: '' }, tipo, hoy, vigencia), ...(casa || entrega ? { meses: 0 } : {}), nuevo: { vehiculo: '', marcaModelo: '', placas: '', porta: null },
     }])
   }
   const cambiarNuevo = (i: number, cambio: Partial<NonNullable<Fila['nuevo']>>) => setFilas((fs) => fs.map((f, k) => (k === i ? { ...f, nuevo: { ...f.nuevo!, ...cambio } } : f)))
 
-  const sinFactura = pideMetodo && metodo && `${METODO[metodo] ?? metodo} · sin factura`
+  const idAyuda = ayudaFactura ? 'cobro-ayuda' : 'metodo-falta'
+  const textoFactura = quiereFactura === null || ayudaFactura ? '' : conFactura ? ' · con factura' : ' · sin factura'
+  const metodoYFactura = pideMetodo && metodo && `${METODO[metodo] ?? metodo}${textoFactura}`
   // Arriba ya salen los meses que cambiaron (`onPagadoCambio`) y, si la cajera cambió algo, el envío del que no se supo.
   const arriba = !!errorConfirmar && (NO_COINCIDE.has(errorConfirmar.error.codigo) || (esDudoso(errorConfirmar) && !reintento) || pudoSerEste(errorConfirmar))
   const deLoEnviado = !!errorConfirmar && DE_LO_ENVIADO.has(errorConfirmar.error.codigo)
@@ -779,6 +844,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const actualizar = porActualizar && onActualizar ? () => onActualizar(porActualizar) : null
   const quitar = (f: Fila, i: number) => {
     setFilas((fs) => fs.filter((_, k) => k !== i))
+    // Sin su tarjeta, la reposición se quedaba en el ticket sin verse.
+    setReponiendo((r) => Object.fromEntries(Object.entries(r).filter(([id]) => id !== f.tagId)))
     if (!f.reanuda) return
     setQuitado({ fila: f, lugar: i })
     enfocarId('volver-a-agregar')
@@ -790,6 +857,17 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     setQuitado(null)
     enfocarId(idTarjeta(quitado.fila.clave))
   }
+  // Spec 042: cobrar lo que se entrega es opcional. Con una sola pieza no hace falta decir cuál.
+  const precioPlastico = tarifa.data ? ` ${formatoMoneda(tarifa.data.nuevoTag)}` : ''
+  const precioReposicion = tarifa.data ? ` ${formatoMoneda(tarifa.data.reposicion)}` : ''
+  const repuestos = Object.keys(reponiendo)
+  const opcionesDeCobro = !entrega ? [] : [
+    ...porEntregar.map((t, i) => ({ clave: t.clave, fija: false, texto: `Cobrar el TAG${porEntregar.length > 1 ? ` ${t.numero || `nuevo ${i + 1}`}` : ''}${precioPlastico}` })),
+    ...repuestos.map((id) => ({ clave: `repone-${id}`, fija: soloCobrando, texto: `Cobrar la reposición${repuestos.length > 1 ? ` del ${numeroDeTag(id)}` : ''}${precioReposicion}` })),
+  ]
+  /** Lo que cuesta un TAG nuevo de la entrega, según la API. */
+  const importeDeEntrega = (clave: string) => (!vistaRenglones ? null : cobrados[clave] ? vistaRenglones.renglones.find((r) => r.tipo === 'nuevo_tag' && r.precioUnitarioCentavos > 0)?.precioUnitarioCentavos ?? null : 0)
+  const leyenda = vistaRenglones?.entrega && <Typography sx={{ mt: 2, fontWeight: 700 }}>{vistaRenglones.entrega.leyenda}</Typography>
   const botonVolver = <Button id="volver-a-agregar" variant="outlined" onClick={volverAAgregar} sx={{ mt: 2, minHeight: { xs: 44, md: 36 }, ...FOCO_MOVIDO }}>Volver a agregar</Button>
   return (
     <>
@@ -809,14 +887,14 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         </Box>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
           <Box>
-            <Ruta tramos={alta?.titular ? [{ etiqueta: 'Caja', a: '/' }, { etiqueta: 'Alta de titular', a: '/alta', estado: { restaurar: alta.borrador } }, { etiqueta: 'Cobro' }] : [{ etiqueta: 'Caja', a: '/' }, { etiqueta: nombre, a: `/titular/${titularId}` }, { etiqueta: operacion }]} />
-            <Typography variant="h1" component="h1">{alta?.titular ? `Alta y cobro de ${nombre}` : operacion}</Typography>
+            <Ruta tramos={alta?.titular ? [{ etiqueta: 'Caja', a: '/' }, { etiqueta: 'Alta de titular', a: '/alta', estado: { restaurar: alta.borrador && { ...alta.borrador, fiscales: fiscalesDelAlta } } }, { etiqueta: deTag ? 'Entrega' : 'Cobro' }] : [{ etiqueta: 'Caja', a: '/' }, { etiqueta: nombre, a: `/titular/${titularId}` }, { etiqueta: operacion }]} />
+            <Typography variant="h1" component="h1">{deTag ? `Entrega de TAG a ${nombre}` : entrega ? `Cobro a ${nombre}` : alta?.titular ? `Alta y cobro de ${nombre}` : operacion}</Typography>
           </Box>
           {bajoMd && <Button variant="text" onClick={cancelar} sx={{ whiteSpace: 'nowrap', flexShrink: 0, alignSelf: 'flex-start' }}>Cancelar</Button>}
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-          Un ticket es de un solo titular.
-          {sustitucion ? '' : enElTicket && aReanudar ? (aReanudar.tipo === 'casa' ? ' Trae la cuota de la casa que se va a reanudar.'
+          {deTag ? 'El ticket deja el registro de quién recibió el TAG.' : entrega ? 'No paga mensualidad. Agrega lo que se le vende o entrega.' : 'Un ticket es de un solo titular.'}
+          {sustitucion || entrega ? '' : enElTicket && aReanudar ? (aReanudar.tipo === 'casa' ? ' Trae la cuota de la casa que se va a reanudar.'
             : ` Trae el TAG que se va a reanudar${deben > 0 ? ` y ${deben === 1 ? 'su TAG que debe' : `sus ${deben} TAGs que deben`}, con los meses propuestos` : ''}.`)
             : casaQuitada ? ''
             : casa && mesesCuota > 0 ? ' Ya trae la cuota de su casa con los meses propuestos.'
@@ -848,10 +926,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
           )
         })}
         {/* Los TAGs cubiertos por la casa se listan en su tarjeta, no como aviso. */}
-        {avisos.filter((a) => a.motivo !== 'CUBIERTO_POR_CASA' && a.motivo !== 'SUSPENDIDO' && a.motivo !== 'ANULACION_PENDIENTE').map((a) => (
+        {avisos.filter((a) => a.motivo !== 'CUBIERTO_POR_CASA' && a.motivo !== 'SUSPENDIDO' && a.motivo !== 'ANULACION_PENDIENTE' && !(entrega && a.motivo === 'SIN_COBRO')).map((a) => (
           <Typography key={a.tagId} role="note" variant="body2" color="text.secondary">
             {/* Spec 017 (D-8, N4): un cancelado (también un sacado migrado) no se cobra ni se repone hasta que se reactiva. */}
-            El TAG {a.numero} no se cobra: {{ SIN_COBRO: 'es sin cobro', CANCELADO: 'está cancelado. Para cobrarlo o reponerlo, primero un supervisor lo reactiva en la ficha', PENDIENTE_ACTIVAR: 'está sin activar', CUBIERTO_POR_CASA: 'lo cubre su casa', SUSPENDIDO: 'está suspendido', ANULACION_PENDIENTE: '' }[a.motivo]}.
+            El TAG {a.numero} no se cobra: {{ SIN_COBRO: 'es sin cobro', CANCELADO: `está cancelado. Para cobrarlo o reponerlo, primero ${rol === 'cajero' ? 'un supervisor lo reactiva' : 'reactívalo'} en la ficha`, PENDIENTE_ACTIVAR: 'está sin activar', CUBIERTO_POR_CASA: 'lo cubre su casa', SUSPENDIDO: 'está suspendido', ANULACION_PENDIENTE: '' }[a.motivo]}.
           </Typography>
         ))}
 
@@ -871,12 +949,30 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
               onReponer={(tagId) => setReponiendo((r) => (tagId in r ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== tagId)) : { ...r, [tagId]: '' }))}
             />
           )}
-          {filas.length === 0 && !casa && pendientes.length === 0 && <Typography color="text.secondary">No hay TAGs por cobrar en este ticket.</Typography>}
+          {/* Los TAGs del alta no tienen fila: en una entrega se ve cada uno, con lo que cuesta. */}
+          {entrega && alta?.tags.map((t, i) => {
+            const importe = importeDeEntrega(`alta-${i}`)
+            const v = t.vehiculoIndice !== undefined ? alta.vehiculos?.[t.vehiculoIndice] : ficha?.vehiculos.find((x) => x.id === t.vehiculoId)
+            const vehiculo = vehiculoDeTag(v && { descripcion: v.marcaModelo ?? null, placas: v.placas ?? null })
+            return (
+              <Box key={t.numero} role="group" aria-label={`TAG ${t.numero}`} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3 }}>
+                <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+                  <span style={MONO}>{t.numero}</span>
+                  <Box component="span" sx={MARCO}>Nuevo</Box>
+                  <Typography variant="body2" noWrap title={vehiculo} sx={{ minWidth: 0, flex: 1 }}>{vehiculo}</Typography>
+                  <span style={{ ...MONO, whiteSpace: 'nowrap' }}>{importe === null ? '—' : formatoMoneda(importe)}</span>
+                </Box>
+                {leyenda}
+              </Box>
+            )
+          })}
+          {filas.length === 0 && !casa && !entrega && pendientes.length === 0 && <Typography color="text.secondary">No hay TAGs por cobrar en este ticket.</Typography>}
           {filas.map((f, i) => {
             const { importe: importeTag, tag } = porTag(f)
             // Spec 008: el TAG nuevo de una casa cobra solo el plástico; no lleva meses propios.
             const plastico = !!casa && !!f.nuevo
-            const importe = plastico ? vistaRenglones?.renglones.find((r) => r.tipo === 'nuevo_tag')?.precioUnitarioCentavos ?? null : importeTag
+            const sinMeses = plastico || entrega
+            const importe = entrega && f.nuevo ? importeDeEntrega(f.clave) : plastico ? vistaRenglones?.renglones.find((r) => r.tipo === 'nuevo_tag')?.precioUnitarioCentavos ?? null : importeTag
             const repone = !!f.tagId && f.tagId in reponiendo
             const entrada = f.nuevo ? { id: f.clave, numero: f.numero } : repone ? { id: `repone-${f.tagId}`, numero: reponiendo[f.tagId!]! } : null
             const posicionNuevo = f.nuevo ? nuevos.indexOf(f) + 1 : 0
@@ -906,7 +1002,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                 tabIndex={0}
                 onKeyDown={(e) => {
                   // El TAG de solo plástico no lleva meses: los paga la casa.
-                  if (plastico || f.esquema === 'ciclo' || (e.target as HTMLElement).closest('input, textarea, select, [role=combobox]')) return
+                  if (sinMeses || f.esquema === 'ciclo' || (e.target as HTMLElement).closest('input, textarea, select, [role=combobox]')) return
                   if (f.esquema === 'anual') {
                     if (e.key === 'ArrowDown' && doceEsAnual(f, tipo)) { e.preventDefault(); cambiarMeses(i, TOPE_MESES - 1) }
                   } else if (e.key === 'ArrowUp' && f.meses < TOPE_MESES) { e.preventDefault(); cambiarMeses(i, f.meses + 1) }
@@ -921,7 +1017,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', minWidth: 0, ...(reanuda ? { '& .MuiChip-root': { flexShrink: 0 }, ...(enDosRenglones ? { flexWrap: 'wrap', rowGap: 1 } : {}) } : {}), gridRow: { xs: 2, md: enDosRenglones ? 2 : 1 }, gridColumn: { xs: '1 / -1', md: enDosRenglones ? '1 / -1' : 2 } }}>
                     {f.nuevo && <Box component="span" sx={MARCO}>Nuevo</Box>}
                     {vehiculo && <Typography variant="body2" noWrap title={vehiculo} sx={{ minWidth: 0, flex: enDosRenglones ? '1 0 100%' : '0 1 auto' }}>{vehiculo}</Typography>}
-                    {!f.nuevo && (repone
+                    {!f.nuevo && !entrega && (repone
                       ? <Typography variant="body2" color="text.secondary" noWrap sx={{ flex: '0 0 auto' }}>{tag?.pagadoHastaAnterior ? `Pagado hasta ${formatoMes(tag.pagadoHastaAnterior)}` : 'Sin pago'}</Typography>
                       : <>
                           <EstadoCobranza estado={f.estadoActual} suspension={f.suspensionActual} suspendido={reanuda && { desde: suspendidoCorto ? null : reanuda.desde }} />
@@ -949,7 +1045,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                   <FormControlLabel sx={{ mt: 1, display: 'flex' }} label={portaGratis ? 'Porta tag gratis (promo)' : `Porta tag ${tarifa.data ? formatoMoneda(tarifa.data.portaTag) : ''}`}
                     control={<Checkbox checked={f.nuevo.porta ?? portaGratis} onChange={(e) => cambiarNuevo(i, { porta: e.target.checked })} />} />
                 )}
-                {plastico ? (
+                {entrega ? leyenda : plastico ? (
                   <Box sx={{ mt: 1 }}>
                     <CubiertoPorCasa />
                     <Typography variant="body2" sx={{ mt: 1 }}>
@@ -979,11 +1075,12 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
                     onAnualidad={() => cambiar(i, f.esquema === 'anual' ? { esquema: f.original } : { esquema: 'anual' })}
                   />
                 )}
-                {bajoMd && !plastico && importe != null && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{f.esquema === 'anual' ? 'Anualidad' : f.esquema === 'ciclo' ? 'Ciclo escolar' : 'Mensualidad'} {formatoMoneda(importe)}</Typography>}
+                {bajoMd && !sinMeses && importe != null && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{f.esquema === 'anual' ? 'Anualidad' : f.esquema === 'ciclo' ? 'Ciclo escolar' : 'Mensualidad'} {formatoMoneda(importe)}</Typography>}
                 {reanuda && <NotaReanudar id={idNota} nota={notaDelCobro({ tipo: 'tag', numero: f.numero }, reanuda.adeudoPrevio, hoy, f.esquema === 'ciclo')} />}
                 {!f.nuevo && (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 1, flexWrap: 'wrap' }}>
-                    {f.tagId && !reanuda && (
+                    {/* En una entrega, la tarjeta es la reposición: se quita, no se deja de reponer. */}
+                    {f.tagId && !reanuda && !entrega && (
                       <Button variant="text" size="small" aria-pressed={repone}
                         onClick={() => setReponiendo((r) => (f.tagId! in r ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== f.tagId)) : { ...r, [f.tagId!]: '' }))}>
                         {repone ? 'No reponer' : 'Reponer'}
@@ -1001,18 +1098,22 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
           <Box sx={{ display: 'flex', gap: { xs: 0, md: 4 }, alignItems: { xs: 'flex-start', md: 'center' }, flexDirection: { xs: 'column', md: 'row' }, flexWrap: 'wrap' }} role="group" aria-label="Extras">
             <Typography variant="body2" color="text.secondary" sx={{ mb: { xs: 1, md: 0 } }}>Extras</Typography>
             {/* Alta de un titular nuevo: el TAG del alta se cobra por omisión y se puede quitar. Con un titular existente, cada TAG nuevo es una tarjeta. */}
-            {alta?.titular && <FormControlLabel label={textoCargoAlta} control={<Checkbox checked={nuevoTag} onChange={(e) => setNuevoTag(e.target.checked)} />} />}
+            {opcionesDeCobro.map((o) => (
+              <FormControlLabel key={o.clave} label={o.texto} control={<Checkbox checked={o.fija || !!cobrados[o.clave]} disabled={o.fija} slotProps={o.fija ? { input: { 'aria-describedby': 'solo-cobrando' } } : undefined} onChange={(e) => setCobrados((c) => ({ ...c, [o.clave]: e.target.checked }))} />} />
+            ))}
+            {soloCobrando && <Typography id="solo-cobrando" variant="body2" color="text.secondary" sx={{ flexBasis: { md: '100%' } }}>{llevaReposicion ? 'Sin cobro solo la hace un supervisor o un administrador.' : 'Un TAG nuevo lo entrega un supervisor o un administrador.'}</Typography>}
+            {alta?.titular && !entrega && <FormControlLabel label={textoCargoAlta} control={<Checkbox checked={nuevoTag} onChange={(e) => setNuevoTag(e.target.checked)} />} />}
             {/* Spec 033: en el alta no hay tarjeta por TAG; con la promo, una casilla para todos los TAGs del alta. */}
             {alta && portaGratis && (
               <FormControlLabel label={`Porta tag ${alta.tags.length === 1 ? 'del TAG nuevo' : `de los ${alta.tags.length} TAGs nuevos`}: gratis (promo)`}
                 control={<Checkbox checked={portaAlta ?? true} onChange={(e) => setPortaAlta(e.target.checked)} />} />
             )}
-            {!alta && !casaPendiente && <Button ref={botonAgregar} variant="outlined" onClick={agregarNuevo} sx={{ minHeight: { xs: 44, md: 36 } }}>Agregar TAG nuevo</Button>}
+            {!alta && !casaPendiente && !soloCobrando && <Button ref={botonAgregar} variant="outlined" onClick={agregarNuevo} sx={{ minHeight: { xs: 44, md: 36 } }}>Agregar TAG nuevo</Button>}
             {casa && !alta && tarifa.data && <Typography variant="body2" color="text.secondary">Solo el plástico: {formatoMoneda(tarifa.data.nuevoTag)}</Typography>}
             <CantidadPortaTag cantidad={portaTag} precioCentavos={tarifa.data?.portaTag} onCambio={cambiarPortaTag} />
           </Box>
           {/* Spec 006 (mockups 01, 05 y 07): el descuento libre se arma en un diálogo; aquí queda su resumen. */}
-          <Box role="group" aria-label="Descuento" sx={{ display: 'flex', gap: 2, alignItems: { xs: 'stretch', md: 'center' }, flexDirection: { xs: 'column', md: 'row' }, flexWrap: 'wrap' }}>
+          {!entrega && <Box role="group" aria-label="Descuento" sx={{ display: 'flex', gap: 2, alignItems: { xs: 'stretch', md: 'center' }, flexDirection: { xs: 'column', md: 'row' }, flexWrap: 'wrap' }}>
             <Typography variant="body2" color="text.secondary" sx={{ width: { md: 72 } }}>Descuento</Typography>
             {resumenDescuento && (
               <Box sx={{ display: 'flex', gap: 2, alignItems: 'baseline', flexWrap: 'wrap', minWidth: 0 }}>
@@ -1025,13 +1126,23 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
               {!bajoMd && <Tecla>Alt S</Tecla>}
             </Button>
             {casa && <Typography variant="body2" color="text.secondary" sx={{ flexBasis: { md: '100%' }, ml: { md: 11 }, mt: { md: -1 } }}>A la cuota de la casa solo se le aplica descuento del total.</Typography>}
-          </Box>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '180px minmax(0, 1fr)' }, gap: 3 }}>
+          </Box>}
+          {!entrega && <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '180px minmax(0, 1fr)' }, gap: 3 }}>
             <CampoMonto etiqueta="Ajuste (solo positivo)" valor={ajuste} onCambio={setAjuste} />
             <Box><Campo etiqueta="Motivo del ajuste" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Obligatorio si hay ajuste" error={!!ajuste && !motivo.trim()} helperText={ajuste && !motivo.trim() ? 'Escribe el motivo del ajuste.' : undefined} /></Box>
-          </Box>
+          </Box>}
+          {onSaberFacturacion && (
+            <SinSaberFacturacion ref={sinSaberFactura} nombre="Factura" titulo="No se pudo preguntar por la factura" texto={estanCompletos(fiscales) ? 'Reintenta, o cobra sin factura.' : 'Puedes cobrar sin factura, o reintentar.'}
+              // Si ahora sí se puede preguntar, se pregunta, aunque ya hubiera elegido cobrar sin factura.
+              onReintentar={() => onSaberFacturacion().then((si) => { if (si) setRespuesta(null) })}>
+              {estanCompletos(fiscales) && <Button variant={respuesta === false ? 'contained' : 'outlined'} aria-pressed={respuesta === false} onClick={() => setRespuesta(false)} sx={{ minHeight: { xs: 44, md: 36 } }}>Cobrar sin factura</Button>}
+            </SinSaberFacturacion>
+          )}
+          {catalogo && (
+            <FacturaDelCobro ref={grupoFactura} valor={quiereFactura} onElegir={setRespuesta} datos={fiscales} catalogo={catalogo} titularId={titularId} onDatosDelAlta={alta?.titular ? setFiscalesDelAlta : null} supervisa={rol === 'supervisor' || rol === 'administrador'} />
+          )}
           {!pideMetodo && (pideForma ? <ComoSeDevuelve ref={grupoDevolucion} valor={formaDevolucion} onCambio={setFormaDevolucion} />
-            : <Typography color="text.secondary">No se cobra nada: lo cubre el saldo.</Typography>)}
+            : cuenta && <Typography color="text.secondary">No se cobra nada: lo cubre el saldo.</Typography>)}
           {pideMetodo && <Box sx={{ display: 'flex', gap: 3, alignItems: { xs: 'stretch', md: 'center' }, flexDirection: { xs: 'column', md: 'row' } }}>
             <Typography variant="body2" color="text.secondary" id="metodo-etiqueta">{bajoMd ? 'Método' : 'Método (Alt M)'}</Typography>
             <ToggleButtonGroup ref={grupoMetodo} tabIndex={-1} exclusive size="small" color="primary" fullWidth={bajoMd} value={metodo} aria-labelledby="metodo-etiqueta" aria-describedby={metodo ? undefined : 'metodo-falta'}
@@ -1052,7 +1163,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             {!metodo && <Typography variant="body2" id="metodo-falta" sx={{ fontWeight: 600 }}>{FALTA_METODO}</Typography>}
           </Box>}
         </Box>
-        {!bajoMd && (
+        {!bajoMd && !entrega && (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
             {casa && filas.every((f) => f.nuevo)
               ? '↑ ↓ cambian los meses de la cuota cuando la tarjeta tiene el foco.'
@@ -1064,7 +1175,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       <Talon
         vista={vistaRenglones}
         sinTotal={!vista}
-        ayudaNumero={incompleto}
+        ayudaNumero={ayudaNumero}
         cargando={calculando && !reintento}
         error={textoDeVista}
         metodo={pideMetodo ? metodo : null}
@@ -1077,10 +1188,14 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         onCancelar={cancelar}
         errorConfirmar={errorVisible}
         compacto={bajoMd}
-        numeroNuevoTag={alta ? alta.tags.map((t) => t.numero).join(', ') : nuevos.map((f) => f.numero).join(', ')}
+        // Con unos cobrados y otros no, la API manda dos renglones: cada uno dice los suyos.
+        numerosNuevos={(r) => (entrega && porEntregar.some((t) => cobrados[t.clave]) ? porEntregar.filter((t) => !!cobrados[t.clave] === r.precioUnitarioCentavos > 0) : alta ? alta.tags : nuevos).map((t) => t.numero).join(', ')}
+        registrar={registrar}
+        conFactura={textoFactura}
+        idAyuda={idAyuda}
         numerosReposicion={Object.keys(reponiendo).map(numeroDeTag)}
         efectos={[...(enElTicket && aReanudar ? [efectoDeReanudar(aReanudar, sinAcceso)] : []), ...Object.entries(reponiendo).filter(([, n]) => NUMERO_DE_TAG.test(n)).map(([id, n]) => `Al confirmar: ${n} queda activo y ${numeroDeTag(id)} se cancela (sale en la siguiente carga; sácalo a mano de los paneles si no se espera a la carga).`)]}
-        puedeIntentar={incompleto || faltaVehiculo}
+        puedeIntentar={puedeIntentar}
         enCasa={!!casa}
         vacio={!hayQueCobrar}
         onActualizar={actualizar}
@@ -1109,18 +1224,18 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
           </Typography>
         )}
         {actualizar && <Box sx={{ mb: 2, mt: -2 }}><BotonActualizar onActualizar={actualizar} actualizando={actualizando} /></Box>}
-        {incompleto && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{AYUDA_NUMERO}</Typography>}
-        {ayudaMetodo && <Typography variant="body2" sx={{ mb: 1, fontWeight: 600 }}>{ayudaMetodo}</Typography>}
+        {ayudaNumero && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{ayudaNumero}</Typography>}
+        {ayudaMetodo && <Typography id="cobro-ayuda" variant="body2" sx={{ mb: 1, fontWeight: 600 }}>{ayudaMetodo}</Typography>}
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="subtitle2" component="span" sx={{ display: 'block' }}>{alFinal(total, cuenta).etiqueta}</Typography>
             <Typography variant="cifra" component="span" role="status" aria-live="polite" aria-label={etiquetaDelTotal(total, !hayQueCobrar, cuenta)} sx={{ fontSize: 24, display: 'block' }}>
               {alFinal(total, cuenta).cifra}
             </Typography>
-            {sinFactura && <Typography variant="body2" color="text.secondary" sx={{ '@media (max-height: 359.95px)': { display: 'none' } }}>{sinFactura}</Typography>}
+            {metodoYFactura && <Typography variant="body2" color="text.secondary" sx={{ '@media (max-height: 359.95px)': { display: 'none' } }}>{metodoYFactura}</Typography>}
           </Box>
-          <Button variant="contained" aria-describedby={ayudaMetodo ? 'metodo-falta' : undefined} disabled={!!ayudaMetodo || (!vista && !incompleto && !faltaVehiculo) || (calculando && !reintento) || confirmar.isPending || !!errorDeVista || !!actualizar} onClick={intentarConfirmar} sx={{ minHeight: 48, minWidth: 140, flexShrink: 0 }}>
-            {confirmar.isPending ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : esDudoso(errorVisible) ? 'Reintentar' : pideForma ? 'Confirmar y devolver' : 'Confirmar'}
+          <Button variant="contained" aria-describedby={ayudaMetodo ? idAyuda : undefined} disabled={!!ayudaMetodo || (!vista && !puedeIntentar) || (calculando && !reintento) || confirmar.isPending || !!errorDeVista || !!actualizar} onClick={intentarConfirmar} sx={{ minHeight: 48, minWidth: 140, flexShrink: 0 }}>
+            {confirmar.isPending ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : esDudoso(errorVisible) ? 'Reintentar' : pideForma ? 'Confirmar y devolver' : registrar ? REGISTRAR : 'Confirmar'}
           </Button>
         </Box>
       </BarraDeAccion>
@@ -1229,7 +1344,22 @@ export function Cobro() {
     </>
   )
 
+  // Se espera a saber si hay facturación: la pregunta no puede aparecer a medio cobro.
+  const factura = !!tipo && llevaFactura(tipo)
+  const facturacion = useFacturacion(factura)
+  const [catalogoAlAbrir, setCatalogoAlAbrir] = useState<CatalogoFiscal | null | 'sin saber'>()
   if (esSinTarifa(tarifa.error)) return <SinPrecios />
+  // Spec 042: si paga mensualidad lo dice su tipo y, en un personal especial, la tarifa. Sin saberlo no se arma nada: serían dos tickets distintos.
+  const cobraMeses = tipo ? cobraComo(tipo as TipoTitular, tarifa.data?.mensualPersonalEspecial ?? null) : true
+  if (cobraMeses === null) return tarifa.isError ? <ErrorConReintento error={tarifa.error} onReintentar={() => void tarifa.refetch()} /> : <Cargando />
+  const entrega = !cobraMeses
+  if (facturacion.esperando) return <Cargando />
+  // Se decide al abrir: si la API empieza a facturar a medio cobro, la pregunta sale en el siguiente.
+  if (factura && catalogoAlAbrir === undefined) setCatalogoAlAbrir(facturacion.fallo ? 'sin saber' : facturacion.catalogo)
+  const sinSaberFacturacion = factura && catalogoAlAbrir === 'sin saber'
+  const catalogo = factura && catalogoAlAbrir !== 'sin saber' ? catalogoAlAbrir ?? null : null
+  // Lo pide la cajera, así que aquí la pregunta sí puede aparecer.
+  const onSaberFacturacion = sinSaberFacturacion ? () => facturacion.reintentar().then((c) => { if (c) setCatalogoAlAbrir(c); return c !== null }) : null
   if (alta) {
     const conPropuesta = !!alta.titularId
     if (config.isPending || (idFicha && ficha.isPending) || (conPropuesta && propuesta.isPending) || esperaCiclo || esperaConfig || (unidadAlta && (unidad.isPending || tarifa.isPending))) return <Cargando />
@@ -1241,14 +1371,14 @@ export function Cobro() {
     const casa = propuesto?.cuotaCasa ? casaDePropuesta(propuesto.cuotaCasa, true)
       : unidadAlta && deLaUnidad ? casaDeUnidad(deLaUnidad, hoy, tarifa.data?.mensualUnidad ?? 0) : undefined
     // En una casa los TAGs del alta son solo el plástico: no llevan mensualidad propia (422 TAG_CUBIERTO_POR_CASA).
-    const nuevas: Fila[] = casa ? [] : alta.tags.map((t, i) => filaNueva({ clave: `alta-${i}`, altaIndice: i, numero: t.numero }, tipo, hoy, vigencia))
-    const vencidas = conPropuesta && propuesto ? renglonesVencidos(propuesto.renglones, ficha.data?.tags ?? [], hoy).map(filaDe) : []
+    const nuevas: Fila[] = casa || entrega ? [] : alta.tags.map((t, i) => filaNueva({ clave: `alta-${i}`, altaIndice: i, numero: t.numero }, tipo, hoy, vigencia))
+    const vencidas = conPropuesta && propuesto && !entrega ? renglonesVencidos(propuesto.renglones, ficha.data?.tags ?? [], hoy).map(filaDe) : []
     // Si al releer cambia lo que debe (o la privada pasó a cobrar por casa), el ticket se rearma; si no, conserva lo capturado.
-    const trae = [casa?.clave, casa?.desdeMes, casa?.meses, ...vencidas.map((f) => `${f.tagId} ${f.desdeMes} ${f.meses}`)].join('|')
+    const trae = [entrega, casa?.clave, casa?.desdeMes, casa?.meses, ...vencidas.map((f) => `${f.tagId} ${f.desdeMes} ${f.meses}`)].join('|')
     return (
       <>
         {avisos}
-        <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} pendientes={propuesto ? porAutorizar(propuesto) : []} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda} candado={candado} dudoso={dudoso} onDudoso={onDudoso} casa={casa} />
+        <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} pendientes={propuesto ? porAutorizar(propuesto) : []} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda} candado={candado} dudoso={dudoso} onDudoso={onDudoso} casa={casa} entrega={entrega} catalogo={catalogo} onSaberFacturacion={onSaberFacturacion} />
       </>
     )
   }
@@ -1263,7 +1393,7 @@ export function Cobro() {
   const vigencia = vigenciaDelCiclo(ciclo.data?.ciclo, config.data.hoy)
   const t = sustituye ? anulado.data! : null
   const partida = t && ficha.data ? puntoDePartida({
-    anulado: t, propuestas: filasDe(p.renglones), avisos: p.avisos, ficha: ficha.data, tipo: ficha.data.tipo, hoy, enCasa: !!p.cuotaCasa,
+    anulado: t, propuestas: entrega ? [] : filasDe(p.renglones), avisos: p.avisos, ficha: ficha.data, tipo: ficha.data.tipo, hoy, enCasa: !!p.cuotaCasa, entrega,
     nueva: (clave, numero) => filaNueva({ clave, altaIndice: null, numero }, tipo, hoy, vigencia),
   }) : null
   const saldo = t && saldoSinDevolver(t)
@@ -1275,12 +1405,16 @@ export function Cobro() {
   const casa = p.cuotaCasa ? casaDePropuesta(p.cuotaCasa, !!state?.reponer || !!partida) : undefined
   // Un TAG con la anulación pendiente tampoco se repone: su tarjeta no viene en la propuesta.
   const reponer = p.avisos.some((a) => a.motivo === 'ANULACION_PENDIENTE' && a.tagId === state?.reponer) ? undefined : state?.reponer
+  // En una entrega la propuesta no pone filas: si antes pagaba mensualidad, un TAG de esa época puede venir con meses que la pantalla no
+  // enseña y la API rechaza. La del TAG que se repone sale de su ficha.
+  const repuesto = entrega && reponer ? ficha.data?.tags.find((x) => x.id === reponer) : undefined
+  const deSiempre = entrega ? (repuesto ? [filaDeFicha(repuesto, tipo!, hoy)] : []) : filasDe(p.renglones, reponer)
   // La llave es el contenido y no cuándo se leyó: releer lo mismo conserva lo capturado; si cambió lo que se cobra, el ticket se rearma.
   return (
     <>
       {avisos}
-      <FormCobro key={`${vuelta} ${sustituye ?? ''} ${JSON.stringify(p)}`} titularId={id} nombre={p.nombre} filas={partida?.filas ?? filasDe(p.renglones, reponer)} avisos={partida?.avisos ?? p.avisos} reponerInicial={reponer} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia}
-        pendientes={porAutorizar(p)} casaPendiente={!!p.casaPorAutorizar} sustitucion={sustitucion} reponiendoInicial={partida?.reponiendo} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda} candado={candado} dudoso={dudoso} onDudoso={onDudoso}
+      <FormCobro key={`${vuelta} ${sustituye ?? ''} ${entrega} ${JSON.stringify(p)}`} titularId={id} nombre={p.nombre} filas={partida?.filas ?? deSiempre} avisos={partida?.avisos ?? p.avisos} reponerInicial={reponer} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia}
+        pendientes={porAutorizar(p)} casaPendiente={!!p.casaPorAutorizar} sustitucion={sustitucion} reponiendoInicial={partida?.reponiendo} entrega={entrega} catalogo={catalogo} onSaberFacturacion={onSaberFacturacion} cobradosInicial={partida?.cobrados} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda} candado={candado} dudoso={dudoso} onDudoso={onDudoso}
         casa={casa && partida?.mesesCasa ? { ...casa, meses: partida.mesesCasa } : casa}
         motivoReanudar={reactiva ? reanudar?.motivo : undefined} sinAcceso={sinAcceso} onActualizar={(e) => void actualizar(e)} actualizando={actualizando} />
     </>

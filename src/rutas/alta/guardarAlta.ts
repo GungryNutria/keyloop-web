@@ -60,7 +60,6 @@ export function useGuardarAlta(alGuardar: (f: Ficha) => void) {
     guardar: (cuerpo: CuerpoAlta) => { if (candado.tomar()) guardar.mutate(cuerpo) },
     /** El último rechazo de la API, con su mensaje; `null` si lo que pasó es que no se sabe. */
     rechazo: enCurso || (error instanceof ErrorDeApi && enDuda(error)) ? null : mensajeDe(error),
-    tagDuplicado: error instanceof ErrorDeApi && error.error.codigo === 'TAG_DUPLICADO',
     /** Qué decir de lo que está en duda, según lo que se enviaría ahora. */
     aviso: (cuerpo: CuerpoAlta): string | null => {
       if (guardar.isPending || dudas.length === 0) return null

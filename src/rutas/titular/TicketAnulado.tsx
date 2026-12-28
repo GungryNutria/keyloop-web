@@ -11,9 +11,12 @@ import type { TicketDetalle } from './datos'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const
 
+/** Spec 042: la entrega que no se cobró. Al anularla no queda saldo, pero el TAG se puede volver a entregar. */
+const entregaSinCobro = (t: TicketDetalle): boolean => !!t.entrega && t.totalCentavos === 0
+
 /** En plazo y sin sustituto. Un pago en línea no guarda saldo ni vence; uno anulado antes de la 043 se queda como estaba. */
 export const seCobraDeNuevo = (t: TicketDetalle): boolean =>
-  t.estado === 'anulado' && !!t.plazoCobrarDeNuevo && !t.plazoCobrarDeNuevo.vencido && !t.sustituidoPor && (!!saldoSinDevolver(t) || t.metodo === 'en_linea')
+  t.estado === 'anulado' && !!t.plazoCobrarDeNuevo && !t.plazoCobrarDeNuevo.vencido && !t.sustituidoPor && (!!saldoSinDevolver(t) || t.metodo === 'en_linea' || entregaSinCobro(t))
 
 /** El folio del otro ticket, con enlace si quien mira lo puede abrir. */
 export function TicketLigado({ t }: { t: NonNullable<TicketDetalle['sustituyeA']> }) {
@@ -22,11 +25,15 @@ export function TicketLigado({ t }: { t: NonNullable<TicketDetalle['sustituyeA']
 }
 
 /** Dentro de ANULADO: lo devuelto y si se puede cobrar de nuevo. No dice cuánto quedó: eso se ve al cobrar. */
-export function TrasAnular({ t, idTitular, deBaja }: { t: TicketDetalle; idTitular: string; deBaja: boolean }) {
+export function TrasAnular({ t, idTitular, deBaja, rol }: { t: TicketDetalle; idTitular: string; deBaja: boolean; rol: string | undefined }) {
   const navegar = useNavigate()
   const { devolucion: d, sustituidoPor, plazoCobrarDeNuevo: plazo } = t
   const enPlazo = seCobraDeNuevo(t) && !deBaja
-  const vencido = !!saldoSinDevolver(t) && !sustituidoPor && plazo?.vencido === true
+  const sinCobro = entregaSinCobro(t)
+  const otraVez = sinCobro ? 'entregar de nuevo' : 'cobrar de nuevo'
+  // La API no le deja a un cajero entregar un TAG nuevo a un personal especial, ni cobrándolo.
+  const loHaceOtro = enPlazo && rol === 'cajero' && t.entrega?.tipo === 'personal_especial' && (t.tagsReutilizables ?? []).some((x) => x.origen === 'nuevo')
+  const vencido = (!!saldoSinDevolver(t) || sinCobro) && !sustituidoPor && plazo?.vencido === true
   if (!d && !sustituidoPor && !enPlazo && !vencido) return null
   // Spec 036: si el ticket reactivó algo, al anularlo volvió a quedar suspendido; cobrarlo de nuevo lo reactiva otra vez.
   const reactivado = t.tags.find((x) => x.reanuda && x.tagId)
@@ -36,11 +43,12 @@ export function TrasAnular({ t, idTitular, deBaja }: { t: TicketDetalle; idTitul
     <Box sx={{ borderTop: 1, borderColor: 'hairline', mt: 2, pt: 2, display: 'grid', gap: 2, justifyItems: 'start' }}>
       {d && <div>Se devolvieron <strong>{formatoMoneda(d.montoCentavos)}</strong> {enQue(d.metodo)} · {formatoFechaHora(d.en)}</div>}
       {sustituidoPor && <div>Sustituido por el <TicketLigado t={sustituidoPor} />{sustituidoPor.estado === 'anulado' && ' (anulado)'}</div>}
-      {vencido && <div><strong>Ya no se puede cobrar de nuevo.</strong>{plazo.hasta && ` El plazo terminó el ${formatoPlazo(plazo.hasta)}.`}</div>}
-      {enPlazo && plazo?.hasta && <div>Se puede cobrar de nuevo hasta el <strong>{formatoPlazo(plazo.hasta)}</strong>.</div>}
-      {enPlazo && (
+      {vencido && <div><strong>Ya no se puede {otraVez}.</strong>{plazo.hasta && ` El plazo terminó el ${formatoPlazo(plazo.hasta)}.`}</div>}
+      {enPlazo && plazo?.hasta && <div>Se puede {otraVez} hasta el <strong>{formatoPlazo(plazo.hasta)}</strong>.</div>}
+      {loHaceOtro && <div>Lo {sinCobro ? 'entrega' : 'cobra'} de nuevo un supervisor o un administrador.</div>}
+      {enPlazo && !loHaceOtro && (
         <Button variant="contained" onClick={() => navegar(`/titular/${idTitular}/cobrar`, { state: { sustituye: t.id, ...(reanudar ? { reanudar } : {}) } })}
-          sx={{ width: { xs: '100%', md: 'auto' }, minHeight: { xs: 44, md: 36 } }}>Cobrar de nuevo</Button>
+          sx={{ width: { xs: '100%', md: 'auto' }, minHeight: { xs: 44, md: 36 } }}>{sinCobro ? 'Entregar de nuevo' : 'Cobrar de nuevo'}</Button>
       )}
     </Box>
   )

@@ -55,12 +55,19 @@ import { textoReactivar } from './reactivar'
 import { DialogoRestablecerPortal, PortalDelTitular } from './PortalDelTitular'
 import { RelacionEscolar } from './RelacionEscolar'
 import { BotonDadosDeBaja, CuerpoDadosDeBaja, TagsDadosDeBaja } from './TagsDadosDeBaja'
+import { cobraComo } from './cambioDeTipo'
 import { AccionesDelTagEnTabla, AccionesDelTagEnTarjeta, idPendiente, type Manejadores } from './AccionesDelTag'
 import { AccionEstadoCasa } from './AccionEstadoCasa'
 import { DialogoReanudar, DialogoSolicitarSuspension, enfocarSolicitar } from './DialogosSuspension'
 import { DialogoSuspender, useFocoTrasSuspender } from './DialogoSuspender'
 import { useSuspensionesPendientes } from '../solicitudes/datos'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
+import { llevaFactura, useFacturacion } from '../facturacion/datos'
+import { SeccionFacturacion } from '../facturacion/SeccionFacturacion'
+import { useDocumentos } from '../documentos/datos'
+import { FaltanDocumentos, SeccionDocumentos } from '../documentos/SeccionDocumentos'
+import { cuantosFaltan } from '../documentos/textos'
+import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { conVista, vistaDe, type Vista } from './historial'
 import { HistorialDelTitular } from './HistorialDelTitular'
 import { Seccion, SUPERFICIE } from './Seccion'
@@ -106,7 +113,7 @@ type AccionDeTag = Exclude<components['schemas']['CambiarEstadoTagDto']['accion'
 
 // Spec 017 (D-8): Sacar y Reintegrar ya no existen; un cancelado se reactiva (UX-W3-3) y su texto depende de su pagado.
 const ACCION_DE_TAG: Record<AccionDeTag, { verbo: string; texto?: string; placeholder: string }> = {
-  cancelar: { verbo: 'Cancelar', texto: 'Sale de la carga al panel; su historial se conserva. Un supervisor puede reactivarlo.', placeholder: 'Por qué se cancela' },
+  cancelar: { verbo: 'Cancelar', texto: 'Sale de la carga al panel; su historial se conserva. Puedes reactivarlo aquí mismo, en «Dados de baja».', placeholder: 'Por qué se cancela' },
   activar: { verbo: 'Activar', texto: 'Queda activo y entra en la siguiente carga al panel. Se cobra con normalidad.', placeholder: 'Por qué se activa' },
   reactivar: { verbo: 'Reactivar', placeholder: 'Por qué se reactiva' },
 }
@@ -128,11 +135,14 @@ function TextoReactivar({ tag, casa, periodoEnCurso, sinAcceso }: { tag: TagVist
 }
 
 // Captura 11 (T-18, con la tira de meses de T-19). El cajero no ve Editar, Cancelar ni Reactivar (T-25, spec 017 UX-W3-2).
+const LO_ENTREGA_OTRO = 'Un TAG nuevo lo entrega un supervisor o un administrador.'
+
 export function FichaTitular() {
   const { id = '' } = useParams()
   const navegar = useNavigate()
   const ficha = useFicha(id)
-  const rol = useSesion().data?.usuario.rol
+  const sesion = useSesion().data
+  const rol = sesion?.usuario.rol
   const supervisa = rol === 'supervisor' || rol === 'administrador'
   const esAdmin = rol === 'administrador'
   const [params, setParams] = useSearchParams()
@@ -170,8 +180,12 @@ export function FichaTitular() {
     mutationFn: ({ vid, d }: { vid: string; d: components['schemas']['CompletarVehiculoDto'] }) => exigir(api.POST('/api/v1/vehiculos/{id}/completar', { params: { path: { id: vid } }, body: d })),
     onSuccess: (nueva) => clientes.setQueryData(['titular', id], nueva),
   })
+  // Spec 045: depende de su tipo y su tenencia; al corregirlos se vuelve a leer.
+  const documentos = useDocumentos(id, ficha.data ? `${ficha.data.tipo} ${ficha.data.tenencia ?? ''}` : '', !!ficha.data)
   const config = useConfiguracion()
   const tarifa = useTarifa()
+  // Spec 044: `null` mientras la API no tenga facturación; entonces la ficha queda como antes.
+  const { catalogo, fallo: falloFacturacion, reintentar: saberFacturacion } = useFacturacion(!!ficha.data && llevaFactura(ficha.data.tipo))
   // Spec 028: solo un escolar necesita saber si el acceso está suspendido. Si no se puede leer, la ficha queda como antes.
   const acceso = useAccesoPadres(ficha.data?.tipo === 'escolar')
   // Spec 008: en una privada por casa, la unidad dice qué TAGs cubre la casa (también los de otros residentes).
@@ -182,7 +196,10 @@ export function FichaTitular() {
   // La tabla de TAGs (6 columnas) no cabe por debajo de 1280 px: hasta ahí, tarjetas (UX-D7).
   const tagsEnTarjetas = !useAnchoMinimo(1280)
   const sinTagGuardado = !!(useLocation().state as { sinTag?: boolean } | null)?.sinTag
-  const puedeCobrar = !!ficha.data && ficha.data.estado === 'activo' && ficha.data.tags.some((t) => t.estadoAdmin === 'activo' && !t.sinCobro)
+  // Spec 042: a quien no paga mensualidad se le entregan TAGs y se le venden porta tag. Un especial nuevo solo lo entrega quien supervisa.
+  const entrega = !!ficha.data && cobraComo(ficha.data.tipo, tarifa.data?.mensualPersonalEspecial ?? null) === false
+  const puedeCobrar = !!ficha.data && ficha.data.estado === 'activo' && (entrega || ficha.data.tags.some((t) => t.estadoAdmin === 'activo' && !t.sinCobro))
+  const agregaOtro = entrega && ficha.data?.tipo === 'personal_especial' && rol === 'cajero'
   // Sin esperar a que cargue la ficha: la pantalla de cobro trae su propia propuesta y avisa si no hay nada que cobrar.
   // La ficha se pinta cuando llegan ella y la configuración (el periodo en curso de la tira); antes no hay botón que enfocar.
   const cargada = !!ficha.data && !!config.data
@@ -255,7 +272,7 @@ export function FichaTitular() {
   }
   const accionesDe = (t: TagVista, enTarjeta: boolean) => {
     if (!activo) return null
-    const props = { t, supervisa, directo: esAdmin, pendiente: pendientes.tags.has(t.id), cobrable, periodoEnCurso: hoy, m: manejadores }
+    const props = { t, supervisa, directo: esAdmin, pendiente: pendientes.tags.has(t.id), cobrable, entrega, periodoEnCurso: hoy, m: manejadores }
     return enTarjeta ? <AccionesDelTagEnTarjeta {...props} /> : <AccionesDelTagEnTabla {...props} />
   }
   const estadoDe = (t: TagVista, enTabla: boolean) => (
@@ -292,6 +309,7 @@ export function FichaTitular() {
             <RelacionEscolar ficha={f} supervisa={supervisa} />
           </Box>
         ) : nombre}
+        {activo && documentos.vigente && cuantosFaltan(documentos.vigente) > 0 && <FaltanDocumentos />}
         <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'flex-start', md: 'center' }, columnGap: 1.5 }}>
           {f.unidad && (
             <>
@@ -358,17 +376,17 @@ export function FichaTitular() {
 
       {/* Spec 019 (UX-3): los TAGs van arriba; con la tabla, "Dados de baja" se pliega en su cabecera y abre dentro de la sección. */}
       <Seccion id="sec-tags" enfocable titulo={`TAGs (${tagsVigentes.length})`} superficie={!tagsEnTarjetas || sinTags}
-        subtitulo={sinTags ? undefined : subtituloDeTags}
+        subtitulo={sinTags ? undefined : agregaOtro ? `${subtituloDeTags}. ${LO_ENTREGA_OTRO}` : subtituloDeTags}
         accion={(!sinTags && activo) || (!tagsEnTarjetas && tagsDeBaja.length > 0) ? (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             {!tagsEnTarjetas && tagsDeBaja.length > 0 && <BotonDadosDeBaja n={tagsDeBaja.length} abierta={bajasAbiertas} onAlternar={() => setBajasAbiertas((x) => !x)} />}
-            {!sinTags && activo && <Button variant="text" size={bajoMd ? 'medium' : 'small'} onClick={() => navegar(`/titular/${id}/agregar-tag`)} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar TAG</Button>}
+            {!sinTags && activo && !agregaOtro && <Button variant="text" size={bajoMd ? 'medium' : 'small'} onClick={() => navegar(`/titular/${id}/agregar-tag`)} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar TAG</Button>}
           </Box>
         ) : undefined}>
         {sinTags ? (
           <Box sx={{ ...FILA, justifyContent: 'space-between', py: 2 }}>
-            <Typography sx={{ color: 'text.secondary' }}>Sin TAG: no se cobra hasta que tenga uno.</Typography>
-            {activo && <Button variant="contained" data-accion-principal onClick={() => navegar(`/titular/${id}/agregar-tag`)}>Agregar TAG</Button>}
+            <Typography sx={{ color: 'text.secondary' }}>{agregaOtro ? `Sin TAG. ${LO_ENTREGA_OTRO}` : entrega ? 'Sin TAG.' : 'Sin TAG: no se cobra hasta que tenga uno.'}</Typography>
+            {activo && !agregaOtro && <Button variant="contained" data-accion-principal onClick={() => navegar(`/titular/${id}/agregar-tag`)}>Agregar TAG</Button>}
           </Box>
         ) : (
           tagsEnTarjetas ? (
@@ -454,7 +472,7 @@ export function FichaTitular() {
       {f.tags.some((t) => t.estadoAdmin === 'pendiente_activar') && (
         <Box role="note" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} quedó pendiente de activar antes de que la reposición dejara el TAG nuevo activo al cobrar. Un supervisor lo resuelve a mano. Hasta entonces queda fuera de la carga al panel.
+            {f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => t.numero).join(', ')} quedó pendiente de activar antes de que la reposición dejara el TAG nuevo activo al cobrar. {supervisa ? 'Actívalo aquí.' : 'Un supervisor lo resuelve a mano.'} Hasta entonces queda fuera de la carga al panel.
           </Typography>
           {supervisa && activo && f.tags.filter((t) => t.estadoAdmin === 'pendiente_activar').map((t) => (
             <Button key={t.id} variant="outlined" size="small" onClick={() => setAccion({ tag: t, tipo: 'activar' })} aria-label={`Activar el TAG ${t.numero}`}>Activar</Button>
@@ -464,6 +482,8 @@ export function FichaTitular() {
 
       {/* UX-3: Datos · Vehículos · Últimos tickets en 3 columnas desde lg (la ficha cabe en 1366 × 768); 2 en md y 1 en móvil. */}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' }, gap: 'inherit', alignItems: 'start' }}>
+        {/* «Facturación» va debajo de Datos, en su misma columna. */}
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 'inherit', minWidth: 0 }}>
         <Seccion id="sec-datos" enfocable titulo="Datos"
           accion={!f.nota && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} data-agregar-nota onClick={() => setAccion('nota')} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar nota</Button> : undefined}>
           <Box component="dl" sx={{ m: 0 }}>
@@ -476,6 +496,10 @@ export function FichaTitular() {
             ))}
           </Box>
         </Seccion>
+        {falloFacturacion && <SinSaberFacturacion titulo="No se pudo abrir la facturación" texto="Lo demás de la ficha está al día." onReintentar={saberFacturacion} />}
+        {catalogo && <SeccionFacturacion titularId={id} guardados={f.datosFiscales[0] ?? null} catalogo={catalogo} activo={activo} supervisa={supervisa} />}
+        <SeccionDocumentos titularId={id} tipo={f.tipo} nombre={f.nombre} privada={sesion?.privadaActiva?.nombre ?? ''} documentos={documentos} rol={rol} zona={config.data.zonaHoraria} activo={activo} />
+        </Box>
 
         <Seccion id="sec-vehiculos" titulo={`Vehículos (${f.vehiculos.length})`}>
           {f.vehiculos.length === 0 ? (
@@ -545,7 +569,7 @@ export function FichaTitular() {
           )
         )}
       </Seccion>
-      {f.datosFiscales.length > 0 && (
+      {!catalogo && f.datosFiscales.length > 0 && (
         <Seccion id="sec-fiscales" titulo="Datos fiscales">
           <Box component="ul" aria-label="Datos fiscales del titular" sx={{ m: 0, p: 0, listStyle: 'none' }}>
             {f.datosFiscales.map((d) => (

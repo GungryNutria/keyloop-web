@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -85,6 +85,12 @@ const queda = async (nombre: string) => {
   await waitFor(() => expect(talon().querySelector('[aria-busy]')!.getAttribute('aria-busy')).toBe('false'))
 }
 const confirmar = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Confirmar/ })
+/** jsdom fecha los eventos con el reloj; el navegador, desde que abrió la página, que es con lo que compara el cobro. */
+const enter = (x: KeyboardEventInit = {}) => {
+  const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...x })
+  Object.defineProperty(e, 'timeStamp', { value: performance.now() })
+  act(() => { document.body.dispatchEvent(e) })
+}
 const pausa = () => act(() => new Promise((r) => setTimeout(r, MISMO_IMPULSO_MS + 100)))
 
 describe('el ticket que sustituye al 120, con $500.00 sin devolver', () => {
@@ -146,20 +152,21 @@ describe('el ticket que sustituye al 120, con $500.00 sin devolver', () => {
     api.meses = 5
     montar()
     await queda('A cobrar $0.00')
-    fireEvent.click(confirmar())
-    fireEvent.click(confirmar())
+    // Los dos clics antes de que React repinte: el botón todavía no está apagado y solo lo detiene el candado.
+    const boton = confirmar()
+    act(() => { boton.click(); boton.click() })
     await screen.findByText('Ticket guardado')
     expect(api.tickets).toHaveLength(1)
   })
 
   it('el Enter que abrió el cobro no lo confirma; uno posterior sí', async () => {
     api.meses = 5
-    const u = montar()
+    montar()
     await queda('A cobrar $0.00')
-    fireEvent.keyDown(document.body, { key: 'Enter' })
-    expect(api.tickets).toHaveLength(0)
+    enter()
     await pausa()
-    await u.keyboard('{Enter}')
+    expect(api.tickets).toHaveLength(0)
+    enter()
     await screen.findByText('Ticket guardado')
     expect(api.tickets).toHaveLength(1)
   })
@@ -174,6 +181,18 @@ describe('el ticket que sustituye al 120, con $500.00 sin devolver', () => {
     expect((await within(talon()).findByRole('alert')).textContent).toContain('Recarga la página para cobrar.')
     expect(document.body.textContent).not.toContain('Falta el mes desde')
     expect(screen.queryByText('Ticket guardado')).toBeNull()
+  })
+
+  it('salvo en VALIDACION: su mensaje general no dice qué corregir, el del campo sí', async () => {
+    api.falloTicket = { estado: 400, codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos: [{ campo: 'ajuste.motivo', codigo: 'maxLength', mensaje: 'El motivo del ajuste es muy largo.' }] }
+    const u = montar(false)
+    await screen.findByRole('region', { name: 'Vista previa del cobro' })
+    await u.click(screen.getByRole('button', { name: 'Tarjeta' }))
+    await waitFor(() => expect(confirmar().disabled).toBe(false))
+    await u.click(confirmar())
+    const alerta = await within(talon()).findByRole('alert')
+    expect(alerta.textContent).toContain('El motivo del ajuste es muy largo.')
+    expect(alerta.textContent).not.toContain('Hay datos inválidos')
   })
 
   it('con la caja de hoy cerrada no se devuelve lo que sobra, y lo capturado se conserva', async () => {
