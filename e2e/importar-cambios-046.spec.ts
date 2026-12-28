@@ -10,7 +10,7 @@ type Persona = Cambios['lista'][number]
 
 const persona = (fila: number, nombre: string, x: Partial<Persona> = {}, despues: Partial<Persona['despues']> = {}): Persona => {
   const antes = { nombre, celular: '5555550100', razonSocial: null, claveExterna: `A-${fila}`, casa: `Calle Uno, ${100 + fila}`, correo: null, tenencia: 'propietario' }
-  return { titularId: `t${fila}`, fila, reconocidoPor: 'clave', tag: null, tagAjeno: null, otraPersona: false, enBaja: false, campos: [], otrosDatos: [], antes, despues: { ...antes, ...despues }, ...x }
+  return { titularId: `t${fila}`, fila, reconocidoPor: 'clave', tag: null, tagAjeno: null, otraPersona: false, enBaja: false, campos: [], otrosDatos: [], conserva: [], antes, despues: { ...antes, ...despues }, ...x }
 }
 const resumen = (lista: Persona[]) => vistaPreviaImportacion({
   conteos: { nuevas: 0, actualizadas: lista.length, sinCambios: 4, conError: 0, conAdvertencia: 1, conservados: 0 },
@@ -44,7 +44,7 @@ test('antes de confirmar: quién cambia, qué dato, y primero lo que hay que rev
   const api = await abrir(page, resumen([
     persona(2, 'María Ejemplo', { campos: ['celular', 'casa'], otrosDatos: ['escuela', 'comentarios'] }, { celular: '5555550199', casa: 'Calle Dos 7' }),
     persona(4, 'Rosa Ficticia', { campos: ['correo'], enBaja: true }, { correo: 'rosa@ejemplo.test' }),
-    persona(9, 'Jorge Muestra', { campos: ['nombre', 'celular', 'claveExterna'], otraPersona: true, reconocidoPor: 'tag', tag: '10000009' }, { nombre: 'Luisa Inventada', celular: '5555550177', claveExterna: 'B-9' }),
+    persona(9, 'Jorge Muestra', { campos: ['nombre', 'celular', 'claveExterna'], otraPersona: true, reconocidoPor: 'tag', tag: '10000009', conserva: ['datosFacturacion', 'documentos', 'firmas'] }, { nombre: 'Luisa Inventada', celular: '5555550177', claveExterna: 'B-9' }),
     persona(12, 'Ana Prueba', { campos: ['tenencia'], tagAjeno: '10000012' }, { tenencia: 'inquilino' }),
     persona(15, 'Pedro Demo', { otrosDatos: ['conFactura'] }),
   ]))
@@ -53,6 +53,7 @@ test('antes de confirmar: quién cambia, qué dato, y primero lo que hay que rev
   const grupos = page.getByRole('table', { name: 'Personas que van a cambiar' }).locator('tbody')
   await expect(grupos.locator('th > div:first-child')).toHaveText(['Jorge Muestra', 'Ana Prueba', 'Rosa Ficticia', 'María Ejemplo', 'Pedro Demo'])
   await expect(grupos.first()).toContainText('Parece otra persona')
+  await expect(grupos.first()).toContainText('Conserva los datos de facturación, los documentos y las firmas de Jorge Muestra.')
   // Antes de los errores y las advertencias, y del botón que confirma.
   const h2 = await page.getByRole('heading', { level: 2 }).allTextContents()
   expect(h2.findIndex((t) => t.startsWith('Personas que van'))).toBeLessThan(h2.findIndex((t) => t.startsWith('Errores')))
