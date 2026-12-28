@@ -4841,6 +4841,7 @@ export interface components {
             alto: number;
         };
         FirmarDto: {
+            huellaImpreso: string;
             /** @enum {string} */
             clase: "aviso_privacidad" | "reglamento";
             version: string;
@@ -4864,6 +4865,7 @@ export interface components {
         };
         TextoFirmaCajaDto: {
             impreso: components["schemas"]["DatosImpresosDto"];
+            huellaImpreso: string;
             /** @enum {string} */
             clase: "aviso_privacidad" | "reglamento";
             titulo: string;

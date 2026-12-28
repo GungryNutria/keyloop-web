@@ -121,7 +121,7 @@ function UnaFirma({ titularId, nombre, atendio, zona, d, clase, apertura, aviso,
     setError(null)
     if (esMuyCorta(dibujo.lineas, dibujo.hoja)) { setError(MUY_CORTA); candado.current.soltar(); return }
     setGuardando(true)
-    try { listo(await firmar(titularId, { clase, version: t.version, huella: t.huella, ...(t.huellaImpreso ? { huellaImpreso: t.huellaImpreso } : {}), leidoCompleto: leido, trazo: paraEnviar(dibujo.lineas, dibujo.hoja) })) }
+    try { listo(await firmar(titularId, { clase, version: t.version, huella: t.huella, huellaImpreso: t.huellaImpreso, leidoCompleto: leido, trazo: paraEnviar(dibujo.lineas, dibujo.hoja) })) }
     catch (e) { await alFallar(e) }
     finally { setGuardando(false); candado.current.soltar() }
   }

@@ -25,7 +25,7 @@ const inicial = () => ({
   rol: 'cajero', tipo: 'residente', estado: 'activo',
   version: 'v1', borrador: false, faltanDatos: [] as Pendiente['faltanDatos'], impreso: {} as Partial<Record<Clase, Pendiente['impreso']>>, firmas: [] as Firma[], volver: false,
   texto: '# Reglamento de residentes\n\nTexto inventado.\n\n3. Tres\n5. Cinco', textos: 0, firmados: [] as { cuerpo: string }[], impresiones: [] as unknown[], subidas: [] as [string, string][][],
-  impresoEn: { nombre: 'María Ejemplo Demo', domicilio: 'Calle Uno, edificio A, int. 101, Demo Norte' as string | null }, huellaImpreso: 'b'.repeat(64) as string | undefined, sinTexto: false, sinPendientes: false,
+  impresoEn: { nombre: 'María Ejemplo Demo', domicilio: 'Calle Uno, edificio A, int. 101, Demo Norte' as string | null }, huellaImpreso: 'b'.repeat(64), sinTexto: false, sinPendientes: false,
   falla: null as Falla | null, listaCaida: false, espera: null as Promise<void> | null, abiertos: [] as string[],
 })
 const api = inicial()
@@ -327,15 +327,6 @@ describe('firmar en pantalla', () => {
     expect(await screen.findByRole('heading', { name: 'Firmado' })).toBeTruthy()
     expect(api.firmados).toHaveLength(1)
   })
-  it('con una API que no manda la huella de lo impreso, no se inventa', async () => {
-    api.huellaImpreso = undefined
-    montar()
-    await hastaFirmar()
-    trazar([10, 20], [600, 90])
-    clic('Aceptar y firmar')
-    await screen.findByRole('heading', { name: 'Firmado' })
-    expect(JSON.parse(api.firmados[0]!.cuerpo)).not.toHaveProperty('huellaImpreso')
-  })
   const NO_SE_SABE = 'No sabemos si se guardó la firma. Reintenta: no se guarda dos veces.'
   // Pudo quedarse a medio generar el PDF: que siga pendiente no prueba que no se guardó.
   it.each([['sin red', 'sin red' as const, NO_SE_SABE], ['almacén caído', { estado: 503, codigo: 'ALMACEN_NO_DISPONIBLE' }, 'No se guardó la firma. Reintenta.']])('%s: el trazo sigue ahí y reintentar manda exactamente lo mismo', async (_, falla, dice) => {
@@ -451,7 +442,7 @@ describe('firmar en papel', () => {
     await waitFor(() => expect(d.textContent).toContain('Impreso el 27 dic 2026, 11:40'))
     expect([api.impresiones, imprimir.mock.calls.length]).toEqual([['reglamento'], 1])
     expect(within(d).getByRole('button', { name: 'Imprimir otra vez' })).toBeTruthy()
-    expect(d.textContent).toContain('Usa la última hoja impresa.')
+    expect(d.textContent).toContain('Usa la última que imprimiste.')
     fireEvent.click(within(d).getByRole('button', { name: 'Subir PDF' }))
     elegirPdf()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
