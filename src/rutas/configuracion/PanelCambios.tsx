@@ -56,7 +56,7 @@ export function PanelCambios({ cambios }: { /** Ausente en una importación ante
   }
   return (
     <Panel titulo={`${titulo} (${numero(cambios.total)})`}>
-      {cambios.total === 0 ? <Typography role="status">A nadie que ya exista le cambian sus datos.</Typography> : <>
+      {cambios.total === 0 ? <Typography role="status">A nadie que ya exista le cambian sus datos personales. Sus TAGs y vehículos se ven aparte.</Typography> : <>
         <Typography>Ya existen en InnovAccess. Al importar, sus datos pasan de «Antes» a «Después».</Typography>
         {revisar && <Typography sx={{ mt: 1, display: 'flex', alignItems: 'center', gap: 1, fontWeight: 700, color: colores.faltaDato }}><ErrorIcon aria-hidden="true" sx={{ fontSize: 20 }} /><span>{revisar}</span></Typography>}
         <Box role="region" aria-label={`${titulo}, desplazable`} tabIndex={0} sx={{ mt: 2, maxHeight: 'max(18rem, calc(100vh - 24rem))', overflow: 'auto', overscrollBehavior: 'contain', '&:focus-visible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 2 } }}>

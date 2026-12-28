@@ -86,6 +86,6 @@ test('una importación anterior no trae el dato, y a nadie le cambian', async ({
   await expect(panel(page)).toContainText('Vuelve a subir el archivo para verlo.')
   await revisar(page, '04-sin-el-dato')
   await abrir(page, resumen([]))
-  await expect(panel(page)).toContainText('A nadie que ya exista le cambian sus datos.')
+  await expect(panel(page)).toContainText('A nadie que ya exista le cambian sus datos personales. Sus TAGs y vehículos se ven aparte.')
   await revisar(page, '05-nadie')
 })

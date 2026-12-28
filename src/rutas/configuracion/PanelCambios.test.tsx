@@ -54,6 +54,18 @@ describe('Personas que van a cambiar', () => {
     expect(normal).not.toMatch(/Parece|baja|TAG/)
     expect(screen.getByText('1 parece otra persona, 1 trae el TAG de otra persona y 1 está dada de baja: van primero. Revísalas antes de importar.')).toBeTruthy()
   })
+  it('quien parece otra persona y además está de baja es una sola persona', () => {
+    const doble = persona({ fila: 2, campos: ['nombre'], otraPersona: true, enBaja: true })
+    montar(cambios([doble]))
+    expect(screen.getByText('1 parece otra persona: va primero. Revísala antes de importar. También está dada de baja.')).toBeTruthy()
+    cleanup()
+    montar(cambios([doble, persona({ fila: 3, campos: ['nombre'], otraPersona: true }), persona({ fila: 4, campos: ['correo'], tagAjeno: '10000004', enBaja: true }), persona({ fila: 5, campos: ['correo'], enBaja: true })]))
+    expect(screen.getByText('2 parecen otra persona, 1 trae el TAG de otra persona y 1 está dada de baja: van primero. Revísalas antes de importar. De las primeras, 2 también están dadas de baja.')).toBeTruthy()
+  })
+  it.each([['Calle Uno, 101', 'Calle Uno, 101'], ['Calle Uno, Torre B 204', 'Calle Uno Torre B 204']])('la casa con la misma dirección (%s) dice qué cambió', (a, b) => {
+    montar(cambios([persona({ campos: ['casa'], antes: { casa: a }, despues: { casa: b } })]))
+    expect([...grupos()[0]!.querySelectorAll('td')].map((x) => x.textContent)).toEqual(['Casa', a, 'Misma dirección, otra clave de calle'])
+  })
   it('con miles no se pintan todas: van por tandas, sin perder la cuenta ni el foco', async () => {
     montar(cambios(Array.from({ length: 3_000 }, (_, i) => persona({ fila: i + 2, titularId: `t${i}`, campos: ['celular'], antes: { nombre: `Persona ${i}` }, despues: { celular: '5555550199' } }))))
     expect(screen.getByRole('heading', { level: 2, name: 'Personas que van a cambiar (3,000)' })).toBeTruthy()
@@ -71,7 +83,7 @@ describe('Personas que van a cambiar', () => {
   })
   it('ninguna: lo dice', () => {
     montar(cambios([]))
-    expect(screen.getByText('A nadie que ya exista le cambian sus datos.')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('A nadie que ya exista le cambian sus datos personales. Sus TAGs y vehículos se ven aparte.')
     expect(screen.queryByRole('table')).toBeNull()
   })
   it('una importación anterior no trae el dato: no se dice que no hay cambios', () => {
