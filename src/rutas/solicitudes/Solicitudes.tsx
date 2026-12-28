@@ -380,7 +380,10 @@ function Detalle({ s, ticket, fallaTicket, onReleerTicket, ajena, esMismoImpulso
           </Box>
           {rechazando && <>
             <Campo etiqueta="Rechazar siempre pide motivo" id="rechazo-motivo" autoFocus multiline minRows={2} placeholder="Por qué se rechaza" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-            <Button variant="outlined" disabled={!motivo.trim() || ocupado} onClick={(e) => { if (!esMismoImpulso(e.timeStamp) && candado.tomar()) rechazar.mutate() }} sx={{ mt: 2 }}>Confirmar rechazo</Button>
+            <Box sx={{ display: 'flex', gap: 2, mt: 2 }}>
+              <Button variant="outlined" disabled={!motivo.trim() || ocupado} onClick={(e) => { if (!esMismoImpulso(e.timeStamp) && candado.tomar()) rechazar.mutate() }}>Confirmar rechazo</Button>
+              <Button variant="text" disabled={ocupado} onClick={() => { setMotivo(''); setRechazando(false); document.getElementById('rechazar-solicitud')?.focus() }}>Cancelar</Button>
+            </Box>
           </>}
         </>
       )}
