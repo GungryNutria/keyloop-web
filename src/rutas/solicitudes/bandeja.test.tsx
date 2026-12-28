@@ -75,6 +75,7 @@ function pulsar(tipo: 'click' | 'keyDown', el: Element, en: number, datos?: obje
 }
 /** Con el ticket ya leído: justo cuando aparece, un clic todavía no cuenta. */
 const abrirYLeer = async () => { await abrir(); await pasar() }
+const rechazar = () => fireEvent.click(screen.getByRole('button', { name: /^Rechazar/ }))
 const aprobar = () => screen.getByRole('button', { name: /^Aprobar/ })
 const bandeja = () => screen.getByRole('group', { name: 'Por autorizar' })
 
@@ -121,6 +122,7 @@ describe('Por autorizar: el ticket llega después que la solicitud', () => {
   /** Escribe el motivo con el ticket todavía en camino. */
   async function escribir() {
     await screen.findByRole('region', { name: 'Detalle de la solicitud' })
+    rechazar()
     const campo = motivo()
     act(() => campo.focus())
     fireEvent.change(campo, { target: { value: 'No es de esta persona' } })
@@ -186,7 +188,14 @@ describe('Por autorizar: el ticket llega después que la solicitud', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'No' }))
     fireEvent.keyDown(screen.getByRole('listbox', { name: 'Solicitudes pendientes' }), { key: 'ArrowDown' })
     await screen.findByRole('heading', { level: 2, name: /121/ })
+    // El motivo quedó cerrado: se abre a propósito, vacío y con el foco.
+    expect(screen.queryByRole('textbox', { name: 'Rechazar siempre pide motivo' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Confirmar rechazo' })).toBeNull()
+    expect(screen.getByRole('button', { name: /^Rechazar/ }).getAttribute('aria-expanded')).toBe('false')
+    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Solicitudes pendientes' }), { key: 'r' })
     expect(motivo().value).toBe('')
+    expect(document.activeElement).toBe(motivo())
+    expect(screen.getByRole('button', { name: /^Rechazar/ }).getAttribute('aria-expanded')).toBe('true')
     await propuesta()
   })
 })
@@ -218,6 +227,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
     api.aprobar = () => { api.pendientes = [anulacion('s2', 102)]; return { estado: 409, cuerpo: { codigo: 'SOLICITUD_RESUELTA', mensaje: 'La solicitud ya se resolvió.' } } }
     if (accion === 'aprobar') fireEvent.click(aprobar())
     else {
+      rechazar()
       fireEvent.change(screen.getByRole('textbox', { name: 'Rechazar siempre pide motivo' }), { target: { value: 'No procede' } })
       fireEvent.click(screen.getByRole('button', { name: 'Confirmar rechazo' }))
     }
@@ -318,6 +328,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
     await waitFor(() => expect(document.activeElement).toBe(bandeja()))
     fireEvent.keyDown(bandeja(), { key: 'r' })
     expect(document.activeElement).toBe(bandeja())
+    rechazar()
     fireEvent.change(screen.getByRole('textbox', { name: 'Rechazar siempre pide motivo' }), { target: { value: 'No procede' } })
     const confirmar = screen.getByRole('button', { name: 'Confirmar rechazo' })
     pulsar('click', confirmar, t + 250)
@@ -329,6 +340,7 @@ describe('Por autorizar: una pulsación, una solicitud', () => {
 
   it('rechazar también se anuncia y deja el foco en la bandeja', async () => {
     await abrirYLeer()
+    rechazar()
     fireEvent.change(screen.getByRole('textbox', { name: 'Rechazar siempre pide motivo' }), { target: { value: 'No procede' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar rechazo' }))
     expect((await screen.findByText('Solicitud rechazada.')).getAttribute('role')).toBe('status')
