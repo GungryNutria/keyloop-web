@@ -18,8 +18,14 @@ describe('leerMarkdown', () => {
     expect(leerMarkdown('Datos:\n- Nombre\n* Celular\n\n1. Uno\n2) Dos')).toEqual([
       { tipo: 'parrafo', hijos: [{ tipo: 'texto', texto: 'Datos:' }] },
       { tipo: 'lista', ordenada: false, elementos: [[{ tipo: 'texto', texto: 'Nombre' }], [{ tipo: 'texto', texto: 'Celular' }]] },
-      { tipo: 'lista', ordenada: true, elementos: [[{ tipo: 'texto', texto: 'Uno' }], [{ tipo: 'texto', texto: 'Dos' }]] },
+      { tipo: 'lista', ordenada: true, numeros: [1, 2], elementos: [[{ tipo: 'texto', texto: 'Uno' }], [{ tipo: 'texto', texto: 'Dos' }]] },
     ])
+  })
+
+  it('en un texto legal el número escrito se conserva, aunque salte o la lista venga partida', () => {
+    const numeros = (t: string) => leerMarkdown(t).flatMap((b) => (b.tipo === 'lista' && b.ordenada ? [b.numeros] : []))
+    expect(numeros('3. Tres\n5. Cinco')).toEqual([[3, 5]])
+    expect(numeros('3. Tres\n\nUn párrafo.\n\n5. Cinco\n6. Seis')).toEqual([[3], [5, 6]])
   })
 
   it('una cita con negrita (la marca de borrador)', () => {

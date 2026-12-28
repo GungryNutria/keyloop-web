@@ -29,7 +29,7 @@ function bloque(b: Bloque, i: number): ReactNode {
     case 'lista':
       return (
         <Box key={i} component={b.ordenada ? 'ol' : 'ul'} sx={{ m: '0 0 10px', pl: '22px', '& li': { my: '2px' } }}>
-          {b.elementos.map((e, j) => <li key={j}>{enLinea(e)}</li>)}
+          {b.elementos.map((e, j) => <li key={j} value={b.ordenada ? b.numeros[j] : undefined}>{enLinea(e)}</li>)}
         </Box>
       )
     case 'cita':
