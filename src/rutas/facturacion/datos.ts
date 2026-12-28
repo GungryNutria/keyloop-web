@@ -1,42 +1,28 @@
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
-import type { Client } from 'openapi-fetch'
 import { api } from '../../api/cliente'
 import type { components } from '../../api/tipos'
 import { exigir } from '../../sesion/sesion'
 
-// Spec 044 (F4). Todo lo que se habla con la API de facturación vive aquí. keyloop-api todavía no publica estas rutas (F1): el contrato está
-// escrito a mano y se sustituye por `api/tipos.ts` cuando salga su openapi.json. Mientras `GET /catalogos/fiscales` no responda, la función
-// está apagada: ni se ofrece ni se manda nada, así que esta web se puede publicar antes que esa API.
+// Spec 044. Todo lo que se habla con la API de facturación vive aquí. Mientras `GET /catalogos/fiscales` no responda, la función está apagada: ni
+// se ofrece ni se manda nada, así que esta web se puede publicar antes que esa API.
 
 type Titular = components['schemas']['CrearTitularDto']
 
 /** Los datos para hacer la factura. Es todo lo que sale del navegador: ni el archivo, ni la foto, ni la CURP, ni el domicilio. */
-export interface DatosFiscales {
-  rfc: string
-  razonSocial: string
-  regimenFiscal: string
-  codigoPostal: string
-  usoCfdi: string
-  correo: string
-}
+export type DatosFiscales = components['schemas']['DatosFiscalesDto']
 export type CampoFiscal = keyof DatosFiscales
 
-/** `datosFiscales[]` de la ficha. La API de hoy solo manda `id`, `rfc` y `razonSocial`. */
-export type DatosFiscalesGuardados = Pick<DatosFiscales, 'rfc' | 'razonSocial'> & { id: string } & { [K in Exclude<CampoFiscal, 'rfc' | 'razonSocial'>]?: string | null }
+/** `datosFiscales[]` de la ficha. Pueden estar a medias: los de antes de la 044 no tienen correo, y una API anterior solo manda el RFC y el nombre. */
+export type DatosFiscalesGuardados = Pick<DatosFiscales, 'rfc' | 'razonSocial'> & { id?: string } & { [K in Exclude<CampoFiscal, 'rfc' | 'razonSocial'>]?: string | null }
 
 export type Persona = 'fisica' | 'moral'
-export interface Regimen { clave: string; nombre: string; fisica: boolean; moral: boolean }
-export interface UsoCfdi { clave: string; nombre: string; /** Claves de los regímenes con los que va. */ regimenes: string[] }
-export interface CatalogoFiscal { regimenes: Regimen[]; usos: UsoCfdi[] }
+export type Regimen = components['schemas']['RegimenFiscalDto']
+/** `regimenes`: las claves de los regímenes con los que va. */
+export type UsoCfdi = components['schemas']['UsoCfdiDto']
+export type CatalogoFiscal = components['schemas']['CatalogosFiscalesDto']
 
-interface Respuesta<T> { responses: { 200: { headers: Record<string, unknown>; content: { 'application/json': T } } } }
-type Rutas = {
-  '/api/v1/catalogos/fiscales': { get: Respuesta<CatalogoFiscal> }
-  '/api/v1/titulares/{id}/datos-fiscales': {
-    put: { parameters: { path: { id: string } }; requestBody: { content: { 'application/json': DatosFiscales } } } & Respuesta<unknown>
-  }
-}
-const fiscal = api as unknown as Client<Rutas>
+export type Factura = components['schemas']['FacturaDto']
+export type EstadoFactura = Factura['estado']
 
 const texto = (x: unknown) => typeof x === 'string' && x !== ''
 /** Un catálogo a medias (otra versión de la API) cuenta como que no hay. */
@@ -49,16 +35,21 @@ function comoCatalogo(x: unknown): CatalogoFiscal {
   return c as CatalogoFiscal
 }
 
-/** El catálogo del SAT, o `null` si la facturación está apagada (no responde, o no se le pide a este titular). */
-export function useCatalogoFiscal(habilitado: boolean): CatalogoFiscal | null {
-  const q = useQuery({ queryKey: ['catalogo-fiscal'], enabled: habilitado, staleTime: Infinity, queryFn: async () => comoCatalogo(await exigir(fiscal.GET('/api/v1/catalogos/fiscales'))) })
-  return habilitado ? q.data ?? null : null
+/** El catálogo del SAT, o `null` si la facturación está apagada. `esperando`: todavía no se sabe. */
+export function useFacturacion(habilitado: boolean): { catalogo: CatalogoFiscal | null; esperando: boolean } {
+  const q = useQuery({ queryKey: ['catalogo-fiscal'], enabled: habilitado, staleTime: Infinity, queryFn: async () => comoCatalogo(await exigir(api.GET('/api/v1/catalogos/fiscales'))) })
+  return { catalogo: habilitado ? q.data ?? null : null, esperando: habilitado && q.isLoading }
 }
+export const useCatalogoFiscal = (habilitado: boolean): CatalogoFiscal | null => useFacturacion(habilitado).catalogo
+
+/** Sirven para pedir una factura: no falta ninguno. Si no van entre sí, lo dice la API al calcular. */
+export const estanCompletos = (d: DatosFiscalesGuardados | DatosFiscales | null | undefined): d is DatosFiscales & { id?: string } =>
+  !!d && [d.rfc, d.razonSocial, d.regimenFiscal, d.codigoPostal, d.usoCfdi, d.correo].every(texto)
 
 export function useGuardarDatosFiscales(titularId: string, alGuardar: () => void) {
   const clientes = useQueryClient()
   return useMutation({
-    mutationFn: (datos: DatosFiscales) => exigir(fiscal.PUT('/api/v1/titulares/{id}/datos-fiscales', { params: { path: { id: titularId } }, body: datos })),
+    mutationFn: (datos: DatosFiscales) => exigir(api.PUT('/api/v1/titulares/{id}/datos-fiscales', { params: { path: { id: titularId } }, body: datos })),
     // Se espera a la ficha nueva: al cerrar el diálogo ya se ve lo guardado.
     onSuccess: async () => {
       await clientes.invalidateQueries({ queryKey: ['titular', titularId] })
