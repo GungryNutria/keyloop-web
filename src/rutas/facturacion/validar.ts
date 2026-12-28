@@ -1,7 +1,7 @@
 import { ErrorDeApi } from '../../api/errores'
 import type { Capturar } from '../../lib/captura'
 import { MSG_CORREO, normalizarCorreo } from '../../lib/validar'
-import type { CampoFiscal, CatalogoFiscal, DatosFiscales, Persona, Regimen, UsoCfdi } from './datos'
+import type { CampoFiscal, CatalogoFiscal, DatosFiscales, DatosFiscalesGuardados, Persona, Regimen, UsoCfdi } from './datos'
 
 // Spec 044, diseño 08: reglas de los datos de facturación, sin DOM. La API vuelve a validar.
 
@@ -20,6 +20,10 @@ export const rfcUtil = (rfc: string) => personaDe(rfc) !== null && !esGenerico(r
 /** Mayúsculas solas, sin espacios ni guiones. */
 export const capturarRfc: Capturar = (_, texto) => ({ valor: texto.toUpperCase().replace(/[^A-ZÑ&0-9]/g, ''), noCabe: false })
 export const capturarCodigoPostal: Capturar = (_, texto) => ({ valor: texto.replace(/\D/g, ''), noCabe: false })
+
+/** Los guardados, como los pide el formulario: lo que falta va vacío. */
+export const paraEditar = (g: DatosFiscalesGuardados): DatosFiscales =>
+  ({ rfc: g.rfc, razonSocial: g.razonSocial, regimenFiscal: g.regimenFiscal ?? '', codigoPostal: g.codigoPostal ?? '', usoCfdi: g.usoCfdi ?? '', correo: g.correo ?? '' })
 
 export const conClave = (x: { clave: string; nombre: string }) => `${x.clave} · ${x.nombre}`
 export const textoDeClave = (lista: { clave: string; nombre: string }[], clave: string) => {
