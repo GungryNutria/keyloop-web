@@ -23,6 +23,7 @@ import { Proyeccion } from './reportes/Proyeccion'
 import { SinTelefono } from './reportes/SinTelefono'
 import { Tickets } from './Tickets'
 import { Alta, AgregarTag } from './alta/Alta'
+import { Documentos } from './documentos/Documentos'
 import { Cobro } from './titular/Cobro'
 import { Confirmacion } from './titular/Confirmacion'
 import { FichaTitular } from './titular/Ficha'
@@ -122,6 +123,7 @@ export const router = createBrowserRouter([
           { path: 'titular/:id/agregar-tag', element: <AgregarTag /> },
           { path: 'titular/:id', element: <FichaTitular /> },
           { path: 'titular/:id/cobrar', element: <Cobro /> },
+          { path: 'titular/:id/documentos', element: <Documentos /> },
           { path: 'ticket/:id', element: <Confirmacion /> },
           { path: 'unidad/:id', element: <FichaUnidad /> },
           { path: 'solicitudes', element: <Pantalla id="solicitudes" pantalla={(s) => <Solicitudes sesion={s} />} /> },
