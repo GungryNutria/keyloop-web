@@ -17,18 +17,18 @@ import { Solicitudes } from './Solicitudes'
 configure({ asyncUtilTimeout: 4_000 })
 
 type Respuesta = { estado?: number; cuerpo: unknown }
-const api = vi.hoisted(() => ({ pendientes: [] as unknown[], aprobar: (() => ({ cuerpo: {} })) as () => { estado?: number; cuerpo: unknown }, aprobadas: [] as string[], lecturas: 0, ticket: ((id) => ({ cuerpo: { id } })) as (id: string) => { estado?: number; cuerpo: unknown } }))
+const api = vi.hoisted(() => ({ pendientes: [] as unknown[], aprobar: (() => ({ cuerpo: {} })) as () => { estado?: number; cuerpo: unknown }, aprobadas: [] as string[], lecturas: 0, espera: null as Promise<void> | null, ticket: ((id) => ({ cuerpo: { id } })) as (id: string) => { estado?: number; cuerpo: unknown } }))
 
 vi.mock('../../api/cliente', async (original) => {
   const m = await original<typeof import('../../api/cliente')>()
-  const falsa = (entrada: Request) => {
+  const falsa = async (entrada: Request) => {
     const { pathname } = new URL(entrada.url)
     const id = /\/solicitudes\/([^/]+)\/(?:aprobar|rechazar)$/.exec(pathname)?.[1]
     let r: Respuesta = { estado: 404, cuerpo: { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' } }
     if (id) { api.aprobadas.push(id); r = api.aprobar() }
-    else if (/\/tickets\/t\d+$/.test(pathname)) r = api.ticket(pathname.split('/').at(-1)!)
+    else if (/\/tickets\/t\d+$/.test(pathname)) { await api.espera; r = api.ticket(pathname.split('/').at(-1)!) }
     else if (pathname.endsWith('/solicitudes')) { api.lecturas++; r = { cuerpo: { items: api.pendientes, pendientes: api.pendientes.length } } }
-    return Promise.resolve(new Response(JSON.stringify(r.cuerpo), { status: r.estado ?? 200, headers: { 'Content-Type': 'application/json' } }))
+    return new Response(JSON.stringify(r.cuerpo), { status: r.estado ?? 200, headers: { 'Content-Type': 'application/json' } })
   }
   return { ...m, api: m.crearCliente('http://localhost', falsa as typeof fetch) }
 })
@@ -82,6 +82,7 @@ beforeEach(() => {
   api.aprobar = () => ({ cuerpo: {} })
   api.aprobadas = []
   api.lecturas = 0
+  api.espera = null
   api.ticket = (id) => ({ cuerpo: { id, folio: Number(id.slice(1)), estado: 'vigente', metodo: 'efectivo', totalCentavos: 54000, fecha: '2026-12-23T16:00:00.000Z', titular: { id: 'maria', nombre: 'María Ejemplo' }, tags: [] } })
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -103,6 +104,66 @@ describe('Por autorizar: una anulación sin su ticket', () => {
     expect(screen.queryByText(/No se pudo abrir/)).toBeNull()
     fireEvent.click(aprobar())
     await waitFor(() => expect(api.aprobadas).toEqual(['s1']))
+  })
+})
+
+describe('Por autorizar: el ticket llega después que la solicitud', () => {
+  const motivo = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Rechazar siempre pide motivo' })
+  const montar = () => render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ThemeProvider theme={tema}><AvisosProvider><MemoryRouter><Solicitudes sesion={sesion} /></MemoryRouter></AvisosProvider></ThemeProvider>
+    </QueryClientProvider>,
+  )
+  /** Escribe el motivo con el ticket todavía en camino. */
+  async function escribir() {
+    await screen.findByRole('region', { name: 'Detalle de la solicitud' })
+    const campo = motivo()
+    act(() => campo.focus())
+    fireEvent.change(campo, { target: { value: 'No es de esta persona' } })
+    return campo
+  }
+  /** Lo que se pidió, ya con lo cobrado: $40.00 en efectivo. */
+  const propuesta = async () => {
+    expect((await screen.findByRole<HTMLInputElement>('radio', { name: 'Sí' })).checked).toBe(true)
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Cuánto se devuelve' }).value).toContain('40')
+    expect(screen.getByRole('button', { name: /^Aprobar y devolver \$40\.00/ })).toBeTruthy()
+  }
+
+  it('lo que ya se escribió para rechazar no se borra, y el foco se queda ahí', async () => {
+    let llega = () => {}
+    api.espera = new Promise((ok) => { llega = ok })
+    api.pendientes = [anulacion('a1', 120)]
+    montar()
+    const campo = await escribir()
+    expect(screen.getByText('Abriendo el ticket 120…')).toBeTruthy()
+    act(() => llega())
+    await propuesta()
+    expect(motivo()).toBe(campo)
+    expect(campo.value).toBe('No es de esta persona')
+    expect(document.activeElement).toBe(campo)
+  })
+  it('tampoco si el ticket no abrió y se reintenta', async () => {
+    const bien = api.ticket
+    api.ticket = () => ({ estado: 500, cuerpo: { codigo: 'ERROR_INTERNO', mensaje: 'x' } })
+    api.pendientes = [anulacion('a1', 120)]
+    montar()
+    const campo = await escribir()
+    await screen.findByText('No se pudo abrir el ticket 120.')
+    api.ticket = bien
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await propuesta()
+    expect([motivo() === campo, campo.value]).toEqual([true, 'No es de esta persona'])
+  })
+  it('al pasar a otra solicitud, sí empieza de cero', async () => {
+    api.pendientes = [anulacion('a2', 121), anulacion('a1', 120)]
+    montar()
+    await escribir()
+    await propuesta()
+    fireEvent.click(screen.getByRole('radio', { name: 'No' }))
+    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Solicitudes pendientes' }), { key: 'ArrowDown' })
+    await screen.findByRole('heading', { level: 2, name: /121/ })
+    expect(motivo().value).toBe('')
+    await propuesta()
   })
 })
 
