@@ -307,7 +307,7 @@ for (const [ancho, alto] of MEDIDAS) {
 
     test('la lista de tickets suma lo que entró', async ({ page }) => {
       const fila = (folio: number, estado: string, totalCentavos: number, entroCentavos: number) => ({
-        id: `t${folio}`, folio, estado, fecha: '2026-11-28T16:00:00.000Z', titular: 'María Ejemplo', cajeroId: 'u1', cajeroNombre: 'caja.norte', autor: 'usuario' as const, metodo: 'efectivo', totalCentavos, entroCentavos,
+        id: `t${folio}`, folio, estado, fecha: '2026-11-28T16:00:00.000Z', titular: 'María Ejemplo', cajeroId: 'u1', cajeroNombre: 'caja.norte', autor: 'usuario' as const, requiereFactura: false, metodo: 'efectivo', totalCentavos, entroCentavos,
         privada: { id: '11111111-1111-4111-8111-111111111111', nombre: 'Demo Norte' },
       })
       await entrar(page, 'super.norte', (a) => { a.filasDeTickets = [fila(120, 'anulado', 54000, 54000), fila(121, 'vigente', 60000, 10000), fila(119, 'anulado', 9000, 0), fila(117, 'vigente', 9000, 9000)] })
