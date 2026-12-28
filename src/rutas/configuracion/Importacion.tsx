@@ -23,6 +23,7 @@ import { formatoMes } from '../../lib/formato'
 import { textoDeCobranza } from '../../lib/estadoCobranza'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from './datos'
+import { PanelCambios } from './PanelCambios'
 import { AvisoCaja, ID_NOTA_CAJA, PanelHistorial } from './PanelHistorial'
 import { agregadoDialogoAmbos, celdasQueEntran, cuerpoDialogoHistorial, esSoloHistorial, modoImportacion, textoBotonImportar, textoFinalHistorial, textoNadaQueImportar, tituloDialogo } from './textosHistorial'
 import { totalesInnovAccess } from './textosImportacion'
@@ -276,6 +277,7 @@ export function Importacion({ privada }: { privada: string }) {
           <Conteo n={c.conError} texto="con error (no entran)" error />
         </Box>
       )}
+      {!soloHistorial && <Box sx={{ mb: 4, maxWidth: 1300 }}><PanelCambios cambios={resumen.titularesQueCambian} /></Box>}
       {h && <PanelHistorial historial={h} privada={privada} />}
       {(verErrores || verAdvertencias) && (
         <Box sx={{ display: 'grid', gridTemplateColumns: verTags ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1.2fr)' } : 'minmax(0, 1fr)', gap: 4, alignItems: 'start', maxWidth: 1300 }}>
