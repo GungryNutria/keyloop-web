@@ -69,11 +69,12 @@ const alto = async (loc: ReturnType<Page['locator']>) => (await loc.boundingBox(
 test.describe('detalle del titular v2 (UX-D8)', () => {
   for (const [nombre, medida] of [['360', MOVIL_360], ['390', MOVIL_390], ['1366', ESCRITORIO]] as const) {
     // Spec 019 (UX-3): los TAGs suben antes de Datos y Vehículos.
+    // Spec 048: «Datos fiscales» va en el lugar de Facturación, debajo de Datos.
     test(`AC-UX-92: encabezado, TAGs (N), Datos y Vehículos (N) en ese orden, a ${nombre} px`, async ({ page }) => {
       const api = await entrar(page)
       await abrir(page, api, mariaV2(), medida)
       const titulos = await page.getByRole('main').getByRole('heading').allTextContents()
-      expect(titulos.slice(0, 4)).toEqual(['María Ejemplo · Residente', 'TAGs (3)', 'Datos', 'Vehículos (3)'])
+      expect(titulos).toEqual(['María Ejemplo · Residente', 'TAGs (3)', 'Datos', 'Datos fiscales', 'Vehículos (3)', 'Últimos tickets'])
       const datos = page.getByRole('region', { name: 'Datos' }).locator('dl')
       await expect(datos).toHaveCount(1)
       await expect(datos).not.toContainText('Auto Demo')
@@ -126,7 +127,7 @@ test.describe('detalle del titular v2 (UX-D8)', () => {
       const h2 = (id: string) => caja(`#${id}`)
       const huecos: number[] = []
       if (medida === MOVIL_390) {
-        const orden = ['sec-tags', 'sec-datos', 'sec-vehiculos', 'sec-tickets']
+        const orden = ['sec-tags', 'sec-datos', 'sec-fiscales', 'sec-vehiculos', 'sec-tickets']
         for (let i = 0; i < orden.length - 1; i++) {
           const a = await seccion(orden[i]!)
           const b = await h2(orden[i + 1]!)
