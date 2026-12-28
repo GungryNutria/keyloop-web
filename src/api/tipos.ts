@@ -1940,6 +1940,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalogos/fiscales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CatalogosFiscalesController_fiscales_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/datos-fiscales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["TitularesController_datosFiscales_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facturas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FacturasController_listar_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facturas/pendientes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FacturasController_pendientes_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facturas/exportar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FacturasController_exportar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facturas/{id}/hecha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FacturasController_hecha_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facturas/{id}/rechazar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FacturasController_rechazar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facturas/{id}/cancelada": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FacturasController_cancelada_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2381,6 +2509,7 @@ export interface components {
             nivel?: string;
             dependenciaMotivo?: string;
             comentarios?: string;
+            datosFiscales?: components["schemas"]["DatosFiscalesDto"];
             vehiculos?: components["schemas"]["VehiculoNuevoDto"][];
             tags?: components["schemas"]["TagNuevoDto"][];
         };
@@ -2405,6 +2534,10 @@ export interface components {
             id: string;
             rfc: string;
             razonSocial: string;
+            regimenFiscal: string;
+            codigoPostal: string;
+            usoCfdi: string;
+            correo: string | null;
         };
         PersonaRefDto: {
             id: string;
@@ -2859,6 +2992,8 @@ export interface components {
             id: string;
             folio: number;
             estado: string;
+            requiereFactura: boolean;
+            factura: components["schemas"]["FacturaTicketDto"] | null;
             tagsCreados: components["schemas"]["TagCreadoDto"][];
             descuento: components["schemas"]["DescuentoTicketDto"] | null;
             solicitudDescuentoId: string | null;
@@ -2967,6 +3102,8 @@ export interface components {
             porCobrarCentavos?: number;
             porDevolverCentavos?: number;
             saldoVenceEn?: string | null;
+            requiereFactura: boolean;
+            factura: components["schemas"]["FacturaTicketDto"] | null;
             id: string;
             folio: number | null;
             estado: string;
@@ -3811,6 +3948,7 @@ export interface components {
             reembolsos?: components["schemas"]["ReembolsosResultadoDto"];
             totalesColumna: number[];
             cargoServicio?: components["schemas"]["CargoServicioResultadoDto"];
+            ivaIncluido?: components["schemas"]["CargoServicioResultadoDto"];
             granTotal: number;
         };
         ResultadosDto: {
@@ -4546,6 +4684,89 @@ export interface components {
             tipo: "visita_programada" | "personal_especial";
             leyenda: string;
             deTag: boolean;
+        };
+        RegimenFiscalDto: {
+            clave: string;
+            nombre: string;
+            fisica: boolean;
+            moral: boolean;
+        };
+        UsoCfdiDto: {
+            clave: string;
+            nombre: string;
+            regimenes: string[];
+        };
+        CatalogosFiscalesDto: {
+            regimenes: components["schemas"]["RegimenFiscalDto"][];
+            usos: components["schemas"]["UsoCfdiDto"][];
+        };
+        DatosFiscalesDto: {
+            rfc: string;
+            razonSocial: string;
+            regimenFiscal: string;
+            codigoPostal: string;
+            usoCfdi: string;
+            correo: string;
+        };
+        FacturaTicketDto: {
+            id: string;
+            /** @enum {string} */
+            estado: "pendiente" | "hecha" | "rechazada" | "cancelada" | "por_cancelar";
+            datosFiscales: components["schemas"]["DatosFiscalesDto"];
+            folioFiscal: string | null;
+            motivo: string | null;
+        };
+        TicketDeFacturaDto: {
+            id: string;
+            folio: number;
+            estado: string;
+            metodo: string;
+        };
+        TitularDeFacturaDto: {
+            id: string;
+            nombre: string;
+            tipo: string;
+        };
+        PersonaFacturaDto: {
+            id: string;
+            nombre: string;
+        };
+        FacturaDto: {
+            id: string;
+            /** @enum {string} */
+            estado: "pendiente" | "hecha" | "rechazada" | "cancelada" | "por_cancelar";
+            solicitadaEn: string;
+            ticket: components["schemas"]["TicketDeFacturaDto"];
+            titular: components["schemas"]["TitularDeFacturaDto"];
+            datosFiscales: components["schemas"]["DatosFiscalesDto"];
+            subtotalCentavos: number;
+            ivaCentavos: number;
+            totalCentavos: number;
+            folioFiscal: string | null;
+            motivo: string | null;
+            atendidaEn: string | null;
+            atendidaPor: components["schemas"]["PersonaFacturaDto"] | null;
+        };
+        ListaFacturasDto: {
+            items: components["schemas"]["FacturaDto"][];
+            total: number;
+            pagina: number;
+            tamano: number;
+            porAtender: number;
+        };
+        PorAtenderDto: {
+            porAtender: number;
+        };
+        FiltroFacturasDto: {
+            /** @enum {string} */
+            estado?: "por_atender" | "todas" | "pendiente" | "hecha" | "rechazada" | "cancelada" | "por_cancelar";
+            mes?: string;
+        };
+        FacturaHechaDto: {
+            folioFiscal: string;
+        };
+        RechazarFacturaDto: {
+            motivo?: string;
         };
     };
     responses: never;
@@ -7743,6 +7964,184 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    CatalogosFiscalesController_fiscales_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogosFiscalesDto"];
+                };
+            };
+        };
+    };
+    TitularesController_datosFiscales_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosFiscalesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    FacturasController_listar_v1: {
+        parameters: {
+            query?: {
+                pagina?: number;
+                estado?: "por_atender" | "todas" | "pendiente" | "hecha" | "rechazada" | "cancelada" | "por_cancelar";
+                mes?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaFacturasDto"];
+                };
+            };
+        };
+    };
+    FacturasController_pendientes_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PorAtenderDto"];
+                };
+            };
+        };
+    };
+    FacturasController_exportar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FiltroFacturasDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FacturasController_hecha_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacturaHechaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacturaDto"];
+                };
+            };
+        };
+    };
+    FacturasController_rechazar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RechazarFacturaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacturaDto"];
+                };
+            };
+        };
+    };
+    FacturasController_cancelada_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacturaDto"];
                 };
             };
         };
