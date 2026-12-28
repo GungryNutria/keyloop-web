@@ -62,9 +62,14 @@ describe('Personas que van a cambiar', () => {
     montar(cambios([doble, persona({ fila: 3, campos: ['nombre'], otraPersona: true }), persona({ fila: 4, campos: ['correo'], tagAjeno: '10000004', enBaja: true }), persona({ fila: 5, campos: ['correo'], enBaja: true })]))
     expect(screen.getByText('2 parecen otra persona, 1 trae el TAG de otra persona y 1 está dada de baja: van primero. Revísalas antes de importar. De las primeras, 2 también están dadas de baja.')).toBeTruthy()
   })
-  it.each([['Calle Uno, 101', 'Calle Uno, 101'], ['Calle Uno, Torre B 204', 'Calle Uno Torre B 204']])('la casa con la misma dirección (%s) dice qué cambió', (a, b) => {
+  it.each([
+    ['Calle Uno, Torre B 204', 'Calle Uno, Torre B 204', 'Misma dirección, otra clave de calle'],
+    // La coma separa el edificio: sin ella, «Torre B» es parte de la calle o del interior. Son casas distintas.
+    ['Calle Uno, Torre B 204', 'Calle Uno Torre B 204', 'Calle Uno Torre B 204'],
+    ['Calle Uno B 204', 'Calle Uno, B 204', 'Calle Uno, B 204'],
+  ])('la casa: de «%s» a «%s» dice «%s»', (a, b, dice) => {
     montar(cambios([persona({ campos: ['casa'], antes: { casa: a }, despues: { casa: b } })]))
-    expect([...grupos()[0]!.querySelectorAll('td')].map((x) => x.textContent)).toEqual(['Casa', a, 'Misma dirección, otra clave de calle'])
+    expect([...grupos()[0]!.querySelectorAll('td')].map((x) => x.textContent)).toEqual(['Casa', a, dice])
   })
   it('con miles no se pintan todas: van por tandas, sin perder la cuenta ni el foco', async () => {
     montar(cambios(Array.from({ length: 3_000 }, (_, i) => persona({ fila: i + 2, titularId: `t${i}`, campos: ['celular'], antes: { nombre: `Persona ${i}` }, despues: { celular: '5555550199' } }))))
