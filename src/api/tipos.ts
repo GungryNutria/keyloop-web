@@ -3537,6 +3537,7 @@ export interface components {
             noNormalizadas: components["schemas"]["NoNormalizadaDto"][];
             tags: components["schemas"]["TagImportadoDto"][];
             titularesNuevos: number;
+            titularesQueCambian?: components["schemas"]["TitularesQueCambianDto"];
             diferenciasEstatus: {
                 porTag: number;
                 totales: {
@@ -4847,6 +4848,34 @@ export interface components {
         };
         EliminarDocumentoDto: {
             motivo?: string;
+        };
+        DatosTitularDto: {
+            nombre: string;
+            celular: string | null;
+            razonSocial: string | null;
+            claveExterna: string | null;
+            casa: string | null;
+            correo: string | null;
+            tenencia: string | null;
+        };
+        TitularQueCambiaDto: {
+            titularId: string;
+            fila: number;
+            /** @enum {string} */
+            reconocidoPor: "clave" | "tag";
+            tag: string | null;
+            tagAjeno: string | null;
+            otraPersona: boolean;
+            enBaja: boolean;
+            campos: ("nombre" | "celular" | "correo" | "tenencia" | "razonSocial" | "claveExterna" | "casa")[];
+            otrosDatos: ("conFactura" | "escuela" | "puesto" | "alumno" | "nivel" | "dependenciaMotivo" | "comentarios")[];
+            antes: components["schemas"]["DatosTitularDto"];
+            despues: components["schemas"]["DatosTitularDto"];
+        };
+        TitularesQueCambianDto: {
+            total: number;
+            otraPersona: number;
+            lista: components["schemas"]["TitularQueCambiaDto"][];
         };
     };
     responses: never;
