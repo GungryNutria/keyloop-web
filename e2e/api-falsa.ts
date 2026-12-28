@@ -802,7 +802,7 @@ export class ApiFalsa {
   /** Spec 041: `/inventario` (supervisor y administrador) y la disponibilidad de un número (los tres roles). */
   private inventarioApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
     const gestiona = this.persona!.rol !== 'cajero'
-    const responder = (r: { estado: number; cuerpo: unknown } | undefined) => r && this.json(ruta, r.estado, r.cuerpo)
+    const responder = (r: { estado: number; cuerpo: unknown } | undefined) => r && (r.estado === 0 ? ruta.abort() : this.json(ruta, r.estado, r.cuerpo))
     if (url.pathname === '/api/v1/tags/disponibilidad') {
       const numero = url.searchParams.get('numero')!
       const hallado = [...this.titulares.values()].find((f) => (f.tags as { numero: string }[] | undefined)?.some((t) => t.numero === numero))
@@ -814,7 +814,7 @@ export class ApiFalsa {
     if (!url.pathname.startsWith('/api/v1/inventario/')) return undefined
     if (!gestiona) return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
     const req = ruta.request()
-    return responder(this.inventario.atender(metodo, url, () => req.postDataJSON() as unknown, req.headers()['idempotency-key'] ?? '', this.persona!.nombre, `${this.hoyPrivada}T18:00:00.000Z`))
+    return responder(this.inventario.atender(metodo, url, () => req.postDataJSON() as unknown, req.headers()['idempotency-key'] ?? '', this.persona!.nombre, `${this.hoyPrivada}T18:00:00.000Z`, this.persona!.rol === 'administrador'))
   }
 
   /** GET y PATCH /configuracion responden la configuración completa, como keyloop-api. */
