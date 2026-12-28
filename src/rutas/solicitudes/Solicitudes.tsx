@@ -187,8 +187,8 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
           })}
         </Box>
       </Box>
-      {/* `key`: lo que se propone devolver sale del ticket; si llega después, el detalle vuelve a empezar con él. */}
-      {actual && <Detalle key={actual.tipo === 'anulacion' && !tickets.get(actual.ticketId ?? '')?.data ? `${actual.id} sin ticket` : actual.id} s={actual} ticket={tickets.get(actual.ticketId ?? '')?.data} fallaTicket={tickets.get(actual.ticketId ?? '')?.isError ?? false} onReleerTicket={() => void tickets.get(actual.ticketId ?? '')?.refetch()} ajena={noAutoriza(actual)} esMismoImpulso={esMismoImpulso} onIntento={() => { setAnuncio(''); setYaResuelta(null) }} onAnuncio={setAnuncio} onResuelta={quitar} onYaResuelta={(id, mensaje) => { quitar(id); setYaResuelta(mensaje) }} onReleer={() => void lista.refetch()} />}
+      {/* Al llegar su ticket no vuelve a empezar: se perdería el motivo que ya se estaba escribiendo. */}
+      {actual && <Detalle key={actual.id} s={actual} ticket={tickets.get(actual.ticketId ?? '')?.data} fallaTicket={tickets.get(actual.ticketId ?? '')?.isError ?? false} onReleerTicket={() => void tickets.get(actual.ticketId ?? '')?.refetch()} ajena={noAutoriza(actual)} esMismoImpulso={esMismoImpulso} onIntento={() => { setAnuncio(''); setYaResuelta(null) }} onAnuncio={setAnuncio} onResuelta={quitar} onYaResuelta={(id, mensaje) => { quitar(id); setYaResuelta(mensaje) }} onReleer={() => void lista.refetch()} />}
     </Box>
   )
   return (
