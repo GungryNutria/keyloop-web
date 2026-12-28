@@ -4985,6 +4985,7 @@ export interface components {
             leidoCompleto: boolean;
             trazo: components["schemas"]["TrazoDto"];
             token: string;
+        };
         DatosTitularDto: {
             nombre: string;
             celular: string | null;
