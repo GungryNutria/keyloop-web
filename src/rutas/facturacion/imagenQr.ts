@@ -16,13 +16,16 @@ function leer(c: HTMLCanvasElement, fuente: CanvasImageSource, ancho: number, al
   return jsQR(data, c.width, c.height, { inversionAttempts: invertido ? 'attemptBoth' : 'dontInvert' })?.data || null
 }
 
-/** El texto del QR de una foto, o `null` si no se encuentra. Primero en chico, que es rápido; si el QR es una parte de la hoja, en grande. */
+/**
+ * El texto del QR de una foto, o `null` si no se encuentra. Primero en chico, que es rápido; si el QR es una parte de la hoja, en grande.
+ * Hasta 2,000 px: más arriba, un equipo lento se queda trabado varios segundos y casi nunca encuentra algo nuevo.
+ */
 export async function leerFoto(archivo: File): Promise<string | null> {
   let foto: ImageBitmap
   try { foto = await createImageBitmap(archivo) } catch { return null }
   try {
     const c = lienzo(1, 1)
-    for (const lado of [1000, 2000, 3200]) {
+    for (const lado of [1000, 2000]) {
       const texto = leer(c, foto, foto.width, foto.height, lado, true)
       if (texto) return texto
       if (Math.max(foto.width, foto.height) <= lado) break
