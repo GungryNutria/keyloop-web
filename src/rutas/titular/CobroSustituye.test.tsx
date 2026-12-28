@@ -183,6 +183,18 @@ describe('el ticket que sustituye al 120, con $500.00 sin devolver', () => {
     expect(screen.queryByText('Ticket guardado')).toBeNull()
   })
 
+  it('salvo en VALIDACION: su mensaje general no dice qué corregir, el del campo sí', async () => {
+    api.falloTicket = { estado: 400, codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos: [{ campo: 'ajuste.motivo', codigo: 'maxLength', mensaje: 'El motivo del ajuste es muy largo.' }] }
+    const u = montar(false)
+    await screen.findByRole('region', { name: 'Vista previa del cobro' })
+    await u.click(screen.getByRole('button', { name: 'Tarjeta' }))
+    await waitFor(() => expect(confirmar().disabled).toBe(false))
+    await u.click(confirmar())
+    const alerta = await within(talon()).findByRole('alert')
+    expect(alerta.textContent).toContain('El motivo del ajuste es muy largo.')
+    expect(alerta.textContent).not.toContain('Hay datos inválidos')
+  })
+
   it('con la caja de hoy cerrada no se devuelve lo que sobra, y lo capturado se conserva', async () => {
     Object.assign(api, { meses: 3, falloTicket: { estado: 409, codigo: 'DIA_CERRADO', mensaje: 'La caja de este día ya se cerró.' } })
     const u = montar()

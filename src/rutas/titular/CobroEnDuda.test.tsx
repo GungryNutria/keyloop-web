@@ -16,6 +16,7 @@ type Cuerpo = { alta?: { tags: { numero: string }[] }; extras?: { reposicion?: {
 const NUEVO = '10000777'
 const inicial = () => ({
   vendido: false, recibe: 'pierde' as 'pierde' | 'espera' | 'bien' | 'rechaza',
+  catalogo: null as object | null, fiscales: [] as object[],
   tickets: [] as { cuerpo: Cuerpo; llave: string | null }[], revisados: [] as string[], soltar: () => {},
 })
 const api = inicial()
@@ -34,11 +35,16 @@ vi.mock('../../api/cliente', async (original) => {
     const ruta = url.pathname.replace('/api/v1', '')
     const cuerpo = entrada.method === 'POST' ? ((await entrada.clone().json()) as Cuerpo) : null
     if (ruta === '/configuracion') return json(200, { modalidadCobro: 'por_tag', periodoEnCurso: '2026-12', hoy: '2026-12-27', portaTagGratis: false, metodosPago: { activos: ['efectivo'], porOmision: 'efectivo' } })
+    if (ruta === '/catalogos/fiscales') {
+      // Tarda, como en la red: al instante no se vería que la pantalla se desmonta mientras se relee.
+      await new Promise((r) => setTimeout(r, 40))
+      return api.catalogo ? json(200, api.catalogo) : json(404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+    }
     if (ruta === '/tarifas/vigente') return json(200, { id: 'tf', mensualResidente: 9000, nuevoTag: 20000, reposicion: 15000, portaTag: 3000 })
     if (ruta === '/cobro/propuesta') {
       return json(200, { titularId: 'maria', nombre: 'María Ejemplo', avisos: [], renglones: [{ tagId: 'tm1', numero: '10000001', estadoActual: 'OK', suspensionActual: null, esquema: 'mensual', desdeMes: '2027-01', meses: 1, vigenteHastaSugerida: null, anualidad: null, reanuda: null }] })
     }
-    if (ruta === '/titulares/maria') return json(200, { id: 'maria', nombre: 'María Ejemplo', tipo: 'proveedor', nota: null, vehiculos: [], tags: [] })
+    if (ruta === '/titulares/maria') return json(200, { id: 'maria', nombre: 'María Ejemplo', tipo: 'proveedor', nota: null, vehiculos: [], tags: [], datosFiscales: api.fiscales })
     if (ruta === '/tags/disponibilidad') {
       const numero = url.searchParams.get('numero')!
       api.revisados.push(numero)
@@ -111,6 +117,8 @@ describe('respuesta perdida de un ticket que entrega un TAG', () => {
     await volver()
     nadaPideOtro()
     expect(api.revisados).toHaveLength(antes)
+    // Ni se desmontó: lo capturado sigue ahí.
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: /^Número del TAG nuevo/ }).value).toBe(NUEVO)
     await reintentar(u)
   })
 
@@ -158,6 +166,29 @@ describe('respuesta perdida de un ticket que entrega un TAG', () => {
     await volver()
     nadaPideOtro()
     expect(screen.getByText(/^No sabemos si el ticket se guardó/)).toBeTruthy()
+    await reintentar(u)
+  })
+
+  it('si entretanto la API empieza a facturar, la pregunta no aparece a medio cobro ni apaga «Reintentar»', async () => {
+    const u = montar()
+    await agregar(u)
+    await confirmar(u)
+    await screen.findByRole('button', { name: /^Reintentar/ })
+    api.catalogo = { regimenes: [{ clave: '612', nombre: 'Prueba', fisica: true, moral: false }], usos: [{ clave: 'G03', nombre: 'Prueba', regimenes: ['612'] }] }
+    api.fiscales = [{ id: 'df1', rfc: 'EEMA800101AB1', razonSocial: 'MARIA EJEMPLO', regimenFiscal: '612', codigoPostal: '64000', usoCfdi: 'G03', correo: 'facturas@ejemplo.test' }]
+    await volver()
+    expect(screen.queryByRole('group', { name: '¿Requiere factura?' })).toBeNull()
+    await reintentar(u)
+  })
+
+  it('si otra caja le agrega sus datos de facturación, tampoco', async () => {
+    api.catalogo = { regimenes: [{ clave: '612', nombre: 'Prueba', fisica: true, moral: false }], usos: [{ clave: 'G03', nombre: 'Prueba', regimenes: ['612'] }] }
+    const u = montar()
+    await agregar(u)
+    await confirmar(u)
+    await screen.findByRole('button', { name: /^Reintentar/ })
+    api.fiscales = [{ id: 'df1', rfc: 'EEMA800101AB1', razonSocial: 'MARIA EJEMPLO', regimenFiscal: '612', codigoPostal: '64000', usoCfdi: 'G03', correo: 'facturas@ejemplo.test' }]
+    await volver()
     await reintentar(u)
   })
 
