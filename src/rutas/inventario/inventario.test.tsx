@@ -77,13 +77,15 @@ describe('agregar un bloque', () => {
 
   it('propone el que sigue; revisa sin escribir, con el foco en el título, y un doble clic agrega una vez', async () => {
     const titulo = await revisar()
-    expect(document.activeElement).toBe(titulo)
+    // El foco llega un instante después de pintarse (`useEnfocar`).
+    await waitFor(() => expect(document.activeElement).toBe(titulo))
     expect(de(CREAR).filter((x) => x.ruta === CREAR)).toEqual([])
     expect(screen.getByText('No cambian:', { exact: false }).textContent).toBe('2 ya estaban registrados. No cambian: 10000260, 10000261')
     fireEvent.keyDown(titulo, { key: 'Enter' })
     fireEvent.click(agregar())
     fireEvent.click(agregar())
-    expect((await screen.findByText('Se agregaron 48 TAGs')).closest('[role=status]')).toBe(document.activeElement)
+    const listo = (await screen.findByText('Se agregaron 48 TAGs')).closest('[role=status]')
+    await waitFor(() => expect(document.activeElement).toBe(listo))
     const mandadas = de(CREAR).filter((x) => x.ruta === CREAR)
     expect(mandadas.map((x) => x.cuerpo)).toEqual([{ primero: '10000251', cantidad: 50, nuevosEsperados: 48 }])
     expect(mandadas[0]!.llave).toMatch(/^[0-9a-f-]{36}$/)
