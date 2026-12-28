@@ -13,13 +13,13 @@ const lista = (firmas: Firma[], firmasPendientes: Pendiente[]): Lista => ({ habi
 const impreso = (vale: boolean) => ({ id: 'i1', version: '2026-12-27', en: '2026-12-27T17:40:00.000Z', por: { id: 'u1', nombre: 'caja.norte' }, vale })
 
 describe('qué le falta a la privada y a quién pedirlo', () => {
-  it.each([
-    [['casetaVisitas'], 'A Demo Norte le falta la caseta de visitas,', 'que va en el texto.', 'Pide a un administrador que la capture en Configuración, Privadas.', 'Capturarla ahora'],
-    [['fraccionamientoNombre'], 'A Demo Norte le falta el nombre del fraccionamiento,', 'que va en el texto.', 'Pide a un administrador que lo capture en Configuración, Privadas.', 'Capturarlo ahora'],
-    [['casetaVisitas', 'asociacionColonos'], 'A Demo Norte le faltan la caseta de visitas y la asociación de colonos,', 'que van en el texto.', 'Pide a un administrador que las capture en Configuración, Privadas.', 'Capturarlas ahora'],
-    [['fraccionamientoNombre', 'casetaResidentes', 'asociacionColonos'], 'A Demo Norte le faltan el nombre del fraccionamiento, la caseta de residentes y la asociación de colonos,', 'que van en el texto.', 'Pide a un administrador que los capture en Configuración, Privadas.', 'Capturarlos ahora'],
-  ] as const)('%j', (faltan, titulo, resto, pide, enlace) => {
-    expect(loQueFalta([...faltan], 'Demo Norte')).toEqual({ titulo, resto, pide, enlace })
+  const FRACCIONAMIENTO = { titulo: 'A Demo Norte le falta el nombre del fraccionamiento,', resto: 'que va en el texto.', pide: 'Pide a un administrador que lo capture en Configuración, Privadas.', enlace: 'Capturarlo ahora' }
+  it.each([[['fraccionamientoNombre']], [['casetaResidentes', 'fraccionamientoNombre', 'asociacionColonos']]] as const)('%j: solo se pide el fraccionamiento', (faltan) => {
+    expect(loQueFalta([...faltan], 'Demo Norte')).toEqual(FRACCIONAMIENTO)
+  })
+  // La API de antes todavía detiene la firma por datos que ya no se capturan: se dice, sin mandar a un campo que no existe.
+  it.each([[['casetaVisitas']], [['casetaResidentes', 'casetaVisitas', 'asociacionColonos']]] as const)('%j: no se pide lo que ya no se captura', (faltan) => {
+    expect(loQueFalta([...faltan], 'Demo Norte')).toEqual({ titulo: 'Falta actualizar el sistema.', resto: 'No es un dato que se capture aquí.', pide: 'Avisa a soporte.', enlace: null })
   })
 })
 
@@ -46,9 +46,9 @@ describe('qué dice cada uno', () => {
     expect(de({ volverAFirmar: true, impreso: impreso(true) }, [firma()])).toBe('Impreso el 27 dic 2026. Falta subir el firmado.')
     expect(de({ impreso: impreso(false) })).toBe('Hay una versión nueva del reglamento. Imprímela otra vez.')
     expect(de({ clase: 'aviso_privacidad', impreso: impreso(false) })).toBe('Hay una versión nueva del aviso de privacidad. Imprímela otra vez.')
-    expect(de({ faltanDatos: ['casetaVisitas'] })).toBe('Todavía no se puede firmar.')
+    expect(de({ faltanDatos: ['fraccionamientoNombre'] })).toBe('Todavía no se puede firmar.')
     // Ya se imprimió con sus datos: se puede subir aunque después los hayan borrado.
-    expect(de({ faltanDatos: ['casetaVisitas'], impreso: impreso(true) })).toBe('Impreso el 27 dic 2026. Falta subir el firmado.')
+    expect(de({ faltanDatos: ['fraccionamientoNombre'], impreso: impreso(true) })).toBe('Impreso el 27 dic 2026. Falta subir el firmado.')
   })
   it('lo firmado: en papel no se dice la hora de la firma, sino cuándo se subió', () => {
     expect(detalleDeFirma(firma(), false, ZONA)).toEqual({ fuerte: '', resto: 'Firmado el 27 dic 2026, 11:30' })

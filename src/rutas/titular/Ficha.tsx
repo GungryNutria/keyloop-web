@@ -66,12 +66,15 @@ import { llevaFactura, useFacturacion } from '../facturacion/datos'
 import { SeccionFacturacion } from '../facturacion/SeccionFacturacion'
 import { useDocumentos } from '../documentos/datos'
 import { FaltanDocumentos, SeccionDocumentos } from '../documentos/SeccionDocumentos'
+import { llevaDocumentos } from '../documentos/seccion'
 import { cuantosFaltan } from '../documentos/textos'
 import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { conVista, vistaDe, type Vista } from './historial'
 import { HistorialDelTitular } from './HistorialDelTitular'
 import { Seccion, SUPERFICIE } from './Seccion'
 
+/** Un grupo de tarjetas, una debajo de otra. */
+const COLUMNA = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 'inherit', minWidth: 0 } as const
 // Panel de cada pestaña: la misma rejilla y el mismo espacio que la ficha sin pestañas.
 const PANEL = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 'inherit' } as const
 // Fila de la cabecera (nombre a la izquierda, acciones a la derecha), igual que antes de la spec 016.
@@ -257,6 +260,7 @@ export function FichaTitular() {
 
   // Un titular dado de baja es de solo consulta (UX-Q28): sin Cobrar, Editar, Agregar TAG ni acciones de TAG.
   const activo = f.estado === 'activo'
+  const conDocumentos = llevaDocumentos(documentos, f.tipo, rol, activo)
   // En la cabecera, a la altura de Editar y del menú (44 px); en la barra fija de abajo, 48.
   const cobrar = !sinTags && activo && (
     <Button variant="contained" data-accion-principal disabled={!puedeCobrar} onClick={() => navegar(`/titular/${id}/cobrar`)} fullWidth={bajoMd} sx={{ gap: 2, minHeight: bajoMd ? 48 : 44 }}>
@@ -334,7 +338,7 @@ export function FichaTitular() {
 
   return (
     <>
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: { xs: 4, md: 3 }, maxWidth: 1100 }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: { xs: 4, md: 3 } }}>
       {sinTagGuardado && <Typography role="status" sx={{ fontWeight: 700 }}>Titular guardado sin TAG</Typography>}
       {f.estado === 'baja' && (
         <Box sx={{ bgcolor: colores.skeleton, border: 1, borderColor: 'hairline', borderRadius: 1.5, px: 4, py: 2 }}>
@@ -480,10 +484,9 @@ export function FichaTitular() {
         </Box>
       )}
 
-      {/* UX-3: Datos · Vehículos · Últimos tickets en 3 columnas desde lg (la ficha cabe en 1366 × 768); 2 en md y 1 en móvil. */}
+      {/* Spec 048: la persona · sus documentos · vehículos y tickets, en 3 columnas desde lg, 2 en md y 1 en móvil. Se lee en el orden del DOM. */}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' }, gap: 'inherit', alignItems: 'start' }}>
-        {/* «Facturación» va debajo de Datos, en su misma columna. */}
-        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 'inherit', minWidth: 0 }}>
+        <Box sx={COLUMNA}>
         <Seccion id="sec-datos" enfocable titulo="Datos"
           accion={!f.nota && activo ? <Button variant="text" size={bajoMd ? 'medium' : 'small'} data-agregar-nota onClick={() => setAccion('nota')} sx={{ minHeight: { xs: 44, md: 32 } }}>Agregar nota</Button> : undefined}>
           <Box component="dl" sx={{ m: 0 }}>
@@ -498,9 +501,28 @@ export function FichaTitular() {
         </Seccion>
         {falloFacturacion && <SinSaberFacturacion titulo="No se pudo abrir la facturación" texto="Lo demás de la ficha está al día." onReintentar={saberFacturacion} />}
         {catalogo && <SeccionFacturacion titularId={id} guardados={f.datosFiscales[0] ?? null} catalogo={catalogo} activo={activo} supervisa={supervisa} />}
-        <SeccionDocumentos titularId={id} tipo={f.tipo} nombre={f.nombre} privada={sesion?.privadaActiva?.nombre ?? ''} documentos={documentos} rol={rol} zona={config.data.zonaHoraria} activo={activo} />
+        {/* Nunca sale junto con Facturación: ocupa su lugar. */}
+        {!catalogo && f.datosFiscales.length > 0 && (
+          <Seccion id="sec-fiscales" titulo="Datos fiscales">
+            <Box component="ul" aria-label="Datos fiscales del titular" sx={{ m: 0, p: 0, listStyle: 'none' }}>
+              {f.datosFiscales.map((d) => (
+                <Box key={d.id} component="li" sx={{ ...FILA, minHeight: 56 }}>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Box component="span" sx={{ display: 'block', ...MONO }}>{d.rfc}</Box>
+                    <Box component="span" sx={{ display: 'block', color: 'text.secondary', fontSize: 14, overflowWrap: 'anywhere' }}>{d.razonSocial}</Box>
+                  </Box>
+                </Box>
+              ))}
+            </Box>
+          </Seccion>
+        )}
         </Box>
+        {conDocumentos && <Box sx={{ minWidth: 0, containerType: 'inline-size', '&:empty': { display: { xs: 'none', md: 'block' } } }}>
+        <SeccionDocumentos titularId={id} tipo={f.tipo} nombre={f.nombre} privada={sesion?.privadaActiva?.nombre ?? ''} documentos={documentos} rol={rol} zona={config.data.zonaHoraria} activo={activo} />
+        </Box>}
 
+        {/* Con Documentos, en md son la segunda fila y en lg la tercera columna; sin él, al revés: así ninguna columna queda vacía. */}
+        <Box sx={{ ...COLUMNA, display: conDocumentos ? { xs: 'grid', md: 'contents', lg: 'grid' } : { xs: 'grid', lg: 'contents' } }}>
         <Seccion id="sec-vehiculos" titulo={`Vehículos (${f.vehiculos.length})`}>
           {f.vehiculos.length === 0 ? (
             <Box sx={{ ...FILA, minHeight: { xs: 48, md: 44 } }}><Typography sx={{ color: 'text.secondary' }}>Sin vehículos registrados</Typography></Box>
@@ -569,20 +591,7 @@ export function FichaTitular() {
           )
         )}
       </Seccion>
-      {!catalogo && f.datosFiscales.length > 0 && (
-        <Seccion id="sec-fiscales" titulo="Datos fiscales">
-          <Box component="ul" aria-label="Datos fiscales del titular" sx={{ m: 0, p: 0, listStyle: 'none' }}>
-            {f.datosFiscales.map((d) => (
-              <Box key={d.id} component="li" sx={{ ...FILA, minHeight: 56 }}>
-                <Box sx={{ minWidth: 0 }}>
-                  <Box component="span" sx={{ display: 'block', ...MONO }}>{d.rfc}</Box>
-                  <Box component="span" sx={{ display: 'block', color: 'text.secondary', fontSize: 14, overflowWrap: 'anywhere' }}>{d.razonSocial}</Box>
-                </Box>
-              </Box>
-            ))}
-          </Box>
-        </Seccion>
-      )}
+        </Box>
       </Box>
       </Box>
       )}
