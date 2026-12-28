@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>049 · Crear inventario base</title>
+<style>body{font:16px/1.5 system-ui;margin:24px;color:#161C26}img{border:1px solid #CBD3DE;max-width:100%;vertical-align:top;margin:0 16px 16px 0}.c{width:360px}</style>
+<h1>049 · Crear inventario base</h1>
+<p>Datos inventados. <a href="spec/049-inventario-base.md">Especificación</a>.</p>
+<div id="t"></div>
+<script>
+for (const n of ['01-boton', '02-vista-previa', '03-sin-tags', '04-sin-huecos', '05-ya-creado', '06-resultado', '07-deshacer', '08-tag-generado'])
+  t.insertAdjacentHTML('beforeend', `<h2>${n}</h2>` + [1366, 360].map((w) => `<img ${w === 360 ? 'class="c"' : ''} src="${n}-${w}.png" alt="${n} a ${w}">`).join(''))
+</script>
+</html>
