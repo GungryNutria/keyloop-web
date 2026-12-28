@@ -146,8 +146,9 @@ describe('el ticket que sustituye al 120, con $500.00 sin devolver', () => {
     api.meses = 5
     montar()
     await queda('A cobrar $0.00')
-    fireEvent.click(confirmar())
-    fireEvent.click(confirmar())
+    // Los dos clics antes de que React repinte: el botón todavía no está apagado y solo lo detiene el candado.
+    const boton = confirmar()
+    act(() => { boton.click(); boton.click() })
     await screen.findByText('Ticket guardado')
     expect(api.tickets).toHaveLength(1)
   })

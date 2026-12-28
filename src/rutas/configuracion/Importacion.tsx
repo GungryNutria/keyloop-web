@@ -116,6 +116,19 @@ function PanelAdvertencias({ advertencias }: { advertencias: Resumen['advertenci
   )
 }
 
+/** Spec 041: lo que cambió después de la vista previa (la caja lo vendió, se devolvió o se bloqueó) y por eso no se escribió. */
+function Omitidos({ omitidos }: { omitidos: components['schemas']['TagOmitidoDto'][] }) {
+  const n = omitidos.length
+  return (
+    <Box role="note" sx={{ mt: 3, border: 1, borderColor: 'text.primary', borderRadius: 1, px: 3, py: 2 }}>
+      <TituloDeSeccion icono="advertencia" color={colores.faltaDato}>{`${n} ${n === 1 ? 'TAG no se importó: cambió' : 'TAGs no se importaron: cambiaron'} después de la vista previa`}</TituloDeSeccion>
+      <Box component="ul" aria-label="TAGs que no se importaron" tabIndex={0} sx={{ ...LISTA_DESPLAZABLE, listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1 }}>
+        {omitidos.map((x) => <li key={x.numero}><span style={{ ...MONO, fontWeight: 700 }}>{x.numero}</span> · {x.motivo}</li>)}
+      </Box>
+    </Box>
+  )
+}
+
 function PanelUnidades({ unidades }: { unidades: string[] }) {
   return (
     <Panel titulo="Unidades">
@@ -214,6 +227,7 @@ export function Importacion({ privada }: { privada: string }) {
         )}
         {resumen && resumen.unidadesNuevas.length > 0 && <Typography>Unidades creadas: {resumen.unidadesNuevas.join(', ')}.</Typography>}
         {resumen && resumen.diferenciasEstatus.porTag > 0 && <Typography>Diferencias de ESTATUS: {resumen.diferenciasEstatus.porTag}. Se importó el estado calculado por InnovAccess.</Typography>}
+        {hecho.omitidos?.length > 0 && <Omitidos omitidos={hecho.omitidos} />}
         <Button variant="contained" onClick={reiniciar} sx={{ mt: 3 }}>Importar otro archivo</Button>
       </Panel>
     )

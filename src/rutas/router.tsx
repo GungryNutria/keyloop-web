@@ -13,6 +13,9 @@ import { Configuracion } from './configuracion/Configuracion'
 import { Carga } from './carga/Carga'
 import { Corte } from './corte/Corte'
 import { ReporteCierre } from './corte/reporte/ReporteCierre'
+import { AgregarTags } from './inventario/AgregarTags'
+import { Inventario } from './inventario/Inventario'
+import { TagDeInventario } from './inventario/TagDeInventario'
 import { PagosEnLinea } from './pagos/PagosEnLinea'
 import { Seccion } from './Seccion'
 import { Solicitudes } from './solicitudes/Solicitudes'
@@ -126,6 +129,9 @@ export const router = createBrowserRouter([
           { path: 'corte/reporte', element: <Pantalla id="corte" pantalla={(s) => <ReporteCierre sesion={s} />} /> },
           { path: 'pagos-en-linea', element: <Pantalla id="pagos-en-linea" pantalla={(s) => <PagosEnLinea sesion={s} />} /> },
           { path: 'carga', element: <Pantalla id="carga" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La carga al panel"><Carga sesion={s} /></SoloEscritorio>} /> },
+          { path: 'inventario', element: <Pantalla id="inventario" pantalla={() => <Inventario />} /> },
+          { path: 'inventario/agregar', element: <Pantalla id="inventario" pantalla={() => <AgregarTags />} /> },
+          { path: 'inventario/:numero', element: <Pantalla id="inventario" pantalla={() => <TagDeInventario />} /> },
           { path: 'reportes', element: <Pantalla id="reportes" pantalla={(s) => <Tickets sesion={s} />} /> },
           { path: 'reportes/sin-telefono', element: <Pantalla id="reportes" pantalla={(s) => <SinTelefono sesion={s} />} /> },
           { path: 'reportes/proyeccion', element: <Pantalla id="reportes" pantalla={(s) => <Proyeccion sesion={s} />} /> },

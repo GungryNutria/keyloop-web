@@ -9,6 +9,7 @@ import { aIndice, sumarMeses } from '../../lib/meses'
 type NoReactivable = NonNullable<components['schemas']['TagVistaDto']['noReactivable']>
 
 const POR_QUE_NO: Record<NoReactivable, string> = {
+  REASIGNADO: 'Se devolvió, se bloqueó o ya lo tiene otra persona.',
   REPUESTO: 'Lo reemplazó otro TAG: no se reactiva.',
   ANULADO: 'Su ticket se anuló: no se reactiva.',
 }
