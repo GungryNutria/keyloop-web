@@ -72,3 +72,5 @@ export function detalleDeFirma(f: Firma, enFicha: boolean, zona?: string): { fue
 
 /** Sin casa registrada, el renglón del PDF sale vacío. */
 export const textoDelDomicilio = (domicilio: string | null): string => domicilio ?? 'sin casa registrada, sale vacío'
+
+export const MUY_CORTA = 'La firma quedó muy corta. Repítela.'

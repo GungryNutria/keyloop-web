@@ -13,8 +13,8 @@ import { cobranza } from '../../tema/tokens'
 import { useConfiguracion } from '../configuracion/datos'
 import { textoDe } from '../titular/campos'
 import { ValorCompletable } from '../titular/Completar'
-import { DatosImpresos } from '../firmas/DatosImpresos'
 import { ListaDeFirmas } from '../firmas/ListaDeFirmas'
+import { ParaFirmar } from '../firmas/ParaFirmar'
 import { renglonesDeFirma } from '../firmas/textos'
 import { TIPO_TITULAR, useFicha } from '../titular/datos'
 import { SUPERFICIE } from '../titular/Seccion'
@@ -56,7 +56,6 @@ export function Documentos() {
   if (!d || f.estado !== 'activo' || (!paraSubir && !paraFirmar)) return <Navigate to={aLaFicha} replace state={desde === 'sinTag' ? { sinTag: true } : null} />
 
   const faltan = cuantosFaltan(d)
-  const firmable = d.firmasPendientes.find((p) => p.faltanDatos.length === 0)
   const terminar = () => {
     if (desde && desde !== 'sinTag') void navegar('/')
     else void navegar(aLaFicha, { state: desde === 'sinTag' ? { sinTag: true } : null })
@@ -94,12 +93,9 @@ export function Documentos() {
         <Typography id="para-subir" component="h2" sx={{ fontSize: 16, fontWeight: 700, px: 4, py: 2.5 }}>Para subir</Typography>
         <ListaDeDocumentos key={id} titularId={id} nombre={f.nombre} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
       </Box>}
-      {paraFirmar && <Box component="section" aria-labelledby="para-firmar" sx={SUPERFICIE}>
-        {/* Aquí, a la derecha del título, va «Firmar en su celular» (frame 14) cuando su API esté lista. */}
-        <Typography id="para-firmar" component="h2" sx={{ fontSize: 16, fontWeight: 700, px: 4, py: 2.5 }}>Para firmar</Typography>
-        {firmable && <DatosImpresos titularId={id} clase={firmable.clase} />}
-        <ListaDeFirmas key={id} titularId={id} tipo={f.tipo} nombre={f.nombre} privada={privada} atendio={sesion?.usuario.nombre ?? ''} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
-      </Box>}
+      {paraFirmar && <ParaFirmar key={id} titularId={id} d={d} zona={zona} onLista={poner} onReleer={releer}>
+        <ListaDeFirmas titularId={id} tipo={f.tipo} nombre={f.nombre} privada={privada} atendio={sesion?.usuario.nombre ?? ''} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
+      </ParaFirmar>}
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'stretch', md: 'center' }, justifyContent: 'flex-end', gap: 3 }}>
         {faltan > 0 && <Box sx={{ color: 'text.secondary' }}>La ficha dirá «Faltan documentos».</Box>}
         <Button variant={faltan > 0 ? 'outlined' : 'contained'} onClick={terminar} sx={{ ...TOCA, px: 4 }}>{faltan > 0 ? 'Terminar después' : 'Terminar'}</Button>
