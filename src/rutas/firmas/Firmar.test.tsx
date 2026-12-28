@@ -4,15 +4,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { components } from '../../api/tipos'
 import { AvisosProvider } from '../../componentes/Avisos'
 import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
 import { tema } from '../../tema/tema'
 import { Documentos } from '../documentos/Documentos'
+import type { ListaDeDocumentos } from '../documentos/textos'
 import { FichaTitular } from '../titular/Ficha'
 
 // Spec 045, la firma en la caja y en papel. API simulada con las reglas de keyloop-api (`firmas.service.ts`); persona, textos y firmas inventados.
-type Lista = components['schemas']['DocumentosTitularDto']
+type Lista = ListaDeDocumentos
 type Firma = Lista['firmas'][number]
 type Pendiente = Lista['firmasPendientes'][number]
 type Clase = Firma['clase']

@@ -1,12 +1,12 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
-import type { components } from '../src/api/tipos'
+import type { ListaDeDocumentos } from '../src/rutas/documentos/textos'
 import { ApiFalsa, CONTRASENA, fichaDeMaria } from './api-falsa'
 
 // Spec 045: la API de documentos y de la firma, simulada. Fotos, textos y firmas inventados. Con CAPTURAS_045=<carpeta>, `revisar` guarda cada pantalla
 // con el número de su frame.
 
-export type Lista = components['schemas']['DocumentosTitularDto']
+export type Lista = ListaDeDocumentos
 export type Doc = Lista['documentos'][number]
 export type Firma = Lista['firmas'][number]
 export type Pendiente = Lista['firmasPendientes'][number]
@@ -48,6 +48,11 @@ export class DocumentosFalsos {
   faltanDatos: Pendiente['faltanDatos'] = []
   impresos: Partial<Record<Firma['clase'], NonNullable<Pendiente['impreso']>>> = {}
   firmados: { clase: Firma['clase']; version: string; huella: string; huellaImpreso: string; leidoCompleto: boolean; trazo: { ancho: number; alto: number; lineas: number[][][] } }[] = []
+  /** La firma en el celular: el código vivo, y los que ha creado. Los errores que siguen, por ruta. */
+  conCelular = false
+  codigos: { id: string; token: string; vivo: boolean; abiertoEn: string | null }[] = []
+  publicas: { ruta: string; cuerpo: Record<string, unknown>; cabeceras: Record<string, string> }[] = []
+  siguePublica: Partial<Record<'abrir' | 'texto' | 'firmar', { estado: number; codigo: string; detalles?: object }>> = {}
   /** Lo que la API dice que se imprime. */
   impreso: { nombre: string; domicilio: string | null } = { nombre: 'María Ejemplo Demo', domicilio: 'Calle Uno, edificio Torre A, int. 101, Demo Norte' }
   /** Cuántos párrafos lleva el texto. */
@@ -64,7 +69,41 @@ export class DocumentosFalsos {
     const f = this.api.titulares.get(id)
     if (!this.habilitado || !f) return { habilitado: this.habilitado, acepta: [], requeridos: [], faltan: [], documentos: [], firmas: [], firmasPendientes: [] }
     const requeridos: Doc['clase'][] = f.tipo !== 'residente' ? [] : ['ine', 'comprobante_domicilio', ...(f.tenencia === 'inquilino' ? ['contrato_arrendamiento' as const] : [])]
-    return { habilitado: true, acepta: requeridos, requeridos, faltan: requeridos.filter((c) => !this.documentos.some((d) => d.clase === c)), documentos: this.documentos, firmas: this.firmas, firmasPendientes: this.pendientes(f.tipo as string) }
+    return { habilitado: true, acepta: requeridos, requeridos, faltan: requeridos.filter((c) => !this.documentos.some((d) => d.clase === c)), documentos: this.documentos, firmas: this.firmas, firmasPendientes: this.pendientes(f.tipo as string), ...(this.conCelular ? { enlaceFirma: this.enlace() } : {}) }
+  }
+  private enlace() {
+    const c = this.codigos.at(-1)
+    return c?.vivo ? { id: c.id, venceEn: new Date(Date.now() + 28 * 60_000).toISOString(), abiertoEn: c.abiertoEn, por: { id: 'u1', nombre: 'caja.norte' } } : null
+  }
+  /** La página pública: sin sesión, con el código en el cuerpo. */
+  private async instalarCelular(page: Page) {
+    await page.route(/\/api\/v1\/titulares\/[^/]+\/enlaces-firma$/, (r) => {
+      this.codigos.forEach((c) => { c.vivo = false })
+      if (r.request().method() === 'DELETE') return r.fulfill({ status: 204 })
+      const n = this.codigos.length + 1
+      this.codigos.push({ id: `e${n}`, token: `inventado-${n}-`.padEnd(43, 'Ab_9'), vivo: true, abiertoEn: null })
+      return r.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: `e${n}`, token: this.codigos.at(-1)!.token, venceEn: new Date(Date.now() + 30 * 60_000).toISOString(), documentos: this.pendientes('residente').filter((p) => p.faltanDatos.length === 0).map(({ clase, titulo }) => ({ clase, titulo })) }) })
+    })
+    await page.route(/\/api\/v1\/firma\/(abrir|texto|firmar)$/, async (r) => {
+      const ruta = r.request().url().split('/').at(-1) as 'abrir' | 'texto' | 'firmar'
+      const cuerpo = r.request().postDataJSON() as Record<string, unknown> & { clase: Firma['clase'] }
+      this.publicas.push({ ruta, cuerpo, cabeceras: await r.request().allHeaders() })
+      const json = (estado: number, c: unknown) => r.fulfill({ status: estado, contentType: 'application/json', body: JSON.stringify(c) })
+      const sigue = this.siguePublica[ruta]
+      delete this.siguePublica[ruta]
+      if (sigue) return json(sigue.estado, { codigo: sigue.codigo, mensaje: 'De la API.', detalles: sigue.detalles })
+      const c = this.codigos.find((x) => x.token === cuerpo.token && x.vivo)
+      if (!c) return json(410, { codigo: 'ENLACE_NO_VIGENTE', mensaje: 'Este código ya venció.' })
+      if (ruta === 'abrir') c.abiertoEn ??= new Date().toISOString()
+      if (ruta === 'texto') return json(200, { clase: cuerpo.clase, titulo: this.titulo(cuerpo.clase, 'residente'), version: this.version, borrador: cuerpo.clase === 'reglamento', texto: this.texto(cuerpo.clase, 'residente'), huella: 'a'.repeat(64) })
+      if (ruta === 'firmar') this.firmar(cuerpo.clase, 'residente', 'celular', 3)
+      const faltan = this.pendientes('residente')
+      if (faltan.length === 0) c.vivo = false
+      return json(200, { nombre: 'María E.', privada: 'Demo Norte', venceEn: new Date().toISOString(), documentos: faltan.map(({ clase, titulo, borrador }) => ({ clase, titulo, borrador })) })
+    })
+  }
+  private firmar(clase: Firma['clase'], tipo: string, medio: Firma['medio'], paginas: number | null) {
+    this.firmas = [{ id: `f${this.firmas.length + 1}`, documentoId: `df-${clase}`, clase, titulo: this.titulo(clase, tipo), tipoPersona: tipo as Firma['tipoPersona'], version: this.version, firmadoEn: '2026-12-05T17:30:00.000Z', medio, paginas, atendio: { id: 'u1', nombre: 'caja.norte' }, alCorriente: true }, ...this.firmas.filter((f) => !(f.clase === clase && f.version === this.version))]
   }
   private titulo = (clase: Firma['clase'], tipo: string) => (clase === 'aviso_privacidad' ? 'Aviso de privacidad' : tipo === 'proveedor' ? 'Reglamento de proveedores' : tipo === 'escolar' ? 'Reglamento escolar' : 'Reglamento de residentes')
   private pendientes(tipo: string): Pendiente[] {
@@ -80,9 +119,7 @@ export class DocumentosFalsos {
       const [, id, resto = ''] = /titulares\/([^/]+)\/firmas(?:\/(.*))?$/.exec(r.request().url())!
       const tipo = this.api.titulares.get(id!)!.tipo as string
       const json = (estado: number, cuerpo: unknown) => r.fulfill({ status: estado, contentType: 'application/json', body: JSON.stringify(cuerpo) })
-      const firma = (clase: Firma['clase'], medio: Firma['medio'], paginas: number | null) => {
-        this.firmas = [{ id: `f${this.firmas.length + 1}`, documentoId: `df-${clase}`, clase, titulo: this.titulo(clase, tipo), tipoPersona: tipo as Firma['tipoPersona'], version: this.version, firmadoEn: '2026-12-05T17:30:00.000Z', medio, paginas, atendio: { id: 'u1', nombre: 'caja.norte' }, alCorriente: true }, ...this.firmas.filter((f) => !(f.clase === clase && f.version === this.version))]
-      }
+      const firma = (clase: Firma['clase'], medio: Firma['medio'], paginas: number | null) => this.firmar(clase, tipo, medio, paginas)
       if (resto.endsWith('/texto')) {
         const clase = resto.split('/')[0] as Firma['clase']
         return json(200, { clase, titulo: this.titulo(clase, tipo), version: this.version, borrador: clase === 'reglamento', texto: this.texto(clase, tipo), huella: 'a'.repeat(64), impreso: this.impreso, huellaImpreso: 'b'.repeat(64) })
@@ -110,6 +147,7 @@ export class DocumentosFalsos {
   }
   async instalar(page: Page) {
     await this.instalarFirmas(page)
+    await this.instalarCelular(page)
     await page.route(/\/api\/v1\/titulares\/[^/]+\/documentos$/, async (r) => {
       const id = /titulares\/([^/]+)\//.exec(r.request().url())![1]!
       const json = (status: number, cuerpo: unknown) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(cuerpo) })
@@ -157,7 +195,7 @@ export async function revisar(page: Page, nombre: string, donde = 'main') {
   const r = await new AxeBuilder({ page }).exclude('button[aria-controls="cajon-principal"]').analyze()
   const graves = r.violations.filter((v) => (v.impact === 'serious' || v.impact === 'critical') && !(v.id === 'scrollable-region-focusable' && v.nodes.every((n) => n.target.join() === 'main')))
   expect(graves.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join()).join(' | ')}`), nombre).toEqual([])
-  expect(await page.evaluate(() => [document.documentElement, document.querySelector('main')!].map((e) => e.scrollWidth - e.clientWidth)), `${nombre}: desborde`).toEqual([0, 0])
+  expect(await page.evaluate(() => [document.documentElement, document.querySelector('main') ?? document.body].map((e) => e.scrollWidth - e.clientWidth)), `${nombre}: desborde`).toEqual([0, 0])
   const chicos = await page.locator(`${donde} button`).evaluateAll((es) => es.filter((e) => e.getClientRects().length > 0 && e.getBoundingClientRect().height < 43.5).map((e) => e.textContent))
   expect(chicos, `${nombre}: táctil`).toEqual([])
   const carpeta = process.env.CAPTURAS_045
