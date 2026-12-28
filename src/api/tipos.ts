@@ -2212,6 +2212,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventario/base/vista-previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InventarioController_vistaPreviaBase_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventario/base": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InventarioController_crearBase_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4628,6 +4660,9 @@ export interface components {
             motivoBloqueo: "danado" | "perdido" | "robado" | null;
             persona: components["schemas"]["PersonaDeTagDto"] | null;
             desde: string;
+            /** @enum {string} */
+            origen: "bloque" | "existente" | "importacion" | "generado";
+            generadoEn: string | null;
         };
         TotalesInventarioDto: {
             todos: number;
@@ -4665,6 +4700,9 @@ export interface components {
             motivoBloqueo: "danado" | "perdido" | "robado" | null;
             persona: components["schemas"]["PersonaDeTagDto"] | null;
             desde: string;
+            /** @enum {string} */
+            origen: "bloque" | "existente" | "importacion" | "generado";
+            generadoEn: string | null;
             cambio: components["schemas"]["CambioInventarioDto"] | null;
             acciones: ("no_devuelto" | "devolver" | "bloquear" | "desbloquear")[];
             asignaciones: components["schemas"]["AsignacionDto"][];
@@ -4681,9 +4719,14 @@ export interface components {
         };
         BloqueAgregadoDto: {
             id: string;
+            /** @enum {string} */
+            tipo: "bloque" | "base";
             primero: string;
             ultimo: string;
             agregados: number;
+            rellenados: number;
+            generados: number;
+            pasados: number;
             en: string;
             por: components["schemas"]["QuienAgregoDto"] | null;
             porQuitar: number;
@@ -4704,6 +4747,7 @@ export interface components {
             ultimo: string;
             cantidad: number;
             nuevos: number;
+            generados: number;
             enUsoSinRegistrar: number;
             yaRegistrados: number;
             numerosRegistrados: string[];
@@ -5014,6 +5058,28 @@ export interface components {
             leidoCompleto: boolean;
             trazo: components["schemas"]["TrazoDto"];
             token: string;
+        };
+        BaseDto: {
+            siguientes?: number;
+            desde?: string;
+        };
+        VistaPreviaBaseDto: {
+            registrados: number;
+            ultimoRegistrado: string | null;
+            desdeSugerido: string | null;
+            huecos: number;
+            rellenados: number;
+            siguientes: number;
+            primero: string | null;
+            ultimo: string | null;
+            yaRegistrados: number;
+            enOtraPrivada: number;
+            nuevos: number;
+        };
+        CrearBaseDto: {
+            siguientes?: number;
+            desde?: string;
+            nuevosEsperados: number;
         };
     };
     responses: never;
@@ -8638,6 +8704,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FirmaCelularDto"];
+                };
+            };
+        };
+    };
+    InventarioController_vistaPreviaBase_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BaseDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VistaPreviaBaseDto"];
+                };
+            };
+        };
+    };
+    InventarioController_crearBase_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearBaseDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BloqueAgregadoDto"];
                 };
             };
         };
