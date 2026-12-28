@@ -29,6 +29,9 @@ import { textosDeRegreso, useSolicitudes } from '../solicitudes/datos'
 import { useAtajo } from '../shell/Shell'
 import { AnularTicket } from './AnularTicket'
 import { FacturaDelTicket } from '../facturacion/FacturaDelTicket'
+import { useDocumentos } from '../documentos/datos'
+import type { DesdeElAlta } from '../documentos/Documentos'
+import { FALTA } from '../documentos/piezas'
 import { AutorEnLinea, AvisoAnulacionEnLinea } from './CobroEnLinea'
 import { useFicha, useTicket, type TicketCreado } from './datos'
 import { SolicitarAnulacion } from './SolicitarAnulacion'
@@ -43,13 +46,18 @@ export function Confirmacion() {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   const ticket = useTicket(id)
-  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados']; solicitudDescuentoId?: string | null; solicitudDescuentoEstado?: TicketCreado['solicitudDescuentoEstado']; casa?: { estadoNuevo: string; pagadoHastaNuevo: string | null } | null } | null }
+  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados']; solicitudDescuentoId?: string | null; solicitudDescuentoEstado?: TicketCreado['solicitudDescuentoEstado']; casa?: { estadoNuevo: string; pagadoHastaNuevo: string | null } | null; alta?: DesdeElAlta } | null }
   // Con `state` el ticket acaba de cobrarse (imprime solo); sin él es "Ver ticket" desde la ficha.
   const nuevo = state !== null
   // Qué pasó con cada TAG sale de la respuesta del cobro: solo se conoce al llegar de cobrar (REQ-26, REQ-28).
   const creados = state?.tagsCreados ?? []
   // Spec 028: si el TAG nuevo es de un padre con el acceso suspendido lo dice la ficha; el ticket no lo trae.
   const idTitular = (ticket.data?.titular as { id?: string } | undefined)?.id ?? ''
+  // Spec 045: al terminar un alta siguen los documentos, si faltan. Se espera a saberlo: «Siguiente» no debe cambiar bajo el dedo.
+  const deAlta = state?.alta
+  const documentos = useDocumentos(idTitular, '', !!deAlta && idTitular !== '')
+  const faltan = deAlta ? documentos.vigente?.faltan.length ?? 0 : 0
+  const esperaDocumentos = !!deAlta && documentos.q.isLoading
   const reactivados = (ticket.data?.tags ?? []).filter((x) => x.reanuda)
   const casaReactivada = ticket.data?.casa?.reanuda ? ticket.data.casa : null
   // Spec 043: a un titular dado de baja no se le cobra de nuevo.
@@ -112,6 +120,8 @@ export function Confirmacion() {
   const fueraDePlazo = t.plazoAnular?.vencido === true
   const anulable = t.estado === 'vigente' && !porAutorizar && !fueraDePlazo
   const conCambio = t.casa ? creados.filter((c) => c.origen !== 'nuevo') : creados
+  const textoFaltan = `${faltan === 1 ? 'Falta 1 documento' : `Faltan ${faltan} documentos`} de ${titular.nombre ?? 'esta persona'}`
+  const seguir = () => navegar(`/titular/${idTitular}/documentos`, { state: { alta: deAlta } })
   const describe = avisoDescuento ? { 'aria-describedby': 'aviso-descuento' } : {}
   // Spec 020 F2 (frame 10): el ticket lo cobró la pasarela, sin cajero.
   const enLinea = cobradoEnLinea(t)
@@ -271,9 +281,17 @@ export function Confirmacion() {
         {/* Foco inicial en "Siguiente" (FX-8 paso 8, AC-UX-23): Enter y listo. */}
         {!bajoMd && (
           <>
-            <Button variant="contained" autoFocus {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ gap: 2, height: 40 }}>
-              {nuevo ? 'Siguiente' : 'Volver'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
-            </Button>
+            {faltan > 0 ? (
+              <>
+                <Typography sx={{ ...FALTA, textAlign: 'center' }}>{textoFaltan}</Typography>
+                <Button variant="contained" autoFocus {...describe} onClick={seguir} sx={{ gap: 2, minHeight: 44 }}>Seguir con documentos <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+                <Button variant="outlined" onClick={() => navegar('/')} sx={{ minHeight: 44 }}>Terminar después</Button>
+              </>
+            ) : !esperaDocumentos && (
+              <Button variant="contained" autoFocus {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ gap: 2, height: 40 }}>
+                {nuevo ? 'Siguiente' : 'Volver'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
+              </Button>
+            )}
             <Button variant="outlined" onClick={imprimir} sx={{ gap: 2 }}>
               Reimprimir <Tecla>Alt R</Tecla>
             </Button>
@@ -308,7 +326,13 @@ export function Confirmacion() {
       <BarraDeAccion aria-label="Acciones del ticket">
         <Box sx={{ display: 'grid', gap: 2 }}>
           {/* Foco inicial en "Siguiente" (FX-8 paso 8, AC-UX-23). */}
-          <Button variant="contained" autoFocus fullWidth {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ minHeight: 48 }}>{nuevo ? 'Siguiente' : 'Volver'}</Button>
+          {faltan > 0 ? (
+            <>
+              <Typography sx={{ ...FALTA, textAlign: 'center' }}>{textoFaltan}</Typography>
+              <Button variant="contained" autoFocus fullWidth {...describe} onClick={seguir} sx={{ minHeight: 48 }}>Seguir con documentos</Button>
+              <Button variant="outlined" fullWidth onClick={() => navegar('/')} sx={{ minHeight: 44 }}>Terminar después</Button>
+            </>
+          ) : !esperaDocumentos && <Button variant="contained" autoFocus fullWidth {...describe} onClick={() => (nuevo ? navegar('/') : navegar(-1))} sx={{ minHeight: 48 }}>{nuevo ? 'Siguiente' : 'Volver'}</Button>}
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
             <Button variant="outlined" onClick={imprimir}>Imprimir</Button>
             <Button variant="outlined" onClick={descargarPdf}>Descargar PDF</Button>

@@ -64,6 +64,8 @@ import { useSuspensionesPendientes } from '../solicitudes/datos'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { llevaFactura, useFacturacion } from '../facturacion/datos'
 import { SeccionFacturacion } from '../facturacion/SeccionFacturacion'
+import { useDocumentos } from '../documentos/datos'
+import { FaltanDocumentos, SeccionDocumentos } from '../documentos/SeccionDocumentos'
 import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { conVista, vistaDe, type Vista } from './historial'
 import { HistorialDelTitular } from './HistorialDelTitular'
@@ -176,6 +178,8 @@ export function FichaTitular() {
     mutationFn: ({ vid, d }: { vid: string; d: components['schemas']['CompletarVehiculoDto'] }) => exigir(api.POST('/api/v1/vehiculos/{id}/completar', { params: { path: { id: vid } }, body: d })),
     onSuccess: (nueva) => clientes.setQueryData(['titular', id], nueva),
   })
+  // Spec 045: depende de su tipo y su tenencia; al corregirlos se vuelve a leer.
+  const documentos = useDocumentos(id, ficha.data ? `${ficha.data.tipo} ${ficha.data.tenencia ?? ''}` : '', !!ficha.data)
   const config = useConfiguracion()
   const tarifa = useTarifa()
   // Spec 044: `null` mientras la API no tenga facturación; entonces la ficha queda como antes.
@@ -303,6 +307,7 @@ export function FichaTitular() {
             <RelacionEscolar ficha={f} supervisa={supervisa} />
           </Box>
         ) : nombre}
+        {activo && (documentos.vigente?.faltan.length ?? 0) > 0 && <FaltanDocumentos />}
         <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'flex-start', md: 'center' }, columnGap: 1.5 }}>
           {f.unidad && (
             <>
@@ -491,6 +496,7 @@ export function FichaTitular() {
         </Seccion>
         {falloFacturacion && <SinSaberFacturacion titulo="No se pudo abrir la facturación" texto="Lo demás de la ficha está al día." onReintentar={saberFacturacion} />}
         {catalogo && <SeccionFacturacion titularId={id} guardados={f.datosFiscales[0] ?? null} catalogo={catalogo} activo={activo} supervisa={supervisa} />}
+        <SeccionDocumentos titularId={id} nombre={f.nombre} documentos={documentos} rol={rol} zona={config.data.zonaHoraria} activo={activo} />
         </Box>
 
         <Seccion id="sec-vehiculos" titulo={`Vehículos (${f.vehiculos.length})`}>
