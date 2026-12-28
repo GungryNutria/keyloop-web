@@ -194,6 +194,8 @@ test.describe('Sin scroll horizontal (AC-UX-83)', () => {
         ['/reportes', 'Reportes'],
         ['/configuracion/precios', 'Configuración (aviso o pantalla)'],
         ['/carga', 'Carga al panel'],
+        ['/inventario', 'Inventario'],
+        ['/inventario/agregar', 'Agregar TAGs'],
       ] as const) {
         await page.goto(ruta)
         await expect(page.getByRole('main')).toBeVisible()

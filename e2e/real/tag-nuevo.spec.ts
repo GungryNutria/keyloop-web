@@ -30,7 +30,7 @@ test.describe('T-23: TAG nuevo (API real)', () => {
     await campo.press('Enter')
     await expect(page.getByRole('alert').filter({ hasText: 'Faltan dígitos' })).toBeVisible()
     await campo.fill(tag)
-    await expect(page.getByRole('alert').filter({ hasText: `Este TAG ya es de ${nombre}` })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: `ya existe y es de ${nombre}` })).toBeVisible()
     // Libre: confirma, queda activo y entra en la siguiente carga.
     const nuevo = numeroTag('4')
     await campo.fill(nuevo)

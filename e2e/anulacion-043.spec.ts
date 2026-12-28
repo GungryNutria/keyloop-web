@@ -247,7 +247,7 @@ for (const [ancho, alto] of MEDIDAS) {
       await expect(m).toContainText('Es el TAG del ticket 120. Se puede usar.')
       await expect(m).toContainText('4 meses')
       // Ni «cancelado» ni «ya es de otro»: en este cobro sí se puede.
-      await expect(m).not.toContainText(/está cancelado|ya es de/)
+      await expect(m).not.toContainText(/está cancelado|ya existe|no está marcado/)
       // Cuatro meses de $60.00 y el TAG de $200.00.
       await queda(page, 'A devolver $60.00')
       await revisar(page, '12-cobro-tag-nuevo')

@@ -119,7 +119,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await expect(page.getByLabel('Número de TAG 1 (8 dígitos)')).toBeFocused()
     await page.getByLabel('Número de TAG 1 (8 dígitos)').fill('10000001')
     await page.getByRole('button', { name: /^Siguiente/ }).click()
-    await expect(page.getByText(/^Este TAG ya es de .*Ejemplo/)).toBeVisible()
+    await expect(page.getByText(/^El TAG \d{8} ya existe y es de .*Ejemplo/)).toBeVisible()
     await sinViolacionesGraves(page)
   })
 
