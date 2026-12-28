@@ -43,7 +43,8 @@ import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type TagConVehiculo } from '../alta/datos'
 import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
-import { useDuenosDeTags, useFicha, useTicket, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
+import { CLAVE_DISPONIBILIDAD, numerosDelEnvio, SeVende, useDisponibilidad } from './disponibilidad'
+import { useFicha, useTicket, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
 import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type DescuentoAplicado, type TagElegible } from './descuento'
 import { DialogoDescuento } from './DialogoDescuento'
 import { NotaReanudar } from './NotaReanudar'
@@ -58,6 +59,7 @@ import { casaDePropuesta, casaDeUnidad } from './casaDelCobro'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const AYUDA_NUMERO = 'Escribe el número del TAG nuevo para confirmar'
+const AYUDA_OTRO_NUMERO = 'Usa otro TAG para confirmar'
 // Spec 034 (R1): el método no viene elegido. Lo dice junto a los botones del método y junto a Confirmar.
 const FALTA_METODO = 'Falta elegir el método de pago.'
 const AYUDA_METODO = 'Elige el método de pago para confirmar'
@@ -154,7 +156,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
   /** Número del TAG nuevo que se cobra (el alta), cuando el renglón no lo trae. */
   numeroNuevoTag?: string
   /** Falta el número del TAG nuevo de una reposición: no hay total todavía. */
-  ayudaNumero?: boolean
+  ayudaNumero?: string | null
   /** Números de los TAGs que se reponen, en el orden de los renglones de reposición. */
   numerosReposicion?: string[]
   /** Lo que pasará con cada TAG que se repone, dicho antes de confirmar (FX-5 paso 2). */
@@ -235,7 +237,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
             {alFinal(total, cuenta).cifra}
           </Typography>
         </Box>
-        {ayudaNumero && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{AYUDA_NUMERO}</Typography>}
+        {ayudaNumero && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{ayudaNumero}</Typography>}
         {ayuda ? !compacto && <Typography variant="body2" sx={{ mt: 1, mb: 3, fontWeight: 600 }}>{ayuda}</Typography>
           : <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 3 }}>{metodo && `${METODO[metodo] ?? metodo} · sin factura`}</Typography>}
         {errorConfirmar && !compacto && (
@@ -347,6 +349,8 @@ interface Envio { borrador: Borrador; total: number; clave: string }
 /** El primer mes por cobrar ya no es el que se ve: otra caja lo cobró, o se anuló un ticket y quedó un hueco. */
 const NO_COINCIDE = new Set(['MES_YA_PAGADO', 'MESES_CAMBIARON', 'ESQUEMA_INVALIDO'])
 const yaNoCoincide = (e: unknown): e is ErrorDeApi => e instanceof ErrorDeApi && NO_COINCIDE.has(e.error.codigo)
+/** Un TAG de este ticket no se puede entregar; `detalles.numero` dice cuál. */
+const esDeSusTags = (e: unknown): e is ErrorDeApi => e instanceof ErrorDeApi && (e.error.codigo === 'TAG_DUPLICADO' || e.error.codigo === 'TAG_NO_DISPONIBLE')
 /** Spec 036: con algo por reactivar, lo que cambió no se relee solo: se avisa y la cajera pulsa «Actualizar el cobro» (15 y 16). */
 const pideActualizar = (e: unknown): e is ErrorDeApi => e instanceof ErrorDeApi && (e.error.codigo === 'YA_REANUDADO' || NO_COINCIDE.has(e.error.codigo))
 /** Dependen de lo que se mandó: al cambiar los meses o el descuento dejan de ser ciertos. */
@@ -433,16 +437,19 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     ...nuevos.map((f) => ({ id: f.clave, numero: f.numero })),
     ...Object.entries(reponiendo).map(([id, numero]) => ({ id: `repone-${id}`, numero })),
   ]
-  // Los que canceló la anulación siguen siendo del titular y aquí sí se pueden usar: no se busca su dueño.
-  const duenos = useDuenosDeTags(entradas.map((e) => e.numero).filter((n) => !reusable(n)))
-  type EstadoDeNumero = 'vacio' | 'parcial' | 'repetido' | 'buscando' | 'ocupado' | 'ok'
+  // Spec 041: manda el inventario. En el cobro que sustituye a un anulado, la API deja usar los TAGs que esa anulación canceló.
+  // Los de un envío en camino, o del que no se supo, no se revisan (`numerosDelEnvio`).
+  const [enCamino, setEnCamino] = useState<Envio | null>(null)
+  const enviados = new Set([...numerosDelEnvio(enCamino?.borrador), ...numerosDelEnvio(dudoso?.borrador)])
+  const disponibilidad = useDisponibilidad(entradas.map((e) => e.numero).filter((n) => !enviados.has(n)), sustitucion?.ticketId)
+  type EstadoDeNumero = 'vacio' | 'parcial' | 'repetido' | 'buscando' | 'noDisponible' | 'ok'
   const estadoDe = (e: { id: string; numero: string }): EstadoDeNumero => {
     if (e.numero === '') return 'vacio'
     if (!NUMERO_DE_TAG.test(e.numero)) return 'parcial'
     if (entradas.some((o) => o.id !== e.id && o.numero === e.numero)) return 'repetido'
-    if (reusable(e.numero)) return 'ok'
-    const d = duenos.get(e.numero)
-    return d === undefined ? 'buscando' : d ? 'ocupado' : 'ok'
+    if (enviados.has(e.numero)) return 'ok'
+    const d = disponibilidad.get(e.numero)
+    return d === undefined ? 'buscando' : d && !d.disponible ? 'noDisponible' : 'ok'
   }
   // Los mensajes de vacío y parcial esperan a que se intente confirmar (si salieran al salir del campo, moverían los botones bajo el cursor);
   // los demás salen al completar los 8 dígitos.
@@ -451,18 +458,22 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       case 'vacio': return intento ? 'Escriba el número del TAG nuevo: 8 dígitos.' : null
       case 'parcial': return intento ? 'Faltan dígitos: un TAG tiene 8.' : null
       case 'repetido': return 'Este número ya está en este ticket.'
-      case 'ocupado': return `Este TAG ya es de ${duenos.get(e.numero)!.nombre}.`
+      case 'noDisponible': return disponibilidad.get(e.numero)!.mensaje
       default: return null
     }
   }
   const incompleto = entradas.some((e) => estadoDe(e) !== 'ok')
+  // Ya está escrito, pero ese no se vende.
+  const ayudaNumero = !incompleto ? null : entradas.some((e) => estadoDe(e) === 'noDisponible') ? AYUDA_OTRO_NUMERO : AYUDA_NUMERO
   // El número de un TAG que se repone: de su tarjeta o, en una casa, de la lista de TAGs cubiertos.
   const numeroDeTag = (id: string) => filas.find((f) => f.tagId === id)?.numero ?? casa?.tagsCubiertos.find((t) => t.tagId === id)?.numero ?? ''
   const campoDeNumero = (entrada: { id: string; numero: string }, etiqueta: string, onNumero: (n: string) => void) => {
     const errorNumero = textoDeNumero(entrada)
+    // Si no se pudo revisar no se dice que esté libre.
+    const seVende = estadoDe(entrada) === 'ok' && !enviados.has(entrada.numero) && (reusable(entrada.numero) ? <SePuedeUsar folio={sustitucion!.folio} /> : disponibilidad.get(entrada.numero) && <SeVende />)
     return (
       <Campo etiqueta={etiqueta} id={`numero-${entrada.id}`} autoFocus={!reusable(entrada.numero)}
-        value={entrada.numero} slotProps={{ htmlInput: { inputMode: 'numeric' } }} error={!!errorNumero} helperText={errorNumero ?? (reusable(entrada.numero) ? <SePuedeUsar folio={sustitucion!.folio} /> : undefined)}
+        value={entrada.numero} slotProps={{ htmlInput: { inputMode: 'numeric' } }} error={!!errorNumero} helperText={errorNumero ?? (seVende || undefined)}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) intentarConfirmar() } }}
         onChange={(e) => onNumero(e.target.value.replace(/\D/g, '').slice(0, 8))} />
     )
@@ -568,8 +579,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     // Si salió bien no se suelta: la pantalla ya va al ticket y otro clic no debe mandar nada.
     onSettled: (_, e) => { if (e) candado.soltar() },
     onError: (e, envio) => {
+      setEnCamino(null)
       onDudoso(envio, e instanceof ErrorDeApi && esDudoso(e))
       if (yaNoCoincide(e) && !aReanudar) onPagadoCambio(e)
+      // Otra caja se llevó el número, o lo bloquearon: el campo lo dice.
+      if (esDeSusTags(e)) void clientes.invalidateQueries({ queryKey: [CLAVE_DISPONIBILIDAD] })
       // El total cambió mientras se armaba (precio nuevo): se vuelve a calcular y el cajero lo ve antes de confirmar.
       if (e instanceof ErrorDeApi && e.error.codigo === 'TOTAL_CAMBIO') void clientes.invalidateQueries({ queryKey: ['vista-previa', JSON.stringify(pedido)] })
       // Spec 008: la modalidad o la cobertura de la casa cambió desde que se armó el ticket; se vuelven a leer la configuración y la
@@ -584,7 +598,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const enviado = confirmar.variables && JSON.stringify(confirmar.variables.borrador) === actual ? confirmar.variables : null
   // Sin respuesta no se sabe si el ticket se guardó: reintentar manda el mismo cuerpo con la misma llave, y la API devuelve el que ya hizo.
   const reintento = esDudoso(errorConfirmar) ? enviado : null
-  const mandar = (envio: Envio) => { if (candado.tomar()) confirmar.mutate(envio) }
+  const mandar = (envio: Envio) => {
+    if (!candado.tomar()) return
+    setEnCamino(envio)
+    confirmar.mutate(envio)
+  }
   // Mientras tanto no se recalcula ni se rearma: el propio ticket habría cambiado lo que debe el titular.
   const enDuda = confirmar.isPending || reintento !== null
   useEffect(() => { onDuda(enDuda) }, [enDuda, onDuda])
@@ -607,7 +625,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   useEffect(() => { if (yaNoCoincide(errorDeVista) && !seReanuda) onPagadoCambio(errorDeVista) }, [errorDeVista, onPagadoCambio, seReanuda])
   // Con un envío del que no se supo, «ya se había reactivado» o los meses que cambiaron pueden ser por este mismo cobro: no se culpa a nadie
   // ni se pide actualizar. Queda el aviso de Reintentar, que lo aclara.
-  const pudoSerEste = (e: unknown) => dudoso !== null && seReanuda && pideActualizar(e)
+  // Lo mismo con «ese TAG ya es de María»: pudo comprarlo en ese ticket.
+  const pudoSerEste = (e: unknown) => dudoso !== null && ((seReanuda && pideActualizar(e)) || (esDeSusTags(e) && enviados.has(String((e.error.detalles ?? {}).numero))))
   const porActualizar = seReanuda && !dudoso ? [errorConfirmar, errorDeVista].find(pideActualizar) ?? null : null
   const hayQueActualizar = porActualizar !== null
   useEffect(() => { if (hayQueActualizar) document.getElementById(ID_ACTUALIZAR)?.focus() }, [hayQueActualizar])
@@ -1064,7 +1083,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       <Talon
         vista={vistaRenglones}
         sinTotal={!vista}
-        ayudaNumero={incompleto}
+        ayudaNumero={ayudaNumero}
         cargando={calculando && !reintento}
         error={textoDeVista}
         metodo={pideMetodo ? metodo : null}
@@ -1109,7 +1128,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
           </Typography>
         )}
         {actualizar && <Box sx={{ mb: 2, mt: -2 }}><BotonActualizar onActualizar={actualizar} actualizando={actualizando} /></Box>}
-        {incompleto && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{AYUDA_NUMERO}</Typography>}
+        {ayudaNumero && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{ayudaNumero}</Typography>}
         {ayudaMetodo && <Typography variant="body2" sx={{ mb: 1, fontWeight: 600 }}>{ayudaMetodo}</Typography>}
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
           <Box sx={{ minWidth: 0 }}>

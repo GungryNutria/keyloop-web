@@ -1780,6 +1780,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventario/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InventarioController_listar_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventario/tags/{numero}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InventarioController_detalle_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventario/tags/{numero}/estado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InventarioController_estado_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventario/bloques": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InventarioController_bloques_v1"];
+        put?: never;
+        post: operations["InventarioController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventario/bloques/vista-previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InventarioController_vistaPrevia_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventario/bloques/{id}/deshacer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InventarioController_deshacer_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tags/disponibilidad": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DisponibilidadController_disponibilidad_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2138,7 +2250,7 @@ export interface components {
             /** @enum {string} */
             estadoAdmin: "activo" | "cancelado" | "pendiente_activar";
             /** @enum {string|null} */
-            noReactivable: "REPUESTO" | "ANULADO" | null;
+            noReactivable: "REASIGNADO" | "REPUESTO" | "ANULADO" | null;
             sinCobro: boolean;
             vehiculo: components["schemas"]["VehiculoDeTagDto"] | null;
             motivoEstado: string | null;
@@ -2866,7 +2978,7 @@ export interface components {
             numero: string;
             pagadoHasta: string | null;
             /** @enum {string} */
-            efecto: "regresa_pagado" | "se_cancela" | "vuelve_a_estado";
+            efecto: "regresa_pagado" | "se_cancela" | "vuelve_a_estado" | "no_regresa";
             /** @enum {string|null} */
             estadoAdminNuevo: "activo" | "cancelado" | null;
             suspendidoDesde: string | null;
@@ -3184,6 +3296,7 @@ export interface components {
             id: string;
             estado: string;
             conteos: components["schemas"]["ConteosDto"];
+            omitidos: components["schemas"]["TagOmitidoDto"][];
         };
         CelularDto: {
             celular: string;
@@ -4152,6 +4265,122 @@ export interface components {
             nuevoCentavos: number;
             diferenciaCentavos: number;
             motivo: string | null;
+        };
+        TagOmitidoDto: {
+            numero: string;
+            motivo: string;
+        };
+        PersonaDeTagDto: {
+            titularId: string;
+            nombre: string;
+        };
+        TagInventarioDto: {
+            numero: string;
+            /** @enum {string} */
+            estado: "bloqueado" | "libre" | "en_uso" | "no_devuelto";
+            /** @enum {string|null} */
+            motivoBloqueo: "danado" | "perdido" | "robado" | null;
+            persona: components["schemas"]["PersonaDeTagDto"] | null;
+            desde: string;
+        };
+        TotalesInventarioDto: {
+            todos: number;
+            libres: number;
+            enUso: number;
+            noDevueltos: number;
+            bloqueados: number;
+        };
+        ListaInventarioDto: {
+            items: components["schemas"]["TagInventarioDto"][];
+            cantidad: number;
+            pagina: number;
+            tamano: number;
+            totales: components["schemas"]["TotalesInventarioDto"];
+        };
+        CambioInventarioDto: {
+            nombre: string;
+            en: string;
+        };
+        AsignacionDto: {
+            tagId: string;
+            titularId: string;
+            nombre: string;
+            desde: string;
+            hasta: string | null;
+            /** @enum {string} */
+            fin: "CANCELADO" | "LO_TIENE" | "DEVUELTO";
+            motivo: string | null;
+        };
+        TagInventarioDetalleDto: {
+            numero: string;
+            /** @enum {string} */
+            estado: "bloqueado" | "libre" | "en_uso" | "no_devuelto";
+            /** @enum {string|null} */
+            motivoBloqueo: "danado" | "perdido" | "robado" | null;
+            persona: components["schemas"]["PersonaDeTagDto"] | null;
+            desde: string;
+            cambio: components["schemas"]["CambioInventarioDto"] | null;
+            acciones: ("no_devuelto" | "devolver" | "bloquear" | "desbloquear")[];
+            asignaciones: components["schemas"]["AsignacionDto"][];
+        };
+        CambiarEstadoInventarioDto: {
+            /** @enum {string} */
+            accion: "devolver" | "no_devuelto" | "bloquear" | "desbloquear";
+            /** @enum {string} */
+            motivo?: "perdido" | "robado" | "danado";
+        };
+        QuienAgregoDto: {
+            id: string;
+            nombre: string;
+        };
+        BloqueAgregadoDto: {
+            id: string;
+            primero: string;
+            ultimo: string;
+            agregados: number;
+            en: string;
+            por: components["schemas"]["QuienAgregoDto"] | null;
+            porQuitar: number;
+            quitados: number;
+            seQuedan: number;
+            deshechoEn: string | null;
+        };
+        ListaBloquesDto: {
+            items: components["schemas"]["BloqueAgregadoDto"][];
+            siguienteNumero: string | null;
+        };
+        BloqueDto: {
+            primero: string;
+            cantidad: number;
+        };
+        VistaPreviaBloqueDto: {
+            primero: string;
+            ultimo: string;
+            cantidad: number;
+            nuevos: number;
+            enUsoSinRegistrar: number;
+            yaRegistrados: number;
+            numerosRegistrados: string[];
+        };
+        CrearBloqueDto: {
+            primero: string;
+            cantidad: number;
+            nuevosEsperados: number;
+        };
+        BloqueDeshechoDto: {
+            id: string;
+            quitados: number;
+            seQuedaron: number;
+        };
+        DisponibilidadTagDto: {
+            numero: string;
+            disponible: boolean;
+            /** @enum {string} */
+            estado: "LIBRE" | "EN_USO" | "NO_DEVUELTO" | "BLOQUEADO" | "NO_REGISTRADO";
+            persona: components["schemas"]["PersonaDeTagDto"] | null;
+            /** @enum {string|null} */
+            motivoBloqueo: "danado" | "perdido" | "robado" | null;
+            mensaje: string | null;
         };
     };
     responses: never;
@@ -7096,6 +7325,184 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagVistaDto"];
+                };
+            };
+        };
+    };
+    InventarioController_listar_v1: {
+        parameters: {
+            query?: {
+                estado?: "libre" | "en_uso" | "no_devuelto" | "bloqueado";
+                q?: string;
+                pagina?: number;
+                tamano?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaInventarioDto"];
+                };
+            };
+        };
+    };
+    InventarioController_detalle_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                numero: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagInventarioDetalleDto"];
+                };
+            };
+        };
+    };
+    InventarioController_estado_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                numero: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiarEstadoInventarioDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagInventarioDetalleDto"];
+                };
+            };
+        };
+    };
+    InventarioController_bloques_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaBloquesDto"];
+                };
+            };
+        };
+    };
+    InventarioController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearBloqueDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BloqueAgregadoDto"];
+                };
+            };
+        };
+    };
+    InventarioController_vistaPrevia_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BloqueDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VistaPreviaBloqueDto"];
+                };
+            };
+        };
+    };
+    InventarioController_deshacer_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BloqueDeshechoDto"];
+                };
+            };
+        };
+    };
+    DisponibilidadController_disponibilidad_v1: {
+        parameters: {
+            query: {
+                numero: string;
+                sustituyeTicketId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisponibilidadTagDto"];
                 };
             };
         };
