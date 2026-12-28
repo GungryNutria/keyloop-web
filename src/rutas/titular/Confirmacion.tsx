@@ -32,6 +32,7 @@ import { FacturaDelTicket } from '../facturacion/FacturaDelTicket'
 import { useDocumentos } from '../documentos/datos'
 import type { DesdeElAlta } from '../documentos/Documentos'
 import { FALTA } from '../documentos/piezas'
+import { cuantosFaltan } from '../documentos/textos'
 import { AutorEnLinea, AvisoAnulacionEnLinea } from './CobroEnLinea'
 import { useFicha, useTicket, type TicketCreado } from './datos'
 import { SolicitarAnulacion } from './SolicitarAnulacion'
@@ -56,7 +57,7 @@ export function Confirmacion() {
   // Spec 045: al terminar un alta siguen los documentos, si faltan. Se espera a saberlo: «Siguiente» no debe cambiar bajo el dedo.
   const deAlta = state?.alta
   const documentos = useDocumentos(idTitular, '', !!deAlta && idTitular !== '')
-  const faltan = deAlta ? documentos.vigente?.faltan.length ?? 0 : 0
+  const faltan = deAlta && documentos.vigente ? cuantosFaltan(documentos.vigente) : 0
   const esperaDocumentos = !!deAlta && documentos.q.isLoading
   const reactivados = (ticket.data?.tags ?? []).filter((x) => x.reanuda)
   const casaReactivada = ticket.data?.casa?.reanuda ? ticket.data.casa : null

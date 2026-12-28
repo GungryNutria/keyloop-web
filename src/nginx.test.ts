@@ -13,13 +13,15 @@ const PROXY = ['set $api_interna ${API_INTERNA};', 'proxy_pass $api_interna;', '
 
 describe('nginx.conf', () => {
   it('la subida de documentos: 100 MB, sin guardarla en el proxy y con tiempo para armar el PDF', () => {
-    expect(lineas(`/api/v1/titulares/${ID}/documentos`)).toEqual([...PROXY, 'client_max_body_size 100m;', 'proxy_request_buffering off;', 'proxy_read_timeout 120s;'])
+    for (const que of ['documentos', 'firmas/papel']) expect(lineas(`/api/v1/titulares/${ID}/${que}`), que).toEqual([...PROXY, 'client_max_body_size 100m;', 'proxy_request_buffering off;', 'proxy_read_timeout 120s;'])
   })
-  it('la descarga: sin copias temporales', () => {
-    expect(lineas(`/api/v1/documentos/${ID}/archivo`)).toEqual([...PROXY, 'client_max_body_size 5m;', 'proxy_buffering off;'])
+  it('lo que lleva datos de la persona, de ida o de vuelta: sin copias temporales', () => {
+    for (const ruta of [`documentos/${ID}/archivo`, `titulares/${ID}/firmas`, `titulares/${ID}/firmas/impresion`, `titulares/${ID}/firmas/reglamento/texto`]) {
+      expect(lineas(`/api/v1/${ruta}`), ruta).toEqual([...PROXY, 'client_max_body_size 5m;', 'proxy_buffering off;', 'proxy_request_buffering off;', 'proxy_read_timeout 120s;'])
+    }
   })
   it('las demás rutas siguen igual, también las que se le parecen', () => {
-    for (const uri of ['/api/v1/tickets', `/api/v1/titulares/${ID}`, `/api/v1/documentos/${ID}`, `/api/v1/titulares/${ID}/documentos/otra`, '/api/v1/importaciones', '/api/v1/titulares/a/b/documentos']) {
+    for (const uri of ['/api/v1/tickets', `/api/v1/titulares/${ID}`, `/api/v1/documentos/${ID}`, `/api/v1/titulares/${ID}/documentos/otra`, '/api/v1/importaciones', '/api/v1/titulares/a/b/documentos', `/api/v1/titulares/${ID}/firmas/papel/otra`, `/api/v1/titulares/${ID}/firmas/otra`]) {
       expect(para(uri).ruta, uri).toBe('/api/')
     }
     expect(lineas('/api/v1/tickets')).toEqual([...PROXY, 'client_max_body_size 5m;'])
