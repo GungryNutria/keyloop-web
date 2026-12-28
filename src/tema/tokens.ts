@@ -29,6 +29,9 @@ export const colores = {
   faltaDato: '#7A4F00',
 } as const
 
+/** Spec 048: en una pantalla a todo el ancho, hasta dónde llega un renglón de texto corrido (unas 90 letras). */
+export const RENGLON_LEGIBLE = '64ch'
+
 export interface ParDeEstado {
   bg: string
   ink: string
