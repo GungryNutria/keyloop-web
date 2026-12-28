@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>048 · Ficha a todo el ancho</title>
+<style>body{font:16px/1.5 system-ui;margin:24px;color:#161C26}img{border:1px solid #CBD3DE;max-width:100%;vertical-align:top;margin:0 16px 16px 0}.c{width:360px}</style>
+<h1>048 · Ficha a todo el ancho</h1>
+<p>Datos ficticios. <a href="spec/048-ficha-ancho-completo.md">Especificación</a>.</p>
+<div id="t"></div>
+<script>
+for (const n of ['01-ficha', '02-muchos-tags-vehiculos-y-tickets', '03-cobro-por-casa', '04-tipo-sin-documentos', '05-funciones-apagadas', '06-documentos-completos'])
+  t.insertAdjacentHTML('beforeend', `<h2>${n}</h2>` + [1920, 1366, 1180, 360].map((w) => `<img ${w === 360 ? 'class="c"' : ''} src="${n}-${w}.png" alt="${n} a ${w}">`).join(''))
+</script>
+</html>
