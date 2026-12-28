@@ -4,11 +4,11 @@ import { useNavigate } from 'react-router-dom'
 import { cobranza } from '../../tema/tokens'
 import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { ListaDeFirmas } from '../firmas/ListaDeFirmas'
-import { renglonesDeFirma } from '../firmas/textos'
 import { Seccion } from '../titular/Seccion'
 import type { useDocumentos } from './datos'
 import { ListaDeDocumentos } from './ListaDeDocumentos'
 import { FALTA, IconoDeEstado, TOCA } from './piezas'
+import { contenidoDeDocumentos } from './seccion'
 import { cuantosFaltan } from './textos'
 
 /** Bajo el nombre, en la cabecera de la ficha, para los tres roles. */
@@ -21,10 +21,8 @@ export function SeccionDocumentos({ titularId, tipo, nombre, privada, documentos
   const navegar = useNavigate()
   if (fallo) return <SinSaberFacturacion titulo="No se pudieron abrir los documentos" texto="Lo demás de la ficha está al día." onReintentar={q.refetch} />
   if (!d) return null
-  const suyo = activo ? d : { ...d, requeridos: [], faltan: [], firmasPendientes: [] }
-  const supervisa = rol === 'supervisor' || rol === 'administrador'
-  const { actuales, anteriores } = renglonesDeFirma(suyo, tipo)
-  if (suyo.documentos.length + suyo.requeridos.length + actuales.length + (supervisa ? anteriores.length : 0) === 0) return null
+  const suyo = contenidoDeDocumentos(d, tipo, rol, activo)
+  if (!suyo) return null
   return (
     <Seccion id="sec-documentos" titulo="Documentos" accion={!activo ? undefined : cuantosFaltan(d) > 0
       ? <Button variant="text" size="small" aria-label="Completar los documentos" onClick={() => void navegar(`/titular/${titularId}/documentos`)} sx={TOCA}>Completar</Button>
