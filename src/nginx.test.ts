@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import conf from '../nginx.conf?raw'
+
+// Spec 045: subir hasta 20 fotos sin pasar por el disco del proxy, y solo en esa ruta. Que nginx acepte el archivo y se porte así lo prueba la CI
+// con la imagen real (`scripts/probar-nginx.mjs`).
+const bloques = [...conf.matchAll(/^ {2}location (.+?) \{\n([\s\S]*?)^ {2}\}/gm)].map((m) => ({ ruta: m[1]!, cuerpo: m[2]!.replace(/#.*$/gm, '') }))
+/** Como elige nginx: primero la expresión regular que case; si no, el prefijo más largo. */
+const para = (uri: string) => bloques.find((b) => b.ruta.startsWith('~ ') && new RegExp(b.ruta.slice(2)).test(uri))
+  ?? bloques.filter((b) => !b.ruta.startsWith('~') && uri.startsWith(b.ruta)).sort((a, b) => b.ruta.length - a.ruta.length)[0]!
+const lineas = (uri: string) => para(uri).cuerpo.split('\n').map((l) => l.trim()).filter(Boolean)
+const ID = '0b5e2c1a-1111-4222-8333-444455556666'
+const PROXY = ['set $api_interna ${API_INTERNA};', 'proxy_pass $api_interna;', 'proxy_http_version 1.1;', 'proxy_set_header Host $host;', 'proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;', 'proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;']
+
+describe('nginx.conf', () => {
+  it('la subida de documentos: 100 MB, sin guardarla en el proxy y con tiempo para armar el PDF', () => {
+    expect(lineas(`/api/v1/titulares/${ID}/documentos`)).toEqual([...PROXY, 'client_max_body_size 100m;', 'proxy_request_buffering off;', 'proxy_read_timeout 120s;'])
+  })
+  it('la descarga: sin copias temporales', () => {
+    expect(lineas(`/api/v1/documentos/${ID}/archivo`)).toEqual([...PROXY, 'client_max_body_size 5m;', 'proxy_buffering off;'])
+  })
+  it('las demás rutas siguen igual, también las que se le parecen', () => {
+    for (const uri of ['/api/v1/tickets', `/api/v1/titulares/${ID}`, `/api/v1/documentos/${ID}`, `/api/v1/titulares/${ID}/documentos/otra`, '/api/v1/importaciones', '/api/v1/titulares/a/b/documentos']) {
+      expect(para(uri).ruta, uri).toBe('/api/')
+    }
+    expect(lineas('/api/v1/tickets')).toEqual([...PROXY, 'client_max_body_size 5m;'])
+  })
+  it('ningún bloque agrega cabeceras propias: así heredan las de seguridad', () => {
+    for (const b of bloques) expect(b.cuerpo, b.ruta).not.toContain('add_header')
+  })
+})
