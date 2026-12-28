@@ -51,7 +51,7 @@ Sin esto, un inquilino con todo subido no cabría en 1920 × 950.
 | `05-funciones-apagadas` | Sin Documentos ni Facturación |
 | `06-documentos-completos` | Inquilino, 5 documentos completos, administrador |
 
-Dónde termina Documentos a 1920 × 950: 785, 929, 911 y 826 px en `01`, `02`, `03` y `06`. **Límite:** si se juntan 5 TAGs y 5 documentos completos, el final de la tarjeta queda unos 40 px abajo del borde; su inicio siempre se ve. Con muchos vehículos, Últimos tickets es lo que queda abajo.
+Dónde termina Documentos a 1920 × 950: 785, 929, 911 y 826 px en `01`, `02`, `03` y `06`. **Límite:** si se juntan 5 TAGs y 5 documentos completos, el final de la tarjeta queda unos 20 px abajo del borde (calculado, sin captura); su inicio siempre se ve. Con muchos vehículos, Últimos tickets es lo que queda abajo.
 
 ## 6. Pruebas para frontend
 - A 1920 × 950: `sec-documentos` termina antes de 950 en los casos 01, 02, 03 y 06.
