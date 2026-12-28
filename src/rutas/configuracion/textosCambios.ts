@@ -16,9 +16,8 @@ const TENENCIA: Record<string, string> = { propietario: 'Propietario', inquilino
 const enLista = (x: string[]) => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} y ${x.at(-1)}`)
 
 const valor = (campo: Campo, v: string | null) => (!v ? 'Sin dato' : campo === 'tenencia' ? TENENCIA[v] ?? v : v)
-/** La casa cambia pero se lee igual: el archivo la trae en una calle con otra clave. La coma no cuenta. */
-const direccion = (v: string | null) => (v ?? '').replace(/[,\s]+/g, ' ').trim()
-const mismaDireccion = (p: PersonaQueCambia) => direccion(p.antes.casa) !== '' && direccion(p.antes.casa) === direccion(p.despues.casa)
+/** La casa cambia pero se lee igual: el archivo la trae en una calle con otra clave. Texto exacto: la coma separa el edificio, y sin ella es otra casa. */
+const mismaDireccion = (p: PersonaQueCambia) => p.antes.casa !== null && p.antes.casa === p.despues.casa
 export interface Renglon { campo: Campo; dato: string; antes: string; despues: string }
 export const renglonesDe = (p: PersonaQueCambia): Renglon[] => ORDEN.filter((c) => p.campos.includes(c)).map((campo) => ({ campo, dato: CAMPO[campo], antes: valor(campo, p.antes[campo]), despues: campo === 'casa' && mismaDireccion(p) ? 'Misma dirección, otra clave de calle' : valor(campo, p.despues[campo]) }))
 /** De estos la API solo dice cuáles. */
