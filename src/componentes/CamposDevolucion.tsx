@@ -29,9 +29,10 @@ export function CamposDevolucion({ total, d, onCambio, errores, enRenglon = fals
         <Typography id="devolucion-pregunta" sx={{ fontWeight: 700 }}>¿Se devuelve dinero?</Typography>
         <RadioGroup row aria-labelledby="devolucion-pregunta" aria-describedby={errores.devuelve ? 'devolucion-falta' : undefined} value={d.devuelve === null ? '' : d.devuelve ? 'si' : 'no'}
           onChange={(_, v) => onCambio({ ...d, devuelve: v === 'si' })} sx={{ gap: 3 }}>
-          {/* Es lo primero del formulario: al abrirlo el foco va aquí. Al autorizar (`enRenglon`) la lista lo conserva. */}
+          {/* Es lo primero del formulario: al abrirlo el foco va aquí. Al autorizar (`enRenglon`) la lista lo conserva. Con el dedo, el círculo mide
+              44 px; el margen negativo lo deja alineado con la pregunta. */}
           {([['si', 'Sí'], ['no', 'No']] as const).map(([v, texto]) => (
-            <FormControlLabel key={v} value={v} label={texto} control={<Radio size="small" autoFocus={v === 'si' && !enRenglon} slotProps={{ input: { id: `devolucion-${v}` } }} />} sx={{ m: 0, minHeight: { xs: 44, md: 36 }, '& .MuiRadio-root': { pl: 0 } }} />
+            <FormControlLabel key={v} value={v} label={texto} control={<Radio size="small" autoFocus={v === 'si' && !enRenglon} slotProps={{ input: { id: `devolucion-${v}` } }} />} sx={{ m: 0, minHeight: { xs: 44, md: 36 }, '& .MuiRadio-root': { p: { xs: '12px', md: '9px' }, ml: { xs: '-12px', md: 0 }, pl: { md: 0 } } }} />
           ))}
         </RadioGroup>
         {errores.devuelve && <Typography id="devolucion-falta" role="alert" color="error" sx={{ fontSize: 13 }}>{errores.devuelve}</Typography>}

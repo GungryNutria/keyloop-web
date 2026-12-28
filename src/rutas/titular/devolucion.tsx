@@ -16,6 +16,10 @@ export function useDevolucion(t: { metodo: string; totalCentavos: number }, pedi
   const inicial = () => decisionPedida(pedida, t.totalCentavos, t.metodo)
   const [d, setD] = useState(inicial)
   const [errores, setErrores] = useState<ErroresDeDevolucion>({})
+  // Lo que se propone sale de lo cobrado: si el ticket llega después (o cambió), se vuelve a proponer con él.
+  const cobrado = `${t.metodo} ${t.totalCentavos}`
+  const [propuestoDe, setPropuestoDe] = useState(cobrado)
+  if (propuestoDe !== cobrado) { setPropuestoDe(cobrado); setD(inicial()); setErrores({}) }
   const pregunta = preguntaDevolucion(t)
   return {
     /** Lo que se devolvería; 0 si no, o si todavía no hay un monto que valga. */
