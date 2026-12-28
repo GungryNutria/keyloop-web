@@ -11,6 +11,9 @@ const texto = (page: Page) => page.getByRole('region', { name: /^Texto de/ })
 const boton = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const recuadro = (page: Page) => page.getByRole('img', { name: /^Recuadro para firmar/ })
 
+/** El texto dejó de desplazarse. */
+const quieto = (page: Page) => texto(page).evaluate((r) => new Promise<void>((ok) => { let antes = -1; const ver = () => { if (r.scrollTop === antes) ok(); else { antes = r.scrollTop; setTimeout(ver, 200) } }; ver() }))
+
 /** Una rúbrica inventada, con ratón o con el dedo, en partes del recuadro. */
 async function rubrica(page: Page, dedo: boolean, [x0, x1] = [0.2, 0.75]) {
   const c = (await recuadro(page).boundingBox())!
@@ -56,6 +59,8 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await revisar(page, '24-leer', DIALOGO)
       await page.keyboard.press('PageDown')
       await expect.poll(() => texto(page).evaluate((r) => r.scrollTop)).toBeGreaterThan(100)
+      // Chromium pierde «Fin» si llega mientras «Av Pág» todavía desplaza: primero se detiene.
+      await quieto(page)
       await expect(boton(page, 'Firmar')).toBeDisabled()
       await page.keyboard.press('End')
       await expect(boton(page, 'Firmar')).toBeEnabled()
