@@ -66,6 +66,7 @@ import { llevaFactura, useFacturacion } from '../facturacion/datos'
 import { SeccionFacturacion } from '../facturacion/SeccionFacturacion'
 import { useDocumentos } from '../documentos/datos'
 import { FaltanDocumentos, SeccionDocumentos } from '../documentos/SeccionDocumentos'
+import { cuantosFaltan } from '../documentos/textos'
 import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { conVista, vistaDe, type Vista } from './historial'
 import { HistorialDelTitular } from './HistorialDelTitular'
@@ -140,7 +141,8 @@ export function FichaTitular() {
   const { id = '' } = useParams()
   const navegar = useNavigate()
   const ficha = useFicha(id)
-  const rol = useSesion().data?.usuario.rol
+  const sesion = useSesion().data
+  const rol = sesion?.usuario.rol
   const supervisa = rol === 'supervisor' || rol === 'administrador'
   const esAdmin = rol === 'administrador'
   const [params, setParams] = useSearchParams()
@@ -307,7 +309,7 @@ export function FichaTitular() {
             <RelacionEscolar ficha={f} supervisa={supervisa} />
           </Box>
         ) : nombre}
-        {activo && (documentos.vigente?.faltan.length ?? 0) > 0 && <FaltanDocumentos />}
+        {activo && documentos.vigente && cuantosFaltan(documentos.vigente) > 0 && <FaltanDocumentos />}
         <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'flex-start', md: 'center' }, columnGap: 1.5 }}>
           {f.unidad && (
             <>
@@ -496,7 +498,7 @@ export function FichaTitular() {
         </Seccion>
         {falloFacturacion && <SinSaberFacturacion titulo="No se pudo abrir la facturación" texto="Lo demás de la ficha está al día." onReintentar={saberFacturacion} />}
         {catalogo && <SeccionFacturacion titularId={id} guardados={f.datosFiscales[0] ?? null} catalogo={catalogo} activo={activo} supervisa={supervisa} />}
-        <SeccionDocumentos titularId={id} nombre={f.nombre} documentos={documentos} rol={rol} zona={config.data.zonaHoraria} activo={activo} />
+        <SeccionDocumentos titularId={id} tipo={f.tipo} nombre={f.nombre} privada={sesion?.privadaActiva?.nombre ?? ''} documentos={documentos} rol={rol} zona={config.data.zonaHoraria} activo={activo} />
         </Box>
 
         <Seccion id="sec-vehiculos" titulo={`Vehículos (${f.vehiculos.length})`}>
