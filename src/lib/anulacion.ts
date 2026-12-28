@@ -52,10 +52,10 @@ export function erroresDeDevolucion(d: Decision, total: number): ErroresDeDevolu
 }
 export const hayError = (e: object): boolean => Object.values(e).some(Boolean)
 
-/** `devolucion` de solicitar y de aprobar; `undefined` en un pago en línea (la API lo rechaza). */
+/** `devolucion` de solicitar y de aprobar; no va en un pago en línea (la API lo rechaza) ni en una entrega de $0.00: no se preguntó. */
 export function cuerpoDeDevolucion(d: Decision, t: { metodo: string; totalCentavos: number }): { devolucion?: CuerpoDevolucion } {
-  if (t.metodo === 'en_linea') return {}
-  if (!preguntaDevolucion(t) || !d.devuelve) return { devolucion: { montoCentavos: 0 } }
+  if (!preguntaDevolucion(t)) return {}
+  if (!d.devuelve) return { devolucion: { montoCentavos: 0 } }
   return { devolucion: { montoCentavos: d.monto!, metodo: d.metodo! } }
 }
 

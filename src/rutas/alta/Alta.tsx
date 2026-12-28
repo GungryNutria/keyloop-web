@@ -21,7 +21,9 @@ import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { useSesion } from '../../sesion/sesion'
 import { camposDeEscolar, NIVELES, TENENCIAS, type CampoEscolar } from '../titular/campos'
+import { cobraComo } from '../titular/cambioDeTipo'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
+import { useTarifa } from '../configuracion/datos'
 import { ayudaDeNumero, REPETIDO, useDisponibilidad, useRevisarNumero } from '../titular/disponibilidad'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
@@ -43,7 +45,7 @@ const enfocarPrimero = (e: Errores) => {
   if (primero) setTimeout(() => document.getElementById(primero)?.focus(), 0)
 }
 
-// FX-9 y capturas B1 a B3: alta guiada en 4 pasos. Con TAGs que se cobran, el último paso es el cobro (REQ-54).
+// FX-9 y capturas B1 a B3: alta guiada en 4 pasos. Con TAGs, el último paso es el cobro (REQ-54) o la entrega (spec 042).
 export function Alta() {
   const navegar = useNavigate()
   const sesion = useSesion().data
@@ -114,17 +116,21 @@ export function Alta() {
     setTags(tags.filter((_, k) => k !== i))
     setTimeout(() => document.getElementById('alta-agregar-tag')?.focus(), 0)
   }
-  const cobrable = !SIN_COBRO.includes(tipo) && tagsLlenos.length > 0
+  // Spec 042: con TAG siempre sigue un ticket, el de su cobro o el de su entrega; aquí solo se guarda sin TAG.
+  const conTicket = tagsLlenos.length > 0
+  // Sin la tarifa no se sabe si un especial paga mensualidad: lo dice la pantalla que sigue.
+  const tarifa = useTarifa(tipo === 'personal_especial')
+  const entrega = !cobraComo(tipo, tarifa.data?.mensualPersonalEspecial ?? null)
 
   const cuerpo = (): CuerpoAlta => {
     const a = alta()
-    return { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}), ...(a.tags.length ? { tags: a.tags } : {}) }
+    return { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}) }
   }
   // Sin TAG la ficha lo avisa y deja el foco en Agregar TAG (FX-9, AC-UX-78).
-  const { guardar, guardando, rechazo, tagDuplicado, aviso, tagsEnviados } = useGuardarAlta((f) => navegar(`/titular/${f.id}`, { replace: true, state: { sinTag: tagsLlenos.length === 0 } }))
+  const { guardar, guardando, rechazo, aviso } = useGuardarAlta((f) => navegar(`/titular/${f.id}`, { replace: true, state: { sinTag: true } }))
   const avisoDeDuda = paso === 4 ? aviso(cuerpo()) : null
   // Se revisan al completar los 8 dígitos y al volver a la pestaña; fuera de su paso no hace falta.
-  const disponibilidad = useDisponibilidad(paso === 3 ? tags.map((t) => t.numero).filter((n) => !tagsEnviados.includes(n)) : [])
+  const disponibilidad = useDisponibilidad(paso === 3 ? tags.map((t) => t.numero) : [])
   const revisar = useRevisarNumero()
 
   async function siguiente(e?: FormEvent) {
@@ -162,7 +168,6 @@ export function Alta() {
         for (const [i, t] of tags.entries()) {
           const n = t.numero.trim()
           if (!n) continue
-          if (tagsEnviados.includes(n)) continue
           const x = await revisar(n)
           if (x && !x.disponible) nuevos[`alta-tag-${i}`] = x.mensaje ?? 'Este TAG no se puede vender.'
         }
@@ -186,6 +191,7 @@ export function Alta() {
       {tipo === 'residente' && fila('Residente', TENENCIAS.find(([v]) => v === d.tenencia)?.[1] ?? '', { marcar: true, texto: '' })}
       {tipo === 'proveedor' && fila('Razón social', d.razonSocial.trim(), { marcar: true, texto: '' })}
       {tipo === 'escolar' && fila('Relación con la escuela', textoDeRelacion(d.puesto) ?? '', { marcar: true, texto: '' })}
+      {SIN_COBRO.includes(tipo) && (tipo === 'personal_especial' || d.dependenciaMotivo.trim()) && fila('Dependencia o motivo', d.dependenciaMotivo.trim(), { marcar: true, texto: '' })}
       {escolares.includes('escuela') && fila('Escuela', d.escuela.trim(), { marcar: true, texto: '' })}
       {escolares.includes('alumno') && fila('Alumno', d.alumno.trim(), { marcar: true, texto: '' })}
       {escolares.includes('nivel') && fila('Nivel', NIVELES.find(([v]) => v === d.nivel)?.[1] ?? '', { marcar: true, texto: '' })}
@@ -217,8 +223,8 @@ export function Alta() {
     <Box sx={bajoMd ? { display: 'flex', flexDirection: 'row-reverse', gap: 3 } : { display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
       {paso < 4 ? (
         <Button id="alta-siguiente" type="submit" form="alta-form" variant="contained" sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
-      ) : cobrable ? (
-        <Button variant="contained" onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Cobrar el alta <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+      ) : conTicket ? (
+        <Button variant="contained" onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{entrega ? 'Ir a la entrega' : 'Cobrar el alta'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : (
         <Button variant="contained" disabled={guardando} onClick={() => guardar(cuerpo())} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       )}
@@ -331,13 +337,12 @@ export function Alta() {
                 <Typography color="text.secondary">
                   {tagsLlenos.length === 0
                     ? 'Sin TAG: se guarda sin cobro. Después se le agrega uno desde su ficha.'
-                    : cobrable
+                    : !entrega
                       ? 'Los TAGs que se cobran se dan de alta junto con su primer cobro: si el ticket no se confirma, no queda nada guardado. El TAG nuevo se propone en el cobro y lo puedes quitar.'
-                      : 'Sin cobro: el titular y sus TAGs se guardan ahora y los TAGs entran en la siguiente carga al panel.'}
+                      : `${TIPO_TITULAR[tipo]}, sin cobro. Al registrar la entrega se guarda todo y sale un ticket en $0.00.`}
                 </Typography>
                 {rechazo && <Typography role="alert" color="error">{rechazo}</Typography>}
                 {avisoDeDuda && <Typography role="alert" color="error">{avisoDeDuda}</Typography>}
-                {tagDuplicado && <Typography role="alert" color="error">Vuelve al paso de TAGs y corrige el número.</Typography>}
               </>
             )}
 
@@ -360,6 +365,7 @@ export function AgregarTag() {
   const { id = '' } = useParams()
   const navegar = useNavigate()
   const ficha = useFicha(id)
+  const tarifa = useTarifa(ficha.data?.tipo === 'personal_especial')
   const [tags, setTags] = useState<TagConVehiculo[]>([TAG_VACIO])
   const [errores, setErrores] = useState<Errores>({})
   useEffect(() => enfocarPrimero(errores), [errores])
@@ -368,6 +374,7 @@ export function AgregarTag() {
   if (ficha.isPending) return <Cargando />
   if (ficha.isError) return <ErrorConReintento error={ficha.error} onReintentar={() => void ficha.refetch()} />
   const vehiculosDelTitular = ficha.data.vehiculos
+  const entrega = !cobraComo(ficha.data.tipo, tarifa.data?.mensualPersonalEspecial ?? null)
   const cambiar = (i: number, cambio: Partial<TagConVehiculo>) => setTags(tags.map((x, k) => (k === i ? { ...x, ...cambio } : x)))
 
   async function seguir(e: FormEvent) {
@@ -399,7 +406,7 @@ export function AgregarTag() {
             <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: ficha.data.nombre, a: `/titular/${id}` }, { etiqueta: 'Agregar TAG' }]} />
             <Typography variant="h1" component="h1">Agregar TAG a {ficha.data.nombre}</Typography>
           </Box>
-          <Typography color="text.secondary">Los TAGs nuevos y sus vehículos nuevos se dan de alta junto con su cobro; si no se confirma, no se guarda nada.</Typography>
+          <Typography color="text.secondary">Los TAGs nuevos y sus vehículos nuevos se dan de alta junto con {entrega ? 'su entrega; si no se registra' : 'su cobro; si no se confirma'}, no se guarda nada.</Typography>
           {tags.map((t, i) => (
             <Box key={i} role="group" aria-labelledby={`agregar-grupo-${i}`} sx={{ display: 'grid', gap: 3, borderTop: 1, borderColor: 'hairline', pt: 3 }}>
               <Typography id={`agregar-grupo-${i}`} component="h3" sx={{ m: 0, fontSize: 13, fontWeight: 700 }}>TAG {i + 1}</Typography>
@@ -417,7 +424,7 @@ export function AgregarTag() {
           <Box><Button variant="text" onClick={() => setTags([...tags, TAG_VACIO])}>+ Agregar otro TAG</Button></Box>
           <Box sx={{ display: 'flex', gap: 3, justifyContent: 'flex-end' }}>
             <Button variant="outlined" onClick={() => navegar(`/titular/${id}`)} sx={{ gap: 2 }}>Cancelar <Tecla>Esc</Tecla></Button>
-            <Button type="submit" variant="contained" sx={{ gap: 2 }}>Cobrar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+            <Button type="submit" variant="contained" sx={{ gap: 2 }}>{entrega ? 'Ir a la entrega' : 'Cobrar'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
           </Box>
         </Box>
       </Panel>

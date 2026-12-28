@@ -46,7 +46,7 @@ export function SolicitarAnulacion({ t, onCerrar }: { t: TicketDetalle; onCerrar
       <Campo etiqueta="Motivo (obligatorio)" autoFocus={!devolucion.campos} multiline minRows={2} placeholder="Por qué se anula" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
       <Box role="note" sx={{ bgcolor: cobranza.avisar.bg, borderLeft: `4px solid ${cobranza.avisar.ink}`, borderRadius: 1, px: 3, py: 2 }}>
         {conDinero && <Box component="strong" sx={{ display: 'block' }}>{NO_ENTREGUES}</Box>}
-        {conDinero ? 'Mientras tanto, el ticket sigue vigente.' : 'Mientras no se autorice, el ticket sigue vigente y cuenta.'}
+        {conDinero ? 'Mientras tanto, el ticket sigue vigente.' : `Mientras no se autorice, el ticket sigue vigente${t.totalCentavos > 0 ? ' y cuenta' : ''}.`}
       </Box>
       {error && <Typography role="alert" color="error">{error}</Typography>}
       <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}>

@@ -17,7 +17,8 @@ const PRIMEROS = { tabla: 20, tarjetas: 10 } as const
 const meses = (t: TicketDelDia) => `${mesesDelTicket(t)}${t.anulado ? ' · Anulado' : ''}`
 const DE_DONDE = { display: 'block', fontSize: 12, fontWeight: 400, color: 'text.secondary' } as const
 
-const formaDePago = (m: TicketDelDia['metodo']) => (m === 'en_linea' ? <MarcaEnLinea /> : METODO[m])
+// Spec 042: `ticketCentavos` y no `totalCentavos`: un ticket cubierto por el saldo de un anulado entra en $0.00 y sí tuvo cobro.
+const formaDePago = (t: Pick<TicketDelDia, 'metodo' | 'ticketCentavos'>) => (t.ticketCentavos === 0 ? 'Sin cobro' : t.metodo === 'en_linea' ? <MarcaEnLinea /> : METODO[t.metodo])
 
 function Tabla({ tickets, total, resumen, idTitulo }: { tickets: TicketDelDia[]; total: string; resumen: string; idTitulo: string }) {
   return (
@@ -36,7 +37,7 @@ function Tabla({ tickets, total, resumen, idTitulo }: { tickets: TicketDelDia[];
               <Box component="td" sx={MONO}>{t.hora}</Box>
               <td>{t.titularNombre || '—'}</td>
               <td>{meses(t)}</td>
-              <td>{formaDePago(t.metodo)}</td>
+              <td>{formaDePago(t)}</td>
               <Box component="td" sx={{ ...NUM, textAlign: 'right !important' }}>{formatoMoneda(t.totalCentavos)}{notaDelSaldo(t) && <Box component="span" sx={{ ...DE_DONDE, whiteSpace: 'normal' }}>{notaDelSaldo(t)}</Box>}</Box>
             </tr>
           ))}
@@ -60,7 +61,7 @@ function Tarjetas({ tickets, total, resumen }: { tickets: TicketDelDia[]; total:
             titulo={`${t.folio} · ${t.hora}`}
             indicadores={<Box component="span" sx={{ ...MONO, fontSize: 15, fontWeight: 700 }}>{formatoMoneda(t.totalCentavos)}</Box>}
             extra={t.titularNombre || '—'}
-            pares={[['Meses', meses(t)], ['Forma de pago', formaDePago(t.metodo)], ...(notaDelSaldo(t) ? [['Importe', notaDelSaldo(t)!] as [string, string]] : [])]}
+            pares={[['Meses', meses(t)], ['Forma de pago', formaDePago(t)], ...(notaDelSaldo(t) ? [['Importe', notaDelSaldo(t)!] as [string, string]] : [])]}
           />
         ))}
       </ListaDeTarjetas>

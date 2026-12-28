@@ -37,11 +37,11 @@ describe('¿se devuelve dinero?', () => {
     }
     expect(erroresDeDevolucion(si(4000, null), 54000)).toEqual({ metodo: 'Elige cómo se devuelve.' })
   })
-  it('en línea no se pregunta ni se manda; una entrega en $0.00 no pregunta y manda 0', () => {
+  it('en línea y en una entrega de $0.00 no se pregunta ni se manda', () => {
     expect(preguntaDevolucion({ metodo: 'en_linea', totalCentavos: 54000 })).toBe(false)
     expect(cuerpoDeDevolucion(si(4000), { metodo: 'en_linea', totalCentavos: 54000 })).toEqual({})
     expect(preguntaDevolucion({ metodo: 'efectivo', totalCentavos: 0 })).toBe(false)
-    expect(cuerpoDeDevolucion(decisionInicial(0, 'efectivo'), { metodo: 'efectivo', totalCentavos: 0 })).toEqual({ devolucion: { montoCentavos: 0 } })
+    expect(cuerpoDeDevolucion(decisionInicial(0, 'efectivo'), { metodo: 'efectivo', totalCentavos: 0 })).toEqual({})
   })
   it('quien autoriza empieza con lo pedido; en una solicitud de antes lo captura él', () => {
     expect(decisionPedida({ montoCentavos: 4000, metodo: 'transferencia' }, 54000, 'efectivo')).toEqual({ devuelve: true, monto: 4000, metodo: 'transferencia' })
