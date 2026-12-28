@@ -19,7 +19,7 @@ type Cuerpo = components['schemas']['CrearTicketDto']
 const inicial = () => ({
   tipo: 'personal_especial', mensualEspecial: 0, rol: 'supervisor', reponible: true,
   vistas: [] as Cuerpo[], tickets: [] as Cuerpo[], atajos: {} as Record<string, () => void>,
-  anulado: null as object | null, saldo: 0, malos: {} as Record<string, string>, avisos: [{ tagId: 'te', numero: '10000100', motivo: 'SIN_COBRO' }] as object[], renglones: [] as object[],
+  anulado: null as object | null, saldo: 0, malos: {} as Record<string, string>, avisos: [{ tagId: 'te', numero: '10000100', motivo: 'SIN_COBRO' }] as object[], propuestos: [] as object[],
 })
 const api = inicial()
 const NOMBRE: Record<string, string> = { personal_especial: 'Personal especial', visita_programada: 'Visita programada' }
@@ -56,7 +56,7 @@ vi.mock('../../api/cliente', async (original) => {
     const cuerpo = entrada.method === 'POST' ? ((await entrada.clone().json()) as Cuerpo) : null
     if (ruta === '/configuracion') return json(200, { modalidadCobro: 'por_tag', periodoEnCurso: '2026-12', hoy: '2026-12-27', portaTagGratis: false, metodosPago: { activos: ['efectivo', 'tarjeta'], porOmision: 'efectivo' } })
     if (ruta === '/tarifas/vigente') return json(200, { id: 'tf', mensualResidente: 9000, mensualProveedor: 9000, mensualPersonalEspecial: api.mensualEspecial, cicloEscolar: 90000, nuevoTag: 20000, reposicion: 15000, portaTag: 3000 })
-    if (ruta === '/cobro/propuesta') return json(200, { titularId: 'pedro', nombre: 'Pedro Prueba', renglones: api.renglones, avisos: api.avisos })
+    if (ruta === '/cobro/propuesta') return json(200, { titularId: 'pedro', nombre: 'Pedro Prueba', renglones: api.propuestos, avisos: api.avisos })
     if (ruta === '/titulares/pedro') {
       return json(200, { id: 'pedro', nombre: 'Pedro Prueba', tipo: api.tipo, nota: null, vehiculos: [], tags: [{ id: 'te', numero: '10000100', pagadoHasta: null, estadoCobranza: 'OK', estadoAdmin: 'activo', sinCobro: true, vehiculo: null }] })
     }
@@ -105,7 +105,7 @@ const pausa = () => act(() => new Promise((r) => setTimeout(r, MISMO_IMPULSO_MS 
 describe('un TAG que no se puede usar', () => {
   const NO = 'El TAG 77777777 no está en el inventario. Agrégalo en Inventario.'
   it.each(['nuevo', 'reposición'])('%s: Confirmar está apagado también con el método elegido, y el motivo a la vista', async (cual) => {
-    Object.assign(api, { tipo: 'residente', malos: { 77777777: NO }, avisos: [], renglones: [{ tagId: 'te', numero: '10000100', vehiculo: null, esquema: 'mensual', mesesSugeridos: 1, adeudoMeses: 0, desdeMes: '2026-12', pagadoHasta: '2026-11', estadoActual: 'OK', admiteAnualidad: true, minimoMeses: 0 }] })
+    Object.assign(api, { tipo: 'residente', malos: { 77777777: NO }, avisos: [], propuestos: [{ tagId: 'te', numero: '10000100', vehiculo: null, esquema: 'mensual', mesesSugeridos: 1, adeudoMeses: 0, desdeMes: '2026-12', pagadoHasta: '2026-11', estadoActual: 'OK', admiteAnualidad: true, minimoMeses: 0 }] })
     const u = montar(null)
     await u.click(await screen.findByRole('button', { name: cual === 'nuevo' ? /^Agregar TAG nuevo/ : 'Reponer' }))
     const campo = await screen.findByRole('textbox', { name: /Número del TAG nuevo/ })
@@ -239,6 +239,29 @@ describe('Cobrar, desde su ficha', () => {
   })
 })
 
+describe('un TAG de cuando sí pagaba mensualidad, que aún viene en la propuesta con meses', () => {
+  const VIEJO = { tagId: 'te', numero: '10000100', estadoActual: 'MOROSO', suspensionActual: null, esquema: 'mensual', desdeMes: '2026-10', meses: 3, vigenteHastaSugerida: null, anualidad: null, reanuda: null }
+  const ciclo = { ...VIEJO, esquema: 'ciclo', desdeMes: null, meses: 0, vigenteHastaSugerida: '2027-07-31' }
+  it.each([['mensual', VIEJO], ['ciclo', ciclo]])('esos meses no se ven, así que tampoco se mandan (%s)', async (_, viejo) => {
+    api.propuestos = [viejo]
+    const u = montar(null)
+    await u.click(await screen.findByRole('button', { name: 'Agregar TAG nuevo' }))
+    await u.type(screen.getByRole('textbox', { name: /^Número del TAG nuevo/ }), '10000201')
+    await conTotal('$0.00')
+    await u.click(boton(/^Registrar entrega/))
+    await screen.findByText('Ticket guardado')
+    expect(api.vistas.every((v) => v.renglones.length === 0)).toBe(true)
+    expect(api.tickets).toMatchObject([{ renglones: [], totalEsperadoCentavos: 0 }])
+  })
+  it('y se puede reponer', async () => {
+    api.propuestos = [VIEJO]
+    const u = montar({ reponer: 'te' })
+    await u.type(await screen.findByRole('textbox', { name: /Número del TAG nuevo que repone al 10000100/ }), '10000301')
+    await conTotal('$0.00')
+    expect(api.vistas.at(-1)).toMatchObject({ renglones: [], extras: { reposicion: [{ tagAnteriorId: 'te', numeroNuevo: '10000301' }] } })
+  })
+})
+
 describe('reposición de quien no paga mensualidad', () => {
   const reponer = async () => {
     const u = montar({ reponer: 'te' })
@@ -300,6 +323,14 @@ describe('entregar de nuevo, desde una entrega anulada en $0.00', () => {
     expect(within(talon()).getByRole('status').getAttribute('aria-label')).toBe('A cobrar $0.00')
     expect(casilla('Cobrar la reposición $150.00').checked).toBe(true)
     expect(document.body.textContent).not.toMatch(/no viene puesto|Cómo se devuelve|A devolver/)
+  })
+  it('tampoco manda los meses de un TAG de cuando sí pagaba', async () => {
+    api.propuestos = [{ tagId: 'te', numero: '10000100', estadoActual: 'MOROSO', suspensionActual: null, esquema: 'mensual', desdeMes: '2026-10', meses: 3, vigenteHastaSugerida: null, anualidad: null, reanuda: null }]
+    api.anulado = anulado({ tagsReutilizables: [{ tagId: 'n1', numero: '10000201', origen: 'nuevo', vehiculoId: null, repone: null }], renglones: [renglon('nuevo_tag', 1, 0)] })
+    montar({ sustituye: 't120' })
+    await conTotal('$0.00')
+    expect(api.vistas.length).toBeGreaterThan(0)
+    expect(api.vistas.every((v) => v.renglones.length === 0)).toBe(true)
   })
   it('si salió en $0.00, abre sin cobrarla', async () => {
     api.anulado = anulado({ tagsReutilizables: [{ tagId: 'r1', numero: '10000301', origen: 'reposicion', vehiculoId: null, repone: { tagId: 'te', numero: '10000100' } }], renglones: [renglon('reposicion', 1, 0, { numero: '10000301' })] })

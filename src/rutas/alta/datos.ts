@@ -1,4 +1,5 @@
 import type { components } from '../../api/tipos'
+import type { DatosFiscales } from '../facturacion/datos'
 import type { UnidadElegida } from './Unidad'
 
 export type CrearTitular = Omit<components['schemas']['CrearTitularDto'], 'vehiculos' | 'tags'>
@@ -24,6 +25,7 @@ export interface BorradorAlta {
   unidad: UnidadElegida | null
   vehiculos: { marcaModelo: string; placas: string }[]
   tags: { numero: string; vehiculo: string }[]
+  fiscales?: DatosFiscales | null
 }
 
 export const NUMERO_DE_TAG = /^\d{8}$/

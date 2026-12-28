@@ -20,6 +20,10 @@ import { textoDeRelacion } from '../../lib/accesoPadres'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { useSesion } from '../../sesion/sesion'
+import { conDatosFiscales, llevaFactura, useFacturacion, type DatosFiscales } from '../facturacion/datos'
+import { DialogoFacturacion } from '../facturacion/DialogoFacturacion'
+import { FacturacionDelAlta } from '../facturacion/FacturacionDelAlta'
+import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { camposDeEscolar, NIVELES, TENENCIAS, type CampoEscolar } from '../titular/campos'
 import { cobraComo } from '../titular/cambioDeTipo'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
@@ -61,6 +65,12 @@ export function Alta() {
   const [vehiculos, setVehiculos] = useState<{ marcaModelo: string; placas: string }[]>(restaurado?.vehiculos ?? [])
   const [tags, setTags] = useState<{ numero: string; vehiculo: string }[]>(restaurado?.tags ?? [])
   const [errores, setErrores] = useState<Errores>({})
+  // Spec 044: `null` mientras la API no tenga facturación; entonces no se ofrece.
+  const { catalogo, fallo: falloFacturacion, reintentar: saberFacturacion } = useFacturacion(llevaFactura(tipo))
+  const [fiscales, setFiscales] = useState<DatosFiscales | null>(restaurado?.fiscales ?? null)
+  const [capturandoFiscales, setCapturandoFiscales] = useState(false)
+  const alBotonFiscal = () => setTimeout(() => document.getElementById('alta-facturacion')?.focus(), 0)
+  const elegirTipo = (t: Tipo) => { setTipo(t); if (!llevaFactura(t)) setFiscales(null) }
 
   useDeclararSinGuardar(d.nombre.trim() ? `El alta en curso se descarta: ${d.nombre.trim()}.` : null)
   useEffect(() => enfocarPrimero(errores), [errores])
@@ -71,7 +81,7 @@ export function Alta() {
   // Lo escrito para la otra relación se conserva por si regresa, pero ni se ve ni se manda.
   const escolares = tipo === 'escolar' ? camposDeEscolar(d.puesto) : []
 
-  const titular = (): CrearTitular => ({
+  const titular = (): CrearTitular => conDatosFiscales({
     tipo,
     nombre: d.nombre.trim(),
     ...(d.celular.trim() ? { celular: limpiarCelular(d.celular) } : {}),
@@ -80,7 +90,7 @@ export function Alta() {
     ...(tipo === 'proveedor' && d.razonSocial.trim() ? { razonSocial: d.razonSocial.trim() } : {}),
     ...(tipo === 'escolar' ? { ...(d.puesto ? { puesto: d.puesto } : {}), ...Object.fromEntries(escolares.filter((c) => d[c].trim()).map((c) => [c, d[c].trim()])) } : {}),
     ...(SIN_COBRO.includes(tipo) && d.dependenciaMotivo.trim() ? { dependenciaMotivo: d.dependenciaMotivo.trim() } : {}),
-  })
+  }, fiscales)
   const vehiculosLlenos = vehiculos.filter((v) => v.marcaModelo.trim() || v.placas.trim())
   const tagsLlenos = tags.filter((t) => t.numero.trim())
   const alta = (): AltaPayload => ({
@@ -196,6 +206,7 @@ export function Alta() {
       {escolares.includes('escuela') && fila('Escuela', d.escuela.trim(), { marcar: true, texto: '' })}
       {escolares.includes('alumno') && fila('Alumno', d.alumno.trim(), { marcar: true, texto: '' })}
       {escolares.includes('nivel') && fila('Nivel', NIVELES.find(([v]) => v === d.nivel)?.[1] ?? '', { marcar: true, texto: '' })}
+      {fiscales && fila('Datos de facturación', fiscales.rfc, { marcar: true, texto: '' })}
       {vehiculosLlenos.map((v, i) => (
         <Box key={i} sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography component="dt" color="text.secondary">Vehículo {i + 1}</Typography>
@@ -214,7 +225,7 @@ export function Alta() {
   )
 
   if (!sesion || (rol !== 'cajero' && rol !== 'supervisor' && rol !== 'administrador')) return <SinPermiso pantalla="Dar de alta" rol={rol ?? 'cajero'} />
-  const aCobro = () => navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador: { tipo, d, unidad, vehiculos, tags } } } })
+  const aCobro = () => navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador: { tipo, d, unidad, vehiculos, tags, fiscales } } } })
   // En un escolar el correo va al final (frame 16): la relación queda junto a los datos de la escuela.
   const correo = (
     <Campo etiqueta="Correo (opcional)" id="alta-correo" value={d.correo} onChange={poner('correo')} placeholder="nombre@correo.example" error={!!errores['alta-correo']} helperText={errores['alta-correo']} />
@@ -263,7 +274,7 @@ export function Alta() {
               <>
                 <Box>
                   <Typography variant="subtitle2" id="alta-tipo" sx={{ mb: 1 }}>Tipo de titular</Typography>
-                  <ToggleButtonGroup exclusive size="small" color="primary" value={tipo} aria-labelledby="alta-tipo" orientation={bajoSm ? 'vertical' : 'horizontal'} fullWidth={bajoSm} onChange={(_, v: Tipo | null) => v && setTipo(v)}>
+                  <ToggleButtonGroup exclusive size="small" color="primary" value={tipo} aria-labelledby="alta-tipo" orientation={bajoSm ? 'vertical' : 'horizontal'} fullWidth={bajoSm} onChange={(_, v: Tipo | null) => v && elegirTipo(v)}>
                     {tipos.map((t) => <ToggleButton key={t} value={t} sx={{ textTransform: 'none', height: { xs: 44, md: 36 }, px: 3 }}>{TIPO_TITULAR[t]}</ToggleButton>)}
                   </ToggleButtonGroup>
                 </Box>
@@ -296,6 +307,8 @@ export function Alta() {
                   )}
                 </Box>
                 {tipo === 'residente' && <SelectorUnidad elegida={unidad} onElegir={elegirUnidad} error={errores['alta-unidad']} />}
+                {falloFacturacion && <SinSaberFacturacion titulo="No se pudo abrir la facturación" texto="Los datos también se pueden agregar después, en su ficha." onReintentar={saberFacturacion} />}
+                {catalogo && <FacturacionDelAlta datos={fiscales} onAbrir={() => setCapturandoFiscales(true)} onQuitar={() => { setFiscales(null); alBotonFiscal() }} />}
               </>
             )}
 
@@ -357,6 +370,11 @@ export function Alta() {
       </Box>
     </Box>
     {bajoMd && <BarraDeAccion aria-label="Atrás y Siguiente">{botones}</BarraDeAccion>}
+    {/* Fuera del formulario y de su Esc: en React, lo que pasa en un diálogo sube a quien lo pinta. */}
+    {capturandoFiscales && catalogo && (
+      <DialogoFacturacion catalogo={catalogo} inicial={fiscales} onCerrar={() => setCapturandoFiscales(false)}
+        onGuardar={(datos) => { setFiscales(datos); setCapturandoFiscales(false); alBotonFiscal() }} />
+    )}
     </>
   )
 }

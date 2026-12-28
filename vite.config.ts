@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react()],
+  // Se cargan con `import()` (spec 044): sin esto, el servidor de desarrollo las descubre al usarlas y recarga la página.
+  optimizeDeps: { include: ['jsqr', 'pdfjs-dist/legacy/build/pdf.mjs'] },
   server: {
     // En desarrollo, /api llega a la API local como lo hará nginx en producción.
     proxy: { '/api': process.env.KEYLOOP_API ?? 'http://localhost:3000' },
