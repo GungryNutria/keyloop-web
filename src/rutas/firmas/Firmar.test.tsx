@@ -25,13 +25,13 @@ const inicial = () => ({
   rol: 'cajero', tipo: 'residente', estado: 'activo',
   version: 'v1', borrador: false, faltanDatos: [] as Pendiente['faltanDatos'], impreso: {} as Partial<Record<Clase, Pendiente['impreso']>>, firmas: [] as Firma[], volver: false,
   texto: '# Reglamento de residentes\n\nTexto inventado.\n\n3. Tres\n5. Cinco', textos: 0, firmados: [] as { cuerpo: string }[], impresiones: [] as unknown[], subidas: [] as [string, string][][],
-  impresoEn: { nombre: 'María Ejemplo Demo', domicilio: 'Calle Uno, edificio A, int. 101, Demo Norte' as string | null }, huellaImpreso: 'b'.repeat(64), sinTexto: false, sinPendientes: false,
+  impresoEn: { nombre: 'María Ejemplo Demo', domicilio: 'Calle Uno, edificio A, int. 101, Demo Norte' as string | null }, huellaImpreso: 'b'.repeat(64), sinTexto: false, sinPendientes: false, conservaFirmas: false,
   falla: null as Falla | null, listaCaida: false, espera: null as Promise<void> | null, abiertos: [] as string[],
 })
 const api = inicial()
 const lista = (): Lista => ({
   habilitado: true, acepta: [], requeridos: [], faltan: [], documentos: [], firmas: api.firmas,
-  firmasPendientes: (api.sinPendientes ? [] : ['aviso_privacidad', 'reglamento'] as const).filter((c) => !api.firmas.some((f) => f.clase === c && f.alCorriente)).map((clase) => ({
+  firmasPendientes: (api.sinPendientes ? [] : ['aviso_privacidad', 'reglamento'] as const).filter((c) => !api.firmas.some((f) => f.titulo === TITULO[c] && f.alCorriente)).map((clase) => ({
     clase, titulo: TITULO[clase], version: api.version, borrador: api.borrador, volverAFirmar: api.volver && clase === 'reglamento', faltanDatos: clase === 'reglamento' ? api.faltanDatos : [], impreso: api.impreso[clase] ?? null,
   })),
 })
@@ -83,7 +83,7 @@ vi.mock('../../api/cliente', async (original) => {
       if (falla === 'sin red') throw new TypeError('Failed to fetch')
       if (falla && typeof falla === 'object') return json(falla.estado, { codigo: falla.codigo, mensaje: 'De la API.', detalles: falla.detalles })
       const { clase } = JSON.parse(cuerpo) as { clase: Clase }
-      api.firmas = [firma(clase), ...api.firmas.filter((f) => f.clase !== clase)]
+      api.firmas = api.conservaFirmas ? [...api.firmas, firma(clase)] : [firma(clase), ...api.firmas.filter((f) => f.clase !== clase)]
       if (falla === 'se pierde') throw new TypeError('Failed to fetch')
       return json(200, lista())
     }
@@ -343,6 +343,7 @@ describe('firmar en pantalla', () => {
   })
   it.each([
     ['ya no se le pide', () => { api.sinPendientes = true }],
+    ['firmó el de proveedor, con la misma versión', () => { api.firmas = [firma('reglamento', { titulo: 'Reglamento de proveedores', tipoPersona: 'proveedor' })] }],
     ['firmó otra versión', () => { api.firmas = [firma('reglamento', { version: 'v9' })] }],
   ])('se perdió la respuesta y %s: no se da por firmado lo que no consta', async (_, cambia) => {
     montar()
@@ -353,6 +354,16 @@ describe('firmar en pantalla', () => {
     clic('Aceptar y firmar')
     expect((await screen.findByRole('alert')).textContent).toBe(NO_SE_SABE)
     expect(screen.queryByRole('heading', { name: 'Firmado' })).toBeNull()
+  })
+  it('la hora de «Firmado» es la de esta firma, no la de otro reglamento con la misma versión', async () => {
+    api.firmas = [firma('reglamento', { id: 'vieja', titulo: 'Reglamento de proveedores', tipoPersona: 'proveedor', firmadoEn: '2026-12-01T15:00:00.000Z' })]
+    api.conservaFirmas = true
+    montar()
+    await hastaFirmar()
+    trazar([10, 20], [600, 90])
+    clic('Aceptar y firmar')
+    const listo = await screen.findByRole('heading', { name: 'Firmado' })
+    expect(listo.closest('[role=dialog]')!.textContent).toContain('27 dic 2026, 11:30')
   })
   it('si tampoco se puede averiguar, no afirma que no se guardó', async () => {
     montar()

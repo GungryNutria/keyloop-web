@@ -21,7 +21,7 @@ import type { ListaDeDocumentos } from '../documentos/textos'
 import { firmar, useTextoFirma } from './datos'
 import { Leer } from './Leer'
 import { Recuadro, SIN_DIBUJO, type Dibujo } from './Recuadro'
-import { detenido, FIRMA, textoDelDomicilio, type ClaseFirma } from './textos'
+import { detenido, FIRMA, textoDelDomicilio, type ClaseFirma, type Firma } from './textos'
 import { esMuyCorta, MAX_LINEAS, paraEnviar } from './trazo'
 
 const MUY_CORTA = 'La firma quedó muy corta. Repítela.'
@@ -93,9 +93,11 @@ function UnaFirma({ titularId, nombre, atendio, zona, d, clase, apertura, aviso,
   const irse = () => { saliendoYa.current = true; if (bloqueo.state === 'blocked') bloqueo.proceed(); else onCerrar(clase) }
 
   // --- guardar ---
+  /** Los reglamentos de cada tipo de persona pueden llevar la misma versión: el título los distingue. */
+  const esLaLeida = (f: Firma) => f.clase === clase && f.version === t?.version && f.titulo === t.titulo
   const listo = (nueva: ListaDeDocumentos | null, yaEstaba = false) => {
     if (nueva) onLista(nueva); else onReleer()
-    setFirmado({ en: nueva?.firmas.find((f) => f.clase === clase && f.version === t?.version)?.firmadoEn ?? null, yaEstaba })
+    setFirmado({ en: nueva?.firmas.find((f) => esLaLeida(f))?.firmadoEn ?? null, yaEstaba })
   }
   const alFallar = async (e: unknown) => {
     const codigo = e instanceof ErrorDeApi ? e.error.codigo : ''
@@ -113,7 +115,7 @@ function UnaFirma({ titularId, nombre, atendio, zona, d, clase, apertura, aviso,
     // Se perdió la respuesta: pudo guardarse. Solo consta si la lista trae la firma de lo que se leyó; si no está, la API puede seguir generando el
     // PDF. Reintentar manda lo mismo y no lo firma dos veces.
     const nueva = await leerDocumentos(titularId).catch(() => null)
-    if (nueva?.firmas.some((f) => f.clase === clase && f.version === t?.version)) { listo(nueva); return }
+    if (nueva?.firmas.some((f) => esLaLeida(f))) { listo(nueva); return }
     setError('No sabemos si se guardó la firma. Reintenta: no se guarda dos veces.')
   }
   const guardar = async () => {
