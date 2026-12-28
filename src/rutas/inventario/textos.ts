@@ -26,6 +26,7 @@ export const FILTROS: { estado: EstadoInventario | null; etiqueta: string; total
 
 export const miles = (n: number): string => n.toLocaleString('es-MX')
 export const nTags = (n: number): string => `${miles(n)} ${n === 1 ? 'TAG' : 'TAGs'}`
+export const soloDigitos = (s: string): string => s.replace(/\D/g, '')
 /** "5 dic 2026", en la zona de la privada. */
 export const diaDe = (instante: string): string => formatoFechaHora(instante).split(',')[0]!
 
@@ -64,7 +65,8 @@ export function textoDePagina(x: { cantidad: number; pagina: number; tamano: num
 export function situacion(t: Detalle): string {
   const dia = diaDe(t.desde)
   switch (t.estado) {
-    case 'libre': return `Se puede vender. Está libre desde el ${dia}.`
+    // Spec 049: nadie lo ha tenido en la mano. La API deja de mandar la fecha en cuanto se entrega o lo trae un paquete.
+    case 'libre': return t.generadoEn ? `Se puede vender. Se generó con el inventario base el ${diaDe(t.generadoEn)}: antes de venderlo, confirma que lo tienes.` : `Se puede vender. Está libre desde el ${dia}.`
     case 'en_uso': return `Lo tiene ${t.persona?.nombre ?? 'otra persona'} desde el ${dia}.`
     case 'no_devuelto': return `${t.persona ? `Lo tuvo ${t.persona.nombre}. ` : ''}Nadie ha marcado que lo devolvió.`
     case 'bloqueado': return `${t.motivoBloqueo ? `${MOTIVO[t.motivoBloqueo]}. ` : ''}${t.cambio ? `Lo bloqueó ${t.cambio.nombre} el ${diaDe(t.cambio.en)}.` : `Está bloqueado desde el ${dia}.`}`
@@ -106,5 +108,7 @@ export function registrados(r: Pick<Revision, 'numerosRegistrados' | 'yaRegistra
   const mas = r.yaRegistrados - r.numerosRegistrados.length
   return `${r.numerosRegistrados.join(', ')}${mas > 0 ? ` y ${miles(mas)} más` : ''}`
 }
-/** Sin nuevos, el bloque solo registra números que ya tiene alguien. */
-export const botonDeAgregar = (r: Pick<Revision, 'nuevos' | 'enUsoSinRegistrar'>): string => (r.nuevos > 0 ? `Agregar ${nTags(r.nuevos)}` : `Registrar ${nTags(r.enUsoSinRegistrar)}`)
+/** Los que quedan Libres con el bloque: los nuevos y los que ya había generado el inventario base (spec 049). */
+export const libresDe = (r: Pick<Revision, 'nuevos' | 'generados'>): number => r.nuevos + (r.generados || 0)
+/** Sin ninguno Libre, el bloque solo registra números que ya tiene alguien. */
+export const botonDeAgregar = (r: Pick<Revision, 'nuevos' | 'generados' | 'enUsoSinRegistrar'>): string => (libresDe(r) > 0 ? `Agregar ${nTags(libresDe(r))}` : `Registrar ${nTags(r.enUsoSinRegistrar)}`)

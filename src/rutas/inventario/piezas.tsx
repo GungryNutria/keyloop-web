@@ -28,6 +28,22 @@ export function MarcaDeInventario({ estado }: { estado: EstadoInventario }) {
   )
 }
 
+export const OCULTO = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)' } as const
+
+/** Los números de TAG de una frase, con su letra y sin partirse. */
+export const ConNumeros = ({ children }: { children: string }) => <>{children.split(/(\d{8})/).map((x, i) => (i % 2 ? <Box key={i} component="span" sx={{ ...MONO, whiteSpace: 'nowrap' }}>{x}</Box> : x))}</>
+
+/** Lo que se acaba de hacer, arriba de la pantalla; recibe el foco. */
+export const Franja = ({ id, titulo, acciones, children }: { id: string; titulo: string; acciones?: ReactNode; children: ReactNode }) => (
+  <Box id={id} role="status" tabIndex={-1} sx={{ bgcolor: cobranza.ok.bg, border: 1, borderColor: cobranza.ok.ink, borderRadius: 1.5, px: 4, py: 3, mb: 3, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'stretch', md: 'center' }, gap: 3, '&:focus': { outline: 'none' } }}>
+    <Box>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, fontWeight: 700, color: cobranza.ok.ink }}><CheckCircleIcon aria-hidden="true" sx={{ fontSize: 20 }} />{titulo}</Box>
+      {children}
+    </Box>
+    {acciones && <Box sx={{ display: 'flex', gap: 2, '& .MuiButton-root': { bgcolor: 'background.paper', flex: { xs: 1, md: 'none' }, minHeight: { xs: 44, md: 36 } } }}>{acciones}</Box>}
+  </Box>
+)
+
 /** Enlace de una tabla o tarjeta; en el celular mide 44 px. */
 export const Enlace = ({ a, estado, mono, children }: { a: string; estado?: unknown; mono?: boolean; children: ReactNode }) => (
   <Link component={EnlaceRuta} to={a} state={estado} sx={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', minHeight: { xs: 44, md: 24 }, ...(mono ? MONO : {}) }}>{children}</Link>

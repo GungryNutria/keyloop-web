@@ -4,7 +4,7 @@ import { avisoDe, botonDeAgregar, comoTermino, consultaDe, erroresDeBloque, regi
 // Spec 041 (docs/diseno/041). Datos ficticios.
 
 const tag = (x: Partial<Detalle>): Detalle => ({
-  numero: '10000002', estado: 'libre', motivoBloqueo: null, persona: null, desde: '2026-12-05T18:00:00.000Z', cambio: null, acciones: [], asignaciones: [], ...x,
+  numero: '10000002', estado: 'libre', motivoBloqueo: null, persona: null, desde: '2026-12-05T18:00:00.000Z', cambio: null, origen: 'bloque', generadoEn: null, acciones: [], asignaciones: [], ...x,
 })
 const asignacion = (x: Partial<Detalle['asignaciones'][number]>): Detalle['asignaciones'][number] => ({ tagId: 'g1', titularId: 'jose', nombre: 'José Muestra', desde: '2026-03-03T18:00:00.000Z', hasta: null, fin: 'LO_TIENE', motivo: null, ...x })
 
@@ -22,6 +22,11 @@ describe('la lista', () => {
 })
 
 describe('el detalle', () => {
+  it('uno generado que sigue Libre pide confirmar que se tiene', () => {
+    expect(situacion(tag({ origen: 'generado', generadoEn: '2026-12-28T18:00:00.000Z' }))).toBe('Se puede vender. Se generó con el inventario base el 28 dic 2026: antes de venderlo, confirma que lo tienes.')
+    // La API deja de mandar la fecha en cuanto se entrega o lo toma un paquete.
+    expect(situacion(tag({ origen: 'generado', generadoEn: null }))).toBe('Se puede vender. Está libre desde el 5 dic 2026.')
+  })
   it('dice en qué está cada uno', () => {
     expect(situacion(tag({ estado: 'en_uso', persona: { titularId: 'maria', nombre: 'María Ejemplo' } }))).toBe('Lo tiene María Ejemplo desde el 5 dic 2026.')
     expect(situacion(tag({ estado: 'no_devuelto', persona: { titularId: 'jose', nombre: 'José Muestra' } }))).toBe('Lo tuvo José Muestra. Nadie ha marcado que lo devolvió.')
@@ -46,6 +51,6 @@ describe('un bloque', () => {
     expect(registrados({ numerosRegistrados: ['10000260'], yaRegistrados: 1201 })).toBe('10000260 y 1,200 más')
   })
   it('el botón dice cuántos se agregan; sin nuevos, cuántos se registran', () => {
-    expect([botonDeAgregar({ nuevos: 48, enUsoSinRegistrar: 2 }), botonDeAgregar({ nuevos: 1, enUsoSinRegistrar: 0 }), botonDeAgregar({ nuevos: 0, enUsoSinRegistrar: 3 })]).toEqual(['Agregar 48 TAGs', 'Agregar 1 TAG', 'Registrar 3 TAGs'])
+    expect([botonDeAgregar({ nuevos: 48, generados: 0, enUsoSinRegistrar: 2 }), botonDeAgregar({ nuevos: 1, generados: 0, enUsoSinRegistrar: 0 }), botonDeAgregar({ nuevos: 0, generados: 0, enUsoSinRegistrar: 3 })]).toEqual(['Agregar 48 TAGs', 'Agregar 1 TAG', 'Registrar 3 TAGs'])
   })
 })
