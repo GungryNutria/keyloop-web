@@ -538,6 +538,12 @@ describe('la ficha', () => {
     expect(within(s).getAllByRole('button').map((b) => b.textContent)).toEqual(['Completar'])
     expect(screen.getByText('Faltan documentos')).toBeTruthy()
   })
+  it('lo que se sube y lo que se firma son dos listas distintas para React', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    montar('/titular/maria')
+    await renglon('Reglamento')
+    expect(error.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([])
+  })
   it('lo que le falta a la privada también se dice aquí', async () => {
     api.faltanDatos = ['casetaVisitas']
     montar('/titular/maria')
