@@ -2020,6 +2020,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titulares/{id}/documentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentosTitularController_listar_v1"];
+        put?: never;
+        post: operations["DocumentosTitularController_subir_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/{id}/archivo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentosController_archivo_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documentos/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DocumentosController_eliminar_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4611,6 +4659,37 @@ export interface components {
             folioFiscal: string;
         };
         RechazarFacturaDto: {
+            motivo?: string;
+        };
+        PersonaDocumentoDto: {
+            id: string;
+            nombre: string;
+        };
+        DocumentoDto: {
+            id: string;
+            /** @enum {string} */
+            clase: "ine" | "comprobante_domicilio" | "contrato_arrendamiento";
+            /** @enum {string} */
+            origen: "pdf" | "fotos";
+            paginas: number | null;
+            bytes: number;
+            subidoEn: string;
+            subidoPor: components["schemas"]["PersonaDocumentoDto"];
+        };
+        DocumentosTitularDto: {
+            habilitado: boolean;
+            acepta: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
+            requeridos: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
+            faltan: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
+            documentos: components["schemas"]["DocumentoDto"][];
+        };
+        SubirDocumentoDto: {
+            /** @enum {string} */
+            clase: "ine" | "comprobante_domicilio" | "contrato_arrendamiento";
+            /** Format: uuid */
+            reemplaza?: string;
+        };
+        EliminarDocumentoDto: {
             motivo?: string;
         };
     };
@@ -7915,6 +7994,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FacturaDto"];
+                };
+            };
+        };
+    };
+    DocumentosTitularController_listar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosTitularDto"];
+                };
+            };
+        };
+    };
+    DocumentosTitularController_subir_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SubirDocumentoDto"] & {
+                    /** Format: binary */
+                    archivo?: string;
+                    fotos?: string[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosTitularDto"];
+                };
+            };
+        };
+    };
+    DocumentosController_archivo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DocumentosController_eliminar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EliminarDocumentoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosTitularDto"];
                 };
             };
         };
