@@ -35,10 +35,13 @@ function comoCatalogo(x: unknown): CatalogoFiscal {
   return c as CatalogoFiscal
 }
 
-/** El catálogo del SAT, o `null` si la facturación está apagada. `esperando`: todavía no se sabe. */
+/**
+ * El catálogo del SAT, o `null` si la facturación está apagada. `esperando`: todavía no se sabe. Solo la primera vez: tras un fallo, releer al volver la
+ * red regresa a `isPending`, y quien esperara otra vez desmontaría lo que ya se capturó.
+ */
 export function useFacturacion(habilitado: boolean): { catalogo: CatalogoFiscal | null; esperando: boolean } {
   const q = useQuery({ queryKey: ['catalogo-fiscal'], enabled: habilitado, staleTime: Infinity, queryFn: async () => comoCatalogo(await exigir(api.GET('/api/v1/catalogos/fiscales'))) })
-  return { catalogo: habilitado ? q.data ?? null : null, esperando: habilitado && q.isLoading }
+  return { catalogo: habilitado ? q.data ?? null : null, esperando: habilitado && q.isLoading && !q.isFetchedAfterMount }
 }
 export const useCatalogoFiscal = (habilitado: boolean): CatalogoFiscal | null => useFacturacion(habilitado).catalogo
 

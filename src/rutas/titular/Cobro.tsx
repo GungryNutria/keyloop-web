@@ -681,7 +681,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const pideMetodo = cuenta ? cuenta.porCobrar > 0 : !entrega || (total ?? 0) > 0
   const registrar = deTag && !cuenta && !pideMetodo
   const pideForma = !!cuenta && cuenta.porDevolver > 0
-  const ayudaMetodo = ayudaFactura ? ayudaFactura : pideMetodo ? (metodo ? null : AYUDA_METODO) : pideForma && !formaDevolucion ? AYUDA_DEVOLVER : null
+  // Reintentar manda lo mismo que antes: no depende de lo que falte elegir ahora.
+  const ayudaMetodo = reintento ? null : ayudaFactura ? ayudaFactura : pideMetodo ? (metodo ? null : AYUDA_METODO) : pideForma && !formaDevolucion ? AYUDA_DEVOLVER : null
   const alSustituir = (e: Error) => errorDeSustituir(e, sustitucion?.folio ?? null, sustitucion?.saldo ?? 0, sustitucion?.venceEn ?? null)
   // Al confirmar manda el mensaje de la API, que dice qué hacer («Recarga la página para cobrar»), y no el detalle del campo.
   // En VALIDACION es al revés: su mensaje es general.
@@ -1330,14 +1331,18 @@ export function Cobro() {
   )
 
   // Se espera a saber si hay facturación: la pregunta no puede aparecer a medio cobro.
-  const facturacion = useFacturacion(!!tipo && llevaFactura(tipo))
+  const factura = !!tipo && llevaFactura(tipo)
+  const facturacion = useFacturacion(factura)
+  const [catalogoAlAbrir, setCatalogoAlAbrir] = useState<CatalogoFiscal | null>()
   if (esSinTarifa(tarifa.error)) return <SinPrecios />
   // Spec 042: si paga mensualidad lo dice su tipo y, en un personal especial, la tarifa. Sin saberlo no se arma nada: serían dos tickets distintos.
   const cobraMeses = tipo ? cobraComo(tipo as TipoTitular, tarifa.data?.mensualPersonalEspecial ?? null) : true
   if (cobraMeses === null) return tarifa.isError ? <ErrorConReintento error={tarifa.error} onReintentar={() => void tarifa.refetch()} /> : <Cargando />
   const entrega = !cobraMeses
   if (facturacion.esperando) return <Cargando />
-  const { catalogo } = facturacion
+  // Se decide al abrir: si la API empieza a facturar a medio cobro, la pregunta sale en el siguiente.
+  if (factura && catalogoAlAbrir === undefined) setCatalogoAlAbrir(facturacion.catalogo)
+  const catalogo = factura ? catalogoAlAbrir ?? null : null
   if (alta) {
     const conPropuesta = !!alta.titularId
     if (config.isPending || (idFicha && ficha.isPending) || (conPropuesta && propuesta.isPending) || esperaCiclo || esperaConfig || (unidadAlta && (unidad.isPending || tarifa.isPending))) return <Cargando />
