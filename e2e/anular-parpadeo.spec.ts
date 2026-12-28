@@ -5,15 +5,15 @@ import { ApiFalsa, CONTRASENA } from './api-falsa'
 // 5 s: ni el cuadro cambia de alto, ni se reanuncia el mensaje, ni se mueve el foco. Un rechazo de la API no se reintenta. Datos ficticios.
 
 const REEMBOLSO = 'Del ticket 101 salió un reembolso por suspensión: ya no se puede anular.'
-const NO_SE_DESHACE = 'El ticket deja de contar. No se puede deshacer.'
+const NO_SE_DESHACE = 'No se puede deshacer.'
 const json = (status: number, codigo: string, mensaje: string) => ({ status, contentType: 'application/json', body: JSON.stringify({ codigo, mensaje }) })
 const RECHAZO = json(409, 'TICKET_CON_REEMBOLSO', REEMBOLSO)
 const formulario = (page: Page) => page.getByRole('region', { name: 'Anular el ticket 101' })
 const motivo = (page: Page) => formulario(page).getByRole('textbox', { name: 'Motivo (obligatorio)' })
-const anular = (page: Page) => formulario(page).getByRole('button', { name: 'Anular ticket' })
+const anular = (page: Page) => formulario(page).getByRole('button', { name: /^Anular (ticket|sin devolver)$/ })
 
 /** Abre el formulario; `previa` contesta cada lectura de la vista previa. Devuelve cuántas van. */
-async function abrir(page: Page, previa: (n: number) => ReturnType<typeof json> | 'red' | 'normal', ancho = 1366) {
+async function abrir(page: Page, previa: (n: number) => ReturnType<typeof json> | 'red' | 'normal', ancho = 1366, sePuede = true) {
   await page.setViewportSize({ width: ancho, height: ancho === 360 ? 740 : 768 })
   const api = new ApiFalsa()
   await api.instalar(page)
@@ -32,8 +32,14 @@ async function abrir(page: Page, previa: (n: number) => ReturnType<typeof json> 
   await expect(page).toHaveURL('/')
   await page.goto('/ticket/t1')
   await page.getByRole('button', { name: 'Anular ticket' }).click()
-  await expect(motivo(page)).toBeFocused()
+  // Spec 043: lo primero es si se devuelve dinero.
+  if (sePuede) {
+    await expect(formulario(page).getByRole('radio', { name: 'Sí' })).toBeFocused()
+    await formulario(page).getByRole('radio', { name: 'No' }).check()
+  } else await expect(motivo(page)).toBeFocused()
   await motivo(page).fill('Se cobró dos veces')
+  // La onda del clic en «No» termina de quitarse.
+  await expect(formulario(page).locator('.MuiTouchRipple-ripple')).toHaveCount(0)
   return { api, lecturas }
 }
 
@@ -60,7 +66,7 @@ async function observar(page: Page, ms: number) {
 
 for (const ancho of [1366, 360]) {
   test(`a ${ancho}: la API dice que no se puede anular (409): se dice una vez, sin reintentar, y no se ofrece`, async ({ page }) => {
-    const { api, lecturas } = await abrir(page, () => RECHAZO, ancho)
+    const { api, lecturas } = await abrir(page, () => RECHAZO, ancho, false)
     await expect(formulario(page).getByRole('status')).toHaveText(REEMBOLSO)
     expect(await observar(page, 11_500)).toEqual({ altos: [expect.any(Number)], cambios: 0, foco: true })
     expect(lecturas.n).toBe(1)
@@ -88,7 +94,7 @@ for (const [cual, falla, mensaje] of [
     await expect(formulario(page).getByText(NO_SE_DESHACE)).toBeVisible()
     await anular(page).click()
     await expect(page.getByText('Ticket 101 anulado.')).toBeVisible()
-    expect(api.anulaciones).toEqual([{ id: 't1', cuerpo: { motivo: 'Se cobró dos veces' } }])
+    expect(api.anulaciones).toEqual([{ id: 't1', cuerpo: { motivo: 'Se cobró dos veces', devolucion: { montoCentavos: 0 } } }])
   })
 }
 

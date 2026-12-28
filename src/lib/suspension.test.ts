@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   avisoDeResolucion, avisoDeSuspendido, ayudaDeMetodo, cobrosQueReciben, cobrosRetenidos, cuerpoDeAprobar, decisionDeReembolso, decisionInicial, errorDeParte, erroresDeDecision, excesosDeDecision, hayErrores, mesesNoUsados,
-  metodoPorOmision, montosDeDecision, MOTIVO_RETENIDO, razonNoSuspende, rangoSinConteo, resumenDeReembolso, textoDeAprobacion, textoDeAprobar, textoDeReembolsosDelDia,
+  metodoPorOmision, montosDeDecision, MOTIVO_RETENIDO, razonNoSuspende, rangoSinConteo, resumenDeReembolso, textoDeAprobacion, textoDeAprobar,
   textoDeSuspender, textoSolicitar, textoSuspender, tituloDeRetenido, topeExacto, ultimoMesEnLinea, type MetodoDePago, type RenglonSugerido, type SugeridoPartido, type Trozo,
 } from './suspension'
 
@@ -192,7 +192,7 @@ describe('cobro retenido (corrección 2)', () => {
 
 describe('textos de «Al aprobar»', () => {
   it('ayuda del método', () => {
-    expect(ayudaDeMetodo('efectivo', 'efectivo')).toBe('El efectivo sale hoy de la caja: aparece en el corte como «Reembolsos en efectivo».')
+    expect(ayudaDeMetodo('efectivo', 'efectivo')).toBe('El efectivo sale hoy de la caja: aparece en el corte como «Devoluciones en efectivo».')
     expect(ayudaDeMetodo('transferencia', 'transferencia')).toBe('Se pagó en la caja por transferencia o con tarjeta de terminal. No sale efectivo de la caja; se registra como reembolso por transferencia.')
     expect(ayudaDeMetodo('transferencia', 'efectivo')).toBe('No sale de la caja; se registra como reembolso por transferencia.')
     expect(ayudaDeMetodo(null, null)).toBe('Elige cómo se devuelve: se pagó en la caja de varias formas.')
@@ -233,15 +233,7 @@ describe('textos de «Al aprobar»', () => {
   })
 })
 
-describe('sublínea de "Reembolsos en efectivo" (UX-7)', () => {
-  it('uno lleva su concepto; varios, solo el conteo', () => {
-    expect(textoDeReembolsosDelDia([])).toBe('Sin reembolsos')
-    expect(textoDeReembolsosDelDia(['Suspensión del TAG 0005 1290'])).toBe('1 reembolso · suspensión del TAG 0005 1290')
-    expect(textoDeReembolsosDelDia(['a', 'b'])).toBe('2 reembolsos')
-  })
-})
-
-describe('textoDeAprobacion (Reembolsos del día)', () => {
+describe('textoDeAprobacion (Devoluciones del día)', () => {
   it('con uno, dos o tres folios, o sin folios', () => {
     expect(textoDeAprobacion('Luis Medina', [1290])).toBe('Aprobó Luis Medina · ticket 1290')
     expect(textoDeAprobacion('Luis Medina', [1301, 1342])).toBe('Aprobó Luis Medina · tickets 1301 y 1342')

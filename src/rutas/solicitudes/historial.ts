@@ -1,4 +1,5 @@
 import type { components, operations } from '../../api/tipos'
+import { textoDeAprobada } from '../../lib/anulacion'
 import { totalReembolsado } from '../../lib/devolucion'
 import { formatoFecha, formatoMoneda, formatoMonedaConSigno } from '../../lib/formato'
 
@@ -125,9 +126,10 @@ export function montoEnHistorial(s: Solicitud): string {
   }
 }
 
-/** Lo que sigue a la fecha en «Resultado»: el motivo del rechazo o cómo se reembolsó la suspensión. */
+/** Lo que sigue a la fecha en «Resultado»: el motivo del rechazo, lo que se devolvió al anular o cómo se reembolsó la suspensión. */
 export function detalleDelResultado(s: Solicitud): string | null {
   if (s.estado === 'rechazada') return s.motivoRechazo ? `Motivo del rechazo: ${s.motivoRechazo}` : null
+  if (s.tipo === 'anulacion') return s.devolucionAprobada ? textoDeAprobada(s.devolucionAprobada) : null
   if (s.tipo !== 'suspension') return null
   const formas = [
     s.reembolso && s.reembolso.montoCentavos > 0 ? (s.reembolso.metodo === 'efectivo' ? 'en efectivo' : 'por transferencia') : null,

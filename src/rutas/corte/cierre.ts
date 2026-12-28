@@ -1,6 +1,6 @@
 import type { components } from '../../api/tipos'
 import { ErrorDeApi } from '../../api/errores'
-import { formatoFechaConDia, formatoMoneda } from '../../lib/formato'
+import { formatoFecha, formatoFechaConDia, formatoMoneda } from '../../lib/formato'
 
 // Spec 011 (diseño 010-012/spec/02): lógica pura del panel Cierre del día, sin DOM. Las fórmulas son las de `core/cierre.ts` de la
 // API (D-1) y solo sirven de vista previa: la cifra que vale es la que devuelve la API.
@@ -39,7 +39,24 @@ export function diferenciaDe(contado: number | null, esperado: number | null): D
   return d < 0 ? { tipo: 'faltan', texto: `Faltan ${formatoMoneda(-d)}` } : { tipo: 'sobran', texto: `Sobran ${formatoMoneda(d)}` }
 }
 
-export const textoDeTickets = (n: number) => (n === 0 ? 'Sin tickets en efectivo' : `${n} ${n === 1 ? 'ticket' : 'tickets'} en efectivo`)
+/** Spec 043: el ticket que usó el saldo de un anulado cuenta solo lo que entró; se dice cuál, porque su total es otro. */
+export function textoDeTickets(n: number, conSaldo: readonly Pick<CierreDia['ticketsConSaldo'][number], 'folio' | 'metodo' | 'entroCentavos'>[] = []): string {
+  if (n === 0) return 'Sin tickets en efectivo'
+  const parciales = conSaldo.filter((t) => t.metodo === 'efectivo' && t.entroCentavos > 0)
+  const base = `${n} ${n === 1 ? 'ticket' : 'tickets'} en efectivo`
+  if (parciales.length === 0) return base
+  if (parciales.length === 1) return `${base} · el ${parciales[0]!.folio} cuenta solo lo que entró: ${formatoMoneda(parciales[0]!.entroCentavos)}`
+  return `${base} · cuentan solo lo que entró: ${parciales.map((t) => `el ${t.folio}, ${formatoMoneda(t.entroCentavos)}`).join('; ')}`
+}
+
+/** "1 devolución · ticket 120, cobrado el 26 dic", "1 devolución · suspensión del TAG 10000001" o "3 devoluciones" (specs 019 y 043). */
+export function textoDeDevoluciones(filas: readonly Pick<ReembolsoDelDia, 'tipo' | 'concepto' | 'ticketFolios' | 'ticketFecha'>[]): string {
+  if (filas.length === 0) return 'Sin devoluciones'
+  if (filas.length > 1) return `${filas.length} devoluciones`
+  const r = filas[0]!
+  const cobrado = r.tipo === 'anulacion' && r.ticketFecha ? `, cobrado el ${formatoFecha(r.ticketFecha).replace(/ \d{4}$/, '')}` : ''
+  return `1 devolución · ${r.tipo === 'anulacion' && r.ticketFolios.length === 1 ? `ticket ${r.ticketFolios[0]}` : `${r.concepto.charAt(0).toLowerCase()}${r.concepto.slice(1)}`}${cobrado}`
+}
 
 export function textoDeGastosDelCierre(registrados: number, cancelados: number): string {
   if (registrados === 0 && cancelados === 0) return 'Sin gastos'

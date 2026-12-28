@@ -1,0 +1,74 @@
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Link from '@mui/material/Link'
+import { Link as EnlaceRuta, useNavigate } from 'react-router-dom'
+import { enQue, formatoPlazo, textoDePedida } from '../../lib/anulacion'
+import { formatoFechaHora, formatoMoneda } from '../../lib/formato'
+import { cuentaConSaldo, saldoSinDevolver } from '../../lib/saldo'
+import type { TicketDetalle } from './datos'
+
+// Spec 043 y parte B de la 040: lo que el ticket dice de su anulación y del otro ticket (docs/diseno/043, frames 04, 07, 08 y 13 a 15).
+
+const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const
+
+/** En plazo y sin sustituto. Un pago en línea no guarda saldo ni vence; uno anulado antes de la 043 se queda como estaba. */
+export const seCobraDeNuevo = (t: TicketDetalle): boolean =>
+  t.estado === 'anulado' && !!t.plazoCobrarDeNuevo && !t.plazoCobrarDeNuevo.vencido && !t.sustituidoPor && (!!saldoSinDevolver(t) || t.metodo === 'en_linea')
+
+/** El folio del otro ticket, con enlace si quien mira lo puede abrir. */
+export function TicketLigado({ t }: { t: NonNullable<TicketDetalle['sustituyeA']> }) {
+  const texto = `ticket ${t.folio}`
+  return t.puedeVerlo ? <Link component={EnlaceRuta} to={`/ticket/${t.id}`} sx={{ fontWeight: 600 }}>{texto}</Link> : <strong>{texto}</strong>
+}
+
+/** Dentro de ANULADO: lo devuelto y si se puede cobrar de nuevo. No dice cuánto quedó: eso se ve al cobrar. */
+export function TrasAnular({ t, idTitular, deBaja }: { t: TicketDetalle; idTitular: string; deBaja: boolean }) {
+  const navegar = useNavigate()
+  const { devolucion: d, sustituidoPor, plazoCobrarDeNuevo: plazo } = t
+  const enPlazo = seCobraDeNuevo(t) && !deBaja
+  const vencido = !!saldoSinDevolver(t) && !sustituidoPor && plazo?.vencido === true
+  if (!d && !sustituidoPor && !enPlazo && !vencido) return null
+  // Spec 036: si el ticket reactivó algo, al anularlo volvió a quedar suspendido; cobrarlo de nuevo lo reactiva otra vez.
+  const reactivado = t.tags.find((x) => x.reanuda && x.tagId)
+  const motivo = `Se cobra de nuevo el ticket ${t.folio}`
+  const reanudar = reactivado ? { tagId: reactivado.tagId, motivo } : t.casa?.reanuda ? { casa: true, motivo } : undefined
+  return (
+    <Box sx={{ borderTop: 1, borderColor: 'hairline', mt: 2, pt: 2, display: 'grid', gap: 2, justifyItems: 'start' }}>
+      {d && <div>Se devolvieron <strong>{formatoMoneda(d.montoCentavos)}</strong> {enQue(d.metodo)} · {formatoFechaHora(d.en)}</div>}
+      {sustituidoPor && <div>Sustituido por el <TicketLigado t={sustituidoPor} />{sustituidoPor.estado === 'anulado' && ' (anulado)'}</div>}
+      {vencido && <div><strong>Ya no se puede cobrar de nuevo.</strong>{plazo.hasta && ` El plazo terminó el ${formatoPlazo(plazo.hasta)}.`}</div>}
+      {enPlazo && plazo?.hasta && <div>Se puede cobrar de nuevo hasta el <strong>{formatoPlazo(plazo.hasta)}</strong>.</div>}
+      {enPlazo && (
+        <Button variant="contained" onClick={() => navegar(`/titular/${idTitular}/cobrar`, { state: { sustituye: t.id, ...(reanudar ? { reanudar } : {}) } })}
+          sx={{ width: { xs: '100%', md: 'auto' }, minHeight: { xs: 44, md: 36 } }}>Cobrar de nuevo</Button>
+      )}
+    </Box>
+  )
+}
+
+/** Bajo el total del ticket que sustituye a otro (frames 13 y 14). Las cifras son las de la API. */
+export function ConSaldo({ t }: { t: TicketDetalle }) {
+  const cuenta = cuentaConSaldo(t)
+  if (!t.sustituyeA || !cuenta) return null
+  const renglon = (k: string, v: string, fuerte = false) => (
+    <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, mt: 1, fontWeight: fuerte ? 700 : undefined }}><span>{k}</span><span style={MONO}>{v}</span></Box>
+  )
+  const sobrante = t.devolucionSobrante
+  return (
+    <>
+      {renglon(`Saldo del ticket ${t.sustituyeA.folio}`, `−${formatoMoneda(cuenta.aFavor)}`)}
+      {sobrante ? renglon(`Devuelto ${enQue(sobrante.metodo)}`, formatoMoneda(sobrante.montoCentavos), true)
+        : cuenta.porCobrar > 0 && renglon(`Pagado ${enQue(t.metodo)}`, formatoMoneda(cuenta.porCobrar), true)}
+    </>
+  )
+}
+
+/** Frame 04. Sin `devolucion`: se pidió antes de la 043 (la captura quien autorice) o es un pago en línea. `nombre`: el de la solicitud. */
+export function textoDePendiente(p: TicketDetalle['anulacionPendiente'] | undefined, total: number, nombre: string | undefined): string {
+  const quien = `La pidió ${p?.solicitadaPor.nombre ?? nombre ?? ''}`
+  // El openapi.json pierde el `| null` de este objeto.
+  const d = p?.devolucion as NonNullable<typeof p>['devolucion'] | null | undefined
+  if (!d) return `${quien}.`
+  const resto = total - d.montoCentavos
+  return `${quien}: ${textoDePedida(d)}.${d.montoCentavos > 0 && resto > 0 ? ` No se devuelven ${formatoMoneda(resto)}.` : ''}`
+}

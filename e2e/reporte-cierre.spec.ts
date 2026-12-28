@@ -155,7 +155,7 @@ test.describe('Spec 012: reporte de cierre en /corte/reporte', () => {
     await captura(page, '14-reporte-1366')
   })
 
-  test('spec 019 (frame 25, review W5): la fila "− Reembolsos" va antes del Total, en negativo con el signo menos del diseño, y el Total la descuenta', async ({ page }) => {
+  test('spec 019 (frame 25, review W5): la fila "− Devoluciones" va antes del Total, en negativo con el signo menos del diseño, y el Total la descuenta', async ({ page }) => {
     const api = new ApiFalsa()
     type Tabla = { granTotal: number } & Record<string, unknown>
     const r = reporteF1() as unknown as { resultados: Record<string, Tabla>; efectivoEnCaja: Record<string, unknown> } & Record<string, unknown>
@@ -173,17 +173,17 @@ test.describe('Spec 012: reporte de cierre en /corte/reporte', () => {
     const res = tabla(page, 'Resultados: ingresos, gastos y neto')
     await expect(res.getByRole('row')).toHaveCount(7)
     const filas = await res.getByRole('row').allTextContents()
-    expect(filas.findIndex((f) => f.startsWith('− Reembolsos'))).toBe(filas.length - 2)
-    const reembolsos = await celdas(filaDe(res, '− Reembolsos'))
+    expect(filas.findIndex((f) => f.startsWith('− Devoluciones'))).toBe(filas.length - 2)
+    const reembolsos = await celdas(filaDe(res, '− Devoluciones'))
     expect(reembolsos).toEqual(Array.from({ length: 3 }, () => ['—', '—', '\u2212$2,100.00Efectivo \u2212$1,200.00Transferencia \u2212$900.00']).flat())
     // El signo es U+2212 (el del mockup 25), no el guion de `Intl`.
     for (const c of reembolsos) expect(c).not.toContain('-$')
     expect((await celdas(filaDe(res, 'Total')))[2]).toBe('$10,870.00')
-    await expect(page.getByText(/el Total descuenta además los reembolsos .* en el periodo en que se aprobaron/)).toBeVisible()
+    await expect(page.getByText(/el Total descuenta además las devoluciones .* en el periodo en que se aprobaron/)).toBeVisible()
     const caja = page.getByRole('region', { name: /^Efectivo en caja/ })
-    await expect(caja.getByRole('term').filter({ hasText: 'Reembolsos en efectivo' })).toBeVisible()
-    await expect(caja).toContainText('Reembolsos en efectivo$1,200.00')
-    const seccion = page.getByRole('region', { name: 'Reembolsos del día (1)' })
+    await expect(caja.getByRole('term').filter({ hasText: 'Devoluciones en efectivo' })).toBeVisible()
+    await expect(caja).toContainText('Devoluciones en efectivo$1,200.00')
+    const seccion = page.getByRole('region', { name: 'Devoluciones del día (1)' })
     await expect(seccion).toContainText('Aprobó super.norte · tickets 1301 y 1342')
     await sinViolacionesGraves(page)
   })

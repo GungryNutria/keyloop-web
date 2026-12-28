@@ -270,7 +270,7 @@ test.describe('T-0 019 · devolver lo pagado en línea', () => {
       await captura(page, `06-pagos-devoluciones-${ancho}`)
     })
 
-    test(`reporte de cierre a ${ancho}: «En línea» en − Reembolsos en los tres periodos`, async ({ page }) => {
+    test(`reporte de cierre a ${ancho}: «En línea» en − Devoluciones en los tres periodos`, async ({ page }) => {
       await page.setViewportSize({ width: ancho, height: ancho === 360 ? 740 : 768 })
       const api = new ApiFalsa()
       api.solicitudesPendientes = 0
@@ -291,20 +291,20 @@ test.describe('T-0 019 · devolver lo pagado en línea', () => {
       await entrar(page, api, 'super.norte')
       await page.goto('/corte/reporte?fecha=2026-12-14')
       const res = page.getByRole('table', { name: 'Resultados: ingresos, gastos y neto' })
-      const reembolsos = res.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '− Reembolsos' }) })
+      const reembolsos = res.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '− Devoluciones' }) })
       await expect(reembolsos).toBeVisible()
       const celdas = await reembolsos.getByRole('cell').allTextContents()
       expect(celdas[2]).toBe('−$900.00Efectivo −$300.00Transferencia $0.00En línea −$600.00')
       expect(celdas[5]).toContain('En línea −$1,500.00')
       expect(celdas[8]).toContain('En línea −$1,500.00')
-      await expect(page.getByText(/«En línea» en reembolsos son las devoluciones de lo pagado en línea/)).toBeVisible()
+      await expect(page.getByText(/«En línea» en devoluciones son las devoluciones de lo pagado en línea/)).toBeVisible()
       // Seguimiento de la T-0 019: a 1366 la tabla cabe entera (YTD con su Neto), sin desplazarse; a 360 se desplaza.
       const region = page.getByRole('region', { name: 'Resultados, desplazable' })
       const sobra = await region.evaluate((e) => e.scrollWidth - e.clientWidth)
       if (ancho === 1366) expect(sobra).toBeLessThanOrEqual(0)
       else expect(sobra).toBeGreaterThan(0)
-      // Frame 08: la nota de «Reembolsos del día», con el enlace para el supervisor.
-      await expect(page.getByRole('region', { name: /^Reembolsos del día/ }).getByRole('link', { name: 'Pagos en línea' })).toBeVisible()
+      // Frame 08: la nota de «Devoluciones del día», con el enlace para el supervisor.
+      await expect(page.getByRole('region', { name: /^Devoluciones del día/ }).getByRole('link', { name: 'Pagos en línea' })).toBeVisible()
       await sinDesborde(page)
       await sinViolacionesGraves(page)
       await captura(page, `08-reporte-en-linea-${ancho}`)
