@@ -629,7 +629,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const pideMetodo = !cuenta || cuenta.porCobrar > 0
   const pideForma = !!cuenta && cuenta.porDevolver > 0
   const ayudaMetodo = pideMetodo ? (metodo ? null : AYUDA_METODO) : pideForma && !formaDevolucion ? AYUDA_DEVOLVER : null
-  const decir = (e: Error) => errorDeSustituir(e, sustitucion?.folio ?? null, sustitucion?.saldo ?? 0, sustitucion?.venceEn ?? null) ?? mensajeDe(e) ?? e.message
+  const alSustituir = (e: Error) => errorDeSustituir(e, sustitucion?.folio ?? null, sustitucion?.saldo ?? 0, sustitucion?.venceEn ?? null)
+  // Al confirmar manda el mensaje de la API, que dice qué hacer («Recarga la página para cobrar»), y no el detalle del campo.
+  const decir = (e: Error) => alSustituir(e) ?? e.message
   // El Enter que abrió este cobro no lo confirma: puede venir sin nada que elegir.
   const vistaDesde = useRef(Infinity)
   const hayVista = vista !== undefined
@@ -773,7 +775,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Si la vista previa ya dice lo mismo, no se repite.
   const yaDicho = deLoEnviado && (!enviado || errorDeVista?.message === errorConfirmar.message)
   const errorVisible = porActualizar ?? (errorConfirmar && (arriba || yaDicho) ? null : errorConfirmar)
-  const textoDeVista = errorDeVista && !porActualizar && !pudoSerEste(errorDeVista) ? (cuerpoDescuento ? avisoDeExceso(errorDeVista) : null) ?? decir(errorDeVista) : null
+  const textoDeVista = errorDeVista && !porActualizar && !pudoSerEste(errorDeVista) ? (cuerpoDescuento ? avisoDeExceso(errorDeVista) : null) ?? alSustituir(errorDeVista) ?? mensajeDe(errorDeVista) : null
   const actualizar = porActualizar && onActualizar ? () => onActualizar(porActualizar) : null
   const quitar = (f: Fila, i: number) => {
     setFilas((fs) => fs.filter((_, k) => k !== i))
