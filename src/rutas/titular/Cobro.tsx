@@ -43,7 +43,7 @@ import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type TagConVehiculo } from '../alta/datos'
 import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
-import { CLAVE_DISPONIBILIDAD, numerosDelEnvio, SeVende, useDisponibilidad } from './disponibilidad'
+import { CLAVE_DISPONIBILIDAD, numerosDelEnvio, SeVende, TAG_QUE_NO_SIRVE, useDisponibilidad } from './disponibilidad'
 import { useFicha, useTicket, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
 import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type DescuentoAplicado, type TagElegible } from './descuento'
 import { DialogoDescuento } from './DialogoDescuento'
@@ -60,7 +60,6 @@ import { casaDePropuesta, casaDeUnidad } from './casaDelCobro'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 const AYUDA_NUMERO = 'Escribe el número del TAG nuevo para confirmar'
-const AYUDA_OTRO_NUMERO = 'Usa otro TAG para confirmar'
 // Spec 034 (R1): el método no viene elegido. Lo dice junto a los botones del método y junto a Confirmar.
 const FALTA_METODO = 'Falta elegir el método de pago.'
 const AYUDA_METODO = 'Elige el método de pago para confirmar'
@@ -478,7 +477,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   }
   const incompleto = entradas.some((e) => estadoDe(e) !== 'ok')
   // Ya está escrito, pero ese no se vende.
-  const ayudaNumero = !incompleto ? null : entradas.some((e) => estadoDe(e) === 'noDisponible') ? AYUDA_OTRO_NUMERO : AYUDA_NUMERO
+  const ayudaNumero = !incompleto ? null : entradas.some((e) => ['noDisponible', 'repetido'].includes(estadoDe(e))) ? TAG_QUE_NO_SIRVE : AYUDA_NUMERO
   // El número de un TAG que se repone: de su tarjeta o, en una casa, de la lista de TAGs cubiertos.
   const numeroDeTag = (id: string) => filas.find((f) => f.tagId === id)?.numero ?? casa?.tagsCubiertos.find((t) => t.tagId === id)?.numero ?? ''
   const campoDeNumero = (entrada: { id: string; numero: string }, etiqueta: string, onNumero: (n: string) => void) => {
@@ -498,6 +497,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Vacío o a medias, la vista previa calcula igual y marca el renglón "sin número"; con 8 dígitos el servidor valida dueño y repetido,
   // así que hasta que se sepa que están libres no se pregunta.
   const sinCalculo = entradas.some((e) => { const st = estadoDe(e); return st !== 'ok' && st !== 'vacio' && st !== 'parcial' })
+
+  // Confirmar encendido sin total solo lleva al campo que falta. Con un número que no se puede usar no avanza, así que se apaga.
+  const puedeIntentar = !sinCalculo && (incompleto || faltaVehiculo)
 
   // TAGs que pueden llevar descuento libre: los que pagan mensualidad, anualidad o ciclo en este ticket (spec 006, R-3).
   const elegibles = useMemo<TagElegible[]>(() => {
@@ -899,7 +901,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         {avisos.filter((a) => a.motivo !== 'CUBIERTO_POR_CASA' && a.motivo !== 'SUSPENDIDO' && a.motivo !== 'ANULACION_PENDIENTE' && !(entrega && a.motivo === 'SIN_COBRO')).map((a) => (
           <Typography key={a.tagId} role="note" variant="body2" color="text.secondary">
             {/* Spec 017 (D-8, N4): un cancelado (también un sacado migrado) no se cobra ni se repone hasta que se reactiva. */}
-            El TAG {a.numero} no se cobra: {{ SIN_COBRO: 'es sin cobro', CANCELADO: 'está cancelado. Para cobrarlo o reponerlo, primero un supervisor lo reactiva en la ficha', PENDIENTE_ACTIVAR: 'está sin activar', CUBIERTO_POR_CASA: 'lo cubre su casa', SUSPENDIDO: 'está suspendido', ANULACION_PENDIENTE: '' }[a.motivo]}.
+            El TAG {a.numero} no se cobra: {{ SIN_COBRO: 'es sin cobro', CANCELADO: `está cancelado. Para cobrarlo o reponerlo, primero ${rol === 'cajero' ? 'un supervisor lo reactiva' : 'reactívalo'} en la ficha`, PENDIENTE_ACTIVAR: 'está sin activar', CUBIERTO_POR_CASA: 'lo cubre su casa', SUSPENDIDO: 'está suspendido', ANULACION_PENDIENTE: '' }[a.motivo]}.
           </Typography>
         ))}
 
@@ -1153,7 +1155,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         registrar={registrar}
         numerosReposicion={Object.keys(reponiendo).map(numeroDeTag)}
         efectos={[...(enElTicket && aReanudar ? [efectoDeReanudar(aReanudar, sinAcceso)] : []), ...Object.entries(reponiendo).filter(([, n]) => NUMERO_DE_TAG.test(n)).map(([id, n]) => `Al confirmar: ${n} queda activo y ${numeroDeTag(id)} se cancela (sale en la siguiente carga; sácalo a mano de los paneles si no se espera a la carga).`)]}
-        puedeIntentar={incompleto || faltaVehiculo}
+        puedeIntentar={puedeIntentar}
         enCasa={!!casa}
         vacio={!hayQueCobrar}
         onActualizar={actualizar}
@@ -1192,7 +1194,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             </Typography>
             {sinFactura && <Typography variant="body2" color="text.secondary" sx={{ '@media (max-height: 359.95px)': { display: 'none' } }}>{sinFactura}</Typography>}
           </Box>
-          <Button variant="contained" aria-describedby={ayudaMetodo ? 'metodo-falta' : undefined} disabled={!!ayudaMetodo || (!vista && !incompleto && !faltaVehiculo) || (calculando && !reintento) || confirmar.isPending || !!errorDeVista || !!actualizar} onClick={intentarConfirmar} sx={{ minHeight: 48, minWidth: 140, flexShrink: 0 }}>
+          <Button variant="contained" aria-describedby={ayudaMetodo ? 'metodo-falta' : undefined} disabled={!!ayudaMetodo || (!vista && !puedeIntentar) || (calculando && !reintento) || confirmar.isPending || !!errorDeVista || !!actualizar} onClick={intentarConfirmar} sx={{ minHeight: 48, minWidth: 140, flexShrink: 0 }}>
             {confirmar.isPending ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : esDudoso(errorVisible) ? 'Reintentar' : pideForma ? 'Confirmar y devolver' : registrar ? REGISTRAR : 'Confirmar'}
           </Button>
         </Box>

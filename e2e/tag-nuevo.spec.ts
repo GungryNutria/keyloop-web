@@ -49,7 +49,9 @@ test.describe('AC-UX-8 y AC-21: tarjeta de TAG nuevo', () => {
     await campo.fill('10000001')
     await expect(tarjeta.getByRole('alert')).toHaveText('El TAG 10000001 ya existe y es de María Ejemplo.')
     await elegirMetodo(page)
-    await expect(confirmar(page)).toBeEnabled()
+    // Con uno que no se puede usar no avanza, así que se apaga y dice por qué.
+    await expect(confirmar(page)).toBeDisabled()
+    await expect(page.getByText('Ese TAG no se puede usar: mira el aviso junto a su número.')).toBeVisible()
     // Enter con el número vacío no confirma y deja el foco en él.
     await campo.fill('')
     // Con el número vacío Confirmar sigue activo: su trabajo es llevar el foco al campo (FX-4.4).
