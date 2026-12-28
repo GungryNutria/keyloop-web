@@ -74,6 +74,9 @@ try {
   pide('/firma es la página pública', publica.status === 200 && (await publica.text()).includes('firma-publica'), publica.status)
   pide('/firma con sus cabeceras', cab('referrer-policy') === 'no-referrer' && cab('cache-control') === 'no-store' && /noindex/.test(cab('x-robots-tag')) && cab('x-content-type-options') === 'nosniff' && /^default-src 'none'/.test(cab('content-security-policy')) && !!cab('strict-transport-security'), Object.fromEntries(publica.headers))
 
+  const porSuNombre = await fetch(`http://127.0.0.1:${PUERTO}/firma.html`)
+  pide('/firma.html no se abre por su nombre', porSuNombre.status === 404, porSuNombre.status)
+
   const grande = await mandar(SUBIDA, 60)
   pide('60 MB en la subida de documentos pasan completos', grande.estado === 200 && JSON.parse(grande.texto).bytes === 60 * 1024 * 1024, grande)
   pide('con las mismas cabeceras que las demás rutas', grande.estado === 200 && JSON.parse(grande.texto).protocolo === 'https' && grande.nosniff === 'nosniff', grande)

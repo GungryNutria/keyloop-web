@@ -96,9 +96,9 @@ describe('la firma en el celular', () => {
     api.fallas[ruta] = [{ estado: 410, codigo: 'ENLACE_NO_VIGENTE' }]
     montar()
     if (ruta === 'firmar') { await hastaFirmar(); firmar() }
-    expect(await screen.findByRole('heading', { level: 1, name: 'Este código ya venció' })).toBeTruthy()
-    expect(document.body.textContent).toContain('Pide uno nuevo en la caja y vuelve a escanearlo.')
-    expect(document.body.textContent).not.toContain('alcanzó a guardarse')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Este código ya venció o ya se usó' })).toBeTruthy()
+    expect(document.body.textContent).toContain('Pregunta en la caja.')
+    expect(document.body.textContent).not.toMatch(/Pide uno nuevo|alcanzó a guardarse/)
   })
   it('429 al abrir: dice cuánto esperar y no deja insistir antes', async () => {
     api.fallas.abrir = [{ estado: 429, codigo: 'DEMASIADOS_INTENTOS', detalles: { reintentarEn: 1 } }]
@@ -142,7 +142,7 @@ describe('la firma en el celular', () => {
     firmar()
     await screen.findByRole('alert')
     fireEvent.click(boton('Aceptar y firmar'))
-    await screen.findByRole('heading', { level: 1, name: 'Este código ya venció' })
+    await screen.findByRole('heading', { level: 1, name: 'Este código ya venció o ya se usó' })
     expect(document.body.textContent).toContain('Pregunta en la caja si tu firma alcanzó a guardarse.')
   })
   it('almacén caído: consta que no se guardó', async () => {

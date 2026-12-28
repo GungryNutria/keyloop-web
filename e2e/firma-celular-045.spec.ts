@@ -152,7 +152,7 @@ test.describe('en el celular del cliente', () => {
     docs.codigos[0]!.vivo = false
     await leerYFirmar(page)
     await boton(page, 'Aceptar y firmar').click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Este código ya venció' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Este código ya venció o ya se usó' })).toBeVisible()
     await revisar(page, '18-cliente-vencido', 'body')
   })
 

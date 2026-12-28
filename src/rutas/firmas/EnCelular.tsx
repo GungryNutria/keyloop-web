@@ -40,12 +40,15 @@ function Qr({ texto }: { texto: string }) {
   )
 }
 
-/** Lo que dice la lista mientras `activo`: cada `CADA_MS`, y en el momento al regresar a la pestaña. Escondida no pregunta. */
-function useSondeo(titularId: string, activo: boolean, alLeer: (d: ListaDeDocumentos) => void) {
+/**
+ * Lo que dice la lista del código `enlaceId`, o nada si es nulo: cada `CADA_MS`, y en el momento al regresar a la pestaña. Escondida no pregunta. Al
+ * cambiar de código, la respuesta que venía en camino es del anterior y se tira.
+ */
+function useSondeo(titularId: string, enlaceId: string | null, alLeer: (d: ListaDeDocumentos) => void) {
   const ultimo = useRef(alLeer)
   useEffect(() => { ultimo.current = alLeer })
   useEffect(() => {
-    if (!activo) return
+    if (!enlaceId) return
     let sigue = true
     let turno = 0
     let reloj: ReturnType<typeof setTimeout> | undefined
@@ -65,7 +68,7 @@ function useSondeo(titularId: string, activo: boolean, alLeer: (d: ListaDeDocume
     programar()
     document.addEventListener('visibilitychange', alCambiar)
     return () => { sigue = false; clearTimeout(reloj); document.removeEventListener('visibilitychange', alCambiar) }
-  }, [titularId, activo])
+  }, [titularId, enlaceId])
 }
 
 /** Frame 14: confirmar los datos con la persona, crear el código y seguir cómo va. Un solo código para todo lo que se puede firmar. */
@@ -95,7 +98,8 @@ export function EnCelular({ titularId, clase, d, onLista, onReleer, onCerrar }: 
   const minutos = enlace ? Math.ceil((enlace.venceA - Math.max(ahora, enlace.creadoA)) / 60_000) : 0
   // `null`: sigue vivo.
   const acabado = !enlace ? null : listo ? 'listo' : minutos <= 0 ? 'vencido' : visto && visto.enlaceFirma?.id !== enlace.id ? 'muerto' : null
-  useSondeo(titularId, !!enlace && acabado === null, (nueva) => { setVisto(nueva); onLista(nueva) })
+  // Mientras se crea o se cancela no se pregunta: la lista ya puede traer el nuevo antes de que aquí se sepa cuál es.
+  useSondeo(titularId, enlace && acabado === null && !ocupado ? enlace.id : null, (nueva) => { setVisto(nueva); onLista(nueva) })
 
   const hacer = async (que: 'crear' | 'cancelar', accion: () => Promise<void>) => {
     if (!candado.current.tomar()) return

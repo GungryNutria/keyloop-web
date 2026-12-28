@@ -57,7 +57,7 @@ export function PaginaDeFirma({ codigo }: { codigo: string | null }) {
   const documento = vista?.documentos[0]
   let cuerpo: ReactNode
   if (estado.en === 'sin codigo') cuerpo = <Final icono="falta" titulo="Vuelve a escanear el código">Por seguridad, el código no se guarda en tu celular. Está en la pantalla de la caja; si ya no se ve, pide uno nuevo.</Final>
-  else if (estado.en === 'vencido') cuerpo = <Final icono="falta" titulo="Este código ya venció"><div>Pide uno nuevo en la caja y vuelve a escanearlo.</div>{estado.enDuda && <div>Pregunta en la caja si tu firma alcanzó a guardarse.</div>}</Final>
+  else if (estado.en === 'vencido') cuerpo = <Final icono="falta" titulo="Este código ya venció o ya se usó">{estado.enDuda ? 'Pregunta en la caja si tu firma alcanzó a guardarse.' : 'Pregunta en la caja.'}</Final>
   else if (estado.en === 'listo') {
     const cuales = firmados.map((c, i) => (i === 0 ? FIRMA[c].corto : FIRMA[c].corto.toLowerCase())).join(' y ')
     cuerpo = <Final icono="listo" titulo="Listo, ya firmaste"><div>{cuales}.</div><Box sx={{ mt: 3 }}><div>Avísale a la persona de la caja.</div><div>Si quieres una copia, pídela ahí.</div><div>Ya puedes cerrar esta página.</div></Box></Final>

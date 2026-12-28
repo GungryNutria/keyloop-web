@@ -10,11 +10,11 @@ import { textoDelDomicilio, type ClaseFirma } from './textos'
 /** El nombre y el domicilio que van en el documento firmado, que ya no se corrige. La cajera los confirma con la persona antes. */
 export function DatosPorConfirmar({ titularId, clase, titulo, onSabidos }: { titularId: string; /** Uno que se pueda firmar: llevan los mismos datos. */ clase: ClaseFirma; titulo: string; onSabidos?: (si: boolean) => void }) {
   const q = useImpreso(titularId, clase)
-  const sabidos = !!q.data && !q.isFetching
+  const sabidos = !!q.data && !q.isFetching && !q.isError
   useEffect(() => { onSabidos?.(sabidos) }, [sabidos, onSabidos])
   return (
     <Box role="group" aria-label="Datos que salen impresos" sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'stretch', sm: 'center' }, gap: 2 }}>
-      {q.isError && !q.data ? <AvisoDeError titulo="No se pudieron leer los datos que salen impresos." accion={<Button variant="outlined" onClick={() => void q.refetch()} sx={TOCA}>Reintentar</Button>}>Reintenta para verlos.</AvisoDeError> : (
+      {q.isError ? <AvisoDeError titulo="No se pudieron leer los datos que salen impresos." accion={<Button variant="outlined" onClick={() => void q.refetch()} sx={TOCA}>Reintentar</Button>}>Reintenta para verlos.</AvisoDeError> : (
         <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 0.5, overflowWrap: 'anywhere' }}>
           <strong>{titulo}</strong>
           <Dato k="Nombre completo">{q.data?.nombre ?? '…'}</Dato>
