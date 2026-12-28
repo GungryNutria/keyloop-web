@@ -49,4 +49,9 @@ describe('TextoAviso', () => {
     expect(correos.map((a) => a.getAttribute('href'))).toEqual(['mailto:administracion@inovachain.com', 'mailto:administracion@inovachain.com'])
     expect(container.querySelector('blockquote')).toBeNull()
   })
+
+  it('pinta el número escrito, no uno contado desde 1', () => {
+    render(<TextoAviso texto={'3. Tres\n5. Cinco'} />)
+    expect(screen.getAllByRole('listitem').map((x) => [(x as HTMLLIElement).value, x.textContent])).toEqual([[3, 'Tres'], [5, 'Cinco']])
+  })
 })

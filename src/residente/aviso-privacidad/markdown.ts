@@ -11,13 +11,15 @@ export type NivelDeTitulo = 1 | 2 | 3 | 4 | 5 | 6
 export type Bloque =
   | { tipo: 'titulo'; nivel: NivelDeTitulo; hijos: EnLinea[] }
   | { tipo: 'parrafo'; hijos: EnLinea[] }
-  | { tipo: 'lista'; ordenada: boolean; elementos: EnLinea[][] }
+  | { tipo: 'lista'; ordenada: false; elementos: EnLinea[][] }
+  /** `numeros`: el escrito en cada renglón. En un texto legal se cita por su número, así que no se vuelve a contar. */
+  | { tipo: 'lista'; ordenada: true; numeros: number[]; elementos: EnLinea[][] }
   | { tipo: 'cita'; bloques: Bloque[] }
 
 const TITULO = /^(#{1,6})\s+(.*?)\s*#*\s*$/
 const CITA = /^>\s?(.*)$/
 const VINETA = /^\s*[-*+]\s+(.*)$/
-const NUMERO = /^\s*\d+[.)]\s+(.*)$/
+const NUMERO = /^\s*(\d+)[.)]\s+(.*)$/
 
 const iniciaBloque = (l: string) => TITULO.test(l) || CITA.test(l) || VINETA.test(l) || NUMERO.test(l)
 
@@ -43,12 +45,16 @@ export function leerMarkdown(texto: string): Bloque[] {
       bloques.push({ tipo: 'cita', bloques: leerMarkdown(cita.join('\n')) })
       continue
     }
-    const ordenada = !VINETA.test(l) && NUMERO.test(l)
-    if (ordenada || VINETA.test(l)) {
-      const re = ordenada ? NUMERO : VINETA
+    if (VINETA.test(l)) {
       const elementos: EnLinea[][] = []
-      while (i < lineas.length && re.test(lineas[i]!)) elementos.push(leerEnLinea(re.exec(lineas[i++]!)![1]!))
-      bloques.push({ tipo: 'lista', ordenada, elementos })
+      while (i < lineas.length && VINETA.test(lineas[i]!)) elementos.push(leerEnLinea(VINETA.exec(lineas[i++]!)![1]!))
+      bloques.push({ tipo: 'lista', ordenada: false, elementos })
+      continue
+    }
+    if (NUMERO.test(l)) {
+      const renglones: RegExpExecArray[] = []
+      for (let r; i < lineas.length && (r = NUMERO.exec(lineas[i]!)); i++) renglones.push(r)
+      bloques.push({ tipo: 'lista', ordenada: true, numeros: renglones.map((r) => Number(r[1])), elementos: renglones.map((r) => leerEnLinea(r[2]!)) })
       continue
     }
     const parrafo: string[] = []
