@@ -4,6 +4,7 @@ import MenuItem from '@mui/material/MenuItem'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
@@ -21,6 +22,7 @@ import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { useSesion } from '../../sesion/sesion'
 import { conDatosFiscales, llevaFactura, useFacturacion, type DatosFiscales } from '../facturacion/datos'
+import { faltanDocumentos } from '../documentos/datos'
 import { DialogoFacturacion } from '../facturacion/DialogoFacturacion'
 import { FacturacionDelAlta } from '../facturacion/FacturacionDelAlta'
 import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
@@ -52,6 +54,7 @@ const enfocarPrimero = (e: Errores) => {
 // FX-9 y capturas B1 a B3: alta guiada en 4 pasos. Con TAGs, el último paso es el cobro (REQ-54) o la entrega (spec 042).
 export function Alta() {
   const navegar = useNavigate()
+  const clientes = useQueryClient()
   const sesion = useSesion().data
   const bajoMd = useBajoMd()
   const bajoSm = useBajoSm()
@@ -137,7 +140,10 @@ export function Alta() {
     return { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}) }
   }
   // Sin TAG la ficha lo avisa y deja el foco en Agregar TAG (FX-9, AC-UX-78).
-  const { guardar, guardando, rechazo, aviso } = useGuardarAlta((f) => navegar(`/titular/${f.id}`, { replace: true, state: { sinTag: true } }))
+  const { guardar, guardando, rechazo, aviso } = useGuardarAlta((f) => {
+    // Spec 045: sin ticket, los documentos siguen al guardar. Mientras se averigua, el candado del alta sigue tomado.
+    void faltanDocumentos(clientes, f.id).then((si) => navegar(si ? `/titular/${f.id}/documentos` : `/titular/${f.id}`, { replace: true, state: si ? { alta: 'sinTag' } : { sinTag: true } }))
+  })
   const avisoDeDuda = paso === 4 ? aviso(cuerpo()) : null
   // Se revisan al completar los 8 dígitos y al volver a la pestaña; fuera de su paso no hace falta.
   const disponibilidad = useDisponibilidad(paso === 3 ? tags.map((t) => t.numero) : [])

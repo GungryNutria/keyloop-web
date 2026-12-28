@@ -122,7 +122,7 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   // La lista toma el foco solo al abrir: una solicitud que llega después no se lo quita a nadie.
   const cargada = lista.data !== undefined
   useEffect(() => { if (cargada) caja.current?.focus() }, [cargada])
-  const esMismoImpulso = useCambioSinElegir({ id: cargada ? actual?.id ?? '' : null, version: claveDelSugerido(actual?.suspension?.sugerido), elegida, destino: bandeja, lista: caja })
+  const esMismoImpulso = useCambioSinElegir({ id: cargada ? actual?.id ?? '' : null, version: claveDelSugerido(actual?.suspension?.sugerido), completa: !actual?.ticketId || !!tickets.get(actual.ticketId)?.data, elegida, destino: bandeja, lista: caja })
 
   // La API dice si este usuario la puede autorizar (AC-UX-37): ni lo que pidió ni lo que cobró.
   const noAutoriza = (s: Solicitud) => !s.autorizable
@@ -148,7 +148,7 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
               // Un Enter oprimido o repetido (también el que abrió esta pantalla) no aprueba.
               if (!e.repeat && !esMismoImpulso(e.timeStamp, true)) document.getElementById('aprobar-solicitud')?.click()
             }
-            else if ((e.key === 'r' || e.key === 'R') && actual && !noAutoriza(actual)) { e.preventDefault(); document.getElementById('rechazo-motivo')?.focus() }
+            else if ((e.key === 'r' || e.key === 'R') && actual && !noAutoriza(actual)) { e.preventDefault(); document.getElementById('rechazar-solicitud')?.click() }
           }}
           sx={{ outline: 'none', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}
         >
@@ -238,6 +238,8 @@ function Detalle({ s, ticket, fallaTicket, onReleerTicket, ajena, esMismoImpulso
   const clientes = useQueryClient()
   const avisar = useAviso()
   const [motivo, setMotivo] = useState('')
+  // El motivo se abre al pedirlo; con otra solicitud empieza cerrado (`key` en la bandeja).
+  const [rechazando, setRechazando] = useState(false)
   // Spec 019 (UX-6) y T-0 019: la decisión del reembolso en dos partes; aprobar la manda SIEMPRE (las dos en 0 = sin reembolso).
   const sugerido = s.suspension?.sugerido
   const [decision, setDecision] = useDecisionReembolso(sugerido)
@@ -374,10 +376,12 @@ function Detalle({ s, ticket, fallaTicket, onReleerTicket, ajena, esMismoImpulso
             {s.tipo === 'activacion_reposicion'
               ? <Typography>Se resuelve desde la ficha del TAG (Activar)</Typography>
               : <Button id="aprobar-solicitud" variant="contained" disabled={ocupado || faltaTicket} onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault() }} onClick={(e) => alAprobar(e.timeStamp)} sx={{ gap: 2 }}>{textoAprobar} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>}
-            <Button variant="outlined" color="error" disabled={ocupado} onClick={() => document.getElementById('rechazo-motivo')?.focus()} sx={{ gap: 2 }}>Rechazar <Tecla>R</Tecla></Button>
+            <Button id="rechazar-solicitud" variant="outlined" color="error" aria-expanded={rechazando} disabled={ocupado} onClick={() => { setRechazando(true); document.getElementById('rechazo-motivo')?.focus() }} sx={{ gap: 2 }}>Rechazar <Tecla>R</Tecla></Button>
           </Box>
-          <Campo etiqueta="Rechazar siempre pide motivo" id="rechazo-motivo" multiline minRows={2} placeholder="Por qué se rechaza" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-          <Button variant="outlined" disabled={!motivo.trim() || ocupado} onClick={(e) => { if (!esMismoImpulso(e.timeStamp) && candado.tomar()) rechazar.mutate() }} sx={{ mt: 2 }}>Confirmar rechazo</Button>
+          {rechazando && <>
+            <Campo etiqueta="Rechazar siempre pide motivo" id="rechazo-motivo" autoFocus multiline minRows={2} placeholder="Por qué se rechaza" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+            <Button variant="outlined" disabled={!motivo.trim() || ocupado} onClick={(e) => { if (!esMismoImpulso(e.timeStamp) && candado.tomar()) rechazar.mutate() }} sx={{ mt: 2 }}>Confirmar rechazo</Button>
+          </>}
         </>
       )}
       {error && <Typography role="alert" color="error" sx={{ mt: 2 }}>{error}</Typography>}
