@@ -2068,6 +2068,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documentos/borrado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DocumentosController_estadoBorrado_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/firmas/{clase}/texto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FirmasController_texto_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/firmas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmasController_firmar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/firmas/impresion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmasController_imprimir_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titulares/{id}/firmas/papel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmasController_papel_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2269,6 +2349,8 @@ export interface components {
             casasDisparejas: number;
         };
         ConfiguracionDto: {
+            /** @deprecated */
+            telefonoEmergencia: string | null;
             privadaId: string;
             nombre: string;
             mesesGracia: number;
@@ -2279,7 +2361,10 @@ export interface components {
             formatoTicket: "carta" | "80mm";
             textoAgradecimiento: string | null;
             textoPublicitario: string | null;
-            telefonoEmergencia: string | null;
+            fraccionamientoNombre: string | null;
+            casetaResidentes: string | null;
+            casetaVisitas: string | null;
+            asociacionColonos: string | null;
             categoriasCarga: {
                 [key: string]: unknown;
             };
@@ -2310,6 +2395,8 @@ export interface components {
             };
         };
         EditarConfiguracionDto: {
+            /** @deprecated */
+            telefonoEmergencia?: string | null;
             mesesGracia?: number;
             diasAviso?: number;
             diaInicioPeriodo?: number;
@@ -2318,7 +2405,10 @@ export interface components {
             formatoTicket?: "carta" | "80mm";
             textoAgradecimiento?: string;
             textoPublicitario?: string;
-            telefonoEmergencia?: string | null;
+            fraccionamientoNombre?: string | null;
+            casetaResidentes?: string | null;
+            casetaVisitas?: string | null;
+            asociacionColonos?: string | null;
             categoriasCarga?: components["schemas"]["CategoriasCargaDto"];
             topeVigenciaEscolarMeses?: number;
             metodosPago?: components["schemas"]["MetodosPagoDto"];
@@ -3001,9 +3091,9 @@ export interface components {
             /** @enum {string} */
             autor: "sistema" | "usuario";
             metodo: string;
-            requiereFactura: boolean;
             totalCentavos: number;
             entroCentavos: number;
+            requiereFactura: boolean;
             privada: {
                 id: string;
                 nombre: string;
@@ -4684,6 +4774,8 @@ export interface components {
             requeridos: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
             faltan: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
             documentos: components["schemas"]["DocumentoDto"][];
+            firmas: components["schemas"]["FirmaTitularDto"][];
+            firmasPendientes: components["schemas"]["FirmaPendienteDto"][];
         };
         SubirDocumentoDto: {
             /** @enum {string} */
@@ -4721,6 +4813,95 @@ export interface components {
             total: number;
             otraPersona: number;
             lista: components["schemas"]["TitularQueCambiaDto"][];
+        };
+        FirmaTitularDto: {
+            id: string;
+            documentoId: string;
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+            /** @enum {string} */
+            tipoPersona: "residente" | "proveedor" | "escolar";
+            version: string;
+            firmadoEn: string;
+            /** @enum {string} */
+            medio: "celular" | "caja" | "papel";
+            paginas: number | null;
+            atendio: components["schemas"]["PersonaDocumentoDto"];
+            alCorriente: boolean;
+        };
+        ImpresionFirmaDto: {
+            id: string;
+            version: string;
+            en: string;
+            por: components["schemas"]["PersonaDocumentoDto"];
+            vale: boolean;
+        };
+        FirmaPendienteDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+            version: string;
+            borrador: boolean;
+            volverAFirmar: boolean;
+            faltanDatos: ("fraccionamientoNombre" | "casetaResidentes" | "casetaVisitas" | "asociacionColonos")[];
+            impreso: components["schemas"]["ImpresionFirmaDto"] | null;
+        };
+        EstadoBorradoDto: {
+            habilitado: boolean;
+            ultimaCorridaEn: string | null;
+            borrados: number;
+            fallidos: number;
+            vencidos: number;
+            alerta: boolean;
+        };
+        TextoFirmaDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+            version: string;
+            borrador: boolean;
+            texto: string;
+            huella: string;
+        };
+        TrazoDto: {
+            lineas: number[][][];
+            ancho: number;
+            alto: number;
+        };
+        FirmarDto: {
+            huellaImpreso: string;
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            version: string;
+            huella: string;
+            leidoCompleto: boolean;
+            trazo: components["schemas"]["TrazoDto"];
+        };
+        ImprimirFirmaDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+        };
+        FirmaEnPapelDto: {
+            /** Format: uuid */
+            impresionId?: string;
+            /** Format: uuid */
+            reemplaza?: string;
+        };
+        DatosImpresosDto: {
+            nombre: string;
+            domicilio: string | null;
+        };
+        TextoFirmaCajaDto: {
+            impreso: components["schemas"]["DatosImpresosDto"];
+            huellaImpreso: string;
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+            version: string;
+            borrador: boolean;
+            texto: string;
+            huella: string;
         };
     };
     responses: never;
@@ -8109,6 +8290,124 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EliminarDocumentoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosTitularDto"];
+                };
+            };
+        };
+    };
+    DocumentosController_estadoBorrado_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoBorradoDto"];
+                };
+            };
+        };
+    };
+    FirmasController_texto_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                clase: "aviso_privacidad" | "reglamento";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextoFirmaCajaDto"];
+                };
+            };
+        };
+    };
+    FirmasController_firmar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirmarDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosTitularDto"];
+                };
+            };
+        };
+    };
+    FirmasController_imprimir_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImprimirFirmaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FirmasController_papel_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FirmaEnPapelDto"] & {
+                    /** Format: binary */
+                    archivo?: string;
+                    fotos?: string[];
+                };
             };
         };
         responses: {

@@ -8,6 +8,7 @@ const [PUERTO, PUERTO_API] = [18080, 18081]
 const IMAGEN = 'nginx:1.29-alpine'
 const ID = '0b5e2c1a-1111-4222-8333-444455556666'
 const SUBIDA = `/api/v1/titulares/${ID}/documentos`
+const PAPEL = `/api/v1/titulares/${ID}/firmas/papel`
 const docker = (...x) => execFileSync('docker', x, { encoding: 'utf8' }).trim()
 const espera = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -69,18 +70,25 @@ try {
   const grande = await mandar(SUBIDA, 60)
   pide('60 MB en la subida de documentos pasan completos', grande.estado === 200 && JSON.parse(grande.texto).bytes === 60 * 1024 * 1024, grande)
   pide('con las mismas cabeceras que las demás rutas', grande.estado === 200 && JSON.parse(grande.texto).protocolo === 'https' && grande.nosniff === 'nosniff', grande)
-  const demasiado = await mandar(SUBIDA, 101)
-  pide('101 MB ya no', demasiado.estado === 413, demasiado.estado)
-  for (const ruta of ['/api/v1/tickets', `/api/v1/documentos/${ID}/archivo`, `${SUBIDA}/otra`]) {
+  const papel = await mandar(PAPEL, 60)
+  pide('60 MB del papel firmado, también', papel.estado === 200 && JSON.parse(papel.texto).bytes === 60 * 1024 * 1024, papel)
+  for (const ruta of [SUBIDA, PAPEL]) {
+    const demasiado = await mandar(ruta, 101)
+    pide(`101 MB en ${ruta.replace(ID, ':id')} ya no`, demasiado.estado === 413, demasiado.estado)
+  }
+  for (const ruta of ['/api/v1/tickets', `/api/v1/documentos/${ID}/archivo`, `${SUBIDA}/otra`, `/api/v1/titulares/${ID}/firmas`, `/api/v1/titulares/${ID}/firmas/impresion`]) {
     const r = await mandar(ruta, 6)
     pide(`6 MB en ${ruta.replace(ID, ':id')} siguen sin pasar`, r.estado === 413, r.estado)
   }
 
   // Con el cuerpo guardado en el proxy, la API no vería nada hasta el último byte.
-  let llego = false
-  primero = () => { llego = true }
-  const enVivo = await mandar(SUBIDA, 8, async () => { for (let i = 0; i < 40 && !llego; i++) await espera(100); pide('la API recibe mientras se sube, sin copia en el proxy', llego, llego) })
-  pide('y termina bien', enVivo.estado === 200, enVivo.estado)
+  for (const [ruta, mb] of [[SUBIDA, 8], [PAPEL, 8], [`/api/v1/titulares/${ID}/firmas`, 2]]) {
+    let llego = false
+    primero = () => { llego = true }
+    const corta = ruta.replace(ID, ':id')
+    const enVivo = await mandar(ruta, mb, async () => { for (let i = 0; i < 40 && !llego; i++) await espera(100); pide(`la API recibe ${corta} mientras se manda, sin copia en el proxy`, llego, llego) })
+    pide(`${corta} termina bien`, enVivo.estado === 200, enVivo.estado)
+  }
 } finally {
   if (nginx) docker('rm', '-f', nginx)
   api.close()
