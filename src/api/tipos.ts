@@ -5006,6 +5006,7 @@ export interface components {
             enBaja: boolean;
             campos: ("nombre" | "celular" | "correo" | "tenencia" | "razonSocial" | "claveExterna" | "casa")[];
             otrosDatos: ("conFactura" | "escuela" | "puesto" | "alumno" | "nivel" | "dependenciaMotivo" | "comentarios")[];
+            conserva: ("datosFacturacion" | "documentos" | "firmas")[];
             antes: components["schemas"]["DatosTitularDto"];
             despues: components["schemas"]["DatosTitularDto"];
         };

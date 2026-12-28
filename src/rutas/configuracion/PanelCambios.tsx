@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography'
 import { memo, useMemo, useState } from 'react'
 import { Panel } from '../../componentes/Panel'
 import { cobranza, colores, administrativo } from '../../tema/tokens'
-import { marcasDe, ordenadas, otrosDe, porRevisar, renglonesDe, type Cambios, type Marca, type PersonaQueCambia } from './textosCambios'
+import { conservaDe, marcasDe, ordenadas, otrosDe, porRevisar, renglonesDe, type Cambios, type Marca, type PersonaQueCambia } from './textosCambios'
 
 /** Con miles de personas pintarlas todas traba la pantalla: se ven por tandas, y las que hay que revisar van en la primera. */
 export const POR_TANDA = 100
@@ -17,7 +17,8 @@ const Persona = memo(function Persona({ p, i }: { p: PersonaQueCambia; i: number
   const marcas = marcasDe(p)
   const renglones = renglonesDe(p)
   const otros = otrosDe(p)
-  const alto = renglones.length + (otros ? 1 : 0)
+  const conserva = conservaDe(p)
+  const alto = renglones.length + (otros ? 1 : 0) + (conserva ? 1 : 0)
   const quien = (
     <th scope="rowgroup" rowSpan={alto}>
       <Box sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{p.antes.nombre}</Box>
@@ -36,6 +37,7 @@ const Persona = memo(function Persona({ p, i }: { p: PersonaQueCambia; i: number
         <tr key={r.campo}>{k === 0 && quien}<td>{r.dato}</td><td>{r.antes}</td><td><strong>{r.despues}</strong></td></tr>
       ))}
       {otros && <tr>{renglones.length === 0 && quien}<td colSpan={3}>{otros}</td></tr>}
+      {conserva && <tr>{renglones.length === 0 && !otros && quien}<td colSpan={3}><Box sx={{ borderLeft: 4, borderColor: cobranza.avisar.ink, bgcolor: cobranza.avisar.bg, borderRadius: 1, px: 3, py: 1, fontWeight: 700 }}>{conserva}</Box></td></tr>}
     </tbody>
   )
 })
