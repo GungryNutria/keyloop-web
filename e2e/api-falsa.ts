@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test'
+import { InventarioFalso } from './inventario-falso'
 import type { components } from '../src/api/tipos'
 import { filasDeCorrida, historialF1, proyeccionNorte, proyeccionTodas } from './proyeccion-f1'
 import { reporteF1 } from './reporte-f1'
@@ -160,6 +161,7 @@ export function vistaPreviaImportacion(cambios: Partial<Resumen> = {}): Resumen 
     noNormalizadas: [],
     tags: [],
     titularesNuevos: 0,
+    titularesQueCambian: { total: 0, otraPersona: 0, lista: [] },
     diferenciasEstatus: { porTag: 0, totales: { excel: {}, keyloop: {} } },
     ...cambios,
   }
@@ -283,6 +285,9 @@ export class ApiFalsa {
   importacion: unknown = null
   /** Ids recibidos por POST /importaciones/:id/confirmar, en orden. */
   importacionesConfirmadas: string[] = []
+  /** Spec 041: lo que cambió después de la vista previa y no se escribió. */
+  omitidos: components['schemas']['TagOmitidoDto'][] = []
+  inventario = new InventarioFalso()
   /** Cada petición a la API, como "GET /api/v1/...", para comprobar que una pantalla no pidió nada. */
   peticiones: string[] = []
   /** Cuerpos recibidos por POST /tickets. */
@@ -313,6 +318,11 @@ export class ApiFalsa {
   nombreDeCobro: string | null = null
   /** Estados de cobranza de los TAGs de la propuesta (tm1, tm2, tm3); `null` es MOROSO y SUSPENDER. Los OK traen el mes siguiente. */
   estadosDePropuesta: string[] | null = null
+  /** Spec 044: el catálogo del SAT. `null`, como una API anterior, que no tiene la ruta: la facturación no se ofrece. */
+  catalogoFiscal: { regimenes: { clave: string; nombre: string; fisica: boolean; moral: boolean }[]; usos: { clave: string; nombre: string; regimenes: string[] }[] } | null = null
+  /** Cuerpos de `PUT /titulares/:id/datos-fiscales`. */
+  readonly fiscalesGuardados: Record<string, unknown>[] = []
+  fallaFiscal: { estado: number; cuerpo: unknown } | null = null
   /** Los renglones de la propuesta tal cual (tm1, tm2, tm3), con su primer mes sin pagar; manda sobre `estadosDePropuesta`. */
   deudaDePropuesta: { tagId: string; estado: string; desde: string; meses: number }[] | null = null
   /**
@@ -754,6 +764,8 @@ export class ApiFalsa {
         this.privadasNuevas.push({ id, nombre: cuerpo.nombre })
         return this.json(ruta, 201, { id })
       }
+      const inventario = this.inventarioApi(ruta, url, metodo)
+      if (inventario) return inventario
       const acceso = this.acceso028(ruta, url, metodo)
       if (acceso) return acceso
       const titulares = this.titularesApi(ruta, url.pathname, metodo)
@@ -779,15 +791,36 @@ export class ApiFalsa {
       if (confirmada && metodo === 'POST' && this.importacion) {
         // Como keyloop-api: ConfirmadaDto trae solo los conteos de filas; el historial no viene (D-11 de la spec 015).
         this.importacionesConfirmadas.push(confirmada[1])
-        return this.json(ruta, 201, { id: confirmada[1], estado: 'confirmada', conteos: (this.importacion as Resumen).conteos })
+        return this.json(ruta, 201, { id: confirmada[1], estado: 'confirmada', conteos: (this.importacion as Resumen).conteos, omitidos: this.omitidos })
       }
       return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
     })
   }
 
+  /** Spec 041: `/inventario` (supervisor y administrador) y la disponibilidad de un número (los tres roles). */
+  private inventarioApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
+    const gestiona = this.persona!.rol !== 'cajero'
+    const responder = (r: { estado: number; cuerpo: unknown } | undefined) => r && this.json(ruta, r.estado, r.cuerpo)
+    if (url.pathname === '/api/v1/tags/disponibilidad') {
+      const numero = url.searchParams.get('numero')!
+      const hallado = [...this.titulares.values()].find((f) => (f.tags as { numero: string }[] | undefined)?.some((t) => t.numero === numero))
+      // Sin fichas cargadas, el 10000001 es de María, como en `/busqueda`.
+      const dueno = hallado ? { titularId: String(hallado.id), nombre: String(hallado.nombre) } : numero === '10000001' ? { titularId: 'maria', nombre: 'María Ejemplo' } : null
+      const reutilizable = !!this.detalles[url.searchParams.get('sustituyeTicketId') ?? '']?.tagsReutilizables.some((t) => t.numero === numero)
+      return responder(this.inventario.disponibilidad(numero, gestiona, dueno, reutilizable))
+    }
+    if (!url.pathname.startsWith('/api/v1/inventario/')) return undefined
+    if (!gestiona) return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+    const req = ruta.request()
+    return responder(this.inventario.atender(metodo, url, () => req.postDataJSON() as unknown, req.headers()['idempotency-key'] ?? '', this.persona!.nombre, `${this.hoyPrivada}T18:00:00.000Z`))
+  }
+
   /** GET y PATCH /configuracion responden la configuración completa, como keyloop-api. */
+  /** Spec 045: los cuatro datos de la privada que llevan los reglamentos. */
+  reglamentos: Record<string, string | null> = { fraccionamientoNombre: 'Fraccionamiento Demo Norte', casetaResidentes: 'Caseta Norte', casetaVisitas: 'Caseta Sur', asociacionColonos: 'Asociación de Colonos Demo Norte' }
   private configuracion() {
     return {
+      ...this.reglamentos,
       privadaId: PRIVADAS.norte.id, nombre: 'Demo Norte', ...this.cobranza, formatoTicket: 'carta', textoAgradecimiento: null, textoPublicitario: this.ticketConfig.textoPublicitario, telefonoEmergencia: this.ticketConfig.telefonoEmergencia,
       categoriasCarga: {}, topeVigenciaEscolarMeses: 12, metodosPago: this.metodosPago,
       logo: { origen: 'ninguno' }, zonaHoraria: 'America/Monterrey', hoy: this.hoyPrivada, periodoEnCurso: periodoDe(this.hoyPrivada, this.cobranza.diaInicioPeriodo),
@@ -940,6 +973,18 @@ export class ApiFalsa {
       return this.json(ruta, 200, this.sinTelefono)
     }
     const cuerpo = () => (req.postDataJSON() ?? {}) as Record<string, unknown>
+    if (ruta_ === '/api/v1/catalogos/fiscales' && metodo === 'GET') {
+      return this.catalogoFiscal ? this.json(ruta, 200, this.catalogoFiscal) : this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+    }
+    const fiscales = /^\/api\/v1\/titulares\/([^/]+)\/datos-fiscales$/.exec(ruta_)
+    if (fiscales && metodo === 'PUT') {
+      const f = this.titulares.get(fiscales[1]!)
+      if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
+      this.fiscalesGuardados.push(cuerpo())
+      if (this.fallaFiscal) return this.json(ruta, this.fallaFiscal.estado, this.fallaFiscal.cuerpo)
+      f.datosFiscales = [{ id: 'df1', ...cuerpo() }]
+      return this.json(ruta, 200, this.conAcceso(f))
+    }
     if (ruta_ === '/api/v1/titulares' && metodo === 'POST') {
       const b = cuerpo()
       // Como la API: la llave es opcional; una ya usada devuelve su ficha sin mirar el cuerpo ni guardar otra, y un rechazo no la gasta.
@@ -957,6 +1002,7 @@ export class ApiFalsa {
         ...fichaDeRosa(), id: `nuevo-${this.altas.length}`, nombre: String(b.nombre), tipo: String(b.tipo), celular: (b.celular as string) ?? null, telefonoProvisional: false,
         correo: (b.correo as string) ?? null, tenencia: (b.tenencia as string) ?? null, puesto: (b.puesto as string) ?? null, escuela: (b.escuela as string) ?? null, unidad: { id: String(b.unidadId ?? 'u102'), clave: 'UNO-A-102' },
         vehiculos: vehiculos.map((v, i) => ({ id: `nv${i}`, marcaModelo: v.marcaModelo ?? null, placas: v.placas ?? null, marbete: null })),
+        datosFiscales: b.datosFiscales ? [{ id: 'df1', ...(b.datosFiscales as object) }] : [],
       }
       this.titulares.set(f.id, f)
       if (llave) this.llavesDeAlta.set(llave, f.id)
@@ -1785,6 +1831,7 @@ export class ApiFalsa {
       if (typeof b.telefonoEmergencia === 'string' && b.telefonoEmergencia !== '' && !/^\d{10}$/.test(b.telefonoEmergencia)) return this.error400(ruta, 'telefonoEmergencia', 'telefonoEmergencia debe tener 10 dígitos')
       for (const k of ['mesesGracia', 'diasAviso', 'diaInicioPeriodo', 'diasParaPagar'] as const) if (k in b) this.cobranza[k] = b[k] as number
       for (const k of Object.keys(this.recordatorios) as (keyof typeof this.recordatorios)[]) if (k in b) Object.assign(this.recordatorios, { [k]: b[k] })
+      for (const k of Object.keys(this.reglamentos)) if (k in b) this.reglamentos[k] = (b[k] as string | null)?.trim() || null
       if ('textoPublicitario' in b) this.ticketConfig.textoPublicitario = (b.textoPublicitario as string) || null
       if ('telefonoEmergencia' in b) this.ticketConfig.telefonoEmergencia = (b.telefonoEmergencia as string) || null
       if (b.modalidadCobro === 'por_tag' || b.modalidadCobro === 'por_unidad') {
@@ -2254,10 +2301,11 @@ export class ApiFalsa {
       } as unknown as (typeof renglones)[number])
     }
     const sinIva = renglones.reduce((a, r) => a + r.importeCentavos, 0)
-    // El IVA solo aplica con factura (REQ-102); estos cobros son sin factura.
-    const iva = 0
     const d = b.descuento
     const descuento = !d ? 0 : d.alcance === 'total' ? d.montoCentavos ?? 0 : (d.tags ?? []).reduce((a, t) => a + t.montoCentavos, 0)
+    // Spec 044: el IVA solo se suma con factura, una vez y sobre todo lo cobrado.
+    const ivaBp = b.requiereFactura ? 1600 : 0
+    const iva = Math.round(((sinIva - descuento) * ivaBp) / 10_000)
     return {
       renglones,
       ...(casa ? { casa } : {}),
@@ -2268,7 +2316,7 @@ export class ApiFalsa {
           tagId: r.tagId, numero: r.numero!, estadoActual: this.estadoDe(x.recalculado), estadoNuevo: 'OK', suspensionActual: null, suspensionNueva: null, pagadoHastaAnterior: x.recalculado, pagadoHastaNuevo: r.hastaMes, reanuda: x.reanuda,
         } : ({ tagId: r.tagId, numero: r.numero!, estadoActual: 'MOROSO', estadoNuevo: 'AVISAR', suspensionActual: null, suspensionNueva: null, pagadoHastaAnterior: '2026-10', pagadoHastaNuevo: r.tipo === 'anual' || r.tipo === 'ciclo' ? r.hastaMes : '2026-11', reanuda: null })
       }),
-      subtotalCentavos: sinIva - descuento, ajusteCentavos: 0, descuentoCentavos: descuento, extrasCentavos: extras, totalSinIvaCentavos: sinIva - descuento, ivaBp: 0, ivaCentavos: iva, totalCentavos: sinIva - descuento + iva,
+      subtotalCentavos: sinIva - descuento, ajusteCentavos: 0, descuentoCentavos: descuento, extrasCentavos: extras, totalSinIvaCentavos: sinIva - descuento, ivaBp, ivaCentavos: iva, totalCentavos: sinIva - descuento + iva,
     }
   }
 
@@ -2319,14 +2367,19 @@ export class ApiFalsa {
       devolucionSobrante: s && vista.porDevolverCentavos > 0 ? { montoCentavos: vista.porDevolverCentavos, metodo: this.cobrado!.devolucionMetodo!, en: `${this.hoyPrivada}T18:00:00.000Z`, autorizo: { id: 'u1', nombre: 'caja.norte' } } : null,
       plazoAnular: { hasta: '2026-12-31T16:00:00.000Z', vencido: false }, plazoCobrarDeNuevo: null,
     }
+    // Spec 044: los datos del momento del cobro.
+    const pide = id === 't1' && !!this.cobrado?.requiereFactura
+    const fiscales = pide ? (this.cobrado!.alta?.titular as { datosFiscales?: object } | undefined)?.datosFiscales ?? (this.titulares.get(this.cobrado!.titularId ?? '')?.datosFiscales as object[] | undefined)?.[0] : null
+    const de044 = { requiereFactura: pide, factura: pide ? { id: 'f101', estado: 'pendiente', datosFiscales: fiscales, folioFiscal: null, motivo: null } : null }
     return {
-      ...vista, ...de043, ...(casa && cuerpo.cuotaCasa ? { casa } : {}), id, folio, estado: 'vigente', fecha: id === 't1' && this.vistaCobrada ? `${this.hoyPrivada}T17:05:00.000Z` : '2026-11-28T16:00:00.000Z',
+      ...vista, ...de043, ...de044, ...(casa && cuerpo.cuotaCasa ? { casa } : {}), id, folio, estado: 'vigente', fecha: id === 't1' && this.vistaCobrada ? `${this.hoyPrivada}T17:05:00.000Z` : '2026-11-28T16:00:00.000Z',
       titular: (id === 't1' && this.titularDelTicket) || { id: 'maria', nombre: 'María Ejemplo' }, cajero: { id: 'u1', nombre: 'caja.norte' }, autor: 'usuario', metodo: (id === 't1' && this.cobrado?.metodo) || 'efectivo', referencia: null, observaciones: null, anuladoEn: null, anuladoMotivo: null,
     }
   }
 }
 
 interface CuerpoCobro {
+  requiereFactura?: boolean
   sustituyeTicketId?: string
   devolucionMetodo?: 'efectivo' | 'transferencia'
   metodo?: string

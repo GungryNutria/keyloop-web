@@ -30,6 +30,8 @@ const conInicialMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1
 function Reactivar({ tag, enTarjeta, onReactivar }: { tag: TagVista; enTarjeta: boolean; onReactivar: (t: TagVista) => void }) {
   const porQue = porQueNoSeReactiva(tag.noReactivable)
   const idPorQue = `no-reactivable-${tag.id}`
+  // Spec 041: el número ya no es de esta persona; no hay nada que reactivar.
+  if (tag.noReactivable === 'REASIGNADO') return <Typography component="span" sx={{ fontSize: 13, lineHeight: '18px', color: 'text.secondary' }}>{porQue}</Typography>
   const boton = (
     <Button variant="outlined" size={enTarjeta ? 'medium' : 'small'} aria-label={`Reactivar el TAG ${tag.numero}`}
       {...(porQue ? { 'aria-disabled': true, 'aria-describedby': idPorQue } : { onClick: () => onReactivar(tag) })}

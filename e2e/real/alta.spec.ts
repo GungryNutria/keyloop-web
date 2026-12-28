@@ -1,11 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
-import { abrirCancelar, abrirFicha, altaCobrada, cambiarA, entrarComo, importarTitular, sinViolacionesGraves } from './f1'
+import { abrirCancelar, abrirFicha, altaCobrada, cambiarA, entrarComo, importarTitular, numeroTag, sinViolacionesGraves, sufijo } from './f1'
 import { elegirMetodo } from '../metodo'
 
 // T-25 contra la API real con F1: alta guiada que termina en el cobro, unidad, reposición y estado de TAG.
 
-const sufijo = () => Date.now().toString(36) + Math.floor(Math.random() * 36 ** 2).toString(36)
-const numeroTag = (p: string) => p + String(Date.now() + Math.floor(Math.random() * 1000)).slice(-7)
 const buscador = (page: Page) => page.getByRole('combobox', { name: 'Buscar' })
 
 async function abrirAlta(page: Page) {
@@ -118,8 +116,8 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await expect(page.getByText('Faltan dígitos: un TAG tiene 8 y escribiste 7.')).toBeVisible()
     await expect(page.getByLabel('Número de TAG 1 (8 dígitos)')).toBeFocused()
     await page.getByLabel('Número de TAG 1 (8 dígitos)').fill('10000001')
-    await page.getByRole('button', { name: /^Siguiente/ }).click()
-    await expect(page.getByText(/^Este TAG ya es de .*Ejemplo/)).toBeVisible()
+    await expect(page.getByText(/^El TAG \d{8} ya existe y es de .*Ejemplo/)).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Siguiente/ })).toBeDisabled()
     await sinViolacionesGraves(page)
   })
 
@@ -134,7 +132,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await expect(page.getByRole('status').filter({ hasText: 'UNO-A-101' })).toBeVisible()
   })
 
-  test('AC-UX-57/36: el supervisor da de alta personal especial sin cobro, cancela y reactiva un TAG con motivo (spec 017: sin Sacar ni Reintegrar)', async ({ page }) => {
+  test('AC-UX-57/36: el supervisor da de alta personal especial con su entrega en $0 (spec 042), cancela y reactiva un TAG con motivo (spec 017: sin Sacar ni Reintegrar)', async ({ page }) => {
     await entrarComo(page, 'super.norte')
     await abrirAlta(page)
     await page.getByRole('button', { name: 'Personal especial' }).click()
@@ -148,8 +146,13 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await page.getByRole('button', { name: 'Agregar TAG' }).click()
     await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(tag)
     await page.getByRole('button', { name: /^Siguiente/ }).click()
-    await expect(page.getByText(/Sin cobro: el titular y sus TAGs se guardan ahora/)).toBeVisible()
-    await page.getByRole('button', { name: /^Guardar/ }).click()
+    await expect(page.getByText('Personal especial, sin cobro. Al registrar la entrega se guarda todo y sale un ticket en $0.00.')).toBeVisible()
+    await page.getByRole('button', { name: /^Ir a la entrega/ }).click()
+    await expect(page.getByRole('heading', { level: 1, name: `Entrega de TAG a ${nombre}` })).toBeVisible()
+    await page.getByRole('button', { name: /^Registrar entrega/ }).click()
+    await expect(page.getByRole('heading', { name: /^Folio \d+/ })).toBeVisible()
+    await page.keyboard.press('Enter') // Siguiente
+    await abrirFicha(page, nombre)
     await expect(page.getByRole('table', { name: 'TAGs del titular' })).toContainText(tag)
 
     await expect(page.getByRole('button', { name: /^(Sacar|Reintegrar) el TAG/ })).toHaveCount(0)

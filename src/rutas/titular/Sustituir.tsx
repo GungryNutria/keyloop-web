@@ -1,4 +1,3 @@
-import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined'
 import Box from '@mui/material/Box'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
@@ -9,6 +8,7 @@ import { formatoMoneda } from '../../lib/formato'
 import { useBajoMd } from '../../lib/medidas'
 import type { CuentaConSaldo } from '../../lib/saldo'
 import { cobranza, colores } from '../../tema/tokens'
+import { SeVende } from './disponibilidad'
 
 // Spec 043 (frames 09 a 12): las piezas del cobro que sustituye a un ticket anulado. Fuera de este cobro y del ticket que sale de él, nada
 // habla del saldo.
@@ -41,11 +41,7 @@ export function AvisoDeSustituir({ x }: { x: Sustitucion }) {
 }
 
 /** Bajo el número de un TAG del anulado. */
-export const SePuedeUsar = ({ folio }: { folio: number | null }) => (
-  <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, color: cobranza.ok.ink, fontWeight: 600 }}>
-    <CheckCircleIcon aria-hidden="true" sx={{ fontSize: 16 }} />Es el TAG del ticket {folio}. Se puede usar.
-  </Box>
-)
+export const SePuedeUsar = ({ folio }: { folio: number | null }) => <SeVende>Es el TAG del ticket {folio}. Se puede usar.</SeVende>
 
 /** En el talón, el total y lo que hay a favor, antes de lo que se cobra o se devuelve. */
 export function CuentaDelSaldo({ total, cuenta, folio }: { total: number; cuenta: CuentaConSaldo; folio: number | null }) {

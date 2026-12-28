@@ -17,19 +17,20 @@ function enLinea(nodos: EnLinea[]): ReactNode {
 
 // Nivel de Markdown (1 a 6) → elemento y tamaño.
 const ENCABEZADOS = { 1: ['h2', 20], 2: ['h3', 18], 3: ['h4', 16], 4: ['h5', 16], 5: ['h6', 16], 6: ['h6', 16] } as const
+const TAMANO_GRANDE = { 1: 24, 2: 20, 3: 18, 4: 18, 5: 18, 6: 18 } as const
 
-function bloque(b: Bloque, i: number): ReactNode {
+function bloque(b: Bloque, i: number, grande = false): ReactNode {
   switch (b.tipo) {
     case 'titulo': {
       const [elemento, tamano] = ENCABEZADOS[b.nivel]
-      return <Box key={i} component={elemento} sx={{ fontSize: tamano, lineHeight: 1.3, m: '20px 0 6px' }}>{enLinea(b.hijos)}</Box>
+      return <Box key={i} component={elemento} sx={{ fontSize: grande ? TAMANO_GRANDE[b.nivel] : tamano, lineHeight: 1.3, m: '20px 0 6px' }}>{enLinea(b.hijos)}</Box>
     }
     case 'parrafo':
       return <Box key={i} component="p" sx={{ m: '0 0 10px' }}>{enLinea(b.hijos)}</Box>
     case 'lista':
       return (
-        <Box key={i} component={b.ordenada ? 'ol' : 'ul'} sx={{ m: '0 0 10px', pl: '22px', '& li': { my: '2px' } }}>
-          {b.elementos.map((e, j) => <li key={j}>{enLinea(e)}</li>)}
+        <Box key={i} component={b.ordenada ? 'ol' : 'ul'} sx={{ m: '0 0 10px', pl: grande ? '34px' : '22px', '& li': { my: '2px' } }}>
+          {b.elementos.map((e, j) => <li key={j} value={b.ordenada ? b.numeros[j] : undefined}>{enLinea(e)}</li>)}
         </Box>
       )
     case 'cita':
@@ -39,14 +40,19 @@ function bloque(b: Bloque, i: number): ReactNode {
           component="blockquote"
           sx={{ m: '12px 0', px: 3, py: 2, borderLeft: `3px solid ${colores.faltaDato}`, bgcolor: '#FFF8E6', borderRadius: 1, '& p:last-child': { mb: 0 } }}
         >
-          {b.bloques.map(bloque)}
+          {b.bloques.map((x, j) => bloque(x, j, grande))}
         </Box>
       )
   }
 }
 
-export function TextoAviso({ texto }: { texto: string }) {
+/** El texto, sin marco. `grande`: para leerlo de corrido antes de firmar (spec 045), con letra de 18 px. */
+export function BloquesDeTexto({ texto, grande }: { texto: string; grande?: boolean }) {
   const bloques = useMemo(() => leerMarkdown(texto), [texto])
+  return <>{bloques.map((b, i) => bloque(b, i, grande))}</>
+}
+
+export function TextoAviso({ texto }: { texto: string }) {
   return (
     <Box
       sx={{
@@ -55,7 +61,7 @@ export function TextoAviso({ texto }: { texto: string }) {
         '& a': { color: 'primary.main', fontWeight: 600 },
       }}
     >
-      {bloques.map(bloque)}
+      <BloquesDeTexto texto={texto} />
     </Box>
   )
 }
