@@ -445,7 +445,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["TitularesController_crear_v1"];
+        post: operations["AltasController_crear_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -621,7 +621,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["TitularesController_crearTag_v1"];
+        post: operations["AltasController_crearTag_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2683,6 +2683,7 @@ export interface components {
             /** Format: uuid */
             tagAnteriorId: string;
             numeroNuevo: string;
+            cobrar?: boolean;
         };
         ExtrasDto: {
             nuevoTag?: number;
@@ -2787,6 +2788,7 @@ export interface components {
             ivaCentavos: number;
             totalCentavos: number;
             portaTagGratis?: boolean;
+            entrega?: components["schemas"]["EntregaDto"];
             saldoAFavorCentavos?: number;
             saldoAplicadoCentavos?: number;
             porCobrarCentavos?: number;
@@ -2848,6 +2850,7 @@ export interface components {
             ivaCentavos: number;
             totalCentavos: number;
             portaTagGratis?: boolean;
+            entrega?: components["schemas"]["EntregaDto"];
             saldoAFavorCentavos?: number;
             saldoAplicadoCentavos?: number;
             porCobrarCentavos?: number;
@@ -2958,6 +2961,7 @@ export interface components {
             ivaCentavos: number;
             totalCentavos: number;
             portaTagGratis?: boolean;
+            entrega?: components["schemas"]["EntregaDto"];
             saldoAFavorCentavos?: number;
             saldoAplicadoCentavos?: number;
             porCobrarCentavos?: number;
@@ -4537,6 +4541,12 @@ export interface components {
             motivoBloqueo: "danado" | "perdido" | "robado" | null;
             mensaje: string | null;
         };
+        EntregaDto: {
+            /** @enum {string} */
+            tipo: "visita_programada" | "personal_especial";
+            leyenda: string;
+            deTag: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -5441,32 +5451,6 @@ export interface operations {
             };
         };
     };
-    TitularesController_crear_v1: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Opcional, hasta 100 caracteres: la misma llave devuelve la ficha ya creada. */
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CrearTitularDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitularFichaDto"];
-                };
-            };
-        };
-    };
     TitularesController_sinTelefono_v1: {
         parameters: {
             query?: never;
@@ -5715,31 +5699,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CrearVehiculoDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TitularFichaDto"];
-                };
-            };
-        };
-    };
-    TitularesController_crearTag_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CrearTagDto"];
             };
         };
         responses: {
@@ -7730,6 +7689,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DisponibilidadTagDto"];
+                };
+            };
+        };
+    };
+    AltasController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Opcional, hasta 100 caracteres: la misma llave devuelve la ficha ya creada. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearTitularDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
+                };
+            };
+        };
+    };
+    AltasController_crearTag_v1: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Opcional, hasta 100 caracteres; solo cuenta si se emite un ticket de entrega. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearTagDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitularFichaDto"];
                 };
             };
         };
