@@ -6,11 +6,8 @@ import type { ClaseFirma } from './textos'
 
 // Spec 045: lo que se habla con la API para firmar.
 
-export type TextoFirma = components['schemas']['TextoFirmaCajaDto'] & {
-  /** De lo que se enseñó como impreso; se regresa al firmar. Una API anterior no la manda ni la acepta. */
-  huellaImpreso?: string
-}
-export type CuerpoFirma = components['schemas']['FirmarDto'] & { huellaImpreso?: string }
+export type TextoFirma = components['schemas']['TextoFirmaCajaDto']
+export type CuerpoFirma = components['schemas']['FirmarDto']
 
 const leerTexto = (titularId: string, clase: ClaseFirma): Promise<TextoFirma> => exigir(api.GET('/api/v1/titulares/{id}/firmas/{clase}/texto', { params: { path: { id: titularId, clase } } }))
 
