@@ -1340,7 +1340,7 @@ export function Cobro() {
   const vigencia = vigenciaDelCiclo(ciclo.data?.ciclo, config.data.hoy)
   const t = sustituye ? anulado.data! : null
   const partida = t && ficha.data ? puntoDePartida({
-    anulado: t, propuestas: filasDe(p.renglones), avisos: p.avisos, ficha: ficha.data, tipo: ficha.data.tipo, hoy, enCasa: !!p.cuotaCasa, entrega,
+    anulado: t, propuestas: entrega ? [] : filasDe(p.renglones), avisos: p.avisos, ficha: ficha.data, tipo: ficha.data.tipo, hoy, enCasa: !!p.cuotaCasa, entrega,
     nueva: (clave, numero) => filaNueva({ clave, altaIndice: null, numero }, tipo, hoy, vigencia),
   }) : null
   const saldo = t && saldoSinDevolver(t)
@@ -1352,9 +1352,10 @@ export function Cobro() {
   const casa = p.cuotaCasa ? casaDePropuesta(p.cuotaCasa, !!state?.reponer || !!partida) : undefined
   // Un TAG con la anulación pendiente tampoco se repone: su tarjeta no viene en la propuesta.
   const reponer = p.avisos.some((a) => a.motivo === 'ANULACION_PENDIENTE' && a.tagId === state?.reponer) ? undefined : state?.reponer
-  // Quien no paga mensualidad no trae filas en la propuesta: la del TAG que se repone sale de su ficha.
+  // En una entrega la propuesta no pone filas: si antes pagaba mensualidad, un TAG de esa época puede venir con meses que la pantalla no
+  // enseña y la API rechaza. La del TAG que se repone sale de su ficha.
   const repuesto = entrega && reponer ? ficha.data?.tags.find((x) => x.id === reponer) : undefined
-  const deSiempre = repuesto ? [filaDeFicha(repuesto, tipo!, hoy)] : filasDe(p.renglones, reponer)
+  const deSiempre = entrega ? (repuesto ? [filaDeFicha(repuesto, tipo!, hoy)] : []) : filasDe(p.renglones, reponer)
   // La llave es el contenido y no cuándo se leyó: releer lo mismo conserva lo capturado; si cambió lo que se cobra, el ticket se rearma.
   return (
     <>
