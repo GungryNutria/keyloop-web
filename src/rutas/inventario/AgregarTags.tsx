@@ -1,38 +1,30 @@
-import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import Dialog from '@mui/material/Dialog'
-import DialogActions from '@mui/material/DialogActions'
-import DialogContent from '@mui/material/DialogContent'
-import DialogTitle from '@mui/material/DialogTitle'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
-import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link as EnlaceRuta } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
 import { BotonDirecto, ErrorDeAccion } from '../../componentes/AccionDirecta'
-import { useAviso } from '../../componentes/Avisos'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Panel } from '../../componentes/Panel'
 import { Ruta } from '../../componentes/Ruta'
-import { esSinConexion, useAccionDirecta } from '../../lib/accionDirecta'
+import { esSinConexion } from '../../lib/accionDirecta'
 import { crearCandado } from '../../lib/candado'
 import { useBajoSm } from '../../lib/medidas'
-import { exigir } from '../../sesion/sesion'
-import { cobranza } from '../../tema/tokens'
+import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
-import { leerBloques, useBloques, useCrearBloque, useReleerInventario } from './datos'
-import { MONO, PIE_DE_DIALOGO, Recuadro, Subtitulo, TarjetaDatos } from './piezas'
+import { useBloques, useCrearBloque, useReleerInventario } from './datos'
+import { Deshacer } from './Deshacer'
+import { Franja, MONO, OCULTO, Recuadro, Subtitulo, TarjetaDatos } from './piezas'
 import { useEnfocar } from './useEnfocar'
-import { botonDeAgregar, diaDe, erroresDeBloque, miles, nTags, registrados, type Bloque, type ErroresDeBloque, type Revision } from './textos'
-
-const soloDigitos = (s: string) => s.replace(/\D/g, '')
+import { botonDeAgregar, diaDe, erroresDeBloque, libresDe, miles, nTags, registrados, soloDigitos, type Bloque, type ErroresDeBloque, type Revision } from './textos'
 
 /** Spec 041 (frames 05 a 08): agregar un bloque de TAGs con revisión, y deshacerlo. */
 export function AgregarTags() {
@@ -65,11 +57,10 @@ function Contenido({ items, siguiente }: { items: Bloque[]; siguiente: string | 
   /** Cambiar un campo descarta la revisión que venía en camino. */
   const vuelta = useRef(0)
   const tituloRevision = useRef<HTMLHeadingElement>(null)
-  const resultado = useRef<HTMLDivElement>(null)
   const primero = escrito ?? siguiente ?? ''
 
   useEffect(() => { if (revision) tituloRevision.current?.focus() }, [revision])
-  useEffect(() => { if (hecho) resultado.current?.focus() }, [hecho])
+  useEffect(() => { if (hecho) document.getElementById('bloque-resultado')?.focus() }, [hecho])
   const enfocar = useEnfocar()
 
   const cerrarRevision = () => { vuelta.current++; setRevisando(false); setRevision(null); setCambio(false); setErrores({}); setRechazo(null); crear.reset() }
@@ -123,7 +114,7 @@ function Contenido({ items, siguiente }: { items: Bloque[]; siguiente: string | 
 
   return (
     <>
-      {hecho && <Resultado ref={resultado} {...hecho} onDeshacer={() => setPorDeshacer(items.find((b) => b.id === hecho.bloque.id) ?? hecho.bloque)} />}
+      {hecho && <Resultado {...hecho} onDeshacer={() => setPorDeshacer(items.find((b) => b.id === hecho.bloque.id) ?? hecho.bloque)} />}
       <Panel aria-label="Qué TAGs se agregan">
         <Box component="form" noValidate onSubmit={revisar} sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'flex-start' }, gap: 3, '& input': MONO }}>
           <Box sx={{ width: { sm: 320 } }}>
@@ -169,36 +160,36 @@ function LoQuePasa({ r }: { r: Revision }) {
   return (
     <>
       {r.nuevos > 0 && <Typography><strong>{miles(r.nuevos)} {unNuevo ? 'nuevo' : 'nuevos'}.</strong> {unNuevo ? 'Queda Libre.' : 'Quedan Libres.'}</Typography>}
+      {/* Spec 049: los generó el inventario base y siguen Libres. Aquí se registran con el paquete en la mano. */}
+      {r.generados > 0 && <Typography><strong>{miles(r.generados)} ya {r.generados === 1 ? 'estaba generado' : 'estaban generados'}.</strong> {r.generados === 1 ? 'Sigue Libre y pasa' : 'Siguen Libres y pasan'} a este bloque.</Typography>}
       {/* Los tiene alguien y faltaban en el inventario: se registran, pero no se venden. */}
       {r.enUsoSinRegistrar > 0 && <Typography><strong>{miles(r.enUsoSinRegistrar)} ya {unoEnUso ? 'lo' : 'los'} tiene alguien.</strong> {unoEnUso ? 'Queda' : 'Quedan'} En uso; no se {unoEnUso ? 'puede' : 'pueden'} vender.</Typography>}
       {r.yaRegistrados > 0 && <Typography><strong>{miles(r.yaRegistrados)} ya {unRegistrado ? 'estaba registrado' : 'estaban registrados'}.</strong> No {unRegistrado ? 'cambia' : 'cambian'}: <span style={MONO}>{registrados(r)}</span></Typography>}
-      {r.nuevos > 0 && <Recuadro titulo={unNuevo ? 'Confirma que lo tienes en la caja' : 'Confirma que los tienes en la caja'}>Compara el primer y el último número con tus TAGs.</Recuadro>}
+      {libresDe(r) > 0 && <Recuadro titulo={libresDe(r) === 1 ? 'Confirma que lo tienes en la caja' : 'Confirma que los tienes en la caja'}>Compara el primer y el último número con tus TAGs.</Recuadro>}
     </>
   )
 }
 
-function Resultado({ ref, bloque, enUso, onDeshacer }: { ref: Ref<HTMLDivElement>; bloque: Bloque; enUso: number; onDeshacer: () => void }) {
+function Resultado({ bloque, enUso, onDeshacer }: { bloque: Bloque; enUso: number; onDeshacer: () => void }) {
   const n = bloque.agregados
   return (
-    <Box ref={ref} role="status" tabIndex={-1} sx={{ bgcolor: cobranza.ok.bg, border: 1, borderColor: cobranza.ok.ink, borderRadius: 1.5, px: 4, py: 3, mb: 3, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'stretch', md: 'center' }, gap: 3, '&:focus': { outline: 'none' } }}>
-      <Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, fontWeight: 700, color: cobranza.ok.ink }}><CheckCircleIcon aria-hidden="true" sx={{ fontSize: 20 }} />{n > 0 ? `Se ${n === 1 ? 'agregó' : 'agregaron'} ${nTags(n)}` : `Se ${enUso === 1 ? 'registró' : 'registraron'} ${nTags(enUso)} en uso`}</Box>
-        <div>Del <span style={MONO}>{bloque.primero}</span> al <span style={MONO}>{bloque.ultimo}</span>.{n > 0 && (n === 1 ? ' Ya se puede vender.' : ' Ya se pueden vender.')}</div>
-      </Box>
-      <Box sx={{ display: 'flex', gap: 2, '& .MuiButton-root': { bgcolor: 'background.paper', flex: { xs: 1, md: 'none' }, minHeight: { xs: 44, md: 36 } } }}>
+    <Franja id="bloque-resultado" titulo={n > 0 ? `Se ${n === 1 ? 'agregó' : 'agregaron'} ${nTags(n)}` : `Se ${enUso === 1 ? 'registró' : 'registraron'} ${nTags(enUso)} en uso`}
+      acciones={<>
         {bloque.porQuitar > 0 && <Button variant="outlined" onClick={onDeshacer}>Deshacer</Button>}
         <Button component={EnlaceRuta} to="/inventario" variant="outlined">Ver inventario</Button>
-      </Box>
-    </Box>
+      </>}>
+      <div>Del <span style={MONO}>{bloque.primero}</span> al <span style={MONO}>{bloque.ultimo}</span>.{n > 0 && (n === 1 ? ' Ya se puede vender.' : ' Ya se pueden vender.')}</div>
+      {bloque.generados > 0 && <div>{miles(bloque.generados)} ya {bloque.generados === 1 ? 'estaba generado' : 'estaban generados'}.</div>}
+    </Franja>
   )
 }
 
-const OCULTO = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)' } as const
-
 function ListaDeBloques({ items, onDeshacer }: { items: Bloque[]; onDeshacer: (b: Bloque) => void }) {
   const movil = useBajoSm()
-  const rango = (b: Bloque) => <Box component="span" sx={{ ...MONO, whiteSpace: 'nowrap' }}>{b.primero} a {b.ultimo}</Box>
-  const accion = (b: Bloque) => (b.porQuitar > 0 ? <Button variant="text" aria-label={`Deshacer el bloque ${b.primero} a ${b.ultimo}`} onClick={() => onDeshacer(b)} sx={{ minHeight: { xs: 44, md: 32 } }}>Deshacer</Button>
+  const administra = useSesion().data?.usuario.rol === 'administrador'
+  // Los del inventario base no son seguidos: va por su nombre.
+  const rango = (b: Bloque) => b.tipo === 'base' ? <strong>Inventario base</strong> : <Box component="span" sx={{ ...MONO, whiteSpace: 'nowrap' }}>{b.primero} a {b.ultimo}</Box>
+  const accion = (b: Bloque) => (b.porQuitar > 0 ? (b.tipo !== 'base' || administra) && <Button variant="text" aria-label={b.tipo === 'base' ? `Deshacer el inventario base del ${diaDe(b.en)}` : `Deshacer el bloque ${b.primero} a ${b.ultimo}`} onClick={() => onDeshacer(b)} sx={{ minHeight: { xs: 44, md: 32 } }}>Deshacer</Button>
     : b.deshechoEn ? <Box component="span" sx={{ color: 'text.secondary' }}>Deshecho: se {b.quitados === 1 ? 'quitó' : 'quitaron'} {miles(b.quitados)}</Box> : null)
   if (movil) {
     return (
@@ -222,33 +213,5 @@ function ListaDeBloques({ items, onDeshacer }: { items: Bloque[]; onDeshacer: (b
         </TableBody>
       </Table>
     </Panel>
-  )
-}
-
-function Deshacer({ b, onCerrar, onHecho }: { b: Bloque; onCerrar: () => void; onHecho: () => void }) {
-  const avisar = useAviso()
-  const releerInventario = useReleerInventario()
-  const { enviar, enviando, enDuda, error } = useAccionDirecta<undefined, number>({
-    enviar: async () => (await exigir(api.POST('/api/v1/inventario/bloques/{id}/deshacer', { params: { path: { id: b.id } } }))).quitados,
-    releer: async () => { const x = (await leerBloques()).items.find((y) => y.id === b.id); return x?.deshechoEn && x.porQuitar === 0 ? x.quitados : null },
-    yaHecha: ['BLOQUE_SIN_LIBRES'],
-    alTerminar: (n) => { avisar(`Se ${n === 1 ? 'quitó' : 'quitaron'} ${nTags(n)}.`); void releerInventario(); onHecho() },
-    alFallar: () => void releerInventario(),
-  })
-  const cerrar = () => { if (!enviando) onCerrar() }
-  const uno = b.porQuitar === 1
-  return (
-    <Dialog open onClose={cerrar} maxWidth="xs" fullWidth aria-labelledby="deshacer-titulo">
-      <DialogTitle id="deshacer-titulo" sx={{ fontWeight: 700 }}>Deshacer el bloque {b.primero} a {b.ultimo}</DialogTitle>
-      <DialogContent sx={{ display: 'grid', gap: 2 }}>
-        <Typography><strong>Se {uno ? 'quita' : 'quitan'} {nTags(b.porQuitar)} {uno ? 'libre' : 'libres'}.</strong> Ya no se {uno ? 'podrá' : 'podrán'} vender.</Typography>
-        {b.seQuedan > 0 && <Typography><strong>{miles(b.seQuedan)} se {b.seQuedan === 1 ? 'queda' : 'quedan'} en el inventario:</strong> ya se {b.seQuedan === 1 ? 'entregó o está bloqueado' : 'entregaron o están bloqueados'}.</Typography>}
-        {!!error && <ErrorDeAccion error={error} titulo="No se deshizo el bloque." detalle={mensajeDe(error)} noSeRepite="No se deshará dos veces." />}
-      </DialogContent>
-      <DialogActions sx={PIE_DE_DIALOGO}>
-        <Button variant="outlined" autoFocus onClick={cerrar} disabled={enviando}>Volver</Button>
-        <BotonDirecto color="error" enviando={enviando} textoEnviando="Deshaciendo…" enDuda={enDuda} onClick={() => enviar(undefined)}>Deshacer bloque</BotonDirecto>
-      </DialogActions>
-    </Dialog>
   )
 }
