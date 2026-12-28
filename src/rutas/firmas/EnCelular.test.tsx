@@ -16,7 +16,7 @@ type Clase = ListaDeDocumentos['firmas'][number]['clase']
 const YO = { id: 'u1', nombre: 'caja.norte' }
 const AHORA = Date.parse('2026-12-27T17:30:00.000Z')
 const TITULO = { aviso_privacidad: 'Aviso de privacidad', reglamento: 'Reglamento de residentes' }
-const inicial = () => ({ deAntes: false, conCelular: true, firmadas: [] as Clase[], enlace: null as ListaDeDocumentos['enlaceFirma'], creados: 0, cancelados: 0, lecturas: 0, falla: null as { estado: number; codigo: string } | null, faltan: [] as 'casetaVisitas'[], impreso: { nombre: 'María Ejemplo Demo', domicilio: 'Calle Uno, int. 101, Demo Norte' as string | null }, sinTexto: false })
+const inicial = () => ({ deAntes: false, conCelular: true, firmadas: [] as Clase[], enlace: null as ListaDeDocumentos['enlaceFirma'], creados: 0, cancelados: 0, lecturas: 0, falla: null as { estado: number; codigo: string } | null, faltan: [] as 'casetaVisitas'[], impreso: { nombre: 'María Ejemplo Demo', domicilio: 'Calle Uno, int. 101, Demo Norte' as string | null }, sinTexto: false, retiene: null as Promise<void> | null, retenidas: 0, sinResponder: null as Promise<void> | null })
 const api = inicial()
 const lista = (): ListaDeDocumentos => ({
   habilitado: true, acepta: [], requeridos: [], faltan: [], documentos: [],
@@ -35,7 +35,7 @@ vi.mock('../../api/cliente', async (original) => {
     if (ruta === '/sesion') return json(200, { usuario: { ...YO, rol: 'cajero' }, privadas: [], privadaActiva: { id: 'p1', nombre: 'Demo Norte' } })
     if (ruta === '/configuracion') return json(200, { zonaHoraria: 'America/Monterrey' })
     if (ruta === '/titulares/maria') return json(200, { id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', estado: 'activo', tenencia: 'propietario', unidad: null, vehiculos: [], tags: [], datosFiscales: [], ultimosTickets: [] })
-    if (ruta === '/titulares/maria/documentos') { api.lecturas++; return json(200, lista()) }
+    if (ruta === '/titulares/maria/documentos') { api.lecturas++; const d = lista(); if (api.retiene) { api.retenidas++; await api.retiene } return json(200, d) }
     if (ruta.endsWith('/texto')) return api.sinTexto ? json(500, { codigo: 'ERROR_INTERNO', mensaje: 'x' }) : json(200, { clase: 'reglamento', titulo: 'x', version: 'v1', borrador: false, texto: 'x', huella: 'a', impreso: api.impreso })
     if (ruta === '/titulares/maria/enlaces-firma') {
       const { falla } = api
@@ -45,7 +45,9 @@ vi.mock('../../api/cliente', async (original) => {
       api.creados++
       const venceEn = new Date(AHORA + 27 * 60_000 + 20_000).toISOString()
       api.enlace = { id: `e${api.creados}`, venceEn, abiertoEn: null, por: YO }
-      return json(201, { id: `e${api.creados}`, token: `codigo-inventado-${api.creados}`.padEnd(43, 'x'), venceEn, documentos: lista().firmasPendientes.filter((p) => p.faltanDatos.length === 0).map(({ clase, titulo }) => ({ clase, titulo })) })
+      const n = api.creados
+      await api.sinResponder
+      return json(201, { id: `e${n}`, token: `codigo-inventado-${n}`.padEnd(43, 'x'), venceEn, documentos: lista().firmasPendientes.filter((p) => p.faltanDatos.length === 0).map(({ clase, titulo }) => ({ clase, titulo })) })
     }
     return json(404, { codigo: 'NO_ENCONTRADO', mensaje: 'x' })
   }
@@ -81,6 +83,17 @@ describe('firmar en su celular, desde la caja', () => {
     const d = await abrir()
     expect((await within(d).findByRole('alert')).textContent).toContain('No se pudieron leer los datos que salen impresos.')
     expect(boton('Están bien, crear código').disabled).toBe(true)
+  })
+  it('si se leyeron antes pero la relectura falla, no se crea con datos viejos', async () => {
+    montar()
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Datos que salen impresos' }).textContent).toContain('María Ejemplo Demo'))
+    api.sinTexto = true
+    const d = await abrir()
+    expect((await within(d).findByRole('alert')).textContent).toContain('No se pudieron leer los datos que salen impresos.')
+    expect(boton('Están bien, crear código').disabled).toBe(true)
+    api.sinTexto = false
+    fireEvent.click(within(d).getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(boton('Están bien, crear código').disabled).toBe(false))
   })
   it('el QR, lo que falta y cuánto dura, con el reloj del servidor; el código no queda en ningún lado', async () => {
     const consola = vi.spyOn(console, 'log')
@@ -160,6 +173,38 @@ describe('firmar en su celular, desde la caja', () => {
     await pasar(CADA_MS + 50)
     expect(d.textContent).toContain('Este código ya no sirve. Pide uno nuevo.')
     expect(within(d).queryByRole('img', { name: 'Código para firmar en el celular' })).toBeNull()
+  })
+  it('una consulta que ya iba en camino al pedir otro código no lo da por muerto', async () => {
+    montar()
+    const d = await conQr()
+    let llega = () => {}
+    api.retiene = new Promise((ok) => { llega = ok })
+    await pasar(CADA_MS + 50)
+    expect(api.retenidas).toBe(1)
+    clic('Código nuevo')
+    await waitFor(() => expect(api.creados).toBe(2))
+    await waitFor(() => expect(boton('Código nuevo').disabled).toBe(false))
+    // Trae el código anterior.
+    api.retiene = null
+    await act(async () => { llega(); await vi.advanceTimersByTimeAsync(50) })
+    expect(d.textContent).not.toContain('Este código ya no sirve')
+    expect(within(d).getByRole('img', { name: 'Código para firmar en el celular' })).toBeTruthy()
+    await pasar(CADA_MS + 50)
+    expect(d.textContent).not.toContain('Este código ya no sirve')
+  })
+  it('mientras se crea el nuevo tampoco: la lista ya puede traerlo antes que la respuesta', async () => {
+    montar()
+    const d = await conQr()
+    let responde = () => {}
+    api.sinResponder = new Promise((ok) => { responde = ok })
+    clic('Código nuevo')
+    await waitFor(() => expect(api.creados).toBe(2))
+    await pasar(CADA_MS * 2)
+    expect(d.textContent).not.toContain('Este código ya no sirve')
+    await act(async () => { responde(); await vi.advanceTimersByTimeAsync(50) })
+    await pasar(CADA_MS + 50)
+    expect(d.textContent).not.toContain('Este código ya no sirve')
+    expect(within(d).getByRole('img', { name: 'Código para firmar en el celular' })).toBeTruthy()
   })
   it('al vencer ya no se enseña, aunque no se pueda consultar', async () => {
     montar()

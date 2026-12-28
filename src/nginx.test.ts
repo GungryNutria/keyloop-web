@@ -32,6 +32,8 @@ describe('nginx.conf', () => {
   it('la página pública de firma: otro HTML, sin guardarse, sin buscadores, sin `Referer` y con una política más cerrada', () => {
     const b = bloques.find((x) => x.ruta === '= /firma')!
     expect(b.cuerpo).toContain('try_files /firma.html =404;')
+    // Por su nombre no se abre: saldría sin estas cabeceras.
+    expect(bloques.find((x) => x.ruta === '= /firma.html')?.cuerpo.trim()).toBe('internal;')
     // Con una cabecera propia, nginx ya no hereda ninguna: tienen que estar todas.
     const cabeceras = Object.fromEntries([...b.cuerpo.matchAll(/add_header (\S+) "([^"]+)" always;/g)].map((m) => [m[1], m[2]]))
     expect(cabeceras).toEqual({
