@@ -13,9 +13,9 @@ import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { colores } from '../../tema/tokens'
 import { SelectorDeArchivo, tomar } from './SelectorDeArchivo'
-import { subirDocumento } from './datos'
-import { Avance, AvisoDeError, TOCA } from './piezas'
-import { DOCUMENTO, falloDeSubida, fotoIlegible, tituloDelFallo, DEMASIADAS, MAX_FOTOS, type Clase, type Fallo, type ListaDeDocumentos } from './textos'
+import type { Seguimiento } from './datos'
+import { Avance, AvisoDeError, SOLO_LECTOR, TOCA } from './piezas'
+import { falloDeSubida, fotoIlegible, tituloDelFallo, DEMASIADAS, MAX_FOTOS, type Fallo, type ListaDeDocumentos } from './textos'
 import { useFotos } from './useFotos'
 
 const enfocar = (...ids: string[]) => setTimeout(() => {
@@ -23,8 +23,8 @@ const enfocar = (...ids: string[]) => setTimeout(() => {
 }, 0)
 
 /** Frame 09: las fotos de un documento, en el orden en que quedan en el PDF. Nada se manda hasta «Subir». */
-export function Fotos({ titularId, clase, reemplaza, iniciales, onCerrar, onSubido, onFallo }: {
-  titularId: string; clase: Clase; reemplaza: string | undefined; iniciales: File[]
+export function Fotos({ el, del, mandar, iniciales, onCerrar, onSubido, onFallo }: {
+  /** «la INE» */ el: string; /** «de la INE» */ del: string; mandar: (fotos: Blob[], x: Seguimiento) => Promise<ListaDeDocumentos>; iniciales: File[]
   onCerrar: () => void; onSubido: (d: ListaDeDocumentos) => void
   /** No se subió, o se canceló: la lista pudo cambiar. */
   onFallo: () => void
@@ -48,7 +48,7 @@ export function Fotos({ titularId, clase, reemplaza, iniciales, onCerrar, onSubi
   const deMas = n > MAX_FOTOS
   const error = deMas ? DEMASIADAS : mala >= 0 ? fotoIlegible(mala + 1, fotos[mala]!.heic) : fallo?.foto === null ? fallo.texto : null
 
-  useDeclararSinGuardar(n > 0 ? `Las fotos ${DOCUMENTO[clase].del} se descartan: no se han subido.` : null)
+  useDeclararSinGuardar(n > 0 ? `Las fotos ${del} se descartan: no se han subido.` : null)
   // «Atrás» o un enlace: también se pregunta. Al recargar o cerrar, lo pregunta el navegador.
   const bloqueo = useBlocker(() => n > 0 && !terminado.current)
   useEffect(() => {
@@ -68,7 +68,7 @@ export function Fotos({ titularId, clase, reemplaza, iniciales, onCerrar, onSubi
     setFallo(null)
     setAvance(0)
     try {
-      const d = await subirDocumento(titularId, clase, { fotos: fotos.map((f) => f.foto!) }, reemplaza, { onAvance: setAvance, senal: c.signal })
+      const d = await mandar(fotos.map((f) => f.foto!), { onAvance: setAvance, senal: c.signal })
       terminado.current = true
       onSubido(d)
     } catch (e) {
@@ -100,10 +100,10 @@ export function Fotos({ titularId, clase, reemplaza, iniciales, onCerrar, onSubi
   return (
     <>
       <Dialog open fullWidth fullScreen={useDialogoCompleto()} aria-labelledby={id} onClose={cerrar} slotProps={{ paper: { sx: { maxWidth: { sm: 860 } } } }}>
-        <TituloDeDialogo id={id} onCerrar={cerrar}>Fotos {DOCUMENTO[clase].del}</TituloDeDialogo>
+        <TituloDeDialogo id={id} onCerrar={cerrar}>Fotos {del}</TituloDeDialogo>
         <DialogContent sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', alignContent: 'start', gap: 3 }}>
           <div>{n === 0 ? 'No hay fotos. Toma otra para seguir.' : `${cuantas}. Quedan en un solo PDF, en este orden.`}</div>
-          <Box role="status" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>{anuncio}</Box>
+          <Box role="status" sx={SOLO_LECTOR}>{anuncio}</Box>
           <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))' }, gap: 3 }}>
             {fotos.map((f, i) => (
               <Box component="li" key={f.id} sx={{ border: f.estado === 'mala' ? 2 : 1, borderColor: f.estado === 'mala' ? 'error.main' : 'hairline', borderRadius: 1.5, overflow: 'hidden', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' }}>
@@ -123,8 +123,8 @@ export function Fotos({ titularId, clase, reemplaza, iniciales, onCerrar, onSubi
               </Box>
             ))}
           </Box>
-          {subiendo ? <Avance que={DOCUMENTO[clase].el} parte={avance} onCancelar={() => control.current?.abort()} />
-            : error && <AvisoDeError titulo={fallo && error === fallo.texto ? tituloDelFallo(fallo, DOCUMENTO[clase].el) : undefined}
+          {subiendo ? <Avance que={el} parte={avance} onCancelar={() => control.current?.abort()} />
+            : error && <AvisoDeError titulo={fallo && error === fallo.texto ? tituloDelFallo(fallo, el) : undefined}
               accion={fallo?.reintenta && error === fallo.texto && <Button variant="outlined" onClick={() => void subir()} sx={TOCA}>Reintentar</Button>}>{error}</AvisoDeError>}
           <SelectorDeArchivo ref={otra} etiqueta="Más fotos del documento" que="fotos" onElegir={(a) => { setFallo(null); agregar(a) }} />
           <SelectorDeArchivo ref={repeticion} etiqueta="Repetir la foto" que="fotos" una onElegir={(a) => { if (porRepetir.current !== null && a[0]) { setFallo(null); repetir(porRepetir.current, a[0]) } }} />
