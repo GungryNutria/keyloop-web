@@ -4,7 +4,9 @@ import { formatoFechaHora } from '../../lib/formato'
 
 // Spec 045 (docs/diseno/045, secciones 3, 4 y 8). Sin DOM.
 
-export type ListaDeDocumentos = components['schemas']['DocumentosTitularDto']
+type Lista = components['schemas']['DocumentosTitularDto']
+/** `enlaceFirma` falta en una API que todavía no tiene la firma en el celular: ahí no se ofrece. */
+export type ListaDeDocumentos = Omit<Lista, 'enlaceFirma'> & Partial<Pick<Lista, 'enlaceFirma'>>
 export type Documento = ListaDeDocumentos['documentos'][number]
 export type Clase = Documento['clase']
 

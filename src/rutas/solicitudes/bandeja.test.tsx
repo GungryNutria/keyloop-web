@@ -180,6 +180,18 @@ describe('Por autorizar: el ticket llega después que la solicitud', () => {
     fireEvent.keyDown(lista, { key: 'Enter' })
     await waitFor(() => expect(api.aprobadas).toEqual(['a1']))
   })
+  it('«Cancelar» cierra el motivo, lo borra y regresa el foco a «Rechazar»', async () => {
+    api.pendientes = [anulacion('a1', 120)]
+    montar()
+    await escribir()
+    await propuesta()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('textbox', { name: 'Rechazar siempre pide motivo' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Rechazar/ }))
+    rechazar()
+    expect(motivo().value).toBe('')
+    expect(api.aprobadas).toEqual([])
+  })
   it('al pasar a otra solicitud, sí empieza de cero', async () => {
     api.pendientes = [anulacion('a2', 121), anulacion('a1', 120)]
     montar()

@@ -61,11 +61,21 @@ let nginx
 try {
   const puente = docker('network', 'inspect', 'bridge', '--format', '{{(index .IPAM.Config 0).Gateway}}')
   const conf = fileURLToPath(new URL('../nginx.conf', import.meta.url))
-  nginx = docker('run', '-d', '--rm', '-p', `${PUERTO}:80`, '-e', `API_INTERNA=http://${puente}:${PUERTO_API}`, '-v', `${conf}:/etc/nginx/templates/default.conf.template:ro`, IMAGEN)
+  const pagina = fileURLToPath(new URL('../firma.html', import.meta.url))
+  nginx = docker('run', '-d', '--rm', '-p', `${PUERTO}:80`, '-e', `API_INTERNA=http://${puente}:${PUERTO_API}`, '-v', `${conf}:/etc/nginx/templates/default.conf.template:ro`, '-v', `${pagina}:/usr/share/nginx/html/firma.html:ro`, IMAGEN)
   docker('exec', nginx, 'sh', '-c', 'until [ -s /etc/nginx/conf.d/default.conf ]; do sleep 0.2; done; nginx -t')
   for (let i = 0; ; i++) {
     try { await fetch(`http://127.0.0.1:${PUERTO}/api/health`); break } catch (e) { if (i > 40) throw e; await espera(250) }
   }
+
+  // La página pública de firma: es la suya, con sus cabeceras completas.
+  const publica = await fetch(`http://127.0.0.1:${PUERTO}/firma`)
+  const cab = (n) => publica.headers.get(n)
+  pide('/firma es la página pública', publica.status === 200 && (await publica.text()).includes('firma-publica'), publica.status)
+  pide('/firma con sus cabeceras', cab('referrer-policy') === 'no-referrer' && cab('cache-control') === 'no-store' && /noindex/.test(cab('x-robots-tag')) && cab('x-content-type-options') === 'nosniff' && /^default-src 'none'/.test(cab('content-security-policy')) && !!cab('strict-transport-security'), Object.fromEntries(publica.headers))
+
+  const porSuNombre = await fetch(`http://127.0.0.1:${PUERTO}/firma.html`)
+  pide('/firma.html no se abre por su nombre', porSuNombre.status === 404, porSuNombre.status)
 
   const grande = await mandar(SUBIDA, 60)
   pide('60 MB en la subida de documentos pasan completos', grande.estado === 200 && JSON.parse(grande.texto).bytes === 60 * 1024 * 1024, grande)
@@ -76,7 +86,7 @@ try {
     const demasiado = await mandar(ruta, 101)
     pide(`101 MB en ${ruta.replace(ID, ':id')} ya no`, demasiado.estado === 413, demasiado.estado)
   }
-  for (const ruta of ['/api/v1/tickets', `/api/v1/documentos/${ID}/archivo`, `${SUBIDA}/otra`, `/api/v1/titulares/${ID}/firmas`, `/api/v1/titulares/${ID}/firmas/impresion`]) {
+  for (const ruta of ['/api/v1/tickets', `/api/v1/documentos/${ID}/archivo`, `${SUBIDA}/otra`, `/api/v1/titulares/${ID}/firmas`, `/api/v1/titulares/${ID}/firmas/impresion`, '/api/v1/firma/firmar']) {
     const r = await mandar(ruta, 6)
     pide(`6 MB en ${ruta.replace(ID, ':id')} siguen sin pasar`, r.estado === 413, r.estado)
   }

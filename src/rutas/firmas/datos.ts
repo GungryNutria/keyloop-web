@@ -23,6 +23,16 @@ export const useImpreso = (titularId: string, clase: ClaseFirma | undefined) => 
 
 export const firmar = (titularId: string, cuerpo: CuerpoFirma) => exigir(api.POST('/api/v1/titulares/{id}/firmas', { params: { path: { id: titularId } }, body: cuerpo }))
 
+export interface Enlace { id: string; token: string; documentos: components['schemas']['EnlaceCreadoDto']['documentos']; /** Con `performance.now()`. */ creadoA: number; venceA: number }
+/** Un código para firmar en el celular; cancela el anterior de esa persona. Cuánto dura se cuenta con el reloj del servidor: el de la caja puede estar mal. */
+export async function crearEnlace(titularId: string): Promise<Enlace> {
+  let servidor = NaN
+  const { id, token, venceEn, documentos } = await exigir(api.POST('/api/v1/titulares/{id}/enlaces-firma', { params: { path: { id: titularId } } }).then((r) => { servidor = Date.parse(r.response.headers.get('Date') ?? ''); return r }))
+  const creadoA = performance.now()
+  return { id, token, documentos, creadoA, venceA: creadoA + Date.parse(venceEn) - (Number.isNaN(servidor) ? Date.now() : servidor) }
+}
+export const cancelarEnlace = (titularId: string) => exigir(api.DELETE('/api/v1/titulares/{id}/enlaces-firma', { params: { path: { id: titularId } } }))
+
 /** Queda registrado qué texto se imprimió: lo que se suba después va ligado a esa impresión. */
 export const pedirImpresion = async (titularId: string, clase: ClaseFirma): Promise<Blob> => {
   const datos = (await exigir(api.POST('/api/v1/titulares/{id}/firmas/impresion', { params: { path: { id: titularId } }, body: { clase }, parseAs: 'blob' }))) as unknown as Blob
