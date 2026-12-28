@@ -14,6 +14,7 @@ async function pedirAnulacion(page: Page, folio: number, motivo: string) {
   const enviar = panel.getByRole('button', { name: 'Solicitar anulación' })
   await expect(enviar).toBeDisabled() // el motivo es obligatorio
   await panel.getByLabel('Motivo (obligatorio)').fill(motivo)
+  await panel.getByRole('radio', { name: 'No' }).check() // spec 043: sin devolver dinero
   await enviar.click()
   await expect(page.getByRole('note').filter({ hasText: 'Anulación pendiente' })).toBeVisible()
 }
@@ -99,6 +100,7 @@ test.describe('T-26: bandeja, anulación y activación de reposición (API real)
     await expect(panel).toContainText(`${nuevo} se cancelará`)
     await expect(panel).toContainText(`${tag} vuelve a activo con pagado hasta`)
     await panel.getByLabel('Motivo (obligatorio)').fill('se repuso el TAG equivocado')
+    await panel.getByRole('radio', { name: 'No' }).check()
     await panel.getByRole('button', { name: 'Solicitar anulación' }).click()
     await expect(page.getByRole('note').filter({ hasText: 'Anulación pendiente' })).toContainText(`${nuevo} se cancelará`)
 
@@ -126,7 +128,7 @@ test.describe('T-26: bandeja, anulación y activación de reposición (API real)
     const fila = page.getByRole('option', { name: new RegExp(`Anulación del ticket ${folio}`) })
     await expect(fila).toContainText('Lo autoriza el administrador')
     await fila.click()
-    await expect(page.getByRole('button', { name: 'Aprobar' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Aprobar/ })).toHaveCount(0)
     await sinViolacionesGraves(page)
   })
 })

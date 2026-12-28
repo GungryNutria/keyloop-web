@@ -9,10 +9,9 @@ import { Campo } from '../../componentes/Campo'
 import { CampoMonto } from '../../componentes/CampoMonto'
 import { Tecla } from '../../componentes/Tecla'
 import { formatoFecha, formatoFechaConDia, formatoMoneda } from '../../lib/formato'
-import { textoDeReembolsosDelDia } from '../../lib/suspension'
 import {
   diferenciaDe, errorAlCerrar, esperadoDe, LARGO_OBSERVACIONES, MSG_RETIRO, origenDelSaldo, saldoAContinuarDe, textoDeDiaSinCerrar,
-  textoDeGastosDelCierre, textoDeTickets, validarCierre, cifrasQueCambiaron, type CampoCierre, type CierreDia, type CifraDelFlujo,
+  textoDeDevoluciones, textoDeGastosDelCierre, textoDeTickets, validarCierre, cifrasQueCambiaron, type CampoCierre, type CierreDia, type CifraDelFlujo,
   type ErroresCierre,
 } from './cierre'
 import { ConfirmarCierre } from './ConfirmarCierre'
@@ -58,12 +57,12 @@ export function filasDelFlujo(d: CierreDia, saldoCapturado: number | null): Fila
       clave: 'saldoInicial', concepto: 'Saldo inicial', monto: d.requiereSaldoInicial ? saldoCapturado ?? 0 : d.saldoInicial?.centavos ?? null,
       sub: origen ?? undefined, detalle: conDias ? <ComoSeCalculo d={d} /> : undefined,
     },
-    { clave: 'efectivo', operador: '+', concepto: 'Efectivo cobrado', sub: textoDeTickets(d.ticketsEfectivo), monto: d.efectivoCobradoCentavos },
+    { clave: 'efectivo', operador: '+', concepto: 'Efectivo cobrado', sub: textoDeTickets(d.ticketsEfectivo, d.ticketsConSaldo), monto: d.efectivoCobradoCentavos },
     { clave: 'gastos', operador: '−', concepto: 'Gastos en efectivo', sub: textoDeGastosDelCierre(d.gastosRegistrados, d.gastosCancelados), monto: d.gastosEfectivoCentavos },
     // Spec 019 (UX-7): siempre visible, también con $0.00; solo el efectivo resta (la transferencia no sale de la caja).
     {
-      clave: 'reembolsos', operador: '−', concepto: 'Reembolsos en efectivo', monto: d.reembolsosEfectivoCentavos,
-      sub: textoDeReembolsosDelDia(d.reembolsos.filter((r) => r.metodo === 'efectivo').map((r) => r.concepto)),
+      clave: 'reembolsos', operador: '−', concepto: 'Devoluciones en efectivo', monto: d.reembolsosEfectivoCentavos,
+      sub: textoDeDevoluciones(d.reembolsos.filter((r) => r.metodo === 'efectivo')),
     },
     { clave: 'esperado', operador: '=', concepto: 'Esperado en caja', monto: esperadoDe(d, saldoCapturado) },
   ]

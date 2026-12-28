@@ -8,10 +8,14 @@ import { ListaDeTarjetas, TarjetaDeLista } from '../../../componentes/Tarjetas'
 import { formatoMoneda } from '../../../lib/formato'
 import { useBajoSm } from '../../../lib/medidas'
 import { Desplazable, MONO, NUM, Nota, TABLA, TOTAL } from './piezas'
-import { mesesDelTicket, METODO, notaDeCargo, nTickets, type Reporte, type TicketDelDia } from './textos'
+import { mesesDelTicket, METODO, notaDeCargo, notaDelSaldo, NOTA_INGRESOS, nTickets, type Reporte, type TicketDelDia } from './textos'
 
 // Cuántos salen antes de «Ver los N tickets»: un día pesado puede traer 200.
 const PRIMEROS = { tabla: 20, tarjetas: 10 } as const
+
+/** Un anulado conserva lo que entró ese día (spec 043): se dice, para que no parezca vigente. */
+const meses = (t: TicketDelDia) => `${mesesDelTicket(t)}${t.anulado ? ' · Anulado' : ''}`
+const DE_DONDE = { display: 'block', fontSize: 12, fontWeight: 400, color: 'text.secondary' } as const
 
 const formaDePago = (m: TicketDelDia['metodo']) => (m === 'en_linea' ? <MarcaEnLinea /> : METODO[m])
 
@@ -31,9 +35,9 @@ function Tabla({ tickets, total, resumen, idTitulo }: { tickets: TicketDelDia[];
               <Box component="td" sx={MONO}>{t.folio}</Box>
               <Box component="td" sx={MONO}>{t.hora}</Box>
               <td>{t.titularNombre || '—'}</td>
-              <td>{mesesDelTicket(t)}</td>
+              <td>{meses(t)}</td>
               <td>{formaDePago(t.metodo)}</td>
-              <Box component="td" sx={{ ...NUM, textAlign: 'right !important' }}>{formatoMoneda(t.totalCentavos)}</Box>
+              <Box component="td" sx={{ ...NUM, textAlign: 'right !important' }}>{formatoMoneda(t.totalCentavos)}{notaDelSaldo(t) && <Box component="span" sx={{ ...DE_DONDE, whiteSpace: 'normal' }}>{notaDelSaldo(t)}</Box>}</Box>
             </tr>
           ))}
           <Box component="tr" sx={TOTAL}>
@@ -56,7 +60,7 @@ function Tarjetas({ tickets, total, resumen }: { tickets: TicketDelDia[]; total:
             titulo={`${t.folio} · ${t.hora}`}
             indicadores={<Box component="span" sx={{ ...MONO, fontSize: 15, fontWeight: 700 }}>{formatoMoneda(t.totalCentavos)}</Box>}
             extra={t.titularNombre || '—'}
-            pares={[['Meses', mesesDelTicket(t)], ['Forma de pago', formaDePago(t.metodo)]]}
+            pares={[['Meses', meses(t)], ['Forma de pago', formaDePago(t.metodo)], ...(notaDelSaldo(t) ? [['Importe', notaDelSaldo(t)!] as [string, string]] : [])]}
           />
         ))}
       </ListaDeTarjetas>
@@ -69,7 +73,7 @@ function Tarjetas({ tickets, total, resumen }: { tickets: TicketDelDia[]; total:
 }
 
 /**
- * Spec 037 (R-3): un renglón por ticket vigente, por folio. Tabla desde `sm` y tarjetas por debajo, con los primeros y un botón para ver
+ * Spec 037 (R-3): un renglón por ticket, por folio, con lo que entró ese día (spec 043). Tabla desde `sm` y tarjetas por debajo, con los primeros y un botón para ver
  * todos. El total es siempre el del día completo, por eso dice cuántos tickets suma.
  */
 export function IngresosDelDia({ ingresos, cargoServicioCentavos }: { ingresos: Reporte['ingresosDelDia']; cargoServicioCentavos: number }) {
@@ -97,7 +101,7 @@ export function IngresosDelDia({ ingresos, cargoServicioCentavos }: { ingresos: 
               </Button>
             </Box>
           )}
-          <Nota>Los tickets anulados no salen aquí; están en Ajustes y cancelaciones.</Nota>
+          <Nota>{NOTA_INGRESOS}</Nota>
           {cargoServicioCentavos > 0 && <Nota>{notaDeCargo(cargoServicioCentavos)}</Nota>}
         </>
       )}

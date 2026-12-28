@@ -79,7 +79,7 @@ const LUIS = { id: 'u3', nombre: 'Luis Muestra' }
 const YO = { id: 'u4', nombre: 'admin.demo' }
 const resuelta = (x: Partial<Solicitud> & Pick<Solicitud, 'id' | 'tipo'>): Solicitud => ({
   estado: 'aprobada', ticketId: null, ticketFolio: null, ticketEstado: null, tagId: null, tagNumero: null, montoCentavos: null, descuento: null, gasto: null, cierreAjuste: null, suspension: null, reembolso: null,
-  devolucionesEnLinea: [], motivo: 'Mes equivocado', solicitadaPor: ANA, resueltaPor: LUIS, resueltaEn: '2026-12-05T18:00:00.000Z', motivoRechazo: null, creadaEn: '2026-12-05T17:00:00.000Z', regresos: [], regresoCasa: null,
+  devolucionPedida: null, devolucionAprobada: null,   devolucionesEnLinea: [], motivo: 'Mes equivocado', solicitadaPor: ANA, resueltaPor: LUIS, resueltaEn: '2026-12-05T18:00:00.000Z', motivoRechazo: null, creadaEn: '2026-12-05T17:00:00.000Z', regresos: [], regresoCasa: null,
   autorizable: false, autoaprobada: false, ticketTotalCentavos: null, ...x,
 })
 /** Las seis del frame 17 y relleno hasta 132. */
@@ -134,7 +134,8 @@ for (const [ancho, alto] of MEDIDAS) {
       await enterSostenido(page)
       const f = page.getByRole('region', { name: 'Anular el ticket 100' })
       const motivo = f.getByRole('textbox', { name: 'Motivo (obligatorio)' })
-      await expect(motivo).toBeFocused()
+      // Spec 043: lo primero es si se devuelve dinero.
+      await expect(f.getByRole('radio', { name: 'Sí' })).toBeFocused()
       await expect(f.getByRole('listitem')).toHaveText(['10000001 regresa a pagado hasta oct 2026', '10000333 se cancelará', '10000002 vuelve a activo con pagado hasta ago 2026'])
       await expect(f.getByRole('button', { name: 'Anular ticket' })).toBeDisabled()
       expect(api.anulaciones).toEqual([])
@@ -143,15 +144,17 @@ for (const [ancho, alto] of MEDIDAS) {
       await expect(f).toHaveCount(0)
       await page.getByRole('button', { name: 'Anular ticket', exact: true }).click()
       await motivo.fill('Se cobró al titular equivocado')
+      await f.getByRole('radio', { name: 'No' }).check()
+      const anular = f.getByRole('button', { name: 'Anular sin devolver' })
       await revisar(page, '03-anular')
       if (movil) await tactiles(page, '[aria-label="Anular el ticket 100"]')
 
       api.falloDeAnular = { estado: 409, cuerpo: { codigo: 'ANULAR_POSTERIOR_PRIMERO', mensaje: 'Primero hay que anular el ticket 101, que paga meses posteriores del mismo TAG.' } }
-      await f.getByRole('button', { name: 'Anular ticket' }).focus()
+      await anular.focus()
       // Oprimido: la primera pulsación manda; las repeticiones, no.
       await enterSostenido(page)
       await expect(f.getByRole('alert')).toContainText('No se anuló el ticket.')
-      await expect(f.getByRole('button', { name: 'Anular ticket' })).toBeFocused()
+      await expect(anular).toBeFocused()
       expect(api.anulaciones).toHaveLength(1)
       await revisar(page, '10-error-anular')
 

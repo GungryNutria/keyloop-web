@@ -120,11 +120,11 @@ test.describe('Spec 019 · suspender con solicitud y reembolso', () => {
       { id: 'ss-1', cuerpo: { reembolso: { montoCentavos: 15000, metodo: 'efectivo', sugeridoCentavos: 18000, enLineaCentavos: 0 } } },
     ])
 
-    // 3. /corte: "− Reembolsos en efectivo" con el monto y la sección "Reembolsos del día".
+    // 3. /corte: "− Devoluciones en efectivo" con el monto y la sección "Devoluciones del día".
     await page.goto('/corte')
-    const fila = page.getByText('Reembolsos en efectivo', { exact: true }).first()
+    const fila = page.getByText('Devoluciones en efectivo', { exact: true }).first()
     await expect(fila).toBeVisible()
-    const reembolsos = page.getByRole('region', { name: 'Reembolsos del día (1)' })
+    const reembolsos = page.getByRole('region', { name: 'Devoluciones del día (1)' })
     await expect(reembolsos).toContainText('Suspensión del TAG 10000001 · María Ejemplo')
     await expect(reembolsos).toContainText('Aprobó super.norte · ticket 100')
     await expect(reembolsos).toContainText('$150.00')

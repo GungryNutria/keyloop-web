@@ -105,14 +105,16 @@ describe('anular un ticket', () => {
     })
     api.rutas[ANULAR] = () => ({ cuerpo: { solicitudId: 's1', regresos: [], estado: 'aprobada' } })
   })
-  const abrir = async () => {
+  // Spec 043: hay que contestar si se devuelve dinero; con `contesta: null` no se contesta.
+  const abrir = async (contesta: 'Sí' | 'No' | null = 'No') => {
     montar(<Confirmacion />, { entrada: '/ticket/t1', ruta: '/ticket/:id' })
     fireEvent.click(await screen.findByRole('button', { name: 'Anular ticket' }))
     const formulario = await screen.findByRole('region', { name: 'Anular el ticket 1357' })
     fireEvent.change(within(formulario).getByRole('textbox', { name: 'Motivo (obligatorio)' }), { target: { value: ' Titular equivocado ' } })
+    if (contesta) fireEvent.click(within(formulario).getByRole('radio', { name: contesta }))
     return formulario
   }
-  const confirmar = () => screen.getByRole('button', { name: 'Anular ticket' })
+  const confirmar = () => screen.getByRole('button', { name: /^Anular (ticket|sin devolver|y devolver .*)$/ })
 
   it('AC-10 y AC-12: un clic, una llamada; ANULADO sin recargar aunque la relectura falle, con el foco en el recuadro', async () => {
     const formulario = await abrir()
@@ -128,11 +130,45 @@ describe('anular un ticket', () => {
     fireEvent.click(boton)
     expect(await screen.findByText('Ticket 1357 anulado.')).toBeTruthy()
     expect(screen.getByText('ANULADO').closest('[role=note]')!.textContent).toBe('ANULADOAnuló Elena PruebaMotivo: Titular equivocado')
-    expect(mandadas(ANULAR)).toEqual([{ ruta: ANULAR, cuerpo: { motivo: 'Titular equivocado' } }])
+    expect(mandadas(ANULAR)).toEqual([{ ruta: ANULAR, cuerpo: { motivo: 'Titular equivocado', devolucion: { montoCentavos: 0 } } }])
     expect(screen.queryByRole('region', { name: 'Anular el ticket 1357' })).toBeNull()
     expect(screen.queryByText(/Pagado hasta .* ahora/)).toBeNull()
     expect(document.activeElement).toBe(screen.getByRole('note', { name: 'ANULADO' }))
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('spec 043: sin contestar no se envía; con «Sí» se manda el monto corregido y se dice cuánto entregar', async () => {
+    const formulario = await abrir(null)
+    fireEvent.click(confirmar())
+    expect(within(formulario).getByText('Elige si se devuelve dinero.')).toBeTruthy()
+    expect(mandadas(ANULAR)).toEqual([])
+    fireEvent.click(within(formulario).getByRole('radio', { name: 'Sí' }))
+    // Se propone todo lo cobrado, en la forma en que se pagó.
+    expect(confirmar().textContent).toContain('Anular y devolver $300.00')
+    expect(within(formulario).getByRole('radio', { name: 'Efectivo' }).getAttribute('aria-checked')).toBe('true')
+    const monto = within(formulario).getByRole('textbox', { name: 'Cuánto se devuelve' })
+    fireEvent.change(monto, { target: { value: '300.01' } })
+    fireEvent.click(confirmar())
+    expect(within(formulario).getByText('Escribe un monto de $0.01 a $300.00.')).toBeTruthy()
+    expect(mandadas(ANULAR)).toEqual([])
+    fireEvent.change(monto, { target: { value: '40' } })
+    expect(within(formulario).getByText('No se devuelven $260.00.')).toBeTruthy()
+    fireEvent.click(confirmar())
+    expect(await screen.findByText('Ticket 1357 anulado. Entrega $40.00 en efectivo.')).toBeTruthy()
+    expect(mandadas(ANULAR)).toEqual([{ ruta: ANULAR, cuerpo: { motivo: 'Titular equivocado', devolucion: { montoCentavos: 4000, metodo: 'efectivo' } } }])
+    expect(document.body.textContent).not.toMatch(/a favor/i)
+  })
+
+  it('spec 043: con la caja de hoy cerrada dice cuándo se puede devolver, y sin devolver sí se anula', async () => {
+    const formulario = await abrir('Sí')
+    api.rutas[ANULAR] = no(409, 'DIA_CERRADO', 'La caja de este día ya se cerró: no se puede registrar la devolución.')
+    fireEvent.click(confirmar())
+    expect((await within(formulario).findByRole('alert')).textContent).toBe('No se anuló el ticket.La caja de hoy ya está cerrada. Podrás devolver mañana.')
+    api.rutas[ANULAR] = () => ({ cuerpo: { solicitudId: 's1', regresos: [], estado: 'aprobada' } })
+    fireEvent.click(within(formulario).getByRole('radio', { name: 'No' }))
+    fireEvent.click(confirmar())
+    expect(await screen.findByText('Ticket 1357 anulado.')).toBeTruthy()
+    expect(mandadas(ANULAR).at(-1)!.cuerpo).toEqual({ motivo: 'Titular equivocado', devolucion: { montoCentavos: 0 } })
   })
 
   it('un Enter que se deja oprimido no anula, y sin motivo el botón no hace nada', async () => {
@@ -196,7 +232,7 @@ describe('anular un ticket', () => {
       montar(<Confirmacion />, { rol, entrada: '/ticket/t1', ruta: '/ticket/:id' })
       fireEvent.click(await screen.findByRole('button', { name: 'Solicitar anulación' }))
       const formulario = await screen.findByRole('region', { name: 'Solicitar anulación del ticket 1357' })
-      expect(formulario.textContent).toContain('Mientras esté pendiente, el ticket sigue vigente y cuenta.')
+      expect(formulario.textContent).toContain('Mientras no se autorice, el ticket sigue vigente y cuenta.')
       expect(screen.queryByRole('button', { name: 'Anular ticket' })).toBeNull()
       return formulario
     }
@@ -209,6 +245,23 @@ describe('anular un ticket', () => {
       expect(formulario.textContent).not.toContain('suspendido')
     })
 
+    it('doble clic en «Solicitar anulación»: un solo envío; si falla, se puede volver a intentar', async () => {
+      const formulario = await abrirSolicitud()
+      fireEvent.change(within(formulario).getByRole('textbox', { name: 'Motivo (obligatorio)' }), { target: { value: 'Titular equivocado' } })
+      fireEvent.click(within(formulario).getByRole('radio', { name: 'No' }))
+      const enviar = within(formulario).getByRole('button', { name: 'Solicitar anulación' })
+      api.rutas[ANULAR] = no(500, 'ERROR_INTERNO', 'Algo salió mal.')
+      fireEvent.click(enviar)
+      fireEvent.click(enviar)
+      await within(formulario).findByRole('alert')
+      expect(mandadas(ANULAR)).toHaveLength(1)
+      api.rutas[ANULAR] = () => ({ cuerpo: { solicitudId: 's1', regresos: [], regresoCasa: null, estado: 'pendiente' } })
+      fireEvent.click(enviar)
+      fireEvent.click(enviar)
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Solicitar anulación del ticket 1357' })).toBeNull())
+      expect(mandadas(ANULAR)).toHaveLength(2)
+    })
+
     it('con la API anterior (403) no dice qué pasaría, pero se puede solicitar', async () => {
       api.rutas['GET /tickets/t1/regresos'] = () => ({ estado: 403, cuerpo: { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' } })
       api.rutas[ANULAR] = () => ({ cuerpo: { solicitudId: 's1', regresos: [], regresoCasa: null, estado: 'pendiente' } })
@@ -217,8 +270,9 @@ describe('anular un ticket', () => {
       await waitFor(() => expect(within(formulario).queryByRole('status')).toBeNull())
       expect(formulario.textContent).not.toMatch(/Si se autoriza|permiso/)
       fireEvent.change(within(formulario).getByRole('textbox', { name: 'Motivo (obligatorio)' }), { target: { value: 'Titular equivocado' } })
+      fireEvent.click(within(formulario).getByRole('radio', { name: 'No' }))
       fireEvent.click(within(formulario).getByRole('button', { name: 'Solicitar anulación' }))
-      await waitFor(() => expect(mandadas(ANULAR)).toEqual([{ ruta: ANULAR, cuerpo: { motivo: 'Titular equivocado' } }]))
+      await waitFor(() => expect(mandadas(ANULAR)).toEqual([{ ruta: ANULAR, cuerpo: { motivo: 'Titular equivocado', devolucion: { montoCentavos: 0 } } }]))
     })
   })
 

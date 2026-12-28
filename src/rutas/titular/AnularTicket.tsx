@@ -10,17 +10,21 @@ import { BotonDirecto, ErrorDeAccion } from '../../componentes/AccionDirecta'
 import { Campo } from '../../componentes/Campo'
 import { Cargando } from '../../componentes/Estados'
 import { useAccionDirecta } from '../../lib/accionDirecta'
+import { avisoDeAnulado, errorDeAnular, type cuerpoDeDevolucion } from '../../lib/anulacion'
+import { formatoMoneda } from '../../lib/formato'
 import { quedoSuspendido } from '../../lib/reanudar'
 import type { Objetivo } from '../../lib/suspension'
 import { exigir, useSesion } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { quedaronSuspendidos, refrescarTrasAplicar, regresosAparte, textoDeRegreso, textoDeRegresoDeCasa } from '../solicitudes/datos'
 import type { TicketDetalle } from './datos'
+import { useDevolucion } from './devolucion'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 
-/** Con `ticket`, el releído de la API; con `motivo`, el que se mandó y la respuesta dijo que quedó aprobado. */
-type Resultado = { anulado: true; ticket: TicketDetalle } | { anulado: true; motivo: string; suspendidos: Objetivo[] } | { anulado: false }
+type Cuerpo = { motivo: string } & ReturnType<typeof cuerpoDeDevolucion>
+/** Con `ticket`, el releído de la API; con `mandado`, lo que se mandó y la respuesta dijo que quedó aprobado. */
+type Resultado = { anulado: true; ticket: TicketDetalle } | { anulado: true; mandado: Cuerpo; suspendidos: Objetivo[] } | { anulado: false }
 
 /** La API contestó que no (4xx): repetir la consulta da lo mismo. Red caída, 5xx, 408 y 429 sí pueden cambiar solos. */
 const esRechazo = (e: Error | null): boolean => e instanceof ErrorDeApi && e.estado >= 400 && e.estado < 500 && e.estado !== 408 && e.estado !== 429
@@ -71,8 +75,8 @@ export function EfectoSiSeAutoriza({ t }: { t: TicketDetalle }) {
 }
 
 /** El formulario abierto: al cerrarlo se olvida la vista previa. */
-function Formulario({ t, ref, motivo, onMotivo, enviando, enDuda, error, onCerrar, onEnviar }: {
-  t: TicketDetalle; ref: Ref<HTMLDivElement>; motivo: string; onMotivo: (m: string) => void
+function Formulario({ t, ref, motivo, onMotivo, devolucion, enviando, enDuda, error, onCerrar, onEnviar }: {
+  t: TicketDetalle; ref: Ref<HTMLDivElement>; motivo: string; onMotivo: (m: string) => void; devolucion: ReturnType<typeof useDevolucion>
   enviando: boolean; enDuda: boolean; error: unknown; onCerrar: () => void; onEnviar: () => void
 }) {
   const efecto = useEfecto(t)
@@ -83,13 +87,17 @@ function Formulario({ t, ref, motivo, onMotivo, enviando, enDuda, error, onCerra
       sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 4, boxShadow: 8 }}>
       <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700, mb: 2 }}>Anular el ticket {t.folio}</Typography>
       {/* Si el envío ya dice lo mismo, no se repite. */}
-      {!(error && efecto.rechazo === mensajeDe(error)) && <Efecto titulo="Al anularlo:" efecto={efecto} />}
-      {noSePuede ? <Box sx={{ my: 2.5 }} /> : <Typography variant="body2" color="text.secondary" sx={{ my: 2.5 }}>El ticket deja de contar. No se puede deshacer.</Typography>}
-      <Campo etiqueta="Motivo (obligatorio)" autoFocus multiline minRows={2} placeholder="Por qué se anula" value={motivo} onChange={(e) => onMotivo(e.target.value)} />
-      {!!error && <Box sx={{ mt: 2.5 }}><ErrorDeAccion error={error} titulo="No se anuló el ticket." detalle={mensajeDe(error)} noSeRepite="No se anulará dos veces." /></Box>}
+      {!(error && efecto.rechazo === errorDeAnular(error, t.plazoAnular?.hasta)) && <Efecto titulo="Al anularlo:" efecto={efecto} />}
+      {noSePuede ? <Box sx={{ my: 2.5 }} /> : <Typography sx={{ my: 2 }}>No se puede deshacer.</Typography>}
+      {!noSePuede && devolucion.campos && <Box sx={{ mb: 2.5 }}>{devolucion.campos}</Box>}
+      {/* `key`: si la API dice que no se puede, se quita la pregunta que tenía el foco; el motivo lo recibe, para que Escape siga cerrando. */}
+      <Campo key={noSePuede ? 'sin pregunta' : 'con pregunta'} etiqueta="Motivo (obligatorio)" autoFocus={noSePuede || !devolucion.campos} multiline minRows={2} placeholder="Por qué se anula" value={motivo} onChange={(e) => onMotivo(e.target.value)} />
+      {!!error && <Box sx={{ mt: 2.5 }}><ErrorDeAccion error={error} titulo="No se anuló el ticket." detalle={errorDeAnular(error, t.plazoAnular?.hasta)} noSeRepite="No se anulará dos veces." /></Box>}
       <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', mt: 2.5 }}>
         <Button variant="outlined" onClick={onCerrar} disabled={enviando}>Volver</Button>
-        <BotonDirecto color="error" enviando={enviando} textoEnviando="Anulando…" enDuda={enDuda} disabled={!motivo.trim() || noSePuede} onClick={onEnviar}>Anular ticket</BotonDirecto>
+        <BotonDirecto color="error" enviando={enviando} textoEnviando="Anulando…" enDuda={enDuda} disabled={!motivo.trim() || noSePuede} onClick={onEnviar}>
+          {noSePuede ? 'Anular ticket' : devolucion.monto > 0 ? `Anular y devolver ${formatoMoneda(devolucion.monto)}` : devolucion.campos && devolucion.contestada ? 'Anular sin devolver' : 'Anular ticket'}
+        </BotonDirecto>
       </Box>
     </Box>
   )
@@ -105,13 +113,14 @@ export function AnularTicket({ t, onAnulado, children }: { t: TicketDetalle; onA
   const yo = useSesion().data?.usuario
   const [abierto, setAbierto] = useState(false)
   const [motivo, setMotivo] = useState('')
+  const devolucion = useDevolucion(t)
   const formulario = useRef<HTMLDivElement>(null)
 
-  const { enviar, enviando, enDuda, error, olvidarRechazo } = useAccionDirecta<string, Resultado>({
+  const { enviar, enviando, enDuda, error, olvidarRechazo } = useAccionDirecta<Cuerpo, Resultado>({
     yaHecha: ['TICKET_NO_ANULABLE'],
-    enviar: async (m) => {
-      const r = await exigir(api.POST('/api/v1/tickets/{id}/solicitar-anulacion', { params: { path: { id: t.id } }, body: { motivo: m } }))
-      return r.estado === 'aprobada' ? { anulado: true, motivo: m, suspendidos: quedaronSuspendidos(r) } : { anulado: false }
+    enviar: async (cuerpo) => {
+      const r = await exigir(api.POST('/api/v1/tickets/{id}/solicitar-anulacion', { params: { path: { id: t.id } }, body: cuerpo }))
+      return r.estado === 'aprobada' ? { anulado: true, mandado: cuerpo, suspendidos: quedaronSuspendidos(r) } : { anulado: false }
     },
     releer: async () => {
       const ticket = await exigir(api.GET('/api/v1/tickets/{id}', { params: { path: { id: t.id } } }))
@@ -122,15 +131,16 @@ export function AnularTicket({ t, onAnulado, children }: { t: TicketDetalle; onA
         // ANULADO se pinta con lo que ya se sabe; la fecha llega con la relectura. Así no depende de que esa relectura salga bien.
         const persona = yo && { id: yo.id, nombre: yo.nombre }
         clientes.setQueryData<TicketDetalle>(['ticket', t.id], (x) => 'ticket' in r ? r.ticket
-          : x && { ...x, estado: 'anulado', anuladoMotivo: r.motivo, ...(persona ? { anuladoPor: persona, anuladoAutorizoPor: persona } : {}) })
+          : x && { ...x, estado: 'anulado', anuladoMotivo: r.mandado.motivo, ...(persona ? { anuladoPor: persona, anuladoAutorizoPor: persona } : {}) })
         // Si se perdió la respuesta no se sabe qué quedó suspendido: solo se dice que se anuló (spec 036, 14).
-        avisar([`Ticket ${t.folio} anulado.`, ...('suspendidos' in r ? r.suspendidos.map(quedoSuspendido) : [])].join(' '))
+        avisar([avisoDeAnulado(t.folio, 'ticket' in r ? r.ticket.devolucion ?? undefined : r.mandado.devolucion), ...('suspendidos' in r ? r.suspendidos.map(quedoSuspendido) : [])].join(' '))
         // Solo si nadie movió el foco a otra parte mientras tanto (p. ej. al buscador).
         const activo = document.activeElement
         if (!activo || activo === document.body || formulario.current?.contains(activo)) onAnulado()
       } else {
         setAbierto(false)
         setMotivo('')
+        devolucion.limpiar()
       }
       refrescarTrasAplicar(clientes)
     },
@@ -140,6 +150,11 @@ export function AnularTicket({ t, onAnulado, children }: { t: TicketDetalle; onA
     olvidarRechazo()
     setAbierto(false)
     setMotivo('')
+    devolucion.limpiar()
+  }
+  const mandar = () => {
+    const cuerpo = devolucion.revisar()
+    if (cuerpo) enviar({ motivo: motivo.trim(), ...cuerpo })
   }
 
   return (
@@ -147,7 +162,7 @@ export function AnularTicket({ t, onAnulado, children }: { t: TicketDetalle; onA
       {!abierto && <Button variant="outlined" onClick={() => setAbierto(true)}>Anular ticket</Button>}
       {children}
       {abierto && (
-        <Formulario ref={formulario} t={t} motivo={motivo} onMotivo={setMotivo} enviando={enviando} enDuda={enDuda} error={error} onCerrar={cerrar} onEnviar={() => enviar(motivo.trim())} />
+        <Formulario ref={formulario} t={t} motivo={motivo} onMotivo={setMotivo} devolucion={devolucion} enviando={enviando} enDuda={enDuda} error={error} onCerrar={cerrar} onEnviar={mandar} />
       )}
     </>
   )

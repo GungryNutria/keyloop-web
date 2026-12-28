@@ -17,6 +17,7 @@ import { DelDia } from './DelDia'
 import { FormaDePago } from './FormaDePago'
 import { GastoDiario } from './GastoDiario'
 import { GastosDelDia } from './GastosDelDia'
+import { DineroRetenido } from '../DineroRetenido'
 import { ReembolsosDelDia } from '../ReembolsosDelDia'
 import { GastosYtd } from './GastosYtd'
 import { GraficaDeRecaudacion } from './GraficaDeRecaudacion'
@@ -155,6 +156,7 @@ export function ReporteCierre({ sesion }: { sesion: SesionVista }) {
           {reporte.ingresosDelDia && <IngresosDelDia key={reporte.fecha} ingresos={reporte.ingresosDelDia} cargoServicioCentavos={reporte.resultados.dia.cargoServicio?.centavos ?? 0} />}
           <GastosDelDia gastos={reporte.gastosDelDia} />
           <ReembolsosDelDia reembolsos={reporte.reembolsosDelDia ?? []} rol={sesion.usuario.rol} />
+          <DineroRetenido filas={reporte.dineroRetenido ?? []} dia={reporte.fecha} />
           {reporte.ajustes && <Ajustes ajustes={reporte.ajustes} fecha={reporte.fecha} />}
         </Box>
       )}

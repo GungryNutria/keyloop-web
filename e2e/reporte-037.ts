@@ -55,10 +55,11 @@ function ticket(hora: string, titularNombre: string, metodo: Metodo, p: [string,
     if (u && d <= u[1] + 1) u[1] = Math.max(u[1], h)
     else unidos.push([d, h])
   }
+  const total = suma(p, ([d, h]) => (indice(h) - indice(d) + 1) * 43750) + conceptos.length * 25000
   return {
-    hora, titularNombre, metodo, conceptos,
+    hora, titularNombre, metodo, conceptos, anulado: false, saldoAplicadoCentavos: 0, sustituyeFolio: null,
     periodos: unidos.map(([d, h]) => ({ desde: deIndice(d), hasta: deIndice(h) })),
-    totalCentavos: suma(p, ([d, h]) => (indice(h) - indice(d) + 1) * 43750) + conceptos.length * 25000,
+    totalCentavos: total, ticketCentavos: total,
   }
 }
 
@@ -128,8 +129,8 @@ const AJUSTES_FIN_DE_MES = [
   ajuste('ticket_anulado', 2377, '2026-12-30', '2026-12-31', '08:22', 43750, 0, 'Forma de pago equivocada: era transferencia y se capturó efectivo.'),
 ]
 const REEMBOLSOS: Reporte['reembolsosDelDia'] = [
-  { id: 're1', en: '2026-12-17T17:05:00.000Z', hora: '11:05', concepto: 'Suspensión del TAG 90000017', titularNombre: 'Escolástica Anzaldúa Ejemplo', autorizoPor: quien('super.norte'), metodo: 'efectivo', montoCentavos: 43750, ticketFolios: [1988] },
-  { id: 're2', en: '2026-12-17T22:40:00.000Z', hora: '16:40', concepto: 'Suspensión del TAG 90000042', titularNombre: 'Casimiro Villaseca Demo', autorizoPor: quien('super.norte'), metodo: 'transferencia', montoCentavos: 87500, ticketFolios: [1875, 1990] },
+  { id: 're1', tipo: 'suspension', ticketFecha: null, en: '2026-12-17T17:05:00.000Z', hora: '11:05', concepto: 'Suspensión del TAG 90000017', titularNombre: 'Escolástica Anzaldúa Ejemplo', autorizoPor: quien('super.norte'), metodo: 'efectivo', montoCentavos: 43750, ticketFolios: [1988] },
+  { id: 're2', tipo: 'suspension', ticketFecha: null, en: '2026-12-17T22:40:00.000Z', hora: '16:40', concepto: 'Suspensión del TAG 90000042', titularNombre: 'Casimiro Villaseca Demo', autorizoPor: quien('super.norte'), metodo: 'transferencia', montoCentavos: 87500, ticketFolios: [1875, 1990] },
 ]
 
 function armar(dia: number, lista: SinFolio[], gastos: Gasto[], ajustes: Ajuste[], folio0: number, salto: number | null, horaCierre: string | null, reembolsos: Reporte['reembolsosDelDia'] = []): Reporte {
@@ -175,6 +176,7 @@ function armar(dia: number, lista: SinFolio[], gastos: Gasto[], ajustes: Ajuste[
   return {
     fecha,
     hoy: fecha,
+    dineroRetenido: [],
     privada: { id: '11111111-1111-4111-8111-111111111111', nombre: 'Demo Norte' },
     empresa: 'InnovAccess',
     zonaHoraria: 'America/Monterrey',

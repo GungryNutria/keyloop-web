@@ -12,6 +12,7 @@ import type { SesionVista } from '../../sesion/sesion'
 import { useConfiguracion } from '../configuracion/datos'
 import { CierreDelDia } from './CierreDelDia'
 import { useCierreDia } from './datos'
+import { DineroRetenido } from './DineroRetenido'
 import { EstadoDelDia } from './Etiquetas'
 import type { Gasto } from './gastos'
 import { ListaDeGastos } from './ListaDeGastos'
@@ -102,10 +103,12 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
         // UX-D3: Cierre (1.1fr) | Gastos (1fr) desde lg; por debajo, una columna con el Cierre primero.
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.1fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
           <CierreDelDia consulta={cierre} privada={sesion.privadaActiva?.nombre ?? ''} privadaId={privadaId} admin={sesion.usuario.rol === 'administrador'} zona={zona} />
-          <Box sx={{ display: 'grid', gap: 4, minWidth: 0 }}>
+          {/* `minmax(0, 1fr)`: sin él, una tabla ancha estira la columna y a 360 px se corta todo lo demás. */}
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4, minWidth: 0 }}>
             {gastos}
             {/* Spec 019 (UX-7, frame 23): se registran al aprobar la solicitud; aquí solo se leen. */}
             <ReembolsosDelDia reembolsos={cierre.data?.reembolsos ?? []} rol={sesion.usuario.rol} />
+            <DineroRetenido filas={cierre.data?.dineroRetenido ?? []} dia={dia} />
           </Box>
         </Box>
       ) : (
