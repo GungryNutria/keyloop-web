@@ -7,20 +7,62 @@ import TableCell from '@mui/material/TableCell'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link as EnlaceRuta, useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Panel } from '../../componentes/Panel'
 import { useBajoSm } from '../../lib/medidas'
-import { useInventario } from './datos'
-import { Enlace, MarcaDeInventario, MONO, TarjetaDatos } from './piezas'
-import { consultaDe, diaDe, FILTROS, miles, MINIMO_DE_BUSQUEDA, MOTIVO, textoDePagina, urlDe, type Consulta, type TagInventario } from './textos'
+import { useSesion } from '../../sesion/sesion'
+import { CrearBase } from './CrearBase'
+import { leerBloques, useInventario, useReleerInventario } from './datos'
+import { Deshacer } from './Deshacer'
+import { ConNumeros, Enlace, Franja, MarcaDeInventario, MONO, TarjetaDatos } from './piezas'
+import { consultaDe, diaDe, FILTROS, miles, MINIMO_DE_BUSQUEDA, MOTIVO, nTags, textoDePagina, urlDe, type Bloque, type Consulta, type TagInventario } from './textos'
+import { textoDeResultado, type VistaBase } from './textosBase'
+import { useEnfocar } from './useEnfocar'
 
 const Agregar = () => <Button component={EnlaceRuta} to="/inventario/agregar" variant="contained" sx={{ minHeight: { xs: 48, md: 36 } }}>Agregar TAGs</Button>
 
-/** Spec 041 (frames 01 a 04): los totales son el filtro; filtro, búsqueda y página van en la URL. */
+/** Spec 041 y, para el administrador, crear el inventario base (spec 049). */
 export function Inventario() {
+  const sesion = useSesion().data
+  const releerInventario = useReleerInventario()
+  const enfocar = useEnfocar()
+  const [creando, setCreando] = useState(false)
+  const [hecho, setHecho] = useState<{ bloque: Bloque; vista: VistaBase } | null>(null)
+  const [porDeshacer, setPorDeshacer] = useState<Bloque | null>(null)
+  const administra = sesion?.usuario.rol === 'administrador'
+  // Desde que se creó pudo venderse alguno: las cifras se leen al abrir.
+  const deshacer = async (b: Bloque) => { const lista = await leerBloques().catch(() => null); setPorDeshacer(lista?.items.find((x) => x.id === b.id) ?? b) }
+  return (
+    <>
+      <Listado
+        acciones={
+          <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 2 }}>
+            {administra && <Button variant="outlined" onClick={() => setCreando(true)} sx={{ minHeight: { xs: 48, md: 36 }, bgcolor: 'background.paper' }}>Crear inventario base</Button>}
+            <Agregar />
+          </Box>
+        }
+        aviso={hecho && (
+          <Franja id="base-resultado" titulo={hecho.bloque.agregados === 1 ? '1 TAG quedó Libre' : `${nTags(hecho.bloque.agregados)} quedaron Libres`}
+            acciones={hecho.bloque.porQuitar > 0 && <Button variant="outlined" onClick={() => void deshacer(hecho.bloque)}>Deshacer</Button>}>
+            <Typography><ConNumeros>{textoDeResultado(hecho.bloque, hecho.vista)}</ConNumeros></Typography>
+            <Typography>Para deshacerlo después, entra a «Agregar TAGs».</Typography>
+          </Franja>
+        )}
+      />
+      {creando && (
+        <CrearBase privada={sesion?.privadaActiva?.nombre ?? ''} onCerrar={() => setCreando(false)}
+          onHecho={async (bloque, vista) => { await releerInventario(); setHecho({ bloque, vista }); setCreando(false); enfocar('base-resultado') }} />
+      )}
+      {porDeshacer && <Deshacer b={porDeshacer} onCerrar={() => setPorDeshacer(null)} onHecho={() => { setPorDeshacer(null); setHecho(null); enfocar('inventario-titulo') }} />}
+    </>
+  )
+}
+
+/** Frames 01 a 04 de la 041: los totales son el filtro; filtro, búsqueda y página van en la URL. */
+function Listado({ acciones, aviso }: { acciones: ReactNode; aviso: ReactNode }) {
   const [params, setParams] = useSearchParams()
   const movil = useBajoSm()
   const consulta = consultaDe(params)
@@ -43,8 +85,8 @@ export function Inventario() {
   const vacio = d?.totales.todos === 0
   const cabecera = (
     <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'stretch', md: 'center' }, gap: 2, mb: 3 }}>
-      <Typography variant="h1" component="h1">Inventario de TAGs</Typography>
-      {d && !vacio && <Agregar />}
+      <Typography id="inventario-titulo" tabIndex={-1} variant="h1" component="h1" sx={{ '&:focus': { outline: 'none' } }}>Inventario de TAGs</Typography>
+      {d && !vacio && acciones}
     </Box>
   )
   if (!d) return <>{cabecera}{lista.isError ? <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} /> : <Cargando />}</>
@@ -56,7 +98,7 @@ export function Inventario() {
           <Box sx={{ display: 'grid', justifyItems: 'center', gap: 2, textAlign: 'center', py: 4 }}>
             <Typography variant="h2" component="h2" sx={{ fontSize: 17, fontWeight: 700 }}>Todavía no hay TAGs registrados</Typography>
             <Typography>La caja solo vende los TAGs que estén aquí. Agrega los que tienes.</Typography>
-            <Agregar />
+            {acciones}
           </Box>
         </Panel>
       </>
@@ -66,6 +108,7 @@ export function Inventario() {
   return (
     <>
       {cabecera}
+      {aviso}
       <Box role="group" aria-label="Filtrar por estado" sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(5, minmax(0, 1fr))' }, gap: 2, mb: 3 }}>
         {FILTROS.map((f) => {
           const elegido = consulta.estado === f.estado
@@ -119,7 +162,7 @@ function Tabla({ items, busqueda }: PropsDeLista) {
           {items.map((t) => (
             <TableRow key={t.numero}>
               <TableCell><Numero t={t} busqueda={busqueda} /></TableCell>
-              <TableCell><MarcaDeInventario estado={t.estado} />{t.motivoBloqueo && <Box component="span" sx={{ ml: 1, color: 'text.secondary' }}>{MOTIVO[t.motivoBloqueo]}</Box>}</TableCell>
+              <TableCell><MarcaDeInventario estado={t.estado} />{t.motivoBloqueo && <Box component="span" sx={{ ml: 1, color: 'text.secondary' }}>{MOTIVO[t.motivoBloqueo]}</Box>}{t.generadoEn && <Box component="span" sx={{ ml: 1, color: 'text.secondary' }}>Generado</Box>}</TableCell>
               <TableCell>{t.persona?.nombre ?? '—'}</TableCell>
               <TableCell>{diaDe(t.desde)}</TableCell>
             </TableRow>
@@ -135,7 +178,7 @@ function Tarjetas({ items, busqueda }: PropsDeLista) {
     <Box component="ul" aria-label="TAGs del inventario" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }}>
       {items.map((t) => (
         <TarjetaDatos key={t.numero} titulo={<Numero t={t} busqueda={busqueda} />} marca={<MarcaDeInventario estado={t.estado} />}
-          pares={[...(t.persona ? [['Persona', t.persona.nombre] as const] : []), ...(t.motivoBloqueo ? [['Motivo', MOTIVO[t.motivoBloqueo]] as const] : []), ['Desde', diaDe(t.desde)]]} />
+          pares={[...(t.persona ? [['Persona', t.persona.nombre] as const] : []), ...(t.motivoBloqueo ? [['Motivo', MOTIVO[t.motivoBloqueo]] as const] : []), ...(t.generadoEn ? [['Origen', 'Generado'] as const] : []), ['Desde', diaDe(t.desde)]]} />
       ))}
     </Box>
   )
