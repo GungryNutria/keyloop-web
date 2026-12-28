@@ -27,6 +27,7 @@ import { ReembolsoAprobado } from './ReembolsoAprobado'
 import { AlAprobar, claveDelSugerido, DatosDeSuspension, enfocarErrorDeReembolso, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
 import { crearCandado } from '../../lib/candado'
 import { avisoDeAnulado, enQue, errorDeAnular, formatoPlazo, textoDeAprobada, textoDePedida, type cuerpoDeDevolucion } from '../../lib/anulacion'
+import { RENGLON_LEGIBLE } from '../../tema/tokens'
 import { useDevolucion } from '../titular/devolucion'
 import { useCambioSinElegir } from './cambioSinElegir'
 import { hace, refrescarTrasAplicar, regresosAparte, textoDeRegreso, textoDeRegresoDeCasa, useSolicitudes, useTicketsDe, type Solicitud } from './datos'
@@ -130,7 +131,7 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   const mover = (d: number) => setElegida(orden[Math.min(orden.length - 1, Math.max(0, i + d))]!.id)
 
   const tablero = (
-    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start', maxWidth: 1200 }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
       <Box component="section" aria-label="Solicitudes pendientes" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3 }}>
         <Typography variant="body2" color="text.secondary" id="bandeja-ayuda" sx={{ mb: 1 }}>Las más antiguas primero. Flechas mueven, Enter aprueba, R rechaza.</Typography>
         <Box
@@ -316,7 +317,7 @@ function Detalle({ s, ticket, fallaTicket, onReleerTicket, ajena, esMismoImpulso
   const ocupado = aprobar.isPending || rechazar.isPending
 
   return (
-    <Box component="section" aria-label="Detalle de la solicitud" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 4 }}>
+    <Box component="section" aria-label="Detalle de la solicitud" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 4, '& p, & dd': { maxWidth: RENGLON_LEGIBLE } }}>
       <Typography variant="h2" component="h2" sx={{ fontSize: 22, fontWeight: 700, mb: 2 }}>{titulo(s)}</Typography>
       {s.tipo === 'suspension' && <DatosDeSuspension s={s} />}
       {s.tipo === 'anulacion' && ticket && (
@@ -439,13 +440,13 @@ function Mias({ sesion }: { sesion: SesionVista }) {
   if (lista.isError) return <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} />
   if (lista.data.items.length === 0) return <Typography role="status" color="text.secondary">Todavía no pides nada en {sesion.privadaActiva?.nombre}.</Typography>
   return (
-    <Box component="ul" aria-label="Mis solicitudes" sx={{ listStyle: 'none', m: 0, p: 3, maxWidth: 900, bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, display: 'grid', gap: 2 }}>
+    <Box component="ul" aria-label="Mis solicitudes" sx={{ listStyle: 'none', m: 0, p: 3, bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, display: 'grid', gap: 2 }}>
       {lista.data.items.map((s) => (
         <Box component="li" key={s.id} sx={{ p: 2 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: { xs: 1, sm: 3 }, flexDirection: { xs: 'column', sm: 'row' } }}>
             <Box>
               <Typography sx={{ fontWeight: 700 }}>{titulo(s)}</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="text.secondary" sx={{ maxWidth: RENGLON_LEGIBLE }}>
                 {hace(s.creadaEn)} · Motivo: {s.motivo}
                 {s.resueltaPor && !s.autoaprobada && <> · {s.estado === 'aprobada' ? 'La aprobó' : 'La rechazó'} {s.resueltaPor.nombre}</>}
                 {s.motivoRechazo && <> · Motivo del rechazo: {s.motivoRechazo}</>}

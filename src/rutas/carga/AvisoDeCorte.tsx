@@ -38,7 +38,7 @@ export function AvisoDeCorte({ sesion, en }: { sesion: SesionVista; en: Donde })
         display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: { xs: 'wrap', sm: 'nowrap' }, columnGap: 4, rowGap: 2,
         bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderLeft: 4, borderLeftColor: 'primary.main', borderRadius: 1.5,
         py: 3, px: 4,
-        ...(en === 'caja' ? { maxWidth: 720, mb: 6 } : { maxWidth: 1200, mb: 4 }),
+        ...(en === 'caja' ? { maxWidth: 720, mb: 6 } : { mb: 4 }),
       }}
     >
       <Box>
