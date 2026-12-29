@@ -2122,6 +2122,11 @@ export class ApiFalsa {
       const anula = this.detalles[url.searchParams.get('anulaTicketId') ?? '']
       return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', casaPorAutorizar: this.casaPorAutorizar, ...this.conReanudar(url, this.renglonesDePropuesta(), this.avisosDePropuesta), ...(anula ? { tagsReutilizables: anula.tagsReutilizables } : {}) })
     }
+    // Spec 050: privada sin almacén de documentos, como la API real (el alta va en 4 pasos). `AnclasFalsas` lo enciende.
+    if (camino.startsWith('/api/v1/altas-en-espera/')) {
+      if (metodo === 'GET' && !camino.includes('/documentos')) return this.json(ruta, 200, { habilitado: false, acepta: [], requeridos: [], faltan: [], documentos: [], firmas: [], firmasPendientes: [], enlaceFirma: null, venceEn: null, vencida: false, vencidos: [] })
+      return this.json(ruta, 409, { codigo: 'DOCUMENTOS_APAGADOS', mensaje: 'Esta privada no guarda documentos.' })
+    }
     if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') {
       const cuerpo = req.postDataJSON() as CuerpoCobro
       this.borradores.push(cuerpo as Record<string, unknown>)

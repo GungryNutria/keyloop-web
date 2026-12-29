@@ -7,7 +7,9 @@ export function contenidoDeDocumentos(d: ListaDeDocumentos, tipo: string, rol: s
   const suyo = activo ? d : { ...d, requeridos: [], faltan: [], firmasPendientes: [] }
   const { actuales, anteriores } = renglonesDeFirma(suyo, tipo)
   const supervisa = rol === 'supervisor' || rol === 'administrador'
-  return suyo.documentos.length + suyo.requeridos.length + actuales.length + (supervisa ? anteriores.length : 0) > 0 ? suyo : null
+  // Spec 050 (A4): los adicionales todavía no se muestran en la ficha (frame 23, pendiente); solos no hacen una tarjeta vacía.
+  const documentos = suyo.documentos.filter((x) => x.clase !== 'adicional').length
+  return documentos + suyo.requeridos.length + actuales.length + (supervisa ? anteriores.length : 0) > 0 ? suyo : null
 }
 
 /** ¿La ficha le guarda su columna a «Documentos»? Mientras se leen, sí: si no, las otras tarjetas saltarían (spec 048). */

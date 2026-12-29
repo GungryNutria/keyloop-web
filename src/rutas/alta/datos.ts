@@ -26,6 +26,10 @@ export interface BorradorAlta {
   vehiculos: { marcaModelo: string; placas: string }[]
   tags: { numero: string; vehiculo: string }[]
   fiscales?: DatosFiscales | null
+  /** Spec 050: la ancla de lo subido en «Documentos». Solo el id: lo subido se vuelve a leer de la API. */
+  altaId?: string
+  /** Al regresar del cobro con «Volver a Documentos» (422): el alta abre en ese paso. */
+  aDocumentos?: boolean
 }
 
 export const NUMERO_DE_TAG = /^\d{8}$/

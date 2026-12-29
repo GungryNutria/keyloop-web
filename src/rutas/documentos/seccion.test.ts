@@ -20,6 +20,9 @@ describe('la columna de Documentos', () => {
     expect(lleva(PIDE, { activo: false })).toBe(false)
     expect(contenidoDeDocumentos({ ...PIDE, documentos: [{ clase: 'ine' } as never] }, 'residente', 'cajero', false)).toMatchObject({ requeridos: [], faltan: [] })
   })
+  it('spec 050: un proveedor con solo adicionales no hace una tarjeta vacía (la ficha aún no los muestra)', () => {
+    expect(lleva(lista({ documentos: [{ clase: 'adicional', descripcion: 'Carta poder' } as never] }))).toBe(false)
+  })
   it('una firma de antes solo la ve quien supervisa', () => {
     expect([lleva(VIEJA), lleva(VIEJA, { rol: 'supervisor' })]).toEqual([false, true])
   })
