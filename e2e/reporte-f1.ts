@@ -105,6 +105,7 @@ function armar(vacio: boolean): Reporte {
     fecha: FECHA,
     hoy: FECHA,
     dineroRetenido: [],
+    anuladosSinAutorizacion: { filas: [], porUsuario: [], total: { veces: 0, devueltoCentavos: 0, cobradoCentavos: 0 } },
     privada: { id: '11111111-1111-4111-8111-111111111111', nombre: 'Demo Norte' },
     empresa: 'InnovAccess',
     zonaHoraria: 'America/Monterrey',

@@ -12,6 +12,7 @@ import type { SesionVista } from '../../sesion/sesion'
 import { useConfiguracion } from '../configuracion/datos'
 import { CierreDelDia } from './CierreDelDia'
 import { useCierreDia } from './datos'
+import { AnuladosSinAutorizacion } from './AnuladosSinAutorizacion'
 import { DineroRetenido } from './DineroRetenido'
 import { EstadoDelDia } from './Etiquetas'
 import type { Gasto } from './gastos'
@@ -109,6 +110,8 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
             {/* Spec 019 (UX-7, frame 23): se registran al aprobar la solicitud; aquí solo se leen. */}
             <ReembolsosDelDia reembolsos={cierre.data?.reembolsos ?? []} rol={sesion.usuario.rol} />
             <DineroRetenido filas={cierre.data?.dineroRetenido ?? []} dia={dia} />
+            {/* Spec 052 (16): informativo, no suma al efectivo. */}
+            <AnuladosSinAutorizacion anulados={cierre.data?.anuladosSinAutorizacion} />
           </Box>
         </Box>
       ) : (

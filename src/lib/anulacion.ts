@@ -125,3 +125,47 @@ export function errorDeSustituir(e: unknown, folio: number | null, saldo: number
   if (e.error.codigo === 'SUSTITUCION_FUERA_DE_PLAZO' && saldo > 0) return textosDeSustituir(folio).vencido
   return e.error.codigo === 'DIA_CERRADO' ? cajaCerrada(venceEn, 'el plazo del saldo', ahora, zona) : null
 }
+
+// ---------- Spec 052: anular y cobrar de nuevo ----------
+
+/** Lo que sobre se devuelve en efectivo o por transferencia: de un pago en línea o con tarjeta se dice, porque no regresa por donde entró. */
+export function textoDeLoQueSobra(metodo: string): string | null {
+  if (metodo === 'en_linea') return 'Se pagó en línea: lo que sobre no se regresa por Openpay; se devuelve en efectivo o por transferencia.'
+  return metodo === 'tarjeta' ? 'Se pagó con tarjeta: lo que sobre se devuelve en efectivo o por transferencia.' : null
+}
+
+/** El botón de confirmar dice que también se anula. `corto`: en la barra del celular. */
+export function textoDeAnularYConfirmar(cuenta: { porCobrar: number; porDevolver: number } | null, corto = false): string {
+  if (cuenta?.porDevolver) return corto ? 'Anular y devolver' : `Anular y devolver ${formatoMoneda(cuenta.porDevolver)}`
+  return cuenta?.porCobrar ? 'Anular y cobrar' : 'Anular y confirmar'
+}
+
+export const NO_SE_ANULO = 'No se anuló ni se cobró'
+
+/** El ticket que hizo otra caja, para enlazarlo. */
+export type Ligado = { id: string; folio: number; puedeVerlo: boolean }
+
+/**
+ * Por qué no se pudo anular y cobrar (el POST es atómico: el ticket sigue vigente). `null` si es un error de siempre del cobro.
+ * `porDevolver`: lo que se iba a devolver; `pidio`: quien pidió la anulación pendiente, si se sabe.
+ */
+export function errorDeAnularYCobrar(e: unknown, x: { folio: number | null; porDevolver: number; pidio?: string | null }, zona: string = ZONA_POR_OMISION): { texto: string; ligado: Ligado | null } | null {
+  if (!(e instanceof ErrorDeApi)) return null
+  const f = x.folio
+  const solo = (texto: string) => ({ texto, ligado: null })
+  const detalles = (e.error.detalles ?? {}) as { hasta?: string; sustituidoPor?: Ligado }
+  switch (e.error.codigo) {
+    case 'DIA_CERRADO':
+      return solo(`La caja de hoy ya está cerrada: no se pueden devolver ${formatoMoneda(x.porDevolver)}. El ticket ${f} sigue vigente. Si el cobro nuevo no sale por menos, sí se puede.`)
+    case 'SOLICITUD_PENDIENTE':
+      return solo(`El ticket ${f} tiene una anulación pendiente${x.pidio ? ` que pidió ${x.pidio}` : ''}. Primero se autoriza o se rechaza. El ticket ${f} sigue vigente.`)
+    case 'ANULACION_FUERA_DE_PLAZO':
+      return solo(`Ya no se puede anular el ticket ${f}${detalles.hasta ? `: el plazo terminó el ${formatoPlazo(detalles.hasta, zona)}` : ''}. Sigue vigente.`)
+    case 'TICKET_YA_SUSTITUIDO': {
+      const otro = detalles.sustituidoPor ?? null
+      return { texto: `El ticket ${f} ya se anuló y se cobró de nuevo${otro ? ` en el ticket ${otro.folio}` : ''}. No se cobró otra vez.`, ligado: otro }
+    }
+    default:
+      return null
+  }
+}

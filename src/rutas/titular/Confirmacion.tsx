@@ -28,6 +28,7 @@ import { useSesion } from '../../sesion/sesion'
 import { textosDeRegreso, useSolicitudes } from '../solicitudes/datos'
 import { useAtajo } from '../shell/Shell'
 import { AnularTicket } from './AnularTicket'
+import { AnularYCobrar, loHaceOtro } from './AnularYCobrar'
 import { FacturaDelTicket } from '../facturacion/FacturaDelTicket'
 import { useDocumentos } from '../documentos/datos'
 import type { DesdeElAlta } from '../documentos/Documentos'
@@ -80,6 +81,8 @@ export function Confirmacion() {
   }, [estadoDelTicket])
   const pendiente = useSolicitudes({ estado: 'pendiente' }).data?.items.find((x) => x.ticketId === id && x.tipo === 'anulacion')
   const [anulando, setAnulando] = useState(false)
+  // Spec 052: con su formulario abierto se va el botón de la otra anulación, y al revés.
+  const [anulaYCobra, setAnulaYCobra] = useState(false)
   // UX-Q27: por debajo de 1024 px el ticket no se imprime solo; la confirmación ofrece Imprimir y Descargar PDF.
   const [impresion, setImpresion] = useState<Impresion>(bajoMd ? 'inactivo' : 'enviando')
   const [falloPdf, setFalloPdf] = useState(false)
@@ -143,7 +146,9 @@ export function Confirmacion() {
               <Typography id="ticket-anulado" variant="h2" component="p" color="error" sx={{ fontSize: 20, fontWeight: 700 }}>ANULADO</Typography>
               <Box id="ticket-anulado-detalle">
                 <Typography variant="body2">
-                  {t.anuladoPor && t.anuladoPor.id === t.anuladoAutorizoPor?.id ? <>Anuló {t.anuladoPor.nombre}{t.anuladoEn ? ' · ' : ''}</> : (
+                  {/* Spec 052 (15): sin solicitud ni autorización, al cobrar el ticket que lo sustituye. */}
+                  {t.anulacionSinAutorizacion ? <>Anuló {t.anuladoPor?.nombre} <strong>sin autorización</strong>, al cobrar de nuevo{t.anuladoEn ? ' · ' : ''}</>
+                    : t.anuladoPor && t.anuladoPor.id === t.anuladoAutorizoPor?.id ? <>Anuló {t.anuladoPor.nombre}{t.anuladoEn ? ' · ' : ''}</> : (
                     <>
                       {t.anuladoPor && <>Solicitó {t.anuladoPor.nombre} · </>}
                       {t.anuladoAutorizoPor && <>autorizó {t.anuladoAutorizoPor.nombre} · </>}
@@ -305,14 +310,18 @@ export function Confirmacion() {
             <Typography>Solo se puede en las 48 horas después {sinCobro ? 'de la entrega' : 'del cobro'}.{t.plazoAnular?.hasta && ` El plazo terminó el ${formatoPlazo(t.plazoAnular.hasta)}.`}</Typography>
           </Box>
         )}
-        {esAdmin && anulable && (
-          <AnularTicket key={t.id} t={t} onAnulado={() => { enfocarAnulado.current = true }}>{enLinea && <AvisoAnulacionEnLinea />}</AnularTicket>
+        {esAdmin && anulable && !anulaYCobra && (
+          <AnularTicket key={t.id} t={t} onAnulado={() => { enfocarAnulado.current = true }} onAbierto={setAnulando}>{enLinea && <AvisoAnulacionEnLinea />}</AnularTicket>
         )}
-        {!esAdmin && anulable && !anulando && (
+        {!esAdmin && anulable && !anulando && !anulaYCobra && (
           <Button variant="outlined" onClick={() => setAnulando(true)}>Solicitar anulación</Button>
         )}
         {(!esAdmin || porAutorizar) && enLinea && t.estado === 'vigente' && <AvisoAnulacionEnLinea />}
         {!esAdmin && anulable && anulando && <SolicitarAnulacion t={t} onCerrar={() => setAnulando(false)} />}
+        {/* Spec 052 (01, 02 y 10): vigente y en plazo, para los tres roles; con una anulación pendiente se ve, pero no hace nada. */}
+        {t.estado === 'vigente' && !fueraDePlazo && !anulando && idTitular && !loHaceOtro(t, rol) && (
+          <AnularYCobrar t={t} idTitular={idTitular} pendiente={porAutorizar} abierto={anulaYCobra && !porAutorizar} onAbrir={() => setAnulaYCobra(true)} onCerrar={() => setAnulaYCobra(false)} />
+        )}
         {impresion === 'fallo' && (
           <Box role="alert" sx={{ border: 1, borderColor: 'error.main', borderRadius: 1.5, p: 3 }}>
             <Typography variant="subtitle2" color="error">Si la impresión falla</Typography>
