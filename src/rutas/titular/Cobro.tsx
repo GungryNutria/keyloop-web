@@ -42,7 +42,8 @@ import { AvisoSuspendido, tituloCasaSuspendida, tituloTagSuspendido } from './Av
 import { esSinTarifa, mensajeDe, useAccesoPadres, useCicloActual, useConfiguracion, useTarifa, type MetodoPago, type MetodosPromoCaja } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
-import { faltanAlDarDeAlta, rechazoDelCobro } from '../alta/reglasDocumentos'
+import { yaGuardadaEn } from '../alta/documentosDelAlta'
+import { faltanAlDarDeAlta, rechazoDelCobro, VER_AL_TITULAR, YA_SE_GUARDO } from '../alta/reglasDocumentos'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type TagConVehiculo } from '../alta/datos'
 import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
 import { CampoNumeroDeTag } from './CampoNumeroDeTag'
@@ -158,16 +159,17 @@ const filasDe = (renglones: Propuesta['renglones'], reponer?: string): Fila[] =>
 const esDudoso = (e: ErrorDeApi | null) => e !== null && (e.estado === 0 || e.estado >= 500)
 const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se hizo, se abre ese mismo y no se cobra dos veces.'
 /** Spec 050: 422 `DOCUMENTOS_REQUERIDOS`, con lo que falta; `null` si es otro error. */
-const textoDeDocumentos = (e: Error) => { const f = faltanAlDarDeAlta(e); return f && rechazoDelCobro(f) }
+const textoDeDocumentos = (e: Error) => { const f = faltanAlDarDeAlta(e); return f ? rechazoDelCobro(f) : yaGuardadaEn(e) !== null ? YA_SE_GUARDO : null }
 
 // Talón del cobro (DESIGN.md): banda con guilloché solo en pantalla, renglones por TAG y el total como la cifra más grande.
-function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, onAtras, onADocumentos, errorConfirmar, compacto, numerosNuevos, numerosReposicion, ayudaNumero, efectos, puedeIntentar, descuento, sinTotal, enCasa, vacio, onActualizar, actualizando, cuenta, folioAnulado, anula, ayuda, decir, registrar, conFactura, idAyuda }: {
+function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, onAtras, accionDelError, errorConfirmar, compacto, numerosNuevos, numerosReposicion, ayudaNumero, efectos, puedeIntentar, descuento, sinTotal, enCasa, vacio, onActualizar, actualizando, cuenta, folioAnulado, anula, ayuda, decir, registrar, conFactura, idAyuda }: {
   vista: VistaPrevia | undefined; cargando: boolean; error: ReactNode; metodo: MetodoPago | null; onConfirmar: () => void
   confirmando: boolean; onCancelar: () => void; errorConfirmar: ErrorDeApi | null
   /** Solo en el alta: regresa al alta con lo capturado. */
   onAtras: (() => void) | null
   /** Spec 050: la API no dio de alta porque faltan documentos (422); regresa al alta, al paso «Documentos». */
-  onADocumentos: (() => void) | null
+  /** Spec 050: lo que sigue tras ciertos rechazos del alta («Volver a Documentos», «Ver al titular»). */
+  accionDelError: { texto: string; onClick: () => void } | null
   /** Los números de los TAGs nuevos de un renglón, que no los trae. */
   numerosNuevos: (r: VistaPrevia['renglones'][number]) => string
   /** Falta el número del TAG nuevo de una reposición: no hay total todavía. */
@@ -272,7 +274,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
               </Typography>
             </Box>
             {onActualizar && <BotonActualizar onActualizar={onActualizar} actualizando={actualizando} />}
-            {onADocumentos && <Button variant="contained" fullWidth onClick={onADocumentos} sx={{ mt: 2, minHeight: 44 }}>Volver a Documentos</Button>}
+            {accionDelError && <Button variant="contained" fullWidth onClick={accionDelError.onClick} sx={{ mt: 2, minHeight: 44 }}>{accionDelError.texto}</Button>}
           </Box>
         )}
         {!compacto && (
@@ -822,6 +824,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     if (hayAltaEnCurso(claveAlta) && (window.history.state as { idx?: number } | null)?.idx) navegar(-1)
     else navegar('/alta', { state: { restaurar: { ...restaurar, aDocumentos: true } } })
   } : null
+  // Spec 050: la ancla ya se ligó a un alta guardada (p. ej. se fue la red al confirmar y se volvió a mandar). No se abre otra: se va a su ficha.
+  const guardadaEn = enAlta ? yaGuardadaEn(errorConfirmar) : null
+  const accionDelError = aDocumentos ? { texto: 'Volver a Documentos', onClick: aDocumentos }
+    : guardadaEn ? { texto: VER_AL_TITULAR, onClick: () => { borrarAltaEnCurso(claveAlta); navegar(`/titular/${guardadaEn}`, { replace: true }) } } : null
 
   // Enter confirma y Esc cancela, salvo que el foco esté en un campo o un botón que ya hace lo suyo.
   // Un Enter que se deja oprimido no cuenta: tras un 409 confirmaría el total nuevo sin que se lea.
@@ -1281,7 +1287,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         confirmando={confirmar.isPending}
         onCancelar={cancelar}
         onAtras={atras}
-        onADocumentos={aDocumentos}
+        accionDelError={accionDelError}
         errorConfirmar={errorVisible}
         compacto={bajoMd}
         // Con unos cobrados y otros no, la API manda dos renglones: cada uno dice los suyos.
@@ -1320,7 +1326,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
           </Typography>
         )}
         {actualizar && <Box sx={{ mb: 2, mt: -2 }}><BotonActualizar onActualizar={actualizar} actualizando={actualizando} /></Box>}
-        {aDocumentos && <Box sx={{ mb: 2 }}><Button variant="outlined" onClick={aDocumentos} sx={{ minHeight: 44, px: 4 }}>Volver a Documentos</Button></Box>}
+        {accionDelError && <Box sx={{ mb: 2 }}><Button variant="outlined" onClick={accionDelError.onClick} sx={{ minHeight: 44, px: 4 }}>{accionDelError.texto}</Button></Box>}
         {ayudaNumero && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{ayudaNumero}</Typography>}
         {ayudaMetodo && <Typography id="cobro-ayuda" variant="body2" sx={{ mb: 1, fontWeight: 600 }}>{ayudaMetodo}</Typography>}
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>

@@ -20,13 +20,13 @@ const doc = (clase: Doc['clase'], x: Partial<Doc> = {}): Doc => ({ id: `d-${clas
 const lista = (tenencia: string | null, documentos: Doc[] = []): Lista => {
   const requeridos: Lista['requeridos'] = api.tipo !== 'residente' ? [] : ['ine', 'comprobante_domicilio', ...(tenencia === 'inquilino' ? ['contrato_arrendamiento' as const] : [])]
   // Spec 050: una API con adicionales los acepta para todos los tipos.
-  return { habilitado: true, acepta: [...requeridos, ...(api.adicionales ? ['adicional' as const] : [])], requeridos, faltan: requeridos.filter((c) => !documentos.some((d) => d.clase === c)), documentos, firmas: [], firmasPendientes: [] }
+  return { habilitado: true, acepta: [...requeridos, ...(api.adicionales ? ['adicional' as const] : [])], requeridos, faltan: requeridos.filter((c) => !documentos.some((d) => d.clase === c)), documentos, firmas: api.firmas, firmasPendientes: [] }
 }
 const APAGADA: Lista = { habilitado: false, acepta: [], requeridos: [], faltan: [], documentos: [], firmas: [], firmasPendientes: [] }
 interface Subida { campos: [string, string][]; archivos: { campo: string; nombre: string; bytes: string }[]; onAvance?: (x: number) => void; senal?: AbortSignal }
 const inicial = () => ({
   rol: 'cajero', tenencia: 'propietario' as string | null, estado: 'activo', documentos: [] as Doc[], respuesta: null as { estado: number; cuerpo: object } | null, apagada: false,
-  listaCaida: false, tipo: 'residente', adicionales: false, subidas: [] as Subida[], responde: null as ((s: Subida) => Promise<unknown>) | null, abiertos: [] as string[], eliminados: [] as unknown[], malas: [] as string[],
+  listaCaida: false, tipo: 'residente', adicionales: false, firmas: [] as Lista['firmas'], subidas: [] as Subida[], responde: null as ((s: Subida) => Promise<unknown>) | null, abiertos: [] as string[], eliminados: [] as unknown[], malas: [] as string[],
 })
 const api = inicial()
 let clientes: QueryClient
@@ -499,6 +499,26 @@ describe('spec 050, frame 23: adicionales en la pantalla Documentos', () => {
     expect(await screen.findByRole('button', { name: 'Completar los documentos' })).toBeTruthy()
     expect(screen.getByText('Faltan documentos')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Agregar un archivo adicional' })).toBeNull()
+  })
+  it('en la ficha, con 5 adicionales y todo completo queda «Ver archivos» hacia la pantalla', async () => {
+    api.adicionales = true
+    api.documentos = [doc('ine'), doc('comprobante_domicilio'), ...['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco'].map((x, i) => doc('adicional', { id: `ad${i}`, descripcion: x }))]
+    montar('/titular/maria')
+    const tarjeta = await screen.findByRole('region', { name: 'Documentos' })
+    expect(within(tarjeta).getByText('Completos')).toBeTruthy()
+    expect(within(tarjeta).queryByRole('button', { name: 'Agregar un archivo adicional' })).toBeNull()
+    fireEvent.click(within(tarjeta).getByRole('button', { name: 'Ver los archivos adicionales' }))
+    expect(await screen.findByRole('region', { name: /^Adicionales \(opcional\) · 5 de 5/ })).toBeTruthy()
+  })
+  it('en la ficha, un proveedor que solo firma (aviso y reglamento al día) sigue viendo «Completos»', async () => {
+    api.adicionales = true
+    api.tipo = 'proveedor'
+    const firma = (clase: 'aviso_privacidad' | 'reglamento') => ({ id: `f-${clase}`, documentoId: `df-${clase}`, clase, titulo: clase === 'reglamento' ? 'Reglamento de proveedores' : 'Aviso de privacidad', tipoPersona: 'proveedor' as const, version: '2026-12-27', firmadoEn: '2026-12-27T17:30:00.000Z', medio: 'caja' as const, paginas: null, atendio: { id: 'u1', nombre: 'caja.norte' }, alCorriente: true })
+    api.firmas = [firma('aviso_privacidad'), firma('reglamento')]
+    montar('/titular/maria')
+    const tarjeta = await screen.findByRole('region', { name: 'Documentos' })
+    expect(within(tarjeta).getByText('Completos')).toBeTruthy()
+    expect(within(tarjeta).getByRole('button', { name: 'Agregar un archivo adicional' })).toBeTruthy()
   })
   it('en la ficha: el adicional en su tarjeta y «Agregar archivo» lleva a la pantalla', async () => {
     api.adicionales = true

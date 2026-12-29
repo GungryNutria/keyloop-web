@@ -23,6 +23,8 @@ export class AnclasFalsas {
   sigueSubida: { estado: number; codigo: string } | null = null
   /** Cuánto tarda cada subida en responder. */
   demora = 0
+  /** La ancla ya se ligó a este titular (p. ej. se fue la red al confirmar): el alta responde 409 `ALTA_YA_REGISTRADA`. */
+  yaRegistrada: string | null = null
   private n = 0
 
   private requeridos = (a: Ancla): Requerido[] => (a.tipo !== 'residente' ? [] : ['ine', 'comprobante_domicilio', ...(a.tenencia === 'inquilino' ? ['contrato_arrendamiento' as const] : [])])
@@ -80,6 +82,7 @@ export class AnclasFalsas {
       if (!titular) return r.fallback()
       const altaId = (titular.documentosAlta as string | undefined) ?? null
       this.altas.push(altaId)
+      if (altaId && this.yaRegistrada) return r.fulfill(json(409, { codigo: 'ALTA_YA_REGISTRADA', mensaje: 'Esta alta ya se guardó.', detalles: { titularId: this.yaRegistrada } }))
       const a = altaId ? this.anclas.get(altaId) : undefined
       if (a && titular.tipo === 'residente') {
         const l = this.lista(altaId!)
