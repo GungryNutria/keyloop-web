@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { fichaDeMaria } from './api-falsa'
 import { doc, entrar, PDF, revisar } from './documentos-falsos'
 
 // Spec 050 (enmienda A4), frame 23: los adicionales en la pantalla Documentos de la ficha. API simulada; personas y archivos inventados. Con
@@ -71,6 +72,27 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await expect(carta).toBeVisible()
       await expect(carta.getByRole('button')).toHaveCount(0)
       await expect(tarjeta(page).getByLabel('Qué es')).toBeVisible()
+    })
+
+    test('proveedor sin nada pedido ni subido: su ficha trae «Documentos» con «Agregar archivo»; sin almacén, como hoy', async ({ page }) => {
+      const proveedor = (d: { adicionales: boolean }, api: { titulares: Map<string, unknown> }) => { d.adicionales = true; api.titulares.set('maria', { ...fichaDeMaria(), tipo: 'proveedor', tenencia: null, razonSocial: 'Transportes Demo' }) }
+      await entrar(page, 'caja.norte', '/titular/maria', proveedor)
+      const tarjeta = page.getByRole('region', { name: 'Documentos' })
+      await expect(tarjeta.getByRole('button', { name: 'Agregar un archivo adicional' })).toBeVisible()
+      await expect(tarjeta).not.toContainText(/Falta|Completar|Completos/)
+      await expect(page.getByText('Faltan documentos')).toHaveCount(0)
+      await tarjeta.scrollIntoViewIfNeeded()
+      await capturar(page, '23b-ficha-proveedor')
+      await tarjeta.getByRole('button', { name: 'Agregar un archivo adicional' }).click()
+      await expect(tarjeta.page().getByRole('region', { name: /^Adicionales \(opcional\) · 0 de 5/ })).toBeVisible()
+      await revisar(page, '23b-pantalla-proveedor')
+    })
+
+    test('proveedor sin almacén: sin tarjeta «Documentos»', async ({ page }) => {
+      await entrar(page, 'caja.norte', '/titular/maria', (d, api) => { d.habilitado = false; api.titulares.set('maria', { ...fichaDeMaria(), tipo: 'proveedor', tenencia: null }) })
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(page.getByRole('button', { name: /^Agregar TAG/ }).first()).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Documentos' })).toHaveCount(0)
     })
 
     test('administrador: Eliminar con motivo', async ({ page }) => {
