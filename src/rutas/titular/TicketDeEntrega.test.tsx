@@ -71,6 +71,8 @@ function montar(nodo: ReactElement, ruta: string, patron: string, state: object 
 const ticket = (t: object, state: object | null = null) => { api.ticket = t; montar(<Confirmacion />, '/ticket/t120', '/ticket/:id', state) }
 const clic = (nombre: string | RegExp) => fireEvent.click(screen.getByRole('button', { name: nombre }))
 const escribir = (nombre: string | RegExp, valor: string) => fireEvent.change(screen.getByRole('textbox', { name: nombre }), { target: { value: valor } })
+// El número del TAG nuevo es un combobox: se escribe o se elige de los libres (spec 041, lupa).
+const escribirTag = (valor: string) => fireEvent.change(screen.getByRole('combobox', { name: /^Número de TAG 1/ }), { target: { value: valor } })
 
 describe('el ticket', () => {
   it('en $0.00: la leyenda en negritas, «Entrega sin cobro» en lugar del método y nada de lo pagado', async () => {
@@ -154,7 +156,7 @@ describe('los caminos a la entrega', () => {
   it('«Agregar TAG» dice que sigue la entrega', async () => {
     montar(<AgregarTag />, '/titular/pedro/agregar-tag', '/titular/:id/agregar-tag')
     await screen.findByRole('heading', { level: 1 })
-    escribir(/^Número de TAG 1/, '10000201')
+    escribirTag('10000201')
     fireEvent.click(await screen.findByRole('button', { name: /^Ir a la entrega/ }))
     await waitFor(() => expect(api.donde()).toMatchObject({ pathname: '/titular/pedro/cobrar', state: { alta: { titularId: 'pedro', tags: [{ numero: '10000201' }] } } }))
   })
@@ -169,7 +171,7 @@ describe('los caminos a la entrega', () => {
     await screen.findByText(/^Paso 2/)
     clic(/^Siguiente/)
     await screen.findByText(/^Paso 3/)
-    if (conTag) { clic('Agregar TAG'); escribir(/^Número de TAG 1/, '10000201') }
+    if (conTag) { clic('Agregar TAG'); escribirTag('10000201') }
     clic(/^Siguiente/)
     await screen.findByText(/^Paso 4/)
   }

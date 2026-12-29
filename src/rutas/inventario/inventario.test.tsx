@@ -250,11 +250,12 @@ describe('el número al capturarlo', () => {
   beforeEach(() => {
     disponible = false
     api.rutas['GET /titulares/maria'] = () => ({ cuerpo: { id: 'maria', nombre: 'María Ejemplo', tipo: 'residente', vehiculos: [], tags: [] } })
+    api.rutas['GET /tags/libres'] = () => ({ cuerpo: { items: [], total: 0, limite: 20 } })
     api.rutas[LEER] = () => ({ cuerpo: { numero: '10000002', disponible, estado: 'NO_DEVUELTO', persona: null, motivoBloqueo: null, mensaje: disponible ? null : NO } })
   })
   const escribir = async () => {
     montar(<AgregarTag />, '/titular/maria/agregar-tag', '/titular/:id/agregar-tag')
-    const c = await screen.findByRole('textbox', { name: /^Número de TAG 1/ })
+    const c = await screen.findByRole('combobox', { name: /^Número de TAG 1/ })
     fireEvent.change(c, { target: { value: '1000000' } })
     expect(de(LEER)).toEqual([])
     fireEvent.change(c, { target: { value: '10000002' } })
@@ -305,7 +306,7 @@ describe('el número al capturarlo', () => {
     siguiente()
     await screen.findByText(/^Paso 3/)
     fireEvent.click(screen.getByRole('button', { name: 'Agregar TAG' }))
-    fireEvent.change(screen.getByRole('textbox', { name: /^Número de TAG 1/ }), { target: { value: '10000002' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /^Número de TAG 1/ }), { target: { value: '10000002' } })
     await screen.findByText('Libre')
     vendido = true
     siguiente()

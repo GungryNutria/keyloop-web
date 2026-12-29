@@ -43,6 +43,7 @@ import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type TagConVehiculo } from '../alta/datos'
 import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
+import { CampoNumeroDeTag } from './CampoNumeroDeTag'
 import { CLAVE_DISPONIBILIDAD, numerosDelEnvio, SeVende, TAG_QUE_NO_SIRVE, useDisponibilidad } from './disponibilidad'
 import { useFicha, useTicket, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
 import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type DescuentoAplicado, type TagElegible } from './descuento'
@@ -507,10 +508,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     // Si no se pudo revisar no se dice que esté libre.
     const seVende = estadoDe(entrada) === 'ok' && !enviados.has(entrada.numero) && (reusable(entrada.numero) ? <SePuedeUsar folio={sustitucion!.folio} /> : disponibilidad.get(entrada.numero) && <SeVende />)
     return (
-      <Campo etiqueta={etiqueta} id={`numero-${entrada.id}`} autoFocus={!reusable(entrada.numero)}
-        value={entrada.numero} slotProps={{ htmlInput: { inputMode: 'numeric' } }} error={!!errorNumero} helperText={errorNumero ?? (seVende || undefined)}
+      <CampoNumeroDeTag etiqueta={etiqueta} id={`numero-${entrada.id}`} autoFocus={!reusable(entrada.numero)}
+        valor={entrada.numero} excluir={entradas.filter((o) => o.id !== entrada.id).map((o) => o.numero)}
+        error={!!errorNumero} helperText={errorNumero ?? (seVende || undefined)}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) intentarConfirmar() } }}
-        onChange={(e) => onNumero(e.target.value.replace(/\D/g, '').slice(0, 8))} />
+        onNumero={onNumero} />
     )
   }
   const conVehiculo = (f: Fila): TagConVehiculo => ({ ...f.nuevo!, numero: f.numero })
