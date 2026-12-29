@@ -9,6 +9,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
+import { CampoNota } from '../../componentes/CampoNota'
 import { CampoPlacas } from '../../componentes/CampoPlacas'
 import { CampoTelefono, ETIQUETA_TELEFONO } from '../../componentes/CampoTelefono'
 import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
@@ -63,7 +64,7 @@ export function Alta() {
   const restaurado = (useLocation().state as { restaurar?: BorradorAlta } | null)?.restaurar
   const [paso, setPaso] = useState(restaurado ? 4 : 1)
   const [tipo, setTipo] = useState<Tipo>((restaurado?.tipo as Tipo | undefined) ?? 'residente')
-  const [d, setD] = useState({ nombre: '', celular: '', correo: '', tenencia: '', razonSocial: '', puesto: '', escuela: '', alumno: '', nivel: '', dependenciaMotivo: '', ...restaurado?.d })
+  const [d, setD] = useState({ nombre: '', celular: '', correo: '', tenencia: '', razonSocial: '', puesto: '', escuela: '', alumno: '', nivel: '', dependenciaMotivo: '', nota: '', ...restaurado?.d })
   const [unidad, setUnidad] = useState<UnidadElegida | null>(restaurado?.unidad ?? null)
   const [vehiculos, setVehiculos] = useState<{ marcaModelo: string; placas: string }[]>(restaurado?.vehiculos ?? [])
   const [tags, setTags] = useState<{ numero: string; vehiculo: string }[]>(restaurado?.tags ?? [])
@@ -93,6 +94,8 @@ export function Alta() {
     ...(tipo === 'proveedor' && d.razonSocial.trim() ? { razonSocial: d.razonSocial.trim() } : {}),
     ...(tipo === 'escolar' ? { ...(d.puesto ? { puesto: d.puesto } : {}), ...Object.fromEntries(escolares.filter((c) => d[c].trim()).map((c) => [c, d[c].trim()])) } : {}),
     ...(SIN_COBRO.includes(tipo) && d.dependenciaMotivo.trim() ? { dependenciaMotivo: d.dependenciaMotivo.trim() } : {}),
+    // Vacía o solo espacios es «sin nota»: no viaja.
+    ...(d.nota.trim() ? { nota: d.nota.trim() } : {}),
   }, fiscales)
   const vehiculosLlenos = vehiculos.filter((v) => v.marcaModelo.trim() || v.placas.trim())
   const tagsLlenos = tags.filter((t) => t.numero.trim())
@@ -215,6 +218,12 @@ export function Alta() {
       {escolares.includes('alumno') && fila('Alumno', d.alumno.trim(), { marcar: true, texto: '' })}
       {escolares.includes('nivel') && fila('Nivel', NIVELES.find(([v]) => v === d.nivel)?.[1] ?? '', { marcar: true, texto: '' })}
       {fiscales && fila('Datos de facturación', fiscales.rfc, { marcar: true, texto: '' })}
+      {d.nota.trim() && (
+        <Box sx={{ display: 'flex', gap: 1.5 }}>
+          <Typography component="dt" color="text.secondary">Nota</Typography>
+          <Box component="dd" sx={{ m: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{d.nota.trim()}</Box>
+        </Box>
+      )}
       {vehiculosLlenos.map((v, i) => (
         <Box key={i} sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography component="dt" color="text.secondary">Vehículo {i + 1}</Typography>
@@ -317,6 +326,7 @@ export function Alta() {
                 {tipo === 'residente' && <SelectorUnidad elegida={unidad} onElegir={elegirUnidad} error={errores['alta-unidad']} />}
                 {falloFacturacion && <SinSaberFacturacion titulo="No se pudo abrir la facturación" texto="Los datos también se pueden agregar después, en su ficha." onReintentar={saberFacturacion} />}
                 {catalogo && <FacturacionDelAlta datos={fiscales} onAbrir={() => setCapturandoFiscales(true)} onQuitar={() => { setFiscales(null); alBotonFiscal() }} />}
+                <CampoNota etiqueta="Nota (opcional)" id="alta-nota" ayuda="La ve la caja al cobrar." valor={d.nota} onCambio={(nota) => setD({ ...d, nota })} />
               </>
             )}
 
