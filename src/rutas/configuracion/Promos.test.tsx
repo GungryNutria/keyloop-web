@@ -16,6 +16,8 @@ let porta = { ...PORTA_APAGADA }
 /** Las relecturas de GET /promos fallan (después de la primera). */
 let fallaRelectura = false
 let modalidad = 'por_tag'
+/** Con qué métodos aplica el mes de regalo; `undefined` = una API anterior que no los manda. */
+let metodosMes: string[] | undefined
 const json = (estado: number, cuerpo: unknown) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } })
 
 vi.mock('../../api/cliente', async (original) => {
@@ -26,7 +28,7 @@ vi.mock('../../api/cliente', async (original) => {
     peticiones.push({ metodo: entrada.method, ruta, cuerpo })
     if (ruta === '/api/v1/promos') {
       if (fallaRelectura && peticiones.filter((p) => p.ruta === ruta).length > 1) return json(500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' })
-      return json(200, { hoy: '2026-12-21', promos: [{ tipo: 'mes_regalo', ...promo }, { tipo: 'porta_tag_gratis', ...porta }] })
+      return json(200, { hoy: '2026-12-21', promos: [{ tipo: 'mes_regalo', ...promo, ...(metodosMes ? { metodos: metodosMes } : {}) }, { tipo: 'porta_tag_gratis', ...porta }] })
     }
     if (ruta === '/api/v1/promos/porta_tag_gratis') {
       const c = cuerpo as { activa: boolean; inicio: string | null; fin: string | null }
@@ -34,9 +36,10 @@ vi.mock('../../api/cliente', async (original) => {
       return json(200, { tipo: 'porta_tag_gratis', ...porta })
     }
     if (ruta === '/api/v1/promos/mes_regalo') {
-      const c = cuerpo as { activa: boolean; inicio: string | null; fin: string | null }
+      const c = cuerpo as { activa: boolean; inicio: string | null; fin: string | null; metodos?: string[] }
       promo = { activa: c.activa, inicio: c.inicio, fin: c.fin, aplicaHoy: false }
-      return json(200, { tipo: 'mes_regalo', ...promo })
+      if (metodosMes && c.metodos) metodosMes = c.metodos
+      return json(200, { tipo: 'mes_regalo', ...promo, ...(metodosMes ? { metodos: metodosMes } : {}) })
     }
     if (ruta === '/api/v1/tarifas/vigente') return json(200, { id: 'tf', vigenteDesde: '2026-01-01', mensualResidente: 50000, anualidadMesesCobrados: 12 })
     return json(200, { modalidadCobro: modalidad, metodosPago: { activos: ['efectivo'], porOmision: 'efectivo' } })
@@ -63,6 +66,7 @@ afterEach(() => {
   porta = { ...PORTA_APAGADA }
   fallaRelectura = false
   modalidad = 'por_tag'
+  metodosMes = undefined
 })
 
 // Dos tarjetas con los mismos controles: cada prueba dice en cuál está.
@@ -210,5 +214,47 @@ describe('Configuración › Promos: Porta TAG gratis (spec 033)', () => {
     await waitFor(() => expect(peticiones.filter((p) => p.metodo === 'GET' && p.ruta === '/api/v1/promos')).toHaveLength(2))
     expect(peticiones.find((p) => p.metodo === 'PUT')!.ruta).toBe('/api/v1/promos/mes_regalo')
     expect((enPorta().getByLabelText('Hasta (opcional)') as HTMLInputElement).value).toBe('2027-01-31')
+  })
+
+  it('API anterior sin métodos: no hay casillas y aplica con los tres', async () => {
+    montar()
+    await lista()
+    expect(enMes().queryByRole('checkbox')).toBeNull()
+    expect(enMes().getByText(/con efectivo, transferencia y tarjeta\./)).toBeTruthy()
+  })
+})
+
+describe('métodos de pago de cada promo', () => {
+  it('casillas con lo guardado; la última no se quita; marcar tarjeta manda los métodos en el PUT', async () => {
+    metodosMes = ['efectivo', 'transferencia']
+    const u = userEvent.setup()
+    montar()
+    await screen.findByRole('switch', { name: 'Porta TAG gratis' })
+    const tarjeta = enMes().getByRole('checkbox', { name: 'Tarjeta' }) as HTMLInputElement
+    expect(tarjeta.checked).toBe(false)
+    expect((enMes().getByRole('checkbox', { name: 'Efectivo' }) as HTMLInputElement).checked).toBe(true)
+    expect(enMes().getByText(/con efectivo y transferencia\./)).toBeTruthy()
+    expect(enMes().getByRole('status').textContent).toContain('Solo con efectivo o transferencia.')
+
+    // La última marcada no se quita (la API pide al menos uno): para que no aplique, se apaga.
+    await u.click(enMes().getByRole('checkbox', { name: 'Efectivo' }))
+    const transferencia = enMes().getByRole('checkbox', { name: 'Transferencia' }) as HTMLInputElement
+    // No se apaga con `disabled`: recibe el foco y dice por qué (aria-describedby); el clic no la quita.
+    expect(transferencia.disabled).toBe(false)
+    expect(transferencia.getAttribute('aria-disabled')).toBe('true')
+    transferencia.focus()
+    expect(document.activeElement).toBe(transferencia)
+    expect(document.getElementById(transferencia.getAttribute('aria-describedby')!)!.textContent).toBe('Necesita al menos un método. Para que no aplique, apaga la promo.')
+    await u.click(transferencia)
+    expect(transferencia.checked).toBe(true)
+    await u.click(enMes().getByRole('checkbox', { name: 'Efectivo' }))
+    expect(transferencia.getAttribute('aria-disabled')).toBeNull()
+    await u.click(tarjeta)
+    await u.click(revisar())
+    const panel = screen.getByRole('region', { name: 'Confirmar cambio: métodos de pago de efectivo y transferencia a efectivo, transferencia y tarjeta' })
+    await u.click(within(panel).getByRole('button', { name: /^Confirmar/ }))
+    await waitFor(() => expect(peticiones.find((p) => p.metodo === 'PUT')).toEqual({
+      metodo: 'PUT', ruta: '/api/v1/promos/mes_regalo', cuerpo: { activa: true, inicio: null, fin: null, metodos: ['efectivo', 'transferencia', 'tarjeta'] },
+    }))
   })
 })

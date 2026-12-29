@@ -9,8 +9,19 @@ export type Configuracion = components['schemas']['ConfiguracionDto']
 export type MetodoPago = Configuracion['metodosPago']['activos'][number]
 export type Ciclo = components['schemas']['CicloDto']
 export type Usuario = components['schemas']['UsuarioDto']
-export type Promo = components['schemas']['PromoDto']
-export type ListaPromos = components['schemas']['PromosDto']
+/** Los métodos de caja que una promo puede aceptar; el pago en línea nunca lleva promo y no es opción. */
+export type MetodoPromo = MetodoPago
+/**
+ * `metodos` (keyloop-api `fix/tarjeta-sin-mes-regalo`, 0f46351): con qué métodos aplica. Opcional a propósito: una API anterior no lo
+ * manda y entonces la promo aplica con todos los de caja.
+ */
+export type Promo = components['schemas']['PromoDto'] & { metodos?: MetodoPromo[] }
+export type ListaPromos = Omit<components['schemas']['PromosDto'], 'promos'> & { promos: Promo[] }
+/**
+ * `portaTagGratisMetodos` y `mesRegaloMetodos` de GET /configuracion (misma rama de la API): con qué métodos aplica hoy cada promo (vacío si
+ * no aplica). La caja no lee GET /promos. Una API anterior no los manda.
+ */
+export type MetodosPromoCaja = MetodoPago[]
 
 export const useTarifa = (habilitado = true) => useQuery({ queryKey: ['tarifa'], enabled: habilitado, queryFn: () => exigir(api.GET('/api/v1/tarifas/vigente')) })
 export const useConfiguracion = () => useQuery({ queryKey: ['configuracion'], queryFn: () => exigir(api.GET('/api/v1/configuracion')) })
