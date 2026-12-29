@@ -5,7 +5,7 @@ import { ErrorDeApi } from '../../api/errores'
 import type { CatalogoFiscal, DatosFiscales } from './datos'
 import { conDatosFiscales } from './datos'
 import { rfcDelQr } from './qr'
-import { capturarRfc, erroresDeLaApi, personaDe, regimenesPara, revisarDatos, usosPara } from './validar'
+import { ayudaDeRfc, capturarCodigoPostal, capturarRfc, errorDeCodigoPostal, errorDeRfc, erroresDeLaApi, MSG_RFC_FORMATO, personaDe, regimenesPara, revisarDatos, usosPara } from './validar'
 
 const CATALOGO: CatalogoFiscal = {
   regimenes: [
@@ -28,6 +28,51 @@ describe('datos de facturación (spec 044)', () => {
     expect(personaDe('Ñ&A200101AB2')).toBe('moral')
     for (const malo of ['EEMA801301AB1', 'EEMA800132AB1', 'EEMA80010', 'EEMA800101AB12', '']) expect(personaDe(malo)).toBeNull()
     expect(capturarRfc('', ' eema-800101 ab1').valor).toBe('EEMA800101AB1')
+  })
+
+  it('RFC: 13 como máximo; lo pegado se limpia y, si no cabe, no se corta: se rechaza y se avisa', () => {
+    expect(capturarRfc('', 'eema800101ab1xyz')).toEqual({ valor: '', noCabe: true })
+    expect(capturarRfc('TDE', 'TDE200101AB2 y algo más')).toEqual({ valor: 'TDE', noCabe: true })
+    expect(capturarRfc('', 'EEMA-800101-AB1')).toEqual({ valor: 'EEMA800101AB1', noCabe: false })
+    // Una tecla de más con el campo lleno no entra, esté donde esté el cursor.
+    expect(capturarRfc('EEMA800101AB1', 'EEMAZ800101AB1')).toEqual({ valor: 'EEMA800101AB1', noCabe: false })
+    expect(capturarRfc('EEMA800101AB1', 'EEMA800101AB1 ').valor).toBe('EEMA800101AB1')
+    // Un valor de antes que ya pasaba del tope: borrar siempre se puede, de uno en uno o varios.
+    expect(capturarRfc('EEMA800101AB1XY', 'EEMA800101AB1X')).toEqual({ valor: 'EEMA800101AB1X', noCabe: false })
+    expect(capturarCodigoPostal('64000123', '640001')).toEqual({ valor: '640001', noCabe: false })
+    expect(errorDeRfc('EEMA800101AB1X', 'escribe')).toBe('El RFC lleva 13 letras y números, o 12 si es empresa.')
+    expect(errorDeCodigoPostal('640001', 'escribe')).toBe('Escribe los 5 números.')
+  })
+
+  it('código postal: solo números, 5 como máximo; lo pegado que no cabe no se corta', () => {
+    expect(capturarCodigoPostal('', 'C.P. 64000')).toEqual({ valor: '64000', noCabe: false })
+    // Cortarlo daría «51236»: un código postal válido y falso.
+    expect(capturarCodigoPostal('', 'Calle 5 #123, CP 64000')).toEqual({ valor: '', noCabe: true })
+    expect(capturarCodigoPostal('', '640001')).toEqual({ valor: '', noCabe: true })
+    expect(capturarCodigoPostal('64000', '640009')).toEqual({ valor: '64000', noCabe: false })
+    expect(capturarCodigoPostal('640', '64a0').valor).toBe('640')
+  })
+
+  it('RFC en el momento: incompleto no se marca; completo o al salir, sí', () => {
+    expect(errorDeRfc('EEMA8001', 'escribe')).toBeUndefined()
+    // 12 que no son de empresa pueden ser de una persona a la que le falta uno.
+    expect(errorDeRfc('EEMA800101AB', 'escribe')).toBeUndefined()
+    expect(errorDeRfc('EEMA800101AB', 'sale')).toBe(MSG_RFC_FORMATO)
+    expect(errorDeRfc('EEMA801301AB1', 'escribe')).toBe(MSG_RFC_FORMATO)
+    expect(errorDeRfc('XAXX010101000', 'escribe')).toBe('Ese RFC es genérico: escribe el de la persona.')
+    expect(errorDeRfc('EEMA8001', 'sale')).toBe('El RFC lleva 13 letras y números, o 12 si es empresa.')
+    expect(errorDeRfc('', 'sale')).toBeUndefined()
+    expect(errorDeRfc('', 'guarda')).toBe('El RFC lleva 13 letras y números, o 12 si es empresa.')
+    for (const bueno of ['EEMA800101AB1', 'TDE200101AB2']) for (const cuando of ['escribe', 'sale', 'guarda'] as const) expect(errorDeRfc(bueno, cuando)).toBeUndefined()
+    expect([ayudaDeRfc('EEMA800101AB1'), ayudaDeRfc('TDE200101AB2'), ayudaDeRfc('EEMA80'), ayudaDeRfc('XAXX010101000')]).toEqual(['RFC de persona', 'RFC de empresa', undefined, undefined])
+  })
+
+  it('código postal en el momento', () => {
+    expect(errorDeCodigoPostal('640', 'escribe')).toBeUndefined()
+    expect(errorDeCodigoPostal('640', 'sale')).toBe('Escribe los 5 números.')
+    expect(errorDeCodigoPostal('', 'sale')).toBeUndefined()
+    expect(errorDeCodigoPostal('', 'guarda')).toBe('Escribe los 5 números.')
+    expect(errorDeCodigoPostal('64000', 'escribe')).toBeUndefined()
   })
 
   it('correctos: salen limpios', () => {
