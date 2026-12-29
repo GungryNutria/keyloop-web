@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { components } from '../../api/tipos'
 import { AvisosProvider } from '../../componentes/Avisos'
 import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
+import { claveDeAlta, guardarAltaEnCurso, leerAltaGuardada } from '../../lib/altaEnCurso'
 import type { SesionVista } from '../../sesion/sesion'
 import { tema } from '../../tema/tema'
 import { Cobro } from './Cobro'
@@ -60,7 +61,7 @@ vi.mock('../../api/cliente', async (original) => {
   }
   return { ...m, api: m.crearCliente('http://localhost', falsa as typeof fetch) }
 })
-afterEach(() => { cleanup(); Object.assign(api, inicial()) })
+afterEach(() => { cleanup(); sessionStorage.clear(); Object.assign(api, inicial()) })
 
 function montar(state: object | null = null, ruta = '/titular/maria/cobrar') {
   const clientes = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -312,6 +313,27 @@ describe('en el alta', () => {
     expect(marcada()).toEqual([])
     await u.click(opcion('Sí'))
     await queda('Total $336.40')
+  })
+  // Recargar el cobro: el estado de la ruta trae lo de antes de cobrar; lo capturado aquí está en lo guardado (`altaEnCurso`).
+  const borrador = (nombre: string) => ({ tipo: 'proveedor', d: { nombre }, unidad: null, vehiculos: [], tags: [{ numero: '10000201', vehiculo: '' }] })
+  const conBorrador = () => ({ alta: { ...alta().alta, borrador: borrador('Rosa Ficticia') } })
+  const clave = claveDeAlta('u', 'p1')
+  it('al recargar, los capturados en el cobro salen de lo guardado si es la misma alta', async () => {
+    guardarAltaEnCurso(clave, 'k1', { ...borrador('Rosa Ficticia'), fiscales: DATOS })
+    const u = montar(conBorrador(), '/alta/cobrar')
+    await queda('Total $290.00')
+    expect(marcada()).toEqual([])
+    await u.click(opcion('Sí'))
+    expect(await screen.findByText(DATOS.rfc)).toBeTruthy()
+  })
+  it('si lo guardado es de otra alta, salen los de la ruta y no se le escribe encima', async () => {
+    guardarAltaEnCurso(clave, 'k1', { ...borrador('Otra Persona'), fiscales: DATOS })
+    const u = montar(conBorrador(), '/alta/cobrar')
+    await queda('Total $290.00')
+    expect(marcada()).toEqual(['No'])
+    await u.click(opcion('Sí'))
+    expect(screen.queryByText(DATOS.rfc)).toBeNull()
+    expect(leerAltaGuardada<{ fiscales: unknown }>(clave)?.fiscales).toEqual(DATOS)
   })
   it('los que se agregan al cobrar viajan con el alta', async () => {
     const u = montar(alta(), '/alta/cobrar')
