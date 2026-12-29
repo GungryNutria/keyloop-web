@@ -31,6 +31,7 @@ import { cobraComo } from '../titular/cambioDeTipo'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
 import { useTarifa } from '../configuracion/datos'
 import { ayudaDeNumero, hayQueNoSirve, REPETIDO, TAG_QUE_NO_SIRVE, useDisponibilidad, useRevisarNumero } from '../titular/disponibilidad'
+import { CampoNumeroDeTag } from '../titular/CampoNumeroDeTag'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
@@ -338,8 +339,8 @@ export function Alta() {
                 <Typography color="text.secondary">Opcional: uno o varios números de 8 dígitos y, si quieres, el vehículo de cada uno. Sin TAG el titular se guarda sin cobro.</Typography>
                 {tags.map((t, i) => (
                   <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr auto' }, gap: 3, alignItems: 'start' }}>
-                    <Campo etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`alta-tag-${i}`} inputMode="numeric" value={t.numero}
-                      onChange={(e) => setTags(tags.map((x, k) => (k === i ? { ...x, numero: e.target.value.replace(/\D/g, '').slice(0, 8) } : x)))}
+                    <CampoNumeroDeTag etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`alta-tag-${i}`} valor={t.numero} excluir={tags.filter((_, k) => k !== i).map((x) => x.numero)}
+                      onNumero={(numero) => setTags(tags.map((x, k) => (k === i ? { ...x, numero } : x)))}
                       {...ayudaDeNumero(disponibilidad.get(t.numero), errores[`alta-tag-${i}`])} />
                     <Campo etiqueta="Vehículo (opcional)" select value={t.vehiculo} slotProps={{ select: { displayEmpty: true } }} onChange={(e) => setTags(tags.map((x, k) => (k === i ? { ...x, vehiculo: e.target.value } : x)))}>
                       <MenuItem value="">Sin vehículo</MenuItem>
@@ -440,8 +441,8 @@ export function AgregarTag() {
             <Box key={i} role="group" aria-labelledby={`agregar-grupo-${i}`} sx={{ display: 'grid', gap: 3, borderTop: 1, borderColor: 'hairline', pt: 3 }}>
               <Typography id={`agregar-grupo-${i}`} component="h3" sx={{ m: 0, fontSize: 13, fontWeight: 700 }}>TAG {i + 1}</Typography>
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 3, alignItems: 'start' }}>
-                <Campo etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`agregar-tag-${i}`} autoFocus={i === 0} inputMode="numeric" value={t.numero}
-                  onChange={(e) => cambiar(i, { numero: e.target.value.replace(/\D/g, '').slice(0, 8) })}
+                <CampoNumeroDeTag etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`agregar-tag-${i}`} autoFocus={i === 0} valor={t.numero}
+                  excluir={tags.filter((_, k) => k !== i).map((x) => x.numero)} onNumero={(numero) => cambiar(i, { numero })}
                   {...ayudaDeNumero(disponibilidad.get(t.numero), errores[`agregar-tag-${i}`])} />
                 <SelectorVehiculo etiqueta={`Vehículo del TAG ${i + 1} (opcional)`} valor={t.vehiculo} vehiculos={vehiculosDelTitular} onCambio={(vehiculo) => cambiar(i, { vehiculo })} />
               </Box>

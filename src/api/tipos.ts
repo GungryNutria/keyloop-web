@@ -1892,6 +1892,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tags/libres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DisponibilidadController_libres_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalogos/fiscales": {
         parameters: {
             query?: never;
@@ -4727,6 +4743,14 @@ export interface components {
             /** @enum {string|null} */
             motivoBloqueo: "danado" | "perdido" | "robado" | null;
             mensaje: string | null;
+        };
+        TagLibreDto: {
+            numero: string;
+        };
+        TagsLibresDto: {
+            items: components["schemas"]["TagLibreDto"][];
+            total: number;
+            limite: number;
         };
         EntregaDto: {
             /** @enum {string} */
@@ -8085,6 +8109,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DisponibilidadTagDto"];
+                };
+            };
+        };
+    };
+    DisponibilidadController_libres_v1: {
+        parameters: {
+            query?: {
+                q?: string;
+                limite?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagsLibresDto"];
                 };
             };
         };

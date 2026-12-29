@@ -60,6 +60,7 @@ vi.mock('../../api/cliente', async (original) => {
       if (api.recibe === 'pierde') throw new TypeError('red caída')
       return json(201, { ...vistaDe(cuerpo!), id: 't1', tagsCreados: [] })
     }
+    if (ruta === '/tags/libres') return json(200, { items: [], total: 0, limite: 20 })
     return json(404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
   }
   return { ...m, api: m.crearCliente('http://localhost', falsa as typeof fetch) }
@@ -104,7 +105,7 @@ async function reintentar(u: UserEvent) {
 }
 const agregar = async (u: UserEvent) => {
   await u.click(await screen.findByRole('button', { name: 'Agregar TAG nuevo' }))
-  await u.type(screen.getByRole('textbox', { name: /^Número del TAG nuevo/ }), NUEVO)
+  await u.type(screen.getByRole('combobox', { name: /^Número del TAG nuevo/ }), NUEVO)
 }
 
 describe('respuesta perdida de un ticket que entrega un TAG', () => {
@@ -118,13 +119,13 @@ describe('respuesta perdida de un ticket que entrega un TAG', () => {
     nadaPideOtro()
     expect(api.revisados).toHaveLength(antes)
     // Ni se desmontó: lo capturado sigue ahí.
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: /^Número del TAG nuevo/ }).value).toBe(NUEVO)
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: /^Número del TAG nuevo/ }).value).toBe(NUEVO)
     await reintentar(u)
   })
 
   it('reposición: igual', async () => {
     const u = montar({ reponer: 'tm1' })
-    await u.type(await screen.findByRole('textbox', { name: /Número del TAG nuevo que repone/ }), NUEVO)
+    await u.type(await screen.findByRole('combobox', { name: /Número del TAG nuevo que repone/ }), NUEVO)
     await confirmar(u)
     await screen.findByRole('button', { name: /^Reintentar/ })
     await volver()
@@ -197,7 +198,7 @@ describe('respuesta perdida de un ticket que entrega un TAG', () => {
     await agregar(u)
     await confirmar(u)
     await screen.findByRole('button', { name: /^Reintentar/ })
-    const campo = screen.getByRole('textbox', { name: /^Número del TAG nuevo/ })
+    const campo = screen.getByRole('combobox', { name: /^Número del TAG nuevo/ })
     await u.clear(campo)
     await u.type(campo, '10000888')
     expect(await screen.findByText('Libre')).toBeTruthy()
