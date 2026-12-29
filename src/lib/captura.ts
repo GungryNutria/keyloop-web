@@ -8,14 +8,14 @@ export type Capturar = (anterior: string, texto: string) => Captura
 const queda = (valor: string): Captura => ({ valor, noCabe: false })
 
 /** El texto es el anterior con un solo carácter de más: una tecla, no algo pegado. */
-function esUnaTecla(anterior: string, texto: string): boolean {
+export function esUnaTecla(anterior: string, texto: string): boolean {
   if (texto.length !== anterior.length + 1) return false
   let i = 0
   while (i < anterior.length && anterior[i] === texto[i]) i++
   return texto.slice(i + 1) === anterior.slice(i)
 }
 /** Una tecla de más se ignora; lo pegado que no cabe, además, se avisa. */
-const sobra = (anterior: string, texto: string): Captura => ({ valor: anterior, noCabe: !esUnaTecla(anterior, texto) })
+export const sobra = (anterior: string, texto: string): Captura => ({ valor: anterior, noCabe: !esUnaTecla(anterior, texto) })
 
 export const DIGITOS_TELEFONO = 10
 export const MSG_TELEFONO_PEGADO = 'Lo pegado no es un teléfono de 10 dígitos.'

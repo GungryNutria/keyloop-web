@@ -16,14 +16,27 @@ const escribir = (nombre: string, valor: string) => fireEvent.change(campo(nombr
 afterEach(cleanup)
 
 describe('RevisarDatos: RFC y código postal', () => {
-  it('el RFC se recorta a 13 y se marca al completarse, no antes', () => {
+  // El aviso queda ligado al campo: lo anuncia el lector de pantalla.
+  const marcado = (nombre: string, texto: string) => {
+    const c = campo(nombre)
+    expect(c.getAttribute('aria-invalid')).toBe('true')
+    const ayuda = document.getElementById(c.getAttribute('aria-describedby') ?? '')
+    expect(ayuda?.textContent).toBe(texto)
+    expect(ayuda?.getAttribute('role')).toBe('alert')
+  }
+
+  it('el RFC se marca al completarse, no antes; lo pegado que no cabe no se corta', () => {
     abrir()
     escribir('RFC', 'eema8013')
     expect(campo('RFC').value).toBe('EEMA8013')
     expect(screen.queryByRole('alert')).toBeNull()
+    expect(campo('RFC').getAttribute('aria-invalid')).toBe('false')
     escribir('RFC', 'eema-801301-ab1 extra')
+    expect(campo('RFC').value).toBe('EEMA8013')
+    marcado('RFC', 'Lo pegado tiene más de 13 letras y números.')
+    escribir('RFC', 'eema-801301-ab1')
     expect(campo('RFC').value).toBe('EEMA801301AB1')
-    expect(screen.getByRole('alert')).toHaveProperty('textContent', 'RFC con formato inválido.')
+    marcado('RFC', 'RFC con formato inválido.')
     escribir('RFC', 'EEMA800101AB1')
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByText('RFC de persona')).toBeTruthy()
@@ -33,18 +46,22 @@ describe('RevisarDatos: RFC y código postal', () => {
     abrir()
     escribir('RFC', 'EEMA80')
     fireEvent.blur(campo('RFC'))
-    expect(screen.getByRole('alert')).toHaveProperty('textContent', 'El RFC lleva 13 letras y números, o 12 si es empresa.')
+    marcado('RFC', 'El RFC lleva 13 letras y números, o 12 si es empresa.')
   })
 
   it('el código postal: solo 5 números, teclado numérico, y se marca al salir', () => {
     abrir()
     expect(campo('Código postal').getAttribute('inputmode')).toBe('numeric')
-    escribir('Código postal', 'C.P. 640009')
+    escribir('Código postal', 'Calle 5 #123, CP 64000')
+    expect(campo('Código postal').value).toBe('')
+    marcado('Código postal', 'Lo pegado tiene más de 5 números.')
+    escribir('Código postal', 'C.P. 64000')
     expect(campo('Código postal').value).toBe('64000')
+    expect(screen.queryByRole('alert')).toBeNull()
     escribir('Código postal', '640')
     expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.blur(campo('Código postal'))
-    expect(screen.getByRole('alert')).toHaveProperty('textContent', 'Escribe los 5 números.')
+    marcado('Código postal', 'Escribe los 5 números.')
   })
 
   it('lo leído de la constancia pasa por el mismo saneado', () => {
