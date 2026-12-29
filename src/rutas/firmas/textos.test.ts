@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ListaDeDocumentos } from '../documentos/textos'
-import { detalleDeFirma, detalleDePendiente, loQueFalta, renglonesDeFirma } from './textos'
+import { detalleDeFirma, detalleDePendiente, FALTA_DATO, renglonesDeFirma } from './textos'
 
 // Spec 045 (diseño, secciones 1, 3 y 6). Personas, versiones y privadas inventadas.
 type Lista = ListaDeDocumentos
@@ -12,14 +12,10 @@ const pendiente = (x: Partial<Pendiente> = {}): Pendiente => ({ clase: 'reglamen
 const lista = (firmas: Firma[], firmasPendientes: Pendiente[]): Lista => ({ habilitado: true, acepta: [], requeridos: [], faltan: [], documentos: [], firmas, firmasPendientes })
 const impreso = (vale: boolean) => ({ id: 'i1', version: '2026-12-27', en: '2026-12-27T17:40:00.000Z', por: { id: 'u1', nombre: 'caja.norte' }, vale })
 
-describe('qué le falta a la privada y a quién pedirlo', () => {
-  const FRACCIONAMIENTO = { titulo: 'A Demo Norte le falta el nombre del fraccionamiento,', resto: 'que va en el texto.', pide: 'Pide a un administrador que lo capture en Configuración, Privadas.', enlace: 'Capturarlo ahora' }
-  it.each([[['fraccionamientoNombre']], [['casetaResidentes', 'fraccionamientoNombre', 'asociacionColonos']]] as const)('%j: solo se pide el fraccionamiento', (faltan) => {
-    expect(loQueFalta([...faltan], 'Demo Norte')).toEqual(FRACCIONAMIENTO)
-  })
-  // La API de antes todavía detiene la firma por datos que ya no se capturan: se dice, sin mandar a un campo que no existe.
-  it.each([[['casetaVisitas']], [['casetaResidentes', 'casetaVisitas', 'asociacionColonos']]] as const)('%j: no se pide lo que ya no se captura', (faltan) => {
-    expect(loQueFalta([...faltan], 'Demo Norte')).toEqual({ titulo: 'Falta actualizar el sistema.', resto: 'No es un dato que se capture aquí.', pide: 'Avisa a soporte.', enlace: null })
+describe('qué le falta a la privada', () => {
+  // Los reglamentos llevan el nombre de la privada: no hay nada que capturar. La API de antes todavía puede detener la firma por un dato.
+  it('se dice sin mandar a un campo que no existe', () => {
+    expect(FALTA_DATO).toEqual({ titulo: 'Falta actualizar el sistema.', resto: 'No es un dato que se capture aquí.', pide: 'Avisa a soporte.' })
   })
 })
 
