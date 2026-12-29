@@ -38,7 +38,7 @@ import { useAnchoMinimo, useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { exigir, useSesion } from '../../sesion/sesion'
 import { AvisoSuspendido, tituloCasaSuspendida, tituloTagSuspendido } from './AvisoSuspendido'
-import { esSinTarifa, mensajeDe, useAccesoPadres, useCicloActual, useConfiguracion, useTarifa, type MetodoPago, type MetodosPortaTag } from '../configuracion/datos'
+import { esSinTarifa, mensajeDe, useAccesoPadres, useCicloActual, useConfiguracion, useTarifa, type MetodoPago, type MetodosPromoCaja } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type TagConVehiculo } from '../alta/datos'
@@ -413,14 +413,15 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // configuración, que puede ser vieja, y se conserva aunque la siguiente vista previa falle. La vista previa ya la cruza con su método:
   // un «no» con un método que la promo no acepta no dice si está vigente, y entonces vale la configuración.
   const [portaGratisVista, setPortaGratisVista] = useState<{ gratis: boolean; metodo: MetodoPago } | null>(null)
-  const portaMetodos = (config.data as { portaTagGratisMetodos?: MetodosPortaTag } | undefined)?.portaTagGratisMetodos ?? null
+  const portaMetodos = (config.data as { portaTagGratisMetodos?: MetodosPromoCaja } | undefined)?.portaTagGratisMetodos ?? null
   const promoPorta: PromoDeCaja = {
     metodos: portaMetodos,
     vigente: portaGratisVista && (portaGratisVista.gratis || aceptaMetodo({ vigente: true, metodos: portaMetodos }, portaGratisVista.metodo))
       ? portaGratisVista.gratis : config.data?.portaTagGratis ?? false,
   }
-  // El mes de regalo: la caja no lee sus métodos; los aprende de la vista previa (la API decide los meses), solo para el aviso y para
-  // calcular antes de elegir con un método que lo lleve. Con qué métodos salió una anualidad con regalo y con cuáles sin él.
+  // El mes de regalo: con qué métodos aplica hoy sale de `mesRegaloMetodos` (GET /configuracion). Una API anterior no lo manda: entonces
+  // se aprende de la vista previa (con qué métodos salió una anualidad con regalo y con cuáles sin él). Solo para el aviso y para
+  // calcular antes de elegir con un método que lo lleve; los meses los decide la API.
   const [regalo, setRegalo] = useState<{ con: MetodoPago[]; sin: MetodoPago[] }>({ con: [], sin: [] })
   // En el alta es una sola casilla para todos sus TAGs, y solo existe con la promo vigente. `null` = sin tocar: marcada.
   const [portaAlta, setPortaAlta] = useState<boolean | null>(null)
@@ -467,7 +468,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
 
   const metodos = config.data?.metodosPago.activos ?? []
   // Vigente si alguna vista previa lo trajo; no lo acepta un método con el que una anualidad salió sin él.
-  const promoMesRegalo: PromoDeCaja = { vigente: regalo.con.length > 0, metodos: metodos.filter((m) => !regalo.sin.includes(m) || regalo.con.includes(m)) }
+  const mesRegaloMetodos = (config.data as { mesRegaloMetodos?: MetodosPromoCaja } | undefined)?.mesRegaloMetodos
+  const promoMesRegalo: PromoDeCaja = mesRegaloMetodos
+    ? { vigente: mesRegaloMetodos.length > 0, metodos: mesRegaloMetodos }
+    : { vigente: regalo.con.length > 0, metodos: metodos.filter((m) => !regalo.sin.includes(m) || regalo.con.includes(m)) }
   // Spec 034 (R1): sin preselección; solo si la privada acepta un único método, ese queda elegido.
   // Si el que eligió la cajera se desactiva a medio cobro, tiene que elegir otra vez: nunca se cambia por otro sin que lo pida.
   const metodo: MetodoPago | null = metodoElegido ? (metodos.includes(metodoElegido) ? metodoElegido : null) : metodos.length === 1 && !avisado ? metodos[0]! : null
@@ -1186,7 +1190,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
               {metodos.map((m) => <ToggleButton key={m} value={m} sx={{ textTransform: 'none', whiteSpace: 'nowrap', height: { xs: 44, md: 36 }, px: { xs: 2, md: 4 }, ...(bajoMd ? { width: 'auto', flex: '1 1 auto' } : {}) }}>{METODO[m]}</ToggleButton>)}
             </ToggleButtonGroup>
             {!metodo && <Typography variant="body2" id="metodo-falta" sx={{ fontWeight: 600 }}>{FALTA_METODO}</Typography>}
-            {avisoPromos && <Typography variant="body2" color="text.secondary" role="status" sx={{ flex: { md: 1 }, minWidth: 0 }}>{avisoPromos}</Typography>}
+            {/* Región siempre montada: solo cambia su texto, para que el lector de pantalla lo anuncie. */}
+            <Typography variant="body2" role="status" sx={{ color: 'text.secondary', flex: { md: 1 }, minWidth: 0 }}>{avisoPromos ?? ''}</Typography>
           </Box>}
         </Box>
         {!bajoMd && !entrega && (

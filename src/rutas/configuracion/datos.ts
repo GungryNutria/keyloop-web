@@ -17,8 +17,11 @@ export type MetodoPromo = MetodoPago
  */
 export type Promo = components['schemas']['PromoDto'] & { metodos?: MetodoPromo[] }
 export type ListaPromos = Omit<components['schemas']['PromosDto'], 'promos'> & { promos: Promo[] }
-/** `portaTagGratisMetodos` (misma rama de la API): con qué métodos aplica hoy el porta TAG gratis; una API anterior no lo manda. */
-export type MetodosPortaTag = MetodoPago[] | undefined
+/**
+ * `portaTagGratisMetodos` y `mesRegaloMetodos` de GET /configuracion (misma rama de la API): con qué métodos aplica hoy cada promo (vacío si
+ * no aplica). La caja no lee GET /promos. Una API anterior no los manda.
+ */
+export type MetodosPromoCaja = MetodoPago[]
 
 export const useTarifa = (habilitado = true) => useQuery({ queryKey: ['tarifa'], enabled: habilitado, queryFn: () => exigir(api.GET('/api/v1/tarifas/vigente')) })
 export const useConfiguracion = () => useQuery({ queryKey: ['configuracion'], queryFn: () => exigir(api.GET('/api/v1/configuracion')) })

@@ -239,10 +239,16 @@ describe('métodos de pago de cada promo', () => {
     // La última marcada no se quita (la API pide al menos uno): para que no aplique, se apaga.
     await u.click(enMes().getByRole('checkbox', { name: 'Efectivo' }))
     const transferencia = enMes().getByRole('checkbox', { name: 'Transferencia' }) as HTMLInputElement
-    expect(transferencia.disabled).toBe(true)
-    expect(enMes().getByText('Necesita al menos un método. Para que no aplique, apaga la promo.')).toBeTruthy()
-    await u.click(enMes().getByRole('checkbox', { name: 'Efectivo' }))
+    // No se apaga con `disabled`: recibe el foco y dice por qué (aria-describedby); el clic no la quita.
     expect(transferencia.disabled).toBe(false)
+    expect(transferencia.getAttribute('aria-disabled')).toBe('true')
+    transferencia.focus()
+    expect(document.activeElement).toBe(transferencia)
+    expect(document.getElementById(transferencia.getAttribute('aria-describedby')!)!.textContent).toBe('Necesita al menos un método. Para que no aplique, apaga la promo.')
+    await u.click(transferencia)
+    expect(transferencia.checked).toBe(true)
+    await u.click(enMes().getByRole('checkbox', { name: 'Efectivo' }))
+    expect(transferencia.getAttribute('aria-disabled')).toBeNull()
     await u.click(tarjeta)
     await u.click(revisar())
     const panel = screen.getByRole('region', { name: 'Confirmar cambio: métodos de pago de efectivo y transferencia a efectivo, transferencia y tarjeta' })
