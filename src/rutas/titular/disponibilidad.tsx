@@ -14,18 +14,21 @@ import type { Borrador } from './datos'
 
 export type Disponibilidad = components['schemas']['DisponibilidadTagDto']
 
-/** `sustituyeTicketId`: en el cobro que sustituye a un anulado, el TAG que canceló esa anulación sí se puede usar. */
-export const leerDisponibilidad = (numero: string, sustituyeTicketId?: string) =>
-  exigir(api.GET('/api/v1/tags/disponibilidad', { params: { query: { numero, ...(sustituyeTicketId ? { sustituyeTicketId } : {}) } } }))
+/** El ticket anulado al que sustituye el cobro (spec 043) o el vigente que se anula al confirmarlo (spec 052): los TAGs que cancela esa
+ * anulación sí se pueden usar. */
+export type Ligado = { sustituyeTicketId: string } | { anulaTicketId: string }
+
+export const leerDisponibilidad = (numero: string, ligado?: Ligado) =>
+  exigir(api.GET('/api/v1/tags/disponibilidad', { params: { query: { numero, ...ligado } } }))
 
 export const CLAVE_DISPONIBILIDAD = 'disponibilidad-de-tag'
 
-const consultaDe = (n: string, sustituyeTicketId?: string) => ({
-  queryKey: [CLAVE_DISPONIBILIDAD, n, sustituyeTicketId ?? null],
+const consultaDe = (n: string, ligado?: Ligado) => ({
+  queryKey: [CLAVE_DISPONIBILIDAD, n, ligado ?? null],
   retry: false as const,
   // Lo que se supo de un número en otro cobro ya no vale: pudo venderse en ese.
   gcTime: 0,
-  queryFn: () => leerDisponibilidad(n, sustituyeTicketId),
+  queryFn: () => leerDisponibilidad(n, ligado),
 })
 
 /** Vuelve a revisar un número en el momento y actualiza lo que dice su campo; `null` si no se pudo. */
@@ -42,11 +45,11 @@ export const numerosDelEnvio = (b: Pick<Borrador, 'alta' | 'extras'> | null | un
   [...(b?.alta?.tags ?? []).map((t) => t.numero), ...(b?.extras?.reposicion ?? []).map((r) => r.numeroNuevo)]
 
 /** Por número completo: `undefined` mientras se revisa, `null` si no se pudo (al cobrar, la API lo vuelve a revisar). */
-export function useDisponibilidad(numeros: string[], sustituyeTicketId?: string): Map<string, Disponibilidad | null | undefined> {
+export function useDisponibilidad(numeros: string[], ligado?: Ligado): Map<string, Disponibilidad | null | undefined> {
   const completos = [...new Set(numeros.filter((n) => NUMERO_DE_TAG.test(n)))]
   const consultas = useQueries({
     queries: completos.map((n) => ({
-      ...consultaDe(n, sustituyeTicketId),
+      ...consultaDe(n, ligado),
       // El supervisor lo arregla en otra pestaña y la cajera no tiene que volver a escribirlo.
       refetchOnWindowFocus: 'always' as const,
     })),

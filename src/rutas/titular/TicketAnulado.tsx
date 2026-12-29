@@ -24,6 +24,13 @@ export function TicketLigado({ t }: { t: NonNullable<TicketDetalle['sustituyeA']
   return t.puedeVerlo ? <Link component={EnlaceRuta} to={`/ticket/${t.id}`} sx={{ fontWeight: 600 }}>{texto}</Link> : <strong>{texto}</strong>
 }
 
+/** Spec 036: si el ticket reactivó algo, al anularlo vuelve a quedar suspendido; cobrarlo de nuevo lo reactiva otra vez. */
+export function reanudarDe(t: TicketDetalle) {
+  const motivo = `Se cobra de nuevo el ticket ${t.folio}`
+  const tag = t.tags.find((x) => x.reanuda && x.tagId)
+  return tag ? { tagId: tag.tagId, motivo } : t.casa?.reanuda ? { casa: true, motivo } : undefined
+}
+
 /** Dentro de ANULADO: lo devuelto y si se puede cobrar de nuevo. No dice cuánto quedó: eso se ve al cobrar. */
 export function TrasAnular({ t, idTitular, deBaja, rol }: { t: TicketDetalle; idTitular: string; deBaja: boolean; rol: string | undefined }) {
   const navegar = useNavigate()
@@ -35,13 +42,10 @@ export function TrasAnular({ t, idTitular, deBaja, rol }: { t: TicketDetalle; id
   const loHaceOtro = enPlazo && rol === 'cajero' && t.entrega?.tipo === 'personal_especial' && (t.tagsReutilizables ?? []).some((x) => x.origen === 'nuevo')
   const vencido = (!!saldoSinDevolver(t) || sinCobro) && !sustituidoPor && plazo?.vencido === true
   if (!d && !sustituidoPor && !enPlazo && !vencido) return null
-  // Spec 036: si el ticket reactivó algo, al anularlo volvió a quedar suspendido; cobrarlo de nuevo lo reactiva otra vez.
-  const reactivado = t.tags.find((x) => x.reanuda && x.tagId)
-  const motivo = `Se cobra de nuevo el ticket ${t.folio}`
-  const reanudar = reactivado ? { tagId: reactivado.tagId, motivo } : t.casa?.reanuda ? { casa: true, motivo } : undefined
+  const reanudar = reanudarDe(t)
   return (
     <Box sx={{ borderTop: 1, borderColor: 'hairline', mt: 2, pt: 2, display: 'grid', gap: 2, justifyItems: 'start' }}>
-      {d && <div>Se devolvieron <strong>{formatoMoneda(d.montoCentavos)}</strong> {enQue(d.metodo)} · {formatoFechaHora(d.en)}</div>}
+      {d && d.montoCentavos > 0 && <div>Se devolvieron <strong>{formatoMoneda(d.montoCentavos)}</strong> {enQue(d.metodo)} · {formatoFechaHora(d.en)}</div>}
       {sustituidoPor && <div>Sustituido por el <TicketLigado t={sustituidoPor} />{sustituidoPor.estado === 'anulado' && ' (anulado)'}</div>}
       {vencido && <div><strong>Ya no se puede {otraVez}.</strong>{plazo.hasta && ` El plazo terminó el ${formatoPlazo(plazo.hasta)}.`}</div>}
       {enPlazo && plazo?.hasta && <div>Se puede {otraVez} hasta el <strong>{formatoPlazo(plazo.hasta)}</strong>.</div>}

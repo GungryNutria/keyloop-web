@@ -11,7 +11,7 @@ const abierto: CierreDia = {
   saldoInicial: { centavos: 421530, origen: 'arrastre', desdeCierre: '2026-12-13', diasSinCerrar: [] },
   efectivoCobradoCentavos: 685000, gastosEfectivoCentavos: 232550, reembolsosEfectivoCentavos: 0, reembolsos: [], esperadoCentavos: 873980, ticketsEfectivo: 9, gastosRegistrados: 3, gastosCancelados: 1,
   cierre: null, movimientosPosteriores: [], efectoPosteriorCentavos: 0, saldoConMovimientosCentavos: null, ajustePendiente: null, esUltimoCierre: false,
-  ultimoCierreFecha: '2026-12-13', primerCierreFecha: '2026-10-01', ticketsConSaldo: [], dineroRetenido: [],
+  ultimoCierreFecha: '2026-12-13', primerCierreFecha: '2026-10-01', ticketsConSaldo: [], dineroRetenido: [], anuladosSinAutorizacion: { filas: [], porUsuario: [], total: { veces: 0, devueltoCentavos: 0, cobradoCentavos: 0 } },
 }
 const primero: CierreDia = { ...abierto, requiereSaldoInicial: true, saldoInicial: null, esperadoCentavos: null, ultimoCierreFecha: null, primerCierreFecha: null }
 const error = (estado: number, codigo: string, mensaje: string, campos?: { campo: string; codigo: string; mensaje: string }[]) => new ErrorDeApi(estado, { codigo, mensaje, campos })

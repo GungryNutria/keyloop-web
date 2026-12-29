@@ -105,13 +105,15 @@ function Formulario({ t, ref, motivo, onMotivo, devolucion, enviando, enDuda, er
 
 /**
  * Spec 035 (frames 03, 04, 10 y 12): el administrador anula al confirmar, con el formulario de hoy. Que quedó anulado lo dice el `estado` de
- * la respuesta o el ticket releído; sin una de las dos no se afirma. `onAnulado` pide el foco para el recuadro ANULADO. `children` va entre el botón y el formulario, como hoy.
+ * la respuesta o el ticket releído; sin una de las dos no se afirma. `onAnulado` pide el foco para el recuadro ANULADO. `onAbierto`: el
+ * formulario se abrió o se cerró (spec 052: mientras tanto no sale «Anular y cobrar de nuevo»). `children` va entre el botón y el formulario, como hoy.
  */
-export function AnularTicket({ t, onAnulado, children }: { t: TicketDetalle; onAnulado: () => void; children?: ReactNode }) {
+export function AnularTicket({ t, onAnulado, onAbierto, children }: { t: TicketDetalle; onAnulado: () => void; onAbierto?: (abierto: boolean) => void; children?: ReactNode }) {
   const clientes = useQueryClient()
   const avisar = useAviso()
   const yo = useSesion().data?.usuario
-  const [abierto, setAbierto] = useState(false)
+  const [abierto, setAbiertoAqui] = useState(false)
+  const setAbierto = (x: boolean) => { setAbiertoAqui(x); onAbierto?.(x) }
   const [motivo, setMotivo] = useState('')
   const devolucion = useDevolucion(t)
   const formulario = useRef<HTMLDivElement>(null)
