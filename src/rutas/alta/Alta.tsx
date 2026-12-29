@@ -211,12 +211,14 @@ export function Alta() {
     return { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}) }
   }
   // Sin TAG la ficha lo avisa y deja el foco en Agregar TAG (FX-9, AC-UX-78).
-  const { guardar, guardando, rechazo, faltan, olvidarRechazo, aviso } = useGuardarAlta((f) => {
+  const { guardar, guardando, rechazo, faltan, olvidarRechazo, aviso, guardadaEn: guardadaAlGuardar } = useGuardarAlta((f) => {
     descartar()
     // Spec 045: sin ticket, los documentos siguen al guardar. Mientras se averigua, el candado del alta sigue tomado.
     void faltanDocumentos(clientes, f.id).then((si) => navegar(si ? `/titular/${f.id}/documentos` : `/titular/${f.id}`, { replace: true, state: si ? { alta: 'sinTag' } : { sinTag: true } }))
   })
   const avisoDeDuda = actual === 'Resumen' ? aviso(cuerpo()) : null
+  // Ya es de un alta guardada: lo dijo la ancla o el Guardar.
+  const yaGuardada = guardadaEn ?? guardadaAlGuardar
   // Se revisan al completar los 8 dígitos y al volver a la pestaña; fuera de su paso no hace falta.
   const disponibilidad = useDisponibilidad(actual === 'TAGs' ? tags.map((t) => t.numero) : [])
   const noSirve = hayQueNoSirve(disponibilidad)
@@ -357,12 +359,12 @@ export function Alta() {
     {bloqueo && <Typography id="docs-bloqueo" role="status" sx={{ ...FALTA, mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{bloqueo}</Typography>}
     <Box sx={bajoMd ? { display: 'flex', flexDirection: 'row-reverse', gap: 3 } : { display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
       {actual !== 'Resumen' ? (
-        <Button id="alta-siguiente" disabled={noSirve || !!bloqueo || esperando || (actual === 'Documentos' && guardadaEn !== null)} aria-describedby={noSirve ? 'tag-no-sirve' : bloqueo ? 'docs-bloqueo' : undefined}
+        <Button id="alta-siguiente" disabled={noSirve || !!bloqueo || esperando || (actual === 'Documentos' && yaGuardada !== null)} aria-describedby={noSirve ? 'tag-no-sirve' : bloqueo ? 'docs-bloqueo' : undefined}
           {...(actual === 'Documentos' ? { type: 'button' as const, onClick: () => void seguirDeDocumentos() } : { type: 'submit' as const, form: 'alta-form' })} variant="contained" sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : conTicket ? (
-        <Button variant="contained" disabled={(documentos.q.isPending && !apagados) || guardadaEn !== null} onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{entrega ? 'Ir a la entrega' : 'Cobrar el alta'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+        <Button variant="contained" disabled={(documentos.q.isPending && !apagados) || yaGuardada !== null} onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{entrega ? 'Ir a la entrega' : 'Cobrar el alta'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : (
-        <Button variant="contained" disabled={guardando || (documentos.q.isPending && !apagados) || guardadaEn !== null} onClick={() => { if (!antesADocumentos()) guardar(cuerpo()) }} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+        <Button variant="contained" disabled={guardando || (documentos.q.isPending && !apagados) || yaGuardada !== null} onClick={() => { if (!antesADocumentos()) guardar(cuerpo()) }} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       )}
       <Button variant="outlined" onClick={() => (numero === 1 ? cancelar() : setPaso(pasos[numero - 2]!))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{numero === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
     </Box>
@@ -470,10 +472,10 @@ export function Alta() {
               </>
             )}
 
-            {guardadaEn !== null && (actual === 'Documentos' || actual === 'Resumen') && (
-              <AvisoDeError titulo={YA_SE_GUARDO} accion={guardadaEn ? <Button variant="outlined" onClick={() => { descartar(); navegar(`/titular/${guardadaEn}`, { replace: true }) }} sx={TOCA}>{VER_AL_TITULAR}</Button> : undefined}>{null}</AvisoDeError>
+            {yaGuardada !== null && (actual === 'Documentos' || actual === 'Resumen') && (
+              <AvisoDeError titulo={YA_SE_GUARDO} accion={yaGuardada ? <Button variant="outlined" onClick={() => { descartar(); navegar(`/titular/${yaGuardada}`, { replace: true }) }} sx={TOCA}>{VER_AL_TITULAR}</Button> : undefined}>{null}</AvisoDeError>
             )}
-            {actual === 'Documentos' && guardadaEn === null && (lista?.habilitado ? (
+            {actual === 'Documentos' && yaGuardada === null && (lista?.habilitado ? (
               <PasoDocumentos altaId={altaId} residente={residente} tenencia={TENENCIAS.find(([v]) => v === d.tenencia)?.[1].toLowerCase() ?? ''} d={lista} vencidos={vencidos}
                 caido={caido} zona={zona} onLista={documentos.poner} onReleer={documentos.releer} onReintentar={reintentarDocumentos} onCaido={alSinAlmacen} onOcupado={setSubiendo} />
             ) : documentos.q.isError ? (
@@ -495,7 +497,7 @@ export function Alta() {
                 </Typography>
                 {faltan ? (
                   <AvisoDeError titulo="No se guardó el alta." accion={<Button variant="outlined" onClick={() => { olvidarRechazo(); documentos.releer(); setPaso('Documentos') }} sx={TOCA}>Volver a Documentos</Button>}>{rechazoSinTag(faltan)}</AvisoDeError>
-                ) : rechazo && <Typography role="alert" color="error">{rechazo}</Typography>}
+                ) : rechazo && yaGuardada === null && <Typography role="alert" color="error">{rechazo}</Typography>}
                 {avisoDeDuda && <Typography role="alert" color="error">{avisoDeDuda}</Typography>}
               </>
             )}

@@ -20,6 +20,7 @@ const inicial = () => ({
   /** PUT que responden 404 (unidad o ancla de otra privada), en orden. */ ajenas: 0,
   /** La ancla ya se ligó a este titular: 409 `ALTA_YA_REGISTRADA`. */ registrada: null as string | null,
   /** El GET falla (red o 5xx). */ getFalla: false,
+  /** El alta responde 409 `ALTA_YA_REGISTRADA`. */ altaRegistrada: false,
 })
 const api = inicial()
 const requeridos = (a: Ancla): Requerido[] => (a.tipo !== 'residente' ? [] : ['ine', 'comprobante_domicilio', ...(a.tenencia === 'inquilino' ? ['contrato_arrendamiento' as const] : [])])
@@ -71,6 +72,7 @@ vi.mock('../../api/cliente', async (original) => {
     }
     if (ruta === '/titulares' && r.method === 'POST') {
       api.altas.push((await r.json()) as Record<string, unknown>)
+      if (api.altaRegistrada) return json(409, { codigo: 'ALTA_YA_REGISTRADA', mensaje: 'Esta alta ya se guardó.', detalles: { titularId: 'titular-ejemplo' } })
       if (api.rechazoAlta) return json(422, { codigo: 'DOCUMENTOS_REQUERIDOS', mensaje: 'Faltan documentos del titular.', detalles: { faltan: api.rechazoAlta, requeridos: ['ine'], vencidos: [] } })
       return json(201, { id: 'n1' })
     }
@@ -358,5 +360,20 @@ describe('review de #174: lo que no quita el paso ni estrena ancla de más', () 
     fireEvent.click(siguiente())
     expect(await screen.findByText('Los adicionales que se subieron vencieron a las 24 horas y se borraron. Súbelos otra vez si hacen falta.')).toBeTruthy()
     expect(screen.getByRole('heading', { level: 3, name: 'Adicionales (opcional) · 0 de 5' })).toBeTruthy()
+  })
+})
+
+describe('review de #174: ALTA_YA_REGISTRADA también al Guardar', () => {
+  it('lo dice con el texto aprobado y «Ver al titular» abre su ficha', async () => {
+    api.anclas.set('a1', { tipo: 'residente', tenencia: 'propietario', documentos: [doc('ine'), doc('comprobante_domicilio')], vencida: false })
+    api.altaRegistrada = true
+    montar({ ...RESIDENTE, aDocumentos: false })
+    await screen.findByText('INE · Comprobante de domicilio')
+    await waitFor(() => expect((boton(/^Guardar/) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(boton(/^Guardar/))
+    expect(await screen.findByText('Esta alta ya se guardó.')).toBeTruthy()
+    expect((boton(/^Guardar/) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(boton('Ver al titular'))
+    expect(await screen.findByText('Ficha abierta')).toBeTruthy()
   })
 })

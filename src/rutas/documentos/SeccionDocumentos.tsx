@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { cobranza } from '../../tema/tokens'
 import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { ListaDeFirmas } from '../firmas/ListaDeFirmas'
+import { renglonesDeFirma } from '../firmas/textos'
 import { Seccion } from '../titular/Seccion'
 import type { useDocumentos } from './datos'
 import { ListaDeDocumentos } from './ListaDeDocumentos'
@@ -31,9 +32,12 @@ export function SeccionDocumentos({ titularId, tipo, nombre, documentos: { q, vi
       ? <Button variant="text" size="small" aria-label="Completar los documentos" onClick={aLaPantalla} sx={TOCA}>Completar</Button>
       : (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          {suyo.requeridos.length > 0 && <Box component="span" sx={{ color: cobranza.ok.ink, fontWeight: 600, fontSize: 14 }}>Completos</Box>}
-          {/* Spec 050 (A4): los adicionales se agregan en la pantalla Documentos (frame 23). */}
-          {d.acepta.includes('adicional') && adicionales.length < TOPE_ADICIONALES && <Button variant="text" size="small" aria-label="Agregar un archivo adicional" onClick={aLaPantalla} sx={TOCA}>Agregar archivo</Button>}
+          {/* «Completos» habla de lo que se pide: documentos o firmas. A quien no se le pide nada no se le dice. */}
+          {(suyo.requeridos.length > 0 || renglonesDeFirma(suyo, tipo).actuales.length > 0) && <Box component="span" sx={{ color: cobranza.ok.ink, fontWeight: 600, fontSize: 14 }}>Completos</Box>}
+          {/* Spec 050 (A4): los adicionales se agregan y se ven en la pantalla Documentos (frame 23); con el tope, queda el enlace para verlos. */}
+          {d.acepta.includes('adicional') && (adicionales.length < TOPE_ADICIONALES
+            ? <Button variant="text" size="small" aria-label="Agregar un archivo adicional" onClick={aLaPantalla} sx={TOCA}>Agregar archivo</Button>
+            : <Button variant="text" size="small" aria-label="Ver los archivos adicionales" onClick={aLaPantalla} sx={TOCA}>Ver archivos</Button>)}
         </Box>
       )}>
       <ListaDeDocumentos key={`subir-${titularId}`} titularId={titularId} nombre={nombre} d={suyo} rol={rol} zona={zona} activo={activo} enFicha onLista={poner} onReleer={releer} />

@@ -161,6 +161,24 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       expect(anclas.altas).toEqual([primera, segunda])
     })
 
+    test('Confirmar con la ancla ya ligada a un alta guardada: «Esta alta ya se guardó» y «Ver al titular» abre su ficha', async ({ page }) => {
+      const { anclas } = await entrar(page)
+      await residenteHastaDocumentos(page)
+      await subirPdf(page, renglon(page, 'INE'))
+      await expect(renglon(page, 'INE')).toContainText('PDF ·')
+      await subirPdf(page, renglon(page, 'Comprobante de domicilio'))
+      await expect(siguiente(page)).toBeEnabled()
+      await sinAviso(page)
+      await siguiente(page).click()
+      await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
+      anclas.yaRegistrada = 'maria'
+      await elegirMetodo(page)
+      await page.getByRole('button', { name: /^Confirmar/ }).first().click()
+      await expect(page.getByText('Esta alta ya se guardó.').first()).toBeVisible()
+      await page.getByRole('button', { name: 'Ver al titular' }).first().click()
+      await expect(page).toHaveURL(/\/titular\/maria$/)
+    })
+
     test('proveedor: el paso solo trae adicionales y no detiene; con uno, el alta lleva la ancla (12, 16 a 19, 21, 22)', async ({ page }) => {
       const { anclas } = await entrar(page)
       await page.goto('/alta')
