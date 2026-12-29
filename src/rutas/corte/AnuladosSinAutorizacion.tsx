@@ -13,6 +13,9 @@ import { Desplazable, MONO, NUM, Nota, TABLA, TOTAL } from './reporte/piezas'
 type Anulados = components['schemas']['AnuladosSinAutorizacionDto']
 type Fila = Anulados['filas'][number]
 
+/** Igual que `NOTA_SIN_AUTORIZACION` del PDF de keyloop-api (`reportes/pdf/reporte-imprimible.ts`): si cambia, en los dos en el mismo release. */
+export const NOTA_SIN_AUTORIZACION = 'No se suma aquí. Lo devuelto ya está en Devoluciones del día y lo cobrado en los ingresos. Diferencia: + se cobró lo que faltaba, − se devolvió lo que sobraba.'
+
 export const TITULO_ANULADOS = 'Anulados y cobrados de nuevo sin autorización'
 
 /** «−$300.00», «+$200.00» o «$0.00». */
@@ -108,7 +111,7 @@ export function AnuladosSinAutorizacion({ anulados }: { anulados: Anulados | nul
           </tbody>
         </Box>
       </Desplazable>
-      <Nota><strong>No se suma aquí.</strong> Lo devuelto ya está en Reembolsos del día y lo cobrado en los ingresos; el efectivo ya cuenta en Efectivo esperado en caja.</Nota>
+      <Nota><strong>No se suma aquí.</strong> {NOTA_SIN_AUTORIZACION.replace(/^No se suma aquí\. /, '')}</Nota>
     </Panel>
   )
 }

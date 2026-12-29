@@ -95,6 +95,10 @@ for (const [ancho, alto] of MEDIDAS) {
       await expect(page.getByRole('note').filter({ hasText: 'Anula el ticket 98 · $500.00 a favor' })).toContainText(`Motivo: ${MOTIVO}`)
       // Abre con los 5 meses del 98: lo cubre justo.
       await queda(page, 'A cobrar $0.00')
+      // Va en el historial, como «Cobrar de nuevo»: recargar conserva el modo y el motivo.
+      await page.reload()
+      await expect(page.getByRole('note').filter({ hasText: 'Anula el ticket 98 · $500.00 a favor' })).toContainText(`Motivo: ${MOTIVO}`)
+      await queda(page, 'A cobrar $0.00')
       await meses(page, 2)
       await queda(page, 'A devolver $300.00')
       await expect(page.getByRole('group', { name: 'Cómo se devuelve' }).getByRole('button', { name: 'Efectivo' })).toHaveAttribute('aria-pressed', 'true')
@@ -231,7 +235,7 @@ for (const [ancho, alto] of MEDIDAS) {
         await page.goto(ruta)
         const panel = page.getByRole('heading', { name: 'Anulados y cobrados de nuevo sin autorización (2)' })
         await expect(panel).toBeVisible()
-        await expect(page.getByRole('main')).toContainText('No se suma aquí. Lo devuelto ya está en Reembolsos del día')
+        await expect(page.getByRole('main')).toContainText('No se suma aquí. Lo devuelto ya está en Devoluciones del día')
         await expect(page.getByRole('region', { name: 'Anulados y cobrados de nuevo sin autorización, por usuario, desplazable' }).getByRole('row', { name: /^Total/ })).toContainText('2$300.00$200.00')
         await panel.scrollIntoViewIfNeeded()
         await revisar(page, nombre)

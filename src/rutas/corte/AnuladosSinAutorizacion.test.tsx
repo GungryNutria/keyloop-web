@@ -62,7 +62,7 @@ describe('la sección', () => {
     expect(within(porUsuario).getAllByRole('row').map((r) => r.textContent)).toEqual([
       'UsuarioVecesDevueltoCobrado', 'caja.norte2$300.00$200.00', 'super.norte1$200.00$0.00', 'Total3$500.00$200.00',
     ])
-    expect(document.body.textContent).toContain('No se suma aquí. Lo devuelto ya está en Reembolsos del día y lo cobrado en los ingresos; el efectivo ya cuenta en Efectivo esperado en caja.')
+    expect(document.body.textContent).toContain('No se suma aquí. Lo devuelto ya está en Devoluciones del día y lo cobrado en los ingresos. Diferencia: + se cobró lo que faltaba, − se devolvió lo que sobraba.')
   })
 
   it('en el celular: una lista, sin tabla de operaciones', () => {
