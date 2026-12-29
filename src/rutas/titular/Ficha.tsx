@@ -26,6 +26,7 @@ import { Campo } from '../../componentes/Campo'
 import { CampoTelefono, ETIQUETA_TELEFONO } from '../../componentes/CampoTelefono'
 import { DialogoMotivo } from '../../componentes/DialogoMotivo'
 import { useAviso } from '../../componentes/Avisos'
+import { CampoNota } from '../../componentes/CampoNota'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { Ruta } from '../../componentes/Ruta'
 import { exigir, useSesion } from '../../sesion/sesion'
@@ -703,7 +704,6 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
 }
 
 type FichaCargada = NonNullable<ReturnType<typeof useFicha>['data']>
-const NOTA_MAXIMO = 300
 
 /** "Nota de X" (SPEC 004, mockups 07 y 08): la ve la caja al cobrar; si se guarda vacía, se borra. */
 function DialogoNota({ ficha, onCerrar, onGuardada }: { ficha: FichaCargada; onCerrar: () => void; onGuardada: (f: FichaCargada) => void }) {
@@ -718,11 +718,7 @@ function DialogoNota({ ficha, onCerrar, onGuardada }: { ficha: FichaCargada; onC
       <TituloDeDialogo id="dialogo-nota" onCerrar={onCerrar}>Nota de {ficha.nombre}</TituloDeDialogo>
       <DialogContent sx={{ display: 'grid', gap: 3, pt: 1, alignContent: 'start' }}>
         <Typography variant="body2" sx={{ color: 'text.secondary' }}>La ve la caja al cobrar. Para quitarla, borra el texto y guarda.</Typography>
-        <Box>
-          <Campo etiqueta="Nota (máximo 300 caracteres)" autoFocus multiline minRows={3} value={nota} onChange={(e) => setNota(e.target.value)}
-            slotProps={{ htmlInput: { maxLength: NOTA_MAXIMO, 'aria-describedby': 'dialogo-nota-contador' } }} />
-          <Typography id="dialogo-nota-contador" aria-live="polite" sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'right', mt: 1, mx: 3 }}>{nota.length} de {NOTA_MAXIMO}</Typography>
-        </Box>
+        <CampoNota etiqueta="Nota (máximo 300 caracteres)" id="dialogo-nota-campo" autoFocus valor={nota} onCambio={setNota} />
         {mensajeDe(guardar.error) && <Typography role="alert" color="error">{mensajeDe(guardar.error)}</Typography>}
       </DialogContent>
       <DialogActions sx={pieDeFormulario}>
