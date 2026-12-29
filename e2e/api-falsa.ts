@@ -528,6 +528,11 @@ export class ApiFalsa {
   /** Lo que suma a la propuesta un ticket con su anulación por autorizar en una casa. */
   casaPorAutorizar: components['schemas']['PropuestaDto']['casaPorAutorizar'] = undefined
   dineroRetenido: components['schemas']['DineroRetenidoDto'][] = []
+  /**
+   * Spec 052: «Anulados y cobrados de nuevo sin autorización» de `GET /cierres/dia` y de `GET /reportes/cierre` (si no es null, manda sobre el
+   * de `reporteCierre`). El ticket de `anulaTicketId` es uno de `detalles`, vigente; al cobrar queda anulado y lo sustituye t1, folio 101.
+   */
+  anuladosSinAutorizacion: components['schemas']['AnuladosSinAutorizacionDto'] = { filas: [], porUsuario: [], total: { veces: 0, devueltoCentavos: 0, cobradoCentavos: 0 } }
   ticketsConSaldo: components['schemas']['TicketConSaldoDto'][] = []
   /** Filas de `GET /tickets` en lugar de las de siempre. */
   filasDeTickets: components['schemas']['TicketFilaDto'][] | null = null
@@ -806,7 +811,7 @@ export class ApiFalsa {
       const hallado = [...this.titulares.values()].find((f) => (f.tags as { numero: string }[] | undefined)?.some((t) => t.numero === numero))
       // Sin fichas cargadas, el 10000001 es de María, como en `/busqueda`.
       const dueno = hallado ? { titularId: String(hallado.id), nombre: String(hallado.nombre) } : numero === '10000001' ? { titularId: 'maria', nombre: 'María Ejemplo' } : null
-      const reutilizable = !!this.detalles[url.searchParams.get('sustituyeTicketId') ?? '']?.tagsReutilizables.some((t) => t.numero === numero)
+      const reutilizable = !!this.detalles[url.searchParams.get('sustituyeTicketId') ?? url.searchParams.get('anulaTicketId') ?? '']?.tagsReutilizables.some((t) => t.numero === numero)
       return responder(this.inventario.disponibilidad(numero, gestiona, dueno, reutilizable))
     }
     if (url.pathname === '/api/v1/tags/libres') return responder(this.inventario.libres(url.searchParams))
@@ -1148,7 +1153,7 @@ export class ApiFalsa {
       return ruta.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'Content-Disposition': `attachment; filename="reporte-cierre-demo-norte-${fecha}.pdf"` }, body: '%PDF-1.4\n%%EOF' })
     }
     if (!this.reporteCierre) return this.json(ruta, 500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' })
-    return this.json(ruta, 200, { ...this.reporteCierre, fecha, hoy: this.hoyPrivada })
+    return this.json(ruta, 200, { ...this.reporteCierre, ...(this.anuladosSinAutorizacion.filas.length ? { anuladosSinAutorizacion: this.anuladosSinAutorizacion } : {}), fecha, hoy: this.hoyPrivada })
   }
 
   /** Spec 014: POST /proyecciones, GET /proyecciones/historial y GET /proyecciones/:id/pdf. El cajero recibe 403 (D-11). */
@@ -1281,14 +1286,25 @@ export class ApiFalsa {
 
   /** El saldo del anulado al que sustituye el cobro (keyloop-api, `saldoDe`); los tres en 0 en uno normal. */
   private conSaldo(b: CuerpoCobro, total: number) {
-    const aFavor = b.sustituyeTicketId ? this.detalles[b.sustituyeTicketId]?.saldoSinDevolver?.centavos ?? 0 : 0
+    // Spec 052: al anular y cobrar, todo lo que pagó queda a favor.
+    const aFavor = b.anulaTicketId ? this.detalles[b.anulaTicketId]?.totalCentavos ?? 0 : b.sustituyeTicketId ? this.detalles[b.sustituyeTicketId]?.saldoSinDevolver?.centavos ?? 0 : 0
     return { saldoAFavorCentavos: aFavor, saldoAplicadoCentavos: Math.min(aFavor, total), porCobrarCentavos: Math.max(0, total - aFavor), porDevolverCentavos: Math.max(0, aFavor - total), saldoVenceEn: null }
   }
 
   /** Por qué no se puede sustituir ese ticket, o devolver lo que sobra. */
-  private errorDeSustituir(b: CuerpoCobro): { estado: number; cuerpo: object } | null {
+  private errorDeSustituir(b: CuerpoCobro, real = false): { estado: number; cuerpo: object } | null {
+    const no = (estado: number, codigo: string, mensaje: string, detalles?: object) => ({ estado, cuerpo: { codigo, mensaje, ...(detalles ? { detalles } : {}) } })
+    if (b.anulaTicketId) {
+      // Spec 052 (keyloop-api `anularParaCobrar`): solo un vigente, en plazo y sin anulación por autorizar; el motivo, solo al crear el ticket.
+      const t = this.detalles[b.anulaTicketId]
+      if (real && !b.motivoAnulacion?.trim()) return no(422, 'MOTIVO_REQUERIDO', 'Anular y cobrar de nuevo necesita un motivo.')
+      if (t?.sustituidoPor) return no(409, 'TICKET_YA_SUSTITUIDO', `El ticket ${t.folio} ya lo sustituyó el ticket ${t.sustituidoPor.folio}.`, { sustituidoPor: t.sustituidoPor })
+      if (!t || t.estado !== 'vigente') return no(422, 'TICKET_NO_ANULABLE', 'Solo se anulan tickets vigentes.')
+      if (t.plazoAnular?.vencido) return no(422, 'ANULACION_FUERA_DE_PLAZO', `Ya no se puede anular el ticket ${t.folio}.`, { folio: t.folio, hasta: t.plazoAnular.hasta })
+      if (t.anulacionPendiente) return no(409, 'SOLICITUD_PENDIENTE', `El ticket ${t.folio} tiene una anulación por autorizar: resuélvela en Solicitudes.`)
+      return null
+    }
     if (!b.sustituyeTicketId) return null
-    const no = (estado: number, codigo: string, mensaje: string) => ({ estado, cuerpo: { codigo, mensaje } })
     const t = this.detalles[b.sustituyeTicketId]
     if (!t || t.estado !== 'anulado') return no(422, 'TICKET_NO_SUSTITUIBLE', 'Ese ticket no se puede sustituir.')
     if (t.sustituidoPor) return no(409, 'TICKET_YA_SUSTITUIDO', `El ticket ${t.folio} ya se cobró de nuevo en el ${t.sustituidoPor.folio}.`)
@@ -1636,7 +1652,7 @@ export class ApiFalsa {
       const pendiente = this.pendienteDto()
       return {
         ...base, estado: 'cerrado', requiereSaldoInicial: false, saldoInicial: c.saldoInicial, efectivoCobradoCentavos: c.efectivoCobradoCentavos,
-        gastosEfectivoCentavos: c.gastosEfectivoCentavos, reembolsosEfectivoCentavos: c.reembolsosEfectivoCentavos ?? 0, reembolsos: this.reembolsosDe(dia).reembolsos, ticketsConSaldo: this.ticketsConSaldo, dineroRetenido: this.dineroRetenido, esperadoCentavos: k.esperado, ticketsEfectivo: c.ticketsEfectivo, gastosRegistrados: c.gastosRegistrados,
+        gastosEfectivoCentavos: c.gastosEfectivoCentavos, reembolsosEfectivoCentavos: c.reembolsosEfectivoCentavos ?? 0, reembolsos: this.reembolsosDe(dia).reembolsos, ticketsConSaldo: this.ticketsConSaldo, dineroRetenido: this.dineroRetenido, anuladosSinAutorizacion: this.anuladosSinAutorizacion, esperadoCentavos: k.esperado, ticketsEfectivo: c.ticketsEfectivo, gastosRegistrados: c.gastosRegistrados,
         gastosCancelados: c.gastosCancelados,
         cierre: {
           id: c.id, fecha: c.fecha, contadoCentavos: c.contadoCentavos, diferenciaCentavos: k.diferencia, retiroBancoCentavos: c.retiroBancoCentavos,
@@ -1655,7 +1671,7 @@ export class ApiFalsa {
     return {
       ...base, estado: fueraDeOrden ? 'fueraDeOrden' : 'abierto', requiereSaldoInicial: ultimo === null, saldoInicial,
       efectivoCobradoCentavos: cobros.centavos, gastosEfectivoCentavos: g.centavos,
-      reembolsosEfectivoCentavos: this.reembolsosDe(dia).efectivo, reembolsos: this.reembolsosDe(dia).reembolsos, ticketsConSaldo: this.ticketsConSaldo, dineroRetenido: this.dineroRetenido,
+      reembolsosEfectivoCentavos: this.reembolsosDe(dia).efectivo, reembolsos: this.reembolsosDe(dia).reembolsos, ticketsConSaldo: this.ticketsConSaldo, dineroRetenido: this.dineroRetenido, anuladosSinAutorizacion: this.anuladosSinAutorizacion,
       esperadoCentavos: saldoInicial ? saldoInicial.centavos + cobros.centavos - g.centavos - this.reembolsosDe(dia).efectivo : null,
       ticketsEfectivo: cobros.tickets, gastosRegistrados: g.registrados, gastosCancelados: g.cancelados, cierre: null, movimientosPosteriores: [],
       efectoPosteriorCentavos: 0, saldoConMovimientosCentavos: null, ajustePendiente: !fueraDeOrden && ultimo ? this.pendienteDto() : null, esUltimoCierre: false,
@@ -1983,13 +1999,22 @@ export class ApiFalsa {
       }
       const errorDescuento = this.errorDeDescuento(cuerpo)
       if (errorDescuento) return this.json(ruta, 422, errorDescuento)
-      const errorSustituir = this.errorDeSustituir(cuerpo)
+      const errorSustituir = this.errorDeSustituir(cuerpo, true)
       if (errorSustituir) return this.json(ruta, errorSustituir.estado, errorSustituir.cuerpo)
       if (vigente.porDevolverCentavos > 0 && !cuerpo.devolucionMetodo) return this.json(ruta, 422, { codigo: 'METODO_REQUERIDO', mensaje: 'Elige cómo se devuelve: efectivo o transferencia.' })
       if (vigente.porDevolverCentavos > 0 && this.hoyCerrado()) return this.json(ruta, 409, { codigo: 'DIA_CERRADO', mensaje: 'La caja de este día ya se cerró: no se puede registrar la devolución.' })
       if (cuerpo.sustituyeTicketId) {
         const t = this.detalles[cuerpo.sustituyeTicketId]!
         t.sustituidoPor = { id: 't1', folio: 101, estado: 'vigente', puedeVerlo: true }
+      }
+      if (cuerpo.anulaTicketId) {
+        // Spec 052: se anula en la misma operación, sin solicitud ni autorización y sin devolver nada al anular.
+        const t = this.detalles[cuerpo.anulaTicketId]!
+        Object.assign(t, {
+          estado: 'anulado', anulacionSinAutorizacion: true, anuladoPor: { id: this.persona!.id, nombre: this.persona!.nombre }, anuladoAutorizoPor: null,
+          anuladoEn: `${this.hoyPrivada}T17:20:00.000Z`, anuladoMotivo: cuerpo.motivoAnulacion!.trim(), plazoAnular: null, devolucion: null, saldoSinDevolver: null,
+          sustituidoPor: { id: 't1', folio: 101, estado: 'vigente', puedeVerlo: true },
+        })
       }
       this.cobrado = cuerpo
       this.llavesUsadas.add(llave)
@@ -2069,7 +2094,9 @@ export class ApiFalsa {
       return this.json(ruta, 200, { titularId: f.id, nombre: f.nombre, ...this.conReanudar(url, this.renglonesEscolares(f), []) })
     }
     if (camino === '/api/v1/cobro/propuesta') {
-      return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', casaPorAutorizar: this.casaPorAutorizar, ...this.conReanudar(url, this.renglonesDePropuesta(), this.avisosDePropuesta) })
+      // Spec 052: como si el ticket ya estuviera anulado; los TAGs que cancelaría, los del ticket de `detalles`.
+      const anula = this.detalles[url.searchParams.get('anulaTicketId') ?? '']
+      return this.json(ruta, 200, { titularId: 'maria', nombre: this.nombreDeCobro ?? 'María Ejemplo', casaPorAutorizar: this.casaPorAutorizar, ...this.conReanudar(url, this.renglonesDePropuesta(), this.avisosDePropuesta), ...(anula ? { tagsReutilizables: anula.tagsReutilizables } : {}) })
     }
     if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') {
       const cuerpo = req.postDataJSON() as CuerpoCobro
@@ -2362,7 +2389,8 @@ export class ApiFalsa {
     // Spec 008: el ticket trae `casa` solo si llevó la cuota de la casa.
     const { casa, ...vista } = (id === 't1' && this.vistaCobrada) || this.vistaPrevia(cuerpo)
     // Spec 043: lo que se guardó al cobrar, aunque el saldo del anulado ya se haya usado.
-    const s = id === 't1' && this.cobrado?.sustituyeTicketId ? this.detalles[this.cobrado.sustituyeTicketId] : undefined
+    const ligado = this.cobrado?.sustituyeTicketId ?? this.cobrado?.anulaTicketId
+    const s = id === 't1' && ligado ? this.detalles[ligado] : undefined
     const de043 = {
       sustituyeA: s ? { id: s.id, folio: s.folio!, estado: s.estado, puedeVerlo: true } : null, sustituidoPor: null, devolucion: null, saldoSinDevolver: null, anulacionPendiente: null, tagsReutilizables: [],
       devolucionSobrante: s && vista.porDevolverCentavos > 0 ? { montoCentavos: vista.porDevolverCentavos, metodo: this.cobrado!.devolucionMetodo!, en: `${this.hoyPrivada}T18:00:00.000Z`, autorizo: { id: 'u1', nombre: 'caja.norte' } } : null,
@@ -2382,6 +2410,8 @@ export class ApiFalsa {
 interface CuerpoCobro {
   requiereFactura?: boolean
   sustituyeTicketId?: string
+  anulaTicketId?: string
+  motivoAnulacion?: string
   devolucionMetodo?: 'efectivo' | 'transferencia'
   metodo?: string
   totalEsperadoCentavos?: number
