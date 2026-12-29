@@ -29,6 +29,12 @@ export const DOCUMENTO: Record<Clase, Textos> = {
 export const ORDEN: Requerido[] = ['ine', 'comprobante_domicilio', 'contrato_arrendamiento']
 
 export interface Renglon { clase: Clase; doc: Documento | null; falta: boolean }
+
+/** Spec 050 (enmienda A4): hasta 5 adicionales por persona, en el alta y en la ficha, cada uno con su descripción. */
+export const TOPE_ADICIONALES = 5
+export const MAX_DESCRIPCION = 40
+export const adicionalesDe = (d: { documentos: Documento[] }): Documento[] => d.documentos.filter((x) => x.clase === 'adicional')
+export const nombreDelAdicional = (x: Documento): string => x.descripcion?.trim() || DOCUMENTO.adicional.titulo
 /** Lo que se le pide y lo que ya tiene, aunque hoy no se le pida (p. ej. el contrato de quien dejó de rentar). */
 export const renglones = (d: ListaDeDocumentos): Renglon[] => ORDEN.flatMap((clase) => {
   const doc = d.documentos.find((x) => x.clase === clase) ?? null

@@ -56,7 +56,9 @@ function subirA(ruta: string, campos: Record<string, string | undefined>, archiv
 }
 const subir = (titularId: string, a: 'documentos' | 'firmas/papel', campos: Record<string, string | undefined>, archivos: Archivos, x: Seguimiento) =>
   subirA(`/api/v1/titulares/${encodeURIComponent(titularId)}/${a}`, campos, archivos, x) as Promise<ListaDeDocumentos>
-export const subirDocumento = (titularId: string, clase: Clase, archivos: Archivos, reemplaza: string | undefined, x: Seguimiento) => subir(titularId, 'documentos', { clase, reemplaza }, archivos, x)
+/** `descripcion`: solo la del adicional (spec 050), obligatoria para esa clase. */
+export const subirDocumento = (titularId: string, clase: Clase, archivos: Archivos, reemplaza: string | undefined, x: Seguimiento, descripcion?: string) =>
+  subir(titularId, 'documentos', { clase, reemplaza, descripcion }, archivos, x)
 /** Spec 050: lo que se sube en el alta, antes de que exista el titular. `descripcion`, solo la del adicional. */
 export const subirAlAlta = (altaId: string, campos: { clase: Clase; reemplaza?: string; descripcion?: string }, archivos: Archivos, x: Seguimiento) =>
   subirA(`/api/v1/altas-en-espera/${encodeURIComponent(altaId)}/documentos`, campos, archivos, x) as Promise<DocumentosAlta>

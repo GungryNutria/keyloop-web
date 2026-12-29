@@ -1,11 +1,8 @@
 import { ErrorDeApi } from '../../api/errores'
-import { DOCUMENTO, ORDEN, type Clase, type Documento, type DocumentosAlta, type Requerido } from '../documentos/textos'
+import { adicionalesDe, DOCUMENTO, nombreDelAdicional, ORDEN, type Clase, type Documento, type DocumentosAlta, type Requerido } from '../documentos/textos'
 
 // Spec 050 (F1), paso 4 «Documentos» del alta (docs/diseno/050/spec, secciones 3, 5, 7 y 8). Sin DOM.
 
-/** Enmienda A4: hasta 5 adicionales, cada uno con su descripción. */
-export const TOPE_ADICIONALES = 5
-export const MAX_DESCRIPCION = 40
 
 /** «la INE, el comprobante y el contrato» */
 const enLista = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`)
@@ -29,8 +26,6 @@ export function renglonesDelAlta(d: DocumentosAlta, vencidos: readonly Clase[]):
   return [...pedidos, ...sobran]
 }
 
-export const adicionalesDe = (d: DocumentosAlta): Documento[] => d.documentos.filter((x) => x.clase === 'adicional')
-export const nombreDelAdicional = (x: Documento): string => x.descripcion?.trim() || DOCUMENTO.adicional.titulo
 
 /** Para el Resumen: lo que pasa a la ficha al confirmar. A quien no es residente no se le liga lo pedido a un residente. */
 export function vanALaFicha(d: DocumentosAlta, residente: boolean): string[] {
