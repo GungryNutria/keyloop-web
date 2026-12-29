@@ -7,6 +7,7 @@ import { enDuda } from '../../lib/accionDirecta'
 import { crearCandado } from '../../lib/candado'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
+import { faltanAlDarDeAlta } from './reglasDocumentos'
 import type { Ficha } from '../titular/datos'
 
 export type CuerpoAlta = components['schemas']['CrearTitularDto']
@@ -58,6 +59,10 @@ export function useGuardarAlta(alGuardar: (f: Ficha) => void) {
   return {
     guardando: guardar.isPending,
     guardar: (cuerpo: CuerpoAlta) => { if (candado.tomar()) guardar.mutate(cuerpo) },
+    /** Spec 050: 422 `DOCUMENTOS_REQUERIDOS`, con lo que falta; no se guardó nada. */
+    faltan: faltanAlDarDeAlta(error),
+    /** Al regresar a subir lo que faltaba, el rechazo ya no aplica. */
+    olvidarRechazo: () => { if (faltanAlDarDeAlta(guardar.error)) guardar.reset() },
     /** El último rechazo de la API, con su mensaje; `null` si lo que pasó es que no se sabe. */
     rechazo: enCurso || (error instanceof ErrorDeApi && enDuda(error)) ? null : mensajeDe(error),
     /** Qué decir de lo que está en duda, según lo que se enviaría ahora. */

@@ -1,0 +1,74 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useMemo } from 'react'
+import { api } from '../../api/cliente'
+import { ErrorDeApi } from '../../api/errores'
+import type { components } from '../../api/tipos'
+import { exigir } from '../../sesion/sesion'
+import type { DocumentosAlta } from '../documentos/textos'
+
+// Spec 050 (F1): la «ancla» del alta en keyloop-api. La web genera el `altaId`, lo guarda en el borrador del alta y lo manda en `documentosAlta`;
+// lo subido vive allá (24 horas) y aquí solo se lee: ni archivos ni nombres en el navegador.
+
+export type DatosDelAlta = components['schemas']['PrepararAltaDto']
+
+/** Sin almacén en la privada (D1) o con una API sin la ruta: el alta sigue como antes, sin el paso. */
+const APAGADA: DocumentosAlta = { habilitado: false, venceEn: null, vencida: false, vencidos: [], acepta: [], requeridos: [], faltan: [], documentos: [], firmas: [], firmasPendientes: [], enlaceFirma: null }
+
+const leer = (altaId: string) => exigir(api.GET('/api/v1/altas-en-espera/{altaId}', { params: { path: { altaId } } }))
+
+/** `PUT` crea la ancla o cambia sus datos (de ellos sale lo que se pide). Vencida (410), se lee: así llega `vencidos`. */
+async function preparar(altaId: string, datos: DatosDelAlta): Promise<DocumentosAlta> {
+  try {
+    return await exigir(api.PUT('/api/v1/altas-en-espera/{altaId}', { params: { path: { altaId } }, body: datos }))
+  } catch (e) {
+    if (e instanceof ErrorDeApi && e.estado === 410) return leer(altaId)
+    if (e instanceof ErrorDeApi && (e.estado === 404 || e.error.codigo === 'DOCUMENTOS_APAGADOS')) return APAGADA
+    throw e
+  }
+}
+
+/**
+ * ¿La privada guarda documentos? Se sabe desde el paso 1 para contar bien los pasos: con el almacén apagado el `GET` responde
+ * `habilitado: false` sin buscar la ancla; encendido, una ancla que aún no existe da 404. `null`: todavía no se sabe (o falló).
+ */
+export function useAlmacenDelAlta(altaId: string) {
+  const q = useQuery({
+    queryKey: ['altaEnEspera', 'almacen', altaId], staleTime: Infinity, retry: false,
+    queryFn: async () => {
+      try {
+        return (await leer(altaId)).habilitado
+      } catch (e) {
+        if (e instanceof ErrorDeApi && e.error.codigo === 'DOCUMENTOS_APAGADOS') return false
+        if (e instanceof ErrorDeApi && e.estado === 404) return true
+        throw e
+      }
+    },
+  })
+  return q.data ?? null
+}
+
+/** Esa ancla ya se usó en un alta que sí se guardó: lo que sigue es otra alta, con otra. */
+export const yaRegistrada = (e: unknown) => e instanceof ErrorDeApi && e.error.codigo === 'ALTA_YA_REGISTRADA'
+
+/**
+ * Lo subido en el alta y lo que falta. Se pide solo con `activo` (del paso «Documentos» en adelante). Cambiar los datos (tipo, tenencia, nombre o
+ * unidad) los vuelve a mandar. `comprobar` lee lo que hay de verdad en la API: lo usa Siguiente, antes del Resumen.
+ */
+export function useDocumentosDelAlta(altaId: string, datos: DatosDelAlta, activo: boolean) {
+  const clientes = useQueryClient()
+  const firma = JSON.stringify(datos)
+  const clave = useMemo(() => ['altaEnEspera', altaId, firma] as const, [altaId, firma])
+  // Sin red también se intenta, y falla: en pausa parecería que no hay nada que subir.
+  const q = useQuery({ queryKey: clave, enabled: activo, networkMode: 'always', queryFn: () => preparar(altaId, JSON.parse(firma) as DatosDelAlta) })
+  const poner = useCallback((d: DocumentosAlta) => clientes.setQueryData(clave, d), [clientes, clave])
+  const comprobar = useCallback(() => clientes.fetchQuery({ queryKey: clave, networkMode: 'always', staleTime: 0, queryFn: () => leer(altaId) }), [clientes, clave, altaId])
+  const releer = useCallback(() => void comprobar().catch(() => {}), [comprobar])
+  return { q, poner, comprobar, releer }
+}
+
+/** Quitar algo subido en esta alta (un adicional que ya no va). Lo quitado se borra solo a las 24 horas. */
+export const useQuitarDelAlta = (altaId: string, alTerminar: (d: DocumentosAlta) => void) => useMutation({
+  networkMode: 'always',
+  mutationFn: (documentoId: string) => exigir(api.DELETE('/api/v1/altas-en-espera/{altaId}/documentos/{documentoId}', { params: { path: { altaId, documentoId } } })),
+  onSuccess: alTerminar,
+})
