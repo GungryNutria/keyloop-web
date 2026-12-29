@@ -5,7 +5,9 @@ import DoNotDisturbOnIcon from '@mui/icons-material/DoNotDisturbOn'
 import ScheduleIcon from '@mui/icons-material/Schedule'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Checkbox from '@mui/material/Checkbox'
 import FormControlLabel from '@mui/material/FormControlLabel'
+import FormGroup from '@mui/material/FormGroup'
 import Typography from '@mui/material/Typography'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
@@ -20,10 +22,13 @@ import { exigir } from '../../sesion/sesion'
 import { cobranza, colores } from '../../tema/tokens'
 import { esSinTarifa, mensajeDe, useConfiguracion, usePromos, useTarifa, type ListaPromos, type Promo } from './datos'
 import {
-  cambiosDePromo, diaSinAnio, ejemploDePromo, fechasValidas, franjaHoy, notaDeConfirmar, TEXTOS_PROMO, type EstadoHoy, type TipoPromo, type ValoresPromo,
+  cambiosDePromo, diaSinAnio, ejemploDePromo, fechasValidas, franjaHoy, listaDeMetodos, METODOS_PROMO, notaDeConfirmar, TEXTOS_PROMO, type EstadoHoy, type MetodoPromo,
+  type TipoPromo, type ValoresPromo,
 } from './textosPromos'
 
 const ERROR_FECHAS = 'La fecha «Hasta» no puede ser antes de «Desde».'
+// La API rechaza una promo sin métodos (400): la última casilla marcada no se puede quitar; para que no aplique está el switch.
+const ULTIMO_METODO = 'Necesita al menos un método. Para que no aplique, apaga la promo.'
 
 // D-3: «Aplica hoy» con el par cobranza.ok; «Empieza» con contorno primario; «Terminó» en gris (no es un error); «Apagada» con contorno gris.
 const PILDORA: Record<EstadoHoy, { icono: typeof ScheduleIcon; sx: object }> = {
@@ -62,11 +67,15 @@ function TarjetaPromo({ promo, hoy, porCasa, mensualResidente }: { promo: Promo;
   const [activa, setActiva] = useState(promo.activa)
   const [inicio, setInicio] = useState(promo.inicio ?? '')
   const [fin, setFin] = useState(promo.fin ?? '')
+  // Una API anterior no manda los métodos: no hay casillas y la promo aplica con todos los de caja, como antes.
+  const [metodos, setMetodos] = useState<MetodoPromo[] | undefined>(promo.metodos)
   const [revisando, setRevisando] = useState(false)
   const [verError, setVerError] = useState(false)
 
-  const borrador: ValoresPromo = { activa, inicio: inicio || null, fin: fin || null }
+  const borrador: ValoresPromo = { activa, inicio: inicio || null, fin: fin || null, ...(metodos ? { metodos } : {}) }
   const validas = fechasValidas(borrador.inicio, borrador.fin)
+  const idUltimo = useId()
+  const marcar = (m: MetodoPromo, marcado: boolean) => editar(setMetodos)(METODOS_PROMO.map((x) => x.metodo).filter((x) => (x === m ? marcado : !!metodos?.includes(x))))
   const cambios = cambiosDePromo(promo, borrador)
   const editar = <T,>(fijar: (v: T) => void) => (v: T) => { fijar(v); setRevisando(false) }
   const ejemplo = esMesRegalo && mensualResidente !== null ? ejemploDePromo(mensualResidente) : null
@@ -103,7 +112,7 @@ function TarjetaPromo({ promo, hoy, porCasa, mensualResidente }: { promo: Promo;
         <Box component="ul" aria-label="Dónde aplica" sx={{ listStyle: 'none', p: 0, m: 0, mt: 3, display: 'grid', gap: 1.5 }}>
           <Box component="li" sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
             <CheckCircleOutlineIcon aria-hidden="true" sx={{ fontSize: 20, color: cobranza.ok.ink, mt: '2px' }} />
-            <span>Aplica en <b>caja</b>, con efectivo, transferencia y tarjeta.</span>
+            <span>Aplica en <b>caja</b>, con {metodos ? listaDeMetodos(metodos) : 'efectivo, transferencia y tarjeta'}.</span>
           </Box>
           {/* El «no» va en gris: no es un error (D-2). */}
           <Box component="li" sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start', color: 'text.secondary' }}>
@@ -111,6 +120,22 @@ function TarjetaPromo({ promo, hoy, porCasa, mensualResidente }: { promo: Promo;
             <span>No aplica en el <Box component="b" sx={{ color: 'text.primary' }}>pago en línea</Box> del portal: {enLinea}</span>
           </Box>
         </Box>
+        {metodos && (
+          <Box component="fieldset" sx={{ border: 0, p: 0, m: 0, mt: 3 }}>
+            <Typography component="legend" sx={{ fontWeight: 600, p: 0 }}>Métodos de pago con los que aplica</Typography>
+            <FormGroup row sx={{ columnGap: 3 }}>
+              {METODOS_PROMO.map(({ metodo, etiqueta }) => {
+                const ultimo = metodos.length === 1 && metodos[0] === metodo
+                return (
+                  <FormControlLabel key={metodo} label={etiqueta} disabled={ultimo}
+                    control={<Checkbox checked={metodos.includes(metodo)} onChange={(e) => marcar(metodo, e.target.checked)}
+                      slotProps={ultimo ? { input: { 'aria-describedby': idUltimo } } : undefined} />} />
+                )
+              })}
+            </FormGroup>
+            {metodos.length === 1 && <Typography id={idUltimo} variant="body2" sx={{ color: 'text.secondary' }}>{ULTIMO_METODO}</Typography>}
+          </Box>
+        )}
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 200px)' }, columnGap: 6, rowGap: 3, mt: 4 }}>
           <Campo etiqueta="Desde (opcional)" type="date" value={inicio}
             helperText={inicio ? undefined : 'Vacío: sin fecha de inicio.'}
@@ -168,10 +193,10 @@ export function Promos() {
   return (
     <Box sx={{ display: 'grid', gap: 4, maxWidth: 640 }}>
       {(Object.keys(TEXTOS_PROMO) as TipoPromo[]).map((tipo) => {
-        const promo = guardadas.find((p) => p.tipo === tipo) ?? { tipo, activa: false, inicio: null, fin: null, aplicaHoy: false }
+        const promo: Promo = guardadas.find((p) => p.tipo === tipo) ?? { tipo, activa: false, inicio: null, fin: null, aplicaHoy: false }
         // La tarjeta se rearma solo si cambió lo guardado de su promo: guardar una no borra lo que se edita en la otra.
         return (
-          <TarjetaPromo key={`${tipo}|${promo.activa}|${promo.inicio}|${promo.fin}`} promo={promo} hoy={hoy} porCasa={esPorCasa(config.data)}
+          <TarjetaPromo key={`${tipo}|${promo.activa}|${promo.inicio}|${promo.fin}|${promo.metodos?.join() ?? ''}`} promo={promo} hoy={hoy} porCasa={esPorCasa(config.data)}
             mensualResidente={tarifa.data?.mensualResidente ?? null} />
         )
       })}
