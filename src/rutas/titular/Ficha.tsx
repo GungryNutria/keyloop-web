@@ -518,7 +518,7 @@ export function FichaTitular() {
         )}
         </Box>
         {conDocumentos && <Box sx={{ minWidth: 0, containerType: 'inline-size', '&:empty': { display: { xs: 'none', md: 'block' } } }}>
-        <SeccionDocumentos titularId={id} tipo={f.tipo} nombre={f.nombre} privada={sesion?.privadaActiva?.nombre ?? ''} documentos={documentos} rol={rol} zona={config.data.zonaHoraria} activo={activo} />
+        <SeccionDocumentos titularId={id} tipo={f.tipo} nombre={f.nombre} documentos={documentos} rol={rol} zona={config.data.zonaHoraria} activo={activo} />
         </Box>}
 
         {/* Con Documentos, en md son la segunda fila y en lg la tercera columna; sin él, al revés: así ninguna columna queda vacía. */}

@@ -182,35 +182,29 @@ describe('Documentos: lo que falta por firmar', () => {
     clic('Reintentar')
     await waitFor(() => expect(screen.getByRole('group', { name: 'Datos que salen impresos' }).textContent).toContain('Domicilio: Calle Uno'))
   })
-  it('si a la privada le falta un dato, dice cuál y a quién pedirlo; el aviso no se detiene', async () => {
-    api.faltanDatos = ['fraccionamientoNombre']
+  // Los reglamentos llevan el nombre de la privada; solo una API anterior detiene la firma por un dato, que ya no se captura en ningún lado.
+  it.each([['caja', ['fraccionamientoNombre']], ['administrador', ['fraccionamientoNombre']], ['administrador', ['casetaVisitas', 'asociacionColonos']]] as const)('con la API de antes (%s, %j): no se firma ni se manda a capturar nada; el aviso no se detiene', async (rol, faltanDatos) => {
+    Object.assign(api, { ...(rol === 'administrador' ? { rol } : {}), faltanDatos: [...faltanDatos] })
     montar()
     const r = await renglon('Reglamento')
-    await waitFor(() => expect(r.textContent).toContain('A Demo Norte le falta el nombre del fraccionamiento, que va en el texto.Pide a un administrador que lo capture en Configuración, Privadas.'))
+    await waitFor(() => expect(r.textContent).toContain('Falta actualizar el sistema. No es un dato que se capture aquí.Avisa a soporte.'))
     expect(r.textContent).toContain('Todavía no se puede firmar.')
     expect(within(r).queryAllByRole('button')).toEqual([])
+    expect(screen.queryByRole('link', { name: 'Capturarlo ahora' })).toBeNull()
+    expect(document.body.textContent).not.toContain('fraccionamiento')
     expect(boton('Leer y firmar el aviso de privacidad')).toBeTruthy()
-    cleanup()
-    // Sin nada que se pueda firmar hoy, no hay datos que confirmar.
-    api.firmas = [firma('aviso_privacidad')]
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    montar('/titular/maria')
+    await renglon('Reglamento')
+    expect(error.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([])
+  })
+  it('sin nada que se pueda firmar hoy, no hay datos que confirmar', async () => {
+    Object.assign(api, { faltanDatos: ['fraccionamientoNombre'], firmas: [firma('aviso_privacidad')] })
     montar()
     await renglon('Reglamento')
     expect(screen.queryByRole('group', { name: 'Datos que salen impresos' })).toBeNull()
   })
-  it('el administrador va directo a capturarlo', async () => {
-    Object.assign(api, { rol: 'administrador', faltanDatos: ['fraccionamientoNombre'] })
-    montar()
-    expect((await screen.findByRole('link', { name: 'Capturarlo ahora' })).getAttribute('href')).toBe('/configuracion/privadas')
-    expect(document.body.textContent).not.toContain('Pide a un administrador')
-  })
-  it.each(['caja', 'administrador'])('con la API de antes, que todavía espera otros datos (%s): no se firma ni se manda a capturar nada', async (rol) => {
-    Object.assign(api, { ...(rol === 'administrador' ? { rol } : {}), faltanDatos: ['casetaVisitas', 'asociacionColonos'] })
-    montar()
-    const r = await renglon('Reglamento')
-    await waitFor(() => expect(r.textContent).toContain('Falta actualizar el sistema. No es un dato que se capture aquí.Avisa a soporte.'))
-    expect([within(r).queryAllByRole('button'), within(r).queryAllByRole('link')]).toEqual([[], []])
-    expect(r.textContent).not.toMatch(/caseta|colonos|Configuración/)
-  })
+
   it('versión nueva', async () => {
     Object.assign(api, { version: 'v2', volver: true, firmas: [firma('reglamento', { alCorriente: false }), firma('aviso_privacidad')] })
     montar()
@@ -555,8 +549,9 @@ describe('la ficha', () => {
   it('lo que le falta a la privada también se dice aquí', async () => {
     api.faltanDatos = ['fraccionamientoNombre']
     montar('/titular/maria')
-    await waitFor(async () => expect((await renglon('Reglamento')).textContent).toContain('A Demo Norte le falta el nombre del fraccionamiento'))
+    await waitFor(async () => expect((await renglon('Reglamento')).textContent).toContain('Falta actualizar el sistema.'))
   })
+
   it('supervisor: abre los dos, imprime la copia y solo reemplaza el de papel; ninguno se elimina', async () => {
     Object.assign(api, { rol: 'administrador', firmas: [papel(), firma('aviso_privacidad')] })
     montar('/titular/maria')
