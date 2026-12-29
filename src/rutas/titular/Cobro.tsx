@@ -34,6 +34,7 @@ import { crearCandado, type Candado } from '../../lib/candado'
 import { errorDeSustituir, type MetodoDevolucion } from '../../lib/anulacion'
 import { cuentaConSaldo, saldoSinDevolver, type CuentaConSaldo } from '../../lib/saldo'
 import { vigenciaDelCiclo } from '../../lib/cicloEscolar'
+import { actualizarAltaEnCurso, borrarAltaEnCurso, hayAltaEnCurso } from '../../lib/altaEnCurso'
 import { useAnchoMinimo, useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { exigir, useSesion } from '../../sesion/sesion'
@@ -41,9 +42,10 @@ import { AvisoSuspendido, tituloCasaSuspendida, tituloTagSuspendido } from './Av
 import { esSinTarifa, mensajeDe, useAccesoPadres, useCicloActual, useConfiguracion, useTarifa, type MetodoPago, type MetodosPromoCaja } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
-import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type TagConVehiculo } from '../alta/datos'
+import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type TagConVehiculo } from '../alta/datos'
 import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
 import { CampoNumeroDeTag } from './CampoNumeroDeTag'
+import { useClaveDeAlta } from '../alta/altaEnCurso'
 import { CLAVE_DISPONIBILIDAD, numerosDelEnvio, SeVende, TAG_QUE_NO_SIRVE, useDisponibilidad } from './disponibilidad'
 import { useFicha, useTicket, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
 import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type DescuentoAplicado, type TagElegible } from './descuento'
@@ -156,9 +158,11 @@ const esDudoso = (e: ErrorDeApi | null) => e !== null && (e.estado === 0 || e.es
 const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se hizo, se abre ese mismo y no se cobra dos veces.'
 
 // Talón del cobro (DESIGN.md): banda con guilloché solo en pantalla, renglones por TAG y el total como la cifra más grande.
-function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, errorConfirmar, compacto, numerosNuevos, numerosReposicion, ayudaNumero, efectos, puedeIntentar, descuento, sinTotal, enCasa, vacio, onActualizar, actualizando, cuenta, folioAnulado, ayuda, decir, registrar, conFactura, idAyuda }: {
+function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, onAtras, errorConfirmar, compacto, numerosNuevos, numerosReposicion, ayudaNumero, efectos, puedeIntentar, descuento, sinTotal, enCasa, vacio, onActualizar, actualizando, cuenta, folioAnulado, ayuda, decir, registrar, conFactura, idAyuda }: {
   vista: VistaPrevia | undefined; cargando: boolean; error: string | null; metodo: MetodoPago | null; onConfirmar: () => void
   confirmando: boolean; onCancelar: () => void; errorConfirmar: ErrorDeApi | null
+  /** Solo en el alta: regresa al alta con lo capturado. */
+  onAtras: (() => void) | null
   /** Los números de los TAGs nuevos de un renglón, que no los trae. */
   numerosNuevos: (r: VistaPrevia['renglones'][number]) => string
   /** Falta el número del TAG nuevo de una reposición: no hay total todavía. */
@@ -269,6 +273,7 @@ function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCan
               {confirmando ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : esDudoso(errorConfirmar) ? 'Reintentar' : cuenta?.porDevolver ? `Confirmar y devolver ${formatoMoneda(cuenta.porDevolver)}` : registrar ? REGISTRAR : 'Confirmar'}
               <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
             </Button>
+            {onAtras && <Button variant="text" fullWidth onClick={onAtras} sx={{ mt: 1 }}>Atrás</Button>}
             <Button variant="text" fullWidth onClick={onCancelar} sx={{ mt: 1, gap: 2 }}>
               Cancelar <Tecla>Esc</Tecla>
             </Button>
@@ -455,6 +460,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const [respuesta, setRespuesta] = useState<boolean | null>(null)
   const [fiscalesDelAlta, setFiscalesDelAlta] = useState(alta?.titular?.datosFiscales ?? null)
   const fiscales = alta?.titular ? fiscalesDelAlta : ficha?.datosFiscales?.[0] ?? null
+  // Lo capturado en el alta queda guardado mientras se cobra (`altaEnCurso`): la facturación que se agregue aquí también regresa.
+  const claveAlta = useClaveDeAlta()
+  const enAlta = !!alta?.titular
+  useEffect(() => { if (enAlta) actualizarAltaEnCurso<BorradorAlta>(claveAlta, { fiscales: fiscalesDelAlta }) }, [enAlta, claveAlta, fiscalesDelAlta])
   // Sin saber si hay facturación vale igual: con datos guardados no se cobra sin factura hasta que alguien lo decida.
   const quiereFactura = catalogo || onSaberFacturacion ? respuesta ?? (estanCompletos(fiscales) ? null : false) : false
   // Sin los datos la API no calcula con factura: hasta tenerlos se sigue viendo el total sin IVA, y no se confirma.
@@ -637,6 +646,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       headers: { 'Idempotency-Key': clave },
     })),
     onSuccess: (t) => {
+      if (enAlta) borrarAltaEnCurso(claveAlta)
       if (titularId) void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
       void clientes.invalidateQueries({ queryKey: ['busqueda'] })
       if (casa) void clientes.invalidateQueries({ queryKey: ['unidad'] })
@@ -768,7 +778,17 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       mandar({ borrador, total: vista.totalCentavos, clave: mismo?.clave ?? crypto.randomUUID() })
     }
   }
-  const cancelar = () => navegar(titularId ? `/titular/${titularId}` : '/')
+  const cancelar = () => {
+    if (enAlta) borrarAltaEnCurso(claveAlta)
+    navegar(titularId ? `/titular/${titularId}` : '/')
+  }
+  // Regresar al alta no pierde nada: con lo guardado es la misma entrada del historial que la flecha del navegador; sin almacenamiento,
+  // como la ruta, lo lleva en el estado. Lo elegido en el cobro (meses, método) sí se vuelve a elegir.
+  const restaurar = alta?.borrador && { ...alta.borrador, fiscales: fiscalesDelAlta }
+  const atras = enAlta && restaurar ? () => {
+    if (hayAltaEnCurso(claveAlta) && (window.history.state as { idx?: number } | null)?.idx) navegar(-1)
+    else navegar('/alta', { state: { restaurar } })
+  } : null
 
   // Enter confirma y Esc cancela, salvo que el foco esté en un campo o un botón que ya hace lo suyo.
   // Un Enter que se deja oprimido no cuenta: tras un 409 confirmaría el total nuevo sin que se lea.
@@ -918,10 +938,15 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         </Box>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
           <Box>
-            <Ruta tramos={alta?.titular ? [{ etiqueta: 'Caja', a: '/' }, { etiqueta: 'Alta de titular', a: '/alta', estado: { restaurar: alta.borrador && { ...alta.borrador, fiscales: fiscalesDelAlta } } }, { etiqueta: deTag ? 'Entrega' : 'Cobro' }] : [{ etiqueta: 'Caja', a: '/' }, { etiqueta: nombre, a: `/titular/${titularId}` }, { etiqueta: operacion }]} />
+            <Ruta tramos={alta?.titular ? [{ etiqueta: 'Caja', a: '/' }, { etiqueta: 'Alta de titular', a: '/alta', estado: { restaurar } }, { etiqueta: deTag ? 'Entrega' : 'Cobro' }] : [{ etiqueta: 'Caja', a: '/' }, { etiqueta: nombre, a: `/titular/${titularId}` }, { etiqueta: operacion }]} />
             <Typography variant="h1" component="h1">{deTag ? `Entrega de TAG a ${nombre}` : entrega ? `Cobro a ${nombre}` : alta?.titular ? `Alta y cobro de ${nombre}` : operacion}</Typography>
           </Box>
-          {bajoMd && <Button variant="text" onClick={cancelar} sx={{ whiteSpace: 'nowrap', flexShrink: 0, alignSelf: 'flex-start' }}>Cancelar</Button>}
+          {bajoMd && (
+            <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, alignSelf: 'flex-start' }}>
+              {atras && <Button variant="text" onClick={atras} sx={{ whiteSpace: 'nowrap' }}>Atrás</Button>}
+              <Button variant="text" onClick={cancelar} sx={{ whiteSpace: 'nowrap' }}>Cancelar</Button>
+            </Box>
+          )}
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
           {deTag ? 'El ticket deja el registro de quién recibió el TAG.' : entrega ? 'No paga mensualidad. Agrega lo que se le vende o entrega.' : 'Un ticket es de un solo titular.'}
@@ -1219,6 +1244,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         onConfirmar={intentarConfirmar}
         confirmando={confirmar.isPending}
         onCancelar={cancelar}
+        onAtras={atras}
         errorConfirmar={errorVisible}
         compacto={bajoMd}
         // Con unos cobrados y otros no, la API manda dos renglones: cada uno dice los suyos.
