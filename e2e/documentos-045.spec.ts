@@ -126,6 +126,8 @@ test('alta sin TAG: sigue con documentos y, al terminar, la ficha con el foco en
   await entrar(page, 'caja.norte', '/alta')
   await page.getByLabel('Nombre', { exact: true }).fill('Rosa Ficticia')
   await page.getByLabel('Teléfono (WhatsApp)').fill('5555550100')
+  await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
+  await page.getByRole('option', { name: 'Propietario' }).click()
   await page.getByLabel('Unidad (obligatoria)').fill('uno')
   await page.getByRole('option', { name: /UNO-A-102/ }).click()
   for (const paso of [2, 3, 4]) {
