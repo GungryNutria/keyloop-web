@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/cliente'
 import { comoErrorDeApi, errorDeRed } from '../api/errores'
 import type { components } from '../api/tipos'
+import { borrarAltaEnCurso } from '../lib/altaEnCurso'
 
 export type SesionVista = components['schemas']['SesionVistaDto']
 export type Rol = SesionVista['usuario']['rol']
@@ -48,13 +49,19 @@ export async function pedirSesion(): Promise<SesionVista | null> {
 export const entrar = (usuario: string, contrasena: string) =>
   exigir(api.POST('/api/v1/sesion', { body: { usuario, contrasena } }))
 
-export const elegirPrivada = (privadaId: string) =>
-  exigir(api.PUT('/api/v1/sesion/privada', { body: { privadaId } }))
+// Un alta a medio cobrar no pasa a otra privada ni a otra sesión.
+export const elegirPrivada = (privadaId: string) => {
+  borrarAltaEnCurso()
+  return exigir(api.PUT('/api/v1/sesion/privada', { body: { privadaId } }))
+}
 
 export const cambiarContrasena = (actual: string, nueva: string) =>
   exigir(api.PUT('/api/v1/sesion/contrasena', { body: { actual, nueva } }))
 
-export const salir = () => exigir(api.DELETE('/api/v1/sesion'))
+export const salir = () => {
+  borrarAltaEnCurso()
+  return exigir(api.DELETE('/api/v1/sesion'))
+}
 
 export function useSesion() {
   return useQuery({ queryKey: claveSesion, queryFn: pedirSesion, retry: false, staleTime: Infinity })

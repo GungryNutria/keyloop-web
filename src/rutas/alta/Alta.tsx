@@ -6,7 +6,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { CampoNota } from '../../componentes/CampoNota'
@@ -33,9 +33,10 @@ import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
 import { useTarifa } from '../configuracion/datos'
 import { ayudaDeNumero, hayQueNoSirve, REPETIDO, TAG_QUE_NO_SIRVE, useDisponibilidad, useRevisarNumero } from '../titular/disponibilidad'
 import { CampoNumeroDeTag } from '../titular/CampoNumeroDeTag'
-import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
+import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
+import { useAltaEnCurso } from './altaEnCurso'
 import { ID_RELACION, MSG_RELACION } from './relacion'
 import { CrearUnidad, SelectorUnidad, type UnidadElegida } from './Unidad'
 import { CamposVehiculoNuevo, MAX_MARCA_MODELO, SelectorVehiculo } from './VehiculoDelTag'
@@ -61,8 +62,9 @@ export function Alta() {
   const bajoMd = useBajoMd()
   const bajoSm = useBajoSm()
   const rol = sesion?.usuario.rol
-  // Al volver del cobro por la ruta, el alta regresa con lo capturado, en el Resumen.
-  const restaurado = (useLocation().state as { restaurar?: BorradorAlta } | null)?.restaurar
+  // Al volver del cobro (ruta, «Atrás», flecha del navegador o recarga), el alta regresa con lo capturado, en el Resumen.
+  const { restaurado, recordar, descartar } = useAltaEnCurso()
+  const cancelar = () => { descartar(); navegar('/') }
   const [paso, setPaso] = useState(restaurado ? 4 : 1)
   const [tipo, setTipo] = useState<Tipo>((restaurado?.tipo as Tipo | undefined) ?? 'residente')
   const [d, setD] = useState({ nombre: '', celular: '', correo: '', tenencia: '', razonSocial: '', puesto: '', escuela: '', alumno: '', nivel: '', dependenciaMotivo: '', nota: '', ...restaurado?.d })
@@ -145,6 +147,7 @@ export function Alta() {
   }
   // Sin TAG la ficha lo avisa y deja el foco en Agregar TAG (FX-9, AC-UX-78).
   const { guardar, guardando, rechazo, aviso } = useGuardarAlta((f) => {
+    descartar()
     // Spec 045: sin ticket, los documentos siguen al guardar. Mientras se averigua, el candado del alta sigue tomado.
     void faltanDocumentos(clientes, f.id).then((si) => navegar(si ? `/titular/${f.id}/documentos` : `/titular/${f.id}`, { replace: true, state: si ? { alta: 'sinTag' } : { sinTag: true } }))
   })
@@ -243,7 +246,11 @@ export function Alta() {
   )
 
   if (!sesion || (rol !== 'cajero' && rol !== 'supervisor' && rol !== 'administrador')) return <SinPermiso pantalla="Dar de alta" rol={rol ?? 'cajero'} />
-  const aCobro = () => navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador: { tipo, d, unidad, vehiculos, tags, fiscales } } } })
+  const aCobro = () => {
+    const borrador = { tipo, d, unidad, vehiculos, tags, fiscales }
+    recordar(borrador)
+    navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador } } })
+  }
   // En un escolar el correo va al final (frame 16): la relación queda junto a los datos de la escuela.
   const correo = (
     <Campo etiqueta="Correo (opcional)" id="alta-correo" value={d.correo} onChange={poner('correo')} placeholder="nombre@correo.example" error={!!errores['alta-correo']} helperText={errores['alta-correo']} />
@@ -260,7 +267,7 @@ export function Alta() {
       ) : (
         <Button variant="contained" disabled={guardando} onClick={() => guardar(cuerpo())} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       )}
-      <Button variant="outlined" onClick={() => (paso === 1 ? navegar('/') : setPaso(paso - 1))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{paso === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
+      <Button variant="outlined" onClick={() => (paso === 1 ? cancelar() : setPaso(paso - 1))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{paso === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
     </Box>
     </>
   )
@@ -283,7 +290,7 @@ export function Alta() {
       </Box>}
 
       <Box sx={{ display: 'grid', gridTemplateColumns: paso === 1 && tipo === 'residente' ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' } : 'minmax(0, 1fr)', gap: 4, alignItems: 'start' }}
-        onKeyDown={(e) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[role=listbox]')) navegar('/') }}>
+        onKeyDown={(e) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[role=listbox]')) cancelar() }}>
         <Panel>
           <Box component="form" id="alta-form" noValidate onSubmit={(e) => void siguiente(e)} sx={{ display: 'grid', gap: 3 }}>
             {paso > 1 && <Typography variant="h2" component="h2" sx={{ fontSize: 17, fontWeight: 700 }}>{paso === 2 ? `Vehículos de ${d.nombre}` : paso === 3 ? `TAGs de ${d.nombre}` : 'Resumen antes de guardar'}</Typography>}
