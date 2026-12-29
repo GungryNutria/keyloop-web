@@ -5,6 +5,8 @@ import { elegirMetodo } from './metodo'
 // Regresar del cobro del alta no pierde lo capturado: con «Atrás», con la flecha del navegador y tras recargar. Confirmar o cancelar lo
 // borra. API simulada con datos ficticios. Con CAPTURAS_ATRAS=<carpeta> guarda la captura del botón.
 
+const NOTA = 'Paga los viernes, avisar en la caseta.'
+
 async function entrar(page: Page) {
   const api = new ApiFalsa()
   api.metodosPago = { activos: ['efectivo', 'tarjeta', 'transferencia'], porOmision: 'efectivo' }
@@ -20,9 +22,10 @@ async function hastaElCobro(page: Page) {
   await page.goto('/alta')
   await page.getByLabel('Nombre', { exact: true }).fill('Rosa Pendiente')
   await page.getByLabel('Teléfono').fill('5555550102')
+  await page.getByLabel('Nota (opcional)').fill(NOTA)
   await page.getByLabel('Unidad (obligatoria)').fill('uno')
   await page.getByRole('option', { name: /UNO-A-102/ }).click()
-  // Obligatorio desde #158; el nombre parcial también encuentra «Tipo de residente (opcional)» de antes.
+  // Obligatorio en el alta (#158).
   await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
   await page.getByRole('option', { name: 'Propietario' }).click()
   await page.getByRole('button', { name: /^Siguiente/ }).click()
@@ -41,11 +44,13 @@ async function enElResumen(page: Page) {
   await expect(page.getByText('Paso 4 de 4 · Resumen')).toBeVisible()
   await expect(page.getByText('ABC1234')).toBeVisible()
   await expect(page.getByText('10000881')).toBeVisible()
+  await expect(page.getByText(NOTA)).toBeVisible()
   // Lo capturado sigue completo: el paso 1 tiene el nombre.
   await page.getByRole('button', { name: /^Volver|^Atrás/ }).click()
   await page.getByRole('button', { name: /^Volver|^Atrás/ }).click()
   await page.getByRole('button', { name: /^Volver|^Atrás/ }).click()
   await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('Rosa Pendiente')
+  await expect(page.getByLabel('Nota (opcional)')).toHaveValue(NOTA)
 }
 
 const guardada = (page: Page) => page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('caja.altaEnCurso.')).length)
