@@ -63,7 +63,7 @@ vi.mock('../../api/cliente', async (original) => {
   return { ...m, api: m.crearCliente('http://localhost', falsa as typeof fetch) }
 })
 
-afterEach(() => { cleanup(); Object.assign(api, inicial()) })
+afterEach(() => { cleanup(); vi.useRealTimers(); Object.assign(api, inicial()) })
 
 function montar(sustituye = true) {
   render(
@@ -196,11 +196,14 @@ describe('el ticket que sustituye al 120, con $500.00 sin devolver', () => {
   })
 
   it('con la caja de hoy cerrada no se devuelve lo que sobra, y lo capturado se conserva', async () => {
+    // El texto depende de si el plazo del saldo (29 dic, 10:52 en Monterrey) termina hoy: el reloj se fija en el «hoy» de /configuracion.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-27T18:00:00.000Z'))
     Object.assign(api, { meses: 3, falloTicket: { estado: 409, codigo: 'DIA_CERRADO', mensaje: 'La caja de este día ya se cerró.' } })
     const u = montar()
     await queda('A devolver $200.00')
     await u.click(confirmar())
-    expect((await within(talon()).findByRole('alert')).textContent).toContain('La caja de hoy ya está cerrada. Podrás devolver mañana.')
+    expect((await within(talon()).findByRole('alert')).textContent).toContain('La caja de hoy ya está cerrada. Podrás devolver mañana. Hazlo antes del mar 29 dic, 10:52: ahí termina el plazo del saldo.')
     expect(confirmar().textContent).toContain('Confirmar y devolver $200.00')
     expect(screen.queryByText('Ticket guardado')).toBeNull()
   })
