@@ -27,6 +27,8 @@ async function llenarResidente(page: Page, telefono: string) {
   await page.goto('/alta')
   await page.getByLabel('Nombre', { exact: true }).fill('Rosa Pendiente')
   if (telefono) await page.getByLabel('Teléfono (WhatsApp)', { exact: true }).fill(telefono)
+  await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
+  await page.getByRole('option', { name: 'Propietario' }).click()
   await page.getByLabel('Unidad (obligatoria)').fill('uno')
   await page.getByRole('option', { name: /UNO-A-102/ }).click()
 }

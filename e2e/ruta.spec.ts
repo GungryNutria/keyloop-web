@@ -89,6 +89,8 @@ test.describe('Cobro del alta, agregar TAG y confirmación', () => {
     await page.goto('/alta')
     await page.getByLabel('Nombre', { exact: true }).fill('Rosa Pendiente')
     await page.getByLabel('Teléfono (WhatsApp)', { exact: true }).fill('8711234567')
+    await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
+    await page.getByRole('option', { name: 'Propietario' }).click()
     await page.getByLabel('Unidad (obligatoria)').fill('uno')
     await page.getByRole('option', { name: /UNO-A-102/ }).click()
     await page.keyboard.press('Enter')

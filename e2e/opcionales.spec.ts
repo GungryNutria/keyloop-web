@@ -124,14 +124,18 @@ test.describe('ficha con datos vacíos (AC-UX-77, AC-123)', () => {
 })
 
 test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
-  test('Rosa Pendiente con solo teclado: pasos sin renglones, resumen con Falta dato y Guardar sin TAG', async ({ page }) => {
+  test('Rosa Pendiente con solo teclado: pasos sin renglones, resumen sin Completar y Guardar sin TAG', async ({ page }) => {
     const api = await entrar(page)
     await page.goto('/alta')
     await expect(page.getByLabel('Teléfono')).toBeVisible()
     await expect(page.getByLabel('Correo (opcional)')).toBeVisible()
-    await expect(page.getByLabel('Tipo de residente (opcional)')).toBeVisible()
     await page.getByLabel('Nombre', { exact: true }).fill('Rosa Pendiente')
     await page.getByLabel('Teléfono').fill('5555550102')
+    // El tipo de residente es obligatorio en el alta; se elige con el teclado.
+    await page.getByRole('combobox', { name: 'Tipo de residente' }).focus()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('combobox', { name: 'Tipo de residente' })).toHaveText('Propietario')
     await page.getByLabel('Unidad (obligatoria)').fill('uno')
     await page.getByRole('option', { name: /UNO-A-102/ }).click()
     await expect(page.getByRole('button', { name: /^Siguiente/ })).toBeFocused()
@@ -155,7 +159,7 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
     // El resumen marca lo que falta sin detener nada, y Guardar no abre el cobro.
     await expect(page.getByRole('heading', { name: 'Resumen antes de guardar' })).toBeVisible()
     await expect(dd(page, 'Teléfono (WhatsApp)')).toHaveText('5555550102')
-    await expect(dd(page, 'Residente')).toHaveText('Falta dato')
+    await expect(dd(page, 'Residente')).toHaveText('Propietario')
     await expect(page.getByText(/^Sin TAG: se guarda sin cobro\./)).toBeVisible()
     await expect(page.getByRole('button', { name: /^Completar/ })).toHaveCount(0)
     await sinViolacionesGraves(page)
@@ -166,7 +170,7 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
     await expect(page).toHaveURL(/\/titular\/nuevo-1$/)
     await expect(page.getByRole('status').filter({ hasText: 'Titular guardado sin TAG' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Agregar TAG' })).toBeFocused()
-    expect(api.altas[0]).toEqual({ tipo: 'residente', nombre: 'Rosa Pendiente', celular: '5555550102', unidadId: 'u102' })
+    expect(api.altas[0]).toEqual({ tipo: 'residente', nombre: 'Rosa Pendiente', celular: '5555550102', tenencia: 'propietario', unidadId: 'u102' })
   })
 
   test('un vehículo agregado vacío no deja avanzar: el error está junto al vehículo y ofrece Quitar', async ({ page }) => {
@@ -174,6 +178,8 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
     await page.goto('/alta')
     await page.getByLabel('Nombre', { exact: true }).fill('Rosa Pendiente')
     await page.getByLabel('Teléfono').fill('5555550102')
+    await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
+    await page.getByRole('option', { name: 'Propietario' }).click()
     await page.getByLabel('Unidad (obligatoria)').fill('uno')
     await page.getByRole('option', { name: /UNO-A-102/ }).click()
     await page.keyboard.press('Enter')
@@ -218,6 +224,8 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
     await page.getByLabel('Nombre', { exact: true }).fill('Rosa Pendiente')
     await page.getByLabel('Teléfono').fill('871000006')
     await page.getByLabel('Correo (opcional)').fill('rosa@')
+    await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
+    await page.getByRole('option', { name: 'Propietario' }).click()
     await page.getByLabel('Unidad (obligatoria)').fill('uno')
     await page.getByRole('option', { name: /UNO-A-102/ }).click()
     await page.getByRole('button', { name: /^Siguiente/ }).click()

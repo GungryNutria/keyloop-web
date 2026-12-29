@@ -162,6 +162,8 @@ export function Alta() {
       if (tipo === 'escolar' && !d.puesto) nuevos[ID_RELACION] = MSG_RELACION
       for (const c of escolares) if (!d[c].trim()) nuevos[`alta-${c}`] = FALTA_ESCOLAR[c]
       if (d.correo.trim() && !normalizarCorreo(d.correo)) nuevos['alta-correo'] = MSG_CORREO
+      // Solo en el alta: en la API y la importación sigue opcional.
+      if (tipo === 'residente' && !d.tenencia) nuevos['alta-tenencia'] = 'Elige el tipo de residente.'
       if (tipo === 'personal_especial' && !d.dependenciaMotivo.trim()) nuevos['alta-dependencia'] = 'Falta la dependencia o el motivo.'
       if (tipo === 'residente' && !unidad) nuevos['alta-unidad'] = 'Elige la unidad o crea una.'
     }
@@ -289,8 +291,8 @@ export function Alta() {
                   <CampoTelefono id="alta-celular" valor={d.celular} onCambio={(celular) => setD({ ...d, celular })} error={errores['alta-celular']} />
                   {tipo !== 'escolar' && correo}
                   {tipo === 'residente' && (
-                    <Campo etiqueta="Tipo de residente (opcional)" select value={d.tenencia} onChange={poner('tenencia')} slotProps={{ select: { displayEmpty: true } }}>
-                      <MenuItem value="">Sin indicar</MenuItem>
+                    <Campo etiqueta="Tipo de residente" id="alta-tenencia" select value={d.tenencia} onChange={poner('tenencia')} error={!!errores['alta-tenencia']} helperText={errores['alta-tenencia']}
+                      slotProps={{ select: { displayEmpty: true, renderValue: (v) => TENENCIAS.find(([n]) => n === v)?.[1] ?? <Box component="span" sx={{ color: 'text.secondary' }}>Elige…</Box> } }}>
                       {TENENCIAS.map(([v, t]) => <MenuItem key={v} value={v}>{t}</MenuItem>)}
                     </Campo>
                   )}
