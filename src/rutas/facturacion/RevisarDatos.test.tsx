@@ -64,6 +64,19 @@ describe('RevisarDatos: RFC y código postal', () => {
     marcado('Código postal', 'Escribe los 5 números.')
   })
 
+  it('un valor de antes que pasa del tope sale marcado por su formato y se puede borrar', () => {
+    abrir({ ...VACIO, rfc: 'EEMA800101AB1XY', codigoPostal: '64000123' })
+    marcado('RFC', 'El RFC lleva 13 letras y números, o 12 si es empresa.')
+    marcado('Código postal', 'Escribe los 5 números.')
+    escribir('RFC', 'EEMA800101AB1X')
+    expect(campo('RFC').value).toBe('EEMA800101AB1X')
+    marcado('RFC', 'El RFC lleva 13 letras y números, o 12 si es empresa.')
+    escribir('Código postal', '6400012')
+    expect(campo('Código postal').value).toBe('6400012')
+    marcado('Código postal', 'Escribe los 5 números.')
+    expect(screen.queryByText(/Lo pegado/)).toBeNull()
+  })
+
   it('lo leído de la constancia pasa por el mismo saneado', () => {
     abrir({ ...VACIO, rfc: 'tde-200101-ab2', codigoPostal: ' 64000 ' })
     expect(campo('RFC').value).toBe('TDE200101AB2')

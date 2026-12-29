@@ -30,10 +30,11 @@ export const MSG_CP_PEGADO = `Lo pegado tiene más de ${DIGITOS_CP} números.`
 /** Mayúsculas solas, sin espacios ni guiones. */
 export const limpiarRfc = (t: string) => t.toUpperCase().replace(/[^A-ZÑ&0-9]/g, '')
 export const limpiarCodigoPostal = (t: string) => t.replace(/\D/g, '')
-/** Se limpia y luego se mide («EEMA-800101-AB1» cabe). Lo que no cabe no se corta (lib/captura.ts): una tecla de más se ignora y lo pegado se avisa. */
+/** Se limpia y luego se mide («EEMA-800101-AB1» cabe). Lo que no cabe no se corta (lib/captura.ts): una tecla de más se ignora y lo pegado se avisa.
+ * Borrar siempre se puede, también en un valor de antes que ya pasaba del tope. */
 const conTope = (limpiar: (t: string) => string, max: number): Capturar => (anterior, texto) => {
   const limpio = limpiar(texto)
-  return limpio.length <= max ? { valor: limpio, noCabe: false } : sobra(anterior, texto)
+  return limpio.length <= max || limpio.length < anterior.length ? { valor: limpio, noCabe: false } : sobra(anterior, texto)
 }
 /** 13 como máximo. */
 export const capturarRfc = conTope(limpiarRfc, MAX_RFC)
@@ -45,10 +46,13 @@ export type Momento = 'escribe' | 'sale' | 'guarda'
 /** Mientras se escribe solo se marca lo que ya no puede ser bueno: 13 caracteres mal, o un genérico. Con 12 malos puede faltar uno (persona). */
 export function errorDeRfc(rfc: string, cuando: Momento): string | undefined {
   if (personaDe(rfc)) return esGenerico(rfc) ? MSG_GENERICO : undefined
+  // Solo un valor de antes pasa del tope: se marca mientras se corrige.
+  if (rfc.length > MAX_RFC) return MSG_RFC
   if (rfc.length === MAX_RFC || (cuando !== 'escribe' && rfc.length === MAX_RFC - 1)) return MSG_RFC_FORMATO
   return cuando === 'guarda' || (cuando === 'sale' && rfc) ? MSG_RFC : undefined
 }
 export function errorDeCodigoPostal(cp: string, cuando: Momento): string | undefined {
+  if (cp.length > DIGITOS_CP) return MSG_CP
   if (/^\d{5}$/.test(cp) || cuando === 'escribe' || (cuando === 'sale' && !cp)) return undefined
   return MSG_CP
 }

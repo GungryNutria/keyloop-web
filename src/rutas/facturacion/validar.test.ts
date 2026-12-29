@@ -37,6 +37,11 @@ describe('datos de facturación (spec 044)', () => {
     // Una tecla de más con el campo lleno no entra, esté donde esté el cursor.
     expect(capturarRfc('EEMA800101AB1', 'EEMAZ800101AB1')).toEqual({ valor: 'EEMA800101AB1', noCabe: false })
     expect(capturarRfc('EEMA800101AB1', 'EEMA800101AB1 ').valor).toBe('EEMA800101AB1')
+    // Un valor de antes que ya pasaba del tope: borrar siempre se puede, de uno en uno o varios.
+    expect(capturarRfc('EEMA800101AB1XY', 'EEMA800101AB1X')).toEqual({ valor: 'EEMA800101AB1X', noCabe: false })
+    expect(capturarCodigoPostal('64000123', '640001')).toEqual({ valor: '640001', noCabe: false })
+    expect(errorDeRfc('EEMA800101AB1X', 'escribe')).toBe('El RFC lleva 13 letras y números, o 12 si es empresa.')
+    expect(errorDeCodigoPostal('640001', 'escribe')).toBe('Escribe los 5 números.')
   })
 
   it('código postal: solo números, 5 como máximo; lo pegado que no cabe no se corta', () => {
