@@ -59,6 +59,26 @@ describe('teléfono obligatorio en todos los tipos (A4, A6)', () => {
   })
 })
 
+describe('residente: tipo de residente obligatorio en el alta', () => {
+  it('sin elegirlo no avanza; no hay «Sin indicar» y al elegirlo el error se va', async () => {
+    const u = await montar('Residente')
+    expect(screen.queryByLabelText('Tipo de residente (opcional)')).toBeNull()
+    expect(campo('Tipo de residente').textContent).toBe('Elige…')
+    await u.type(campo('Nombre'), 'Lucía Ejemplo')
+    await u.type(campo(TELEFONO), '5555550102')
+    await siguiente(u)
+    expect(errores()).toEqual(['Elige el tipo de residente.', 'Elige la unidad o crea una.'])
+    await waitFor(() => expect(document.activeElement).toBe(campo('Tipo de residente')))
+    await u.click(campo('Tipo de residente'))
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Propietario', 'Inquilino'])
+    await u.click(screen.getByRole('option', { name: 'Inquilino' }))
+    expect(campo('Tipo de residente').textContent).toBe('Inquilino')
+    await siguiente(u)
+    expect(errores()).toEqual(['Elige la unidad o crea una.'])
+    expect(screen.getByRole('status').textContent).toContain('Paso 1')
+  })
+})
+
 describe('escolar (A7 y A8)', () => {
   const elegir = (u: Usuario, quien: string) => u.click(within(screen.getByRole('group', { name: 'Relación con la escuela' })).getByRole('button', { name: quien }))
 
