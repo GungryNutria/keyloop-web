@@ -799,7 +799,7 @@ export class ApiFalsa {
     })
   }
 
-  /** Spec 041: `/inventario` (supervisor y administrador) y la disponibilidad de un número (los tres roles). */
+  /** Spec 041: `/inventario` (supervisor y administrador), y la disponibilidad de un número y la lupa de libres (los tres roles). */
   private inventarioApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
     const gestiona = this.persona!.rol !== 'cajero'
     const responder = (r: { estado: number; cuerpo: unknown } | undefined) => r && this.json(ruta, r.estado, r.cuerpo)
@@ -811,6 +811,7 @@ export class ApiFalsa {
       const reutilizable = !!this.detalles[url.searchParams.get('sustituyeTicketId') ?? '']?.tagsReutilizables.some((t) => t.numero === numero)
       return responder(this.inventario.disponibilidad(numero, gestiona, dueno, reutilizable))
     }
+    if (url.pathname === '/api/v1/tags/libres') return responder(this.inventario.libres(url.searchParams))
     if (!url.pathname.startsWith('/api/v1/inventario/')) return undefined
     if (!gestiona) return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
     const req = ruta.request()

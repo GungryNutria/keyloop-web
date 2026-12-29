@@ -64,6 +64,7 @@ vi.mock('../../api/cliente', async (original) => {
     if (ruta === '/tickets/t120' && api.anulado) return json(200, api.anulado)
     if (ruta === '/cobro/vista-previa') { api.vistas.push(cuerpo!); return json(200, vistaDe(cuerpo!)) }
     if (ruta === '/tickets') { api.tickets.push(cuerpo!); return json(201, { ...vistaDe(cuerpo!), id: 't1', tagsCreados: [] }) }
+    if (ruta === '/tags/libres') return json(200, { items: [], total: 0, limite: 20 })
     return json(404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
   }
   return { ...m, api: m.crearCliente('http://localhost', falsa as typeof fetch) }
@@ -108,7 +109,7 @@ describe('un TAG que no se puede usar', () => {
     Object.assign(api, { tipo: 'residente', malos: { 77777777: NO }, avisos: [], propuestos: [{ tagId: 'te', numero: '10000100', vehiculo: null, esquema: 'mensual', mesesSugeridos: 1, adeudoMeses: 0, desdeMes: '2026-12', pagadoHasta: '2026-11', estadoActual: 'OK', admiteAnualidad: true, minimoMeses: 0 }] })
     const u = montar(null)
     await u.click(await screen.findByRole('button', { name: cual === 'nuevo' ? /^Agregar TAG nuevo/ : 'Reponer' }))
-    const campo = await screen.findByRole('textbox', { name: /Número del TAG nuevo/ })
+    const campo = await screen.findByRole('combobox', { name: /Número del TAG nuevo/ })
     await u.clear(campo)
     await u.type(campo, '77777777')
     expect((await screen.findByRole('alert')).textContent).toBe(NO)
@@ -213,7 +214,7 @@ describe('Cobrar, desde su ficha', () => {
     expect(boton(/^Confirmar/).disabled).toBe(true)
     await u.click(boton('Agregar TAG nuevo'))
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Entrega de TAG a Pedro Prueba')
-    await u.type(screen.getByRole('textbox', { name: /^Número del TAG nuevo/ }), '10000201')
+    await u.type(screen.getByRole('combobox', { name: /^Número del TAG nuevo/ }), '10000201')
     await conTotal('$0.00')
     expect(api.vistas.at(-1)!.renglones).toEqual([])
     await u.click(boton(/^Registrar entrega/))
@@ -246,7 +247,7 @@ describe('un TAG de cuando sí pagaba mensualidad, que aún viene en la propuest
     api.propuestos = [viejo]
     const u = montar(null)
     await u.click(await screen.findByRole('button', { name: 'Agregar TAG nuevo' }))
-    await u.type(screen.getByRole('textbox', { name: /^Número del TAG nuevo/ }), '10000201')
+    await u.type(screen.getByRole('combobox', { name: /^Número del TAG nuevo/ }), '10000201')
     await conTotal('$0.00')
     await u.click(boton(/^Registrar entrega/))
     await screen.findByText('Ticket guardado')
@@ -256,7 +257,7 @@ describe('un TAG de cuando sí pagaba mensualidad, que aún viene en la propuest
   it('y se puede reponer', async () => {
     api.propuestos = [VIEJO]
     const u = montar({ reponer: 'te' })
-    await u.type(await screen.findByRole('textbox', { name: /Número del TAG nuevo que repone al 10000100/ }), '10000301')
+    await u.type(await screen.findByRole('combobox', { name: /Número del TAG nuevo que repone al 10000100/ }), '10000301')
     await conTotal('$0.00')
     expect(api.vistas.at(-1)).toMatchObject({ renglones: [], extras: { reposicion: [{ tagAnteriorId: 'te', numeroNuevo: '10000301' }] } })
   })
@@ -265,7 +266,7 @@ describe('un TAG de cuando sí pagaba mensualidad, que aún viene en la propuest
 describe('reposición de quien no paga mensualidad', () => {
   const reponer = async () => {
     const u = montar({ reponer: 'te' })
-    await u.type(await screen.findByRole('textbox', { name: /Número del TAG nuevo que repone al 10000100/ }), '10000301')
+    await u.type(await screen.findByRole('combobox', { name: /Número del TAG nuevo que repone al 10000100/ }), '10000301')
     return u
   }
   it('sale en $0.00 y se puede cobrar', async () => {
@@ -307,7 +308,7 @@ describe('entregar de nuevo, desde una entrega anulada en $0.00', () => {
     await conTotal('$0.00')
     expect(screen.getByText('Sustituye al ticket 120')).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/a favor|saldo/i)
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: /^Número del TAG nuevo/ }).value).toBe('10000201')
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: /^Número del TAG nuevo/ }).value).toBe('10000201')
     await pausa()
     await u.click(boton(/^Registrar entrega/))
     await screen.findByText('Ticket guardado')
