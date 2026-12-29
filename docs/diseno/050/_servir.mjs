@@ -2,15 +2,15 @@
 // Uso: node docs/diseno/050/_servir.mjs <carpeta temporal para la caché>
 import { createServer } from 'vite'
 
-const PIEZAS = "import { PasoDocumentos, FilaDocumentos, RechazoDocs, motivoDeBloqueo, TEXTO_REQUERIDOS, VolverADocumentos } from '/docs/diseno/050/_PasoDocumentos.jsx'\nimport { FALTA as FALTA_050 } from '/src/rutas/documentos/piezas'\n"
+const PIEZAS = "import { PasoDocumentos, AdicionalesFicha, FilaDocumentos, RechazoDocs, motivoDeBloqueo, TEXTO_REQUERIDOS, VolverADocumentos } from '/docs/diseno/050/_PasoDocumentos.jsx'\nimport { FALTA as FALTA_050 } from '/src/rutas/documentos/piezas'\n"
 const CAMBIOS = {
   '/alta/Alta.tsx': [
     // Lo capturado llega de la maqueta, como si volviera del cobro.
     ['const restaurado = (useLocation()', 'const restaurado = window.MAQUETA?.borrador ?? (useLocation()'],
     ['useState(restaurado ? 4 : 1)', 'useState(window.MAQUETA?.paso ?? (restaurado ? 4 : 1))'],
-    // Pasos según el tipo: el residente (con el almacén prendido) tiene «Documentos» antes del Resumen.
+    // Enmienda A4: con el almacén prendido, todos los tipos tienen «Documentos» antes del Resumen.
     ["  const escolares = tipo === 'escolar' ? camposDeEscolar(d.puesto) : []\n",
-      "  const escolares = tipo === 'escolar' ? camposDeEscolar(d.puesto) : []\n  const conDocs = tipo === 'residente' && window.MAQUETA?.docs !== undefined\n  const PASOS_X = conDocs ? ['Titular', 'Vehículos', 'TAGs', 'Documentos', 'Resumen'] : PASOS\n  const RES = PASOS_X.length\n  const DOCS = conDocs ? 4 : -1\n  const bloqueo = paso === DOCS ? motivoDeBloqueo() : null\n"],
+      "  const escolares = tipo === 'escolar' ? camposDeEscolar(d.puesto) : []\n  const conDocs = window.MAQUETA?.docs !== undefined\n  const PASOS_X = conDocs ? ['Titular', 'Vehículos', 'TAGs', 'Documentos', 'Resumen'] : PASOS\n  const RES = PASOS_X.length\n  const DOCS = conDocs ? 4 : -1\n  const bloqueo = paso === DOCS ? motivoDeBloqueo(tipo) : null\n"],
     ['paso === 4', 'paso === RES', true],
     ['Math.min(p + 1, 4)', 'Math.min(p + 1, RES)'],
     ['paso < 4 ?', 'paso < RES ?'],
@@ -19,9 +19,12 @@ const CAMBIOS = {
     ['Paso {paso} de {PASOS.length} · {PASOS[paso - 1]}', 'Paso {paso} de {PASOS_X.length} · {PASOS_X[paso - 1]}'],
     ['{PASOS.map((p, i) => (', '{PASOS_X.map((p, i) => ('],
     [": paso === 3 ? `TAGs de ${d.nombre}` : 'Resumen antes de guardar'", ": paso === 3 ? `TAGs de ${d.nombre}` : paso === DOCS ? `Documentos de ${d.nombre}` : 'Resumen antes de guardar'"],
-    ['            {!bajoMd && botones}', '            {paso === DOCS && <PasoDocumentos tenencia={d.tenencia} />}\n            {!bajoMd && botones}'],
+    ['            {!bajoMd && botones}', '            {paso === DOCS && <PasoDocumentos tipo={tipo} tenencia={d.tenencia} />}\n            {!bajoMd && botones}'],
     ['      <Box sx={{ display: \'flex\', gap: 1.5 }}>\n        <Typography component="dt" color="text.secondary">TAGs</Typography>', '      {conDocs && <FilaDocumentos />}\n      <Box sx={{ display: \'flex\', gap: 1.5 }}>\n        <Typography component="dt" color="text.secondary">TAGs</Typography>'],
     ['{rechazo && <Typography role="alert" color="error">{rechazo}</Typography>}', '{rechazo && <Typography role="alert" color="error">{rechazo}</Typography>}\n                {window.MAQUETA?.rechazo && <RechazoDocs />}'],
+  ],
+  '/documentos/Documentos.tsx': [
+    ['{paraFirmar && <ParaFirmar', '<AdicionalesFicha rol={rol} />\n      {paraFirmar && <ParaFirmar'],
   ],
   '/titular/Cobro.tsx': [
     ['const decir = (e: Error) => alSustituir(e) ??', "const decir = (e: Error) => (e instanceof ErrorDeApi && e.error.codigo === 'DOCUMENTOS_REQUERIDOS' ? TEXTO_REQUERIDOS(e.error.detalles.faltan) : null) ?? alSustituir(e) ??"],
