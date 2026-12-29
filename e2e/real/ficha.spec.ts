@@ -1,25 +1,17 @@
 import { expect, test, type Page } from '@playwright/test'
-import { buscador, cambiarA, entrarComo, sinViolacionesGraves, sufijo } from './f1'
+import { abrirFicha, buscador, cambiarA, importarTitular, pedir, sinViolacionesGraves } from './f1'
 
 // T-55 y T-57 contra la API real con F1: "Falta dato" y Completar en línea (AC-UX-77, AC-123).
 
-async function altaSinNada(page: Page) {
-  const nombre = `Completar ${sufijo()}`
-  await page.getByRole('heading', { name: 'Caja', level: 1 }).click()
-  await page.keyboard.press('Alt+KeyN')
-  await page.getByLabel('Nombre', { exact: true }).fill(nombre)
-  await page.getByLabel('Teléfono').fill('5555500355') // 003/FX-6: el teléfono es obligatorio en el alta
-  await page.getByLabel('Edificio o torre').fill('T55')
-  await page.getByLabel('Depto o casa').fill(sufijo())
-  await page.getByRole('button', { name: 'Crear unidad' }).click()
-  await expect(page.getByRole('status').filter({ hasText: /UNO-T55-/ })).toBeVisible()
-  await page.keyboard.press('Enter')
-  await page.getByRole('button', { name: 'Agregar vehículo' }).click()
-  await page.getByLabel(/^Marca y modelo del vehículo 1/).fill('Auto Demo')
-  await page.getByRole('button', { name: /^Siguiente/ }).click() // TAGs
-  await page.getByRole('button', { name: /^Siguiente/ }).click() // resumen
-  await page.getByRole('button', { name: /^Guardar/ }).click()
-  await expect(page.getByRole('heading', { name: nombre })).toBeVisible()
+// El alta ya exige el tipo de residente: un residente sin él solo llega por la importación, que lo deja opcional.
+async function residenteSinNada(page: Page) {
+  const { nombre } = await importarTitular(page, ['2026-12'], 'residente')
+  await abrirFicha(page, nombre)
+  const titularId = page.url().split('/').at(-1)!
+  const r = await pedir(page, 'POST', `/titulares/${titularId}/vehiculos`, { marcaModelo: 'Auto Demo' })
+  expect(r.estado, JSON.stringify(r.cuerpo)).toBe(201)
+  await cambiarA(page, 'caja.norte')
+  await abrirFicha(page, nombre)
   return nombre
 }
 
@@ -27,14 +19,13 @@ const dd = (page: Page, termino: string) => page.locator(`dt:text-is("${termino}
 
 test.describe('T-55 y T-57: completar un dato vacío (API real)', () => {
   test('AC-123: el cajero completa lo vacío y no puede cambiar lo capturado; el supervisor sí edita', async ({ page }) => {
-    await entrarComo(page, 'caja.norte')
-    const nombre = await altaSinNada(page)
+    const nombre = await residenteSinNada(page)
     await expect(dd(page, 'Residente')).toContainText('Falta dato')
     await expect(dd(page, 'Correo')).toContainText('Sin correo')
     await expect(page.getByRole('list', { name: 'Vehículos' })).toContainText('Placas: Falta dato')
     await sinViolacionesGraves(page)
 
-    await expect(dd(page, 'Teléfono (WhatsApp)')).toHaveText('5555500355')
+    await expect(dd(page, 'Teléfono (WhatsApp)')).toHaveText('5555500313')
     await page.getByRole('button', { name: 'Completar tipo de residente' }).click()
     await page.getByLabel('tipo de residente', { exact: true }).selectOption('inquilino')
     await page.keyboard.press('Enter')
@@ -54,7 +45,7 @@ test.describe('T-55 y T-57: completar un dato vacío (API real)', () => {
     await expect(page.getByRole('heading', { name: nombre })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Completar teléfono' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Editar' }).click()
-    await expect(page.getByLabel('Teléfono')).toHaveValue('5555500355')
+    await expect(page.getByLabel('Teléfono')).toHaveValue('5555500313')
     await page.getByLabel('Teléfono').fill('5555500356')
     await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click()
     await expect(dd(page, 'Teléfono (WhatsApp)')).toHaveText('5555500356')
