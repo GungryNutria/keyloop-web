@@ -127,9 +127,10 @@ function TarjetaPromo({ promo, hoy, porCasa, mensualResidente }: { promo: Promo;
               {METODOS_PROMO.map(({ metodo, etiqueta }) => {
                 const ultimo = metodos.length === 1 && metodos[0] === metodo
                 return (
-                  <FormControlLabel key={metodo} label={etiqueta} disabled={ultimo}
-                    control={<Checkbox checked={metodos.includes(metodo)} onChange={(e) => marcar(metodo, e.target.checked)}
-                      slotProps={ultimo ? { input: { 'aria-describedby': idUltimo } } : undefined} />} />
+                  // La última no se apaga con `disabled`: con el foco se lee por qué no se puede quitar.
+                  <FormControlLabel key={metodo} label={etiqueta}
+                    control={<Checkbox checked={metodos.includes(metodo)} onChange={(e) => { if (!ultimo) marcar(metodo, e.target.checked) }}
+                      slotProps={ultimo ? { input: { 'aria-disabled': true, 'aria-describedby': idUltimo } } : undefined} />} />
                 )
               })}
             </FormGroup>

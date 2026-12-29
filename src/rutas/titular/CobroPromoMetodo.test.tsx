@@ -14,7 +14,7 @@ import { Cobro } from './Cobro'
 // de regalo acepta efectivo y transferencia; mes $90.
 interface Renglon { tagId?: string; tagIndiceAlta?: number; esquema: string; meses?: number; desde?: string }
 interface Cuerpo { metodo: string; renglones: Renglon[]; extras?: { nuevoTag?: number; portaTagNuevo?: number }; totalEsperadoCentavos?: number }
-const api = { tipo: 'residente', propuesta: [] as unknown[], casa: undefined as unknown, vistas: [] as Cuerpo[], tickets: [] as Cuerpo[], porOmision: 'efectivo', portaMetodos: undefined as string[] | undefined }
+const api = { tipo: 'residente', propuesta: [] as unknown[], casa: undefined as unknown, vistas: [] as Cuerpo[], tickets: [] as Cuerpo[], porOmision: 'efectivo', portaMetodos: undefined as string[] | undefined, activos: ['efectivo', 'tarjeta', 'transferencia'], mesMetodos: undefined as string[] | undefined }
 const REGALO = ['efectivo', 'transferencia']
 
 /** El renglón de un TAG existente en la propuesta: paga desde dic 2026. */
@@ -47,7 +47,7 @@ vi.mock('../../api/cliente', async (original) => {
     const cuerpo = entrada.method === 'POST' ? ((await entrada.clone().json()) as Cuerpo) : null
     if (ruta === '/configuracion') {
       return json(200, {
-        modalidadCobro: 'por_tag', periodoEnCurso: '2026-12', metodosPago: { activos: ['efectivo', 'tarjeta', 'transferencia'], porOmision: api.porOmision },
+        modalidadCobro: 'por_tag', periodoEnCurso: '2026-12', metodosPago: { activos: api.activos, porOmision: api.porOmision }, ...(api.mesMetodos ? { mesRegaloMetodos: api.mesMetodos } : {}),
         portaTagGratis: !!api.portaMetodos, ...(api.portaMetodos ? { portaTagGratisMetodos: api.portaMetodos } : {}),
       })
     }
@@ -64,7 +64,7 @@ vi.mock('../../api/cliente', async (original) => {
 
 afterEach(() => {
   cleanup()
-  Object.assign(api, { tipo: 'residente', propuesta: [], casa: undefined, vistas: [], tickets: [], porOmision: 'efectivo', portaMetodos: undefined })
+  Object.assign(api, { tipo: 'residente', propuesta: [], casa: undefined, vistas: [], tickets: [], porOmision: 'efectivo', portaMetodos: undefined, activos: ['efectivo', 'tarjeta', 'transferencia'], mesMetodos: undefined })
 })
 
 function montar(alta?: object) {
@@ -122,6 +122,18 @@ describe('promos según el método de pago', () => {
     await u.click(screen.getByRole('button', { name: /^Confirmar/ }))
     await screen.findByText('Ticket guardado')
     expect(api.tickets.at(-1)).toMatchObject({ metodo: 'tarjeta', totalEsperadoCentavos: 108000 })
+  })
+
+  it('con `mesRegaloMetodos` de la configuración avisa sin haber probado otro método (solo tarjeta en la caja)', async () => {
+    api.propuesta = [renglonDe()]
+    api.porOmision = 'tarjeta'
+    api.activos = ['tarjeta']
+    api.mesMetodos = REGALO
+    const u = montar()
+    await u.click(await screen.findByRole('button', { name: 'Anualidad' }))
+    await conTotal('$1,080.00')
+    expect((await screen.findByText(AVISO)).getAttribute('role')).toBe('status')
+    expect(api.vistas.every((v) => v.metodo === 'tarjeta')).toBe(true)
   })
 
   it('porta TAG gratis: sin método calcula con uno que lo acepta; con tarjeta no va gratis y lo dice', async () => {
