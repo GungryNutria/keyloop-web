@@ -471,6 +471,35 @@ describe('spec 050, frame 23: adicionales en la pantalla Documentos', () => {
     expect(screen.queryByRole('heading', { name: 'Para subir' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Terminar' })).toBeTruthy()
   })
+  it('en la ficha, un proveedor sin nada pedido ni subido: tarjeta «Documentos» con «Agregar archivo», sin decir que falta algo', async () => {
+    api.adicionales = true
+    api.tipo = 'proveedor'
+    montar('/titular/maria')
+    const boton = await screen.findByRole('button', { name: 'Agregar un archivo adicional' })
+    const tarjeta = screen.getByRole('region', { name: 'Documentos' })
+    expect(tarjeta.contains(boton)).toBe(true)
+    expect(within(tarjeta).queryByText(/Falta|Completar|Completos/)).toBeNull()
+    expect(screen.queryByText('Faltan documentos')).toBeNull()
+    fireEvent.click(boton)
+    expect(await screen.findByRole('region', { name: /^Adicionales \(opcional\) · 0 de 5/ })).toBeTruthy()
+  })
+  it('en la ficha, sin almacén el proveedor sigue como hoy: sin tarjeta', async () => {
+    api.adicionales = true
+    api.tipo = 'proveedor'
+    api.apagada = true
+    montar('/titular/maria')
+    await screen.findByRole('heading', { level: 1, name: /María Ejemplo/ })
+    await new Promise((listo) => setTimeout(listo, 50))
+    expect(screen.queryByRole('region', { name: 'Documentos' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Agregar un archivo adicional' })).toBeNull()
+  })
+  it('en la ficha, el residente que le faltan sigue con «Completar» y «Faltan documentos»', async () => {
+    api.adicionales = true
+    montar('/titular/maria')
+    expect(await screen.findByRole('button', { name: 'Completar los documentos' })).toBeTruthy()
+    expect(screen.getByText('Faltan documentos')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Agregar un archivo adicional' })).toBeNull()
+  })
   it('en la ficha: el adicional en su tarjeta y «Agregar archivo» lleva a la pantalla', async () => {
     api.adicionales = true
     api.documentos = [doc('ine'), doc('comprobante_domicilio'), carta]
