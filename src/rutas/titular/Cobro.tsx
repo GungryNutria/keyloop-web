@@ -462,13 +462,15 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // recargar el cobro, se lee de ahí (el estado de la ruta trae la de antes de cobrar).
   const claveAlta = useClaveDeAlta()
   const enAlta = !!alta?.titular
-  const [fiscalesDelAlta, setFiscalesDelAlta] = useState(() => {
+  // Lo guardado es de esta alta si coincide el nombre y los TAGs; si es de otra, ni se lee ni se le escribe encima.
+  const [guardada] = useState(() => {
     const g = enAlta && alta?.borrador ? leerAltaGuardada<BorradorAlta>(claveAlta) : null
-    const misma = g && g.d.nombre === alta?.borrador?.d.nombre && JSON.stringify(g.tags) === JSON.stringify(alta?.borrador?.tags)
-    return misma && g.fiscales !== undefined ? g.fiscales : alta?.titular?.datosFiscales ?? null
+    return g && g.d.nombre === alta?.borrador?.d.nombre && JSON.stringify(g.tags) === JSON.stringify(alta?.borrador?.tags) ? g : null
   })
+  const [fiscalesDelAlta, setFiscalesDelAlta] = useState(guardada?.fiscales !== undefined ? guardada.fiscales : alta?.titular?.datosFiscales ?? null)
   const fiscales = alta?.titular ? fiscalesDelAlta : ficha?.datosFiscales?.[0] ?? null
-  useEffect(() => { if (enAlta) actualizarAltaEnCurso<BorradorAlta>(claveAlta, { fiscales: fiscalesDelAlta }) }, [enAlta, claveAlta, fiscalesDelAlta])
+  const esLaGuardada = !!guardada
+  useEffect(() => { if (esLaGuardada) actualizarAltaEnCurso<BorradorAlta>(claveAlta, { fiscales: fiscalesDelAlta }) }, [esLaGuardada, claveAlta, fiscalesDelAlta])
   // Sin saber si hay facturación vale igual: con datos guardados no se cobra sin factura hasta que alguien lo decida.
   const quiereFactura = catalogo || onSaberFacturacion ? respuesta ?? (estanCompletos(fiscales) ? null : false) : false
   // Sin los datos la API no calcula con factura: hasta tenerlos se sigue viendo el total sin IVA, y no se confirma.
