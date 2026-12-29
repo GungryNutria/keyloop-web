@@ -6,7 +6,6 @@ import { diaDe, type ListaDeDocumentos } from '../documentos/textos'
 export type Firma = ListaDeDocumentos['firmas'][number]
 export type Pendiente = ListaDeDocumentos['firmasPendientes'][number]
 export type ClaseFirma = Firma['clase']
-type DatoPrivada = Pendiente['faltanDatos'][number]
 
 interface Textos { corto: string; el: string; del: string; declaracion: string }
 export const FIRMA: Record<ClaseFirma, Textos> = {
@@ -20,14 +19,10 @@ const CLASES = Object.keys(FIRMA) as ClaseFirma[]
 export const enLista = (x: string[]): string => (x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} y ${x.at(-1)}`)
 
 /**
- * Lo único que se captura es el nombre del fraccionamiento. Una API anterior todavía detiene la firma por otros datos (casetas, asociación de colonos): no
- * se piden, porque ya no hay dónde escribirlos, y aquí no se puede firmar sin que ella lo acepte.
+ * Los reglamentos llevan el nombre de la privada tal cual, así que no hay ningún dato que capturar. Una API anterior todavía puede detener la firma por un
+ * dato (el nombre del fraccionamiento, las casetas o la asociación de colonos): se dice, sin mandar a capturarlo, porque ya no hay dónde.
  */
-export function loQueFalta(faltan: DatoPrivada[], privada: string): { titulo: string; resto: string; pide: string; enlace: string | null } {
-  return faltan.includes('fraccionamientoNombre')
-    ? { titulo: `A ${privada} le falta el nombre del fraccionamiento,`, resto: 'que va en el texto.', pide: 'Pide a un administrador que lo capture en Configuración, Privadas.', enlace: 'Capturarlo ahora' }
-    : { titulo: 'Falta actualizar el sistema.', resto: 'No es un dato que se capture aquí.', pide: 'Avisa a soporte.', enlace: null }
-}
+export const FALTA_DATO = { titulo: 'Falta actualizar el sistema.', resto: 'No es un dato que se capture aquí.', pide: 'Avisa a soporte.' } as const
 
 // --- los renglones ---
 

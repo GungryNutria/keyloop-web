@@ -38,7 +38,6 @@ export function Documentos() {
   const zona = useConfiguracion().data?.zonaHoraria
   const sesion = useSesion().data
   const rol = sesion?.usuario.rol
-  const privada = sesion?.privadaActiva?.nombre ?? ''
   const bajoMd = useBajoMd()
   const completar = useMutation({
     mutationFn: (tenencia: string) => exigir(api.POST('/api/v1/titulares/{id}/completar', { params: { path: { id } }, body: { tenencia: tenencia as 'propietario' | 'inquilino' } })),
@@ -94,7 +93,7 @@ export function Documentos() {
         <ListaDeDocumentos key={id} titularId={id} nombre={f.nombre} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
       </Box>}
       {paraFirmar && <ParaFirmar key={id} titularId={id} d={d} zona={zona} onLista={poner} onReleer={releer}>
-        <ListaDeFirmas titularId={id} tipo={f.tipo} nombre={f.nombre} privada={privada} atendio={sesion?.usuario.nombre ?? ''} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
+        <ListaDeFirmas titularId={id} tipo={f.tipo} nombre={f.nombre} atendio={sesion?.usuario.nombre ?? ''} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
       </ParaFirmar>}
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'stretch', md: 'center' }, justifyContent: 'flex-end', gap: 3 }}>
         {faltan > 0 && <Box sx={{ color: 'text.secondary' }}>La ficha dirá «Faltan documentos».</Box>}

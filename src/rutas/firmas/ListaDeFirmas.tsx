@@ -1,7 +1,5 @@
 import Box from '@mui/material/Box'
-import Link from '@mui/material/Link'
 import { useCallback, useState } from 'react'
-import { Link as Enlace } from 'react-router-dom'
 import { useAviso } from '../../componentes/Avisos'
 import { formatoFechaHora } from '../../lib/formato'
 import { cobranza } from '../../tema/tokens'
@@ -13,15 +11,14 @@ import { useSubida, type Envio } from '../documentos/useSubida'
 import { useVisor } from '../documentos/useVisor'
 import { Firmar } from './Firmar'
 import { Papel } from './Papel'
-import { detalleDeFirma, detalleDePendiente, detenido, FIRMA, loQueFalta, porSubir, renglonesDeFirma, type ClaseFirma, type Firma, type Pendiente } from './textos'
+import { detalleDeFirma, detalleDePendiente, detenido, FALTA_DATO, FIRMA, porSubir, renglonesDeFirma, type ClaseFirma, type Firma } from './textos'
 
-/** Frame 29: qué le falta a la privada y a quién pedirlo. */
-function FaltaEnPrivada({ p, privada, administra }: { p: Pendiente; privada: string; administra: boolean }) {
-  const f = loQueFalta(p.faltanDatos, privada)
+/** Frame 29: a la privada le falta un dato (solo con una API anterior); ya no se captura en ningún lado. */
+function FaltaEnPrivada() {
   return (
     <Box role="note" sx={{ borderLeft: 4, borderColor: cobranza.avisar.ink, bgcolor: cobranza.avisar.bg, borderRadius: 1, px: 3, py: 2 }}>
-      <div><strong>{f.titulo}</strong> {f.resto}</div>
-      {administra && f.enlace ? <Link component={Enlace} to="/configuracion/privadas" sx={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontWeight: 600 }}>{f.enlace}</Link> : <div>{f.pide}</div>}
+      <div><strong>{FALTA_DATO.titulo}</strong> {FALTA_DATO.resto}</div>
+      <div>{FALTA_DATO.pide}</div>
     </Box>
   )
 }
@@ -30,9 +27,9 @@ function FaltaEnPrivada({ p, privada, administra }: { p: Pendiente; privada: str
  * Lo que se firma, un renglón por documento: en el paso «Documentos», donde se firma, y en la ficha (`enFicha`). El cajero recaba la firma y no la abre.
  * Lo firmado en pantalla no se cambia; lo firmado en papel lo corrige supervisor o administrador. Nada de esto se elimina.
  */
-export function ListaDeFirmas({ titularId, tipo, nombre, privada, atendio = '', d, rol, zona, activo, enFicha, onLista, onReleer }: {
+export function ListaDeFirmas({ titularId, tipo, nombre, atendio = '', d, rol, zona, activo, enFicha, onLista, onReleer }: {
   titularId: string; tipo: string; nombre: string
-  privada: string; atendio?: string
+  atendio?: string
   d: ListaDeDocumentos; rol: string | undefined; zona: string | undefined; activo: boolean; enFicha: boolean
   onLista: (d: ListaDeDocumentos) => void; onReleer: () => void
 }) {
@@ -88,7 +85,7 @@ export function ListaDeFirmas({ titularId, tipo, nombre, privada, atendio = '', 
           <Renglon key={clase} nombre={t.corto} idFoco={`documento-${clase}`} titulo={t.corto} nota={p.borrador ? 'Texto de ejemplo' : undefined} listo={false} falta={!enFicha} enFicha={enFicha}
             detalle={enFicha ? <Box component="span" sx={FALTA}>{detalle === 'Por firmar' ? 'Falta la firma' : detalle}</Box> : detalle}
             acciones={!enFicha && !detenido(p) && <>{p.faltanDatos.length === 0 && leer}{papel}</>}>
-            {p.faltanDatos.length > 0 && <FaltaEnPrivada p={p} privada={privada} administra={rol === 'administrador'} />}
+            {p.faltanDatos.length > 0 && <FaltaEnPrivada />}
           </Renglon>
         )
       })}

@@ -15,8 +15,8 @@ import { cuantosFaltan } from './textos'
 export const FaltanDocumentos = () => <Box sx={{ ...FALTA, display: 'flex', alignItems: 'center', gap: 1 }}><IconoDeEstado listo={false} />Faltan documentos</Box>
 
 /** Frames 19 y 20. */
-export function SeccionDocumentos({ titularId, tipo, nombre, privada, documentos: { q, vigente: d, fallo, poner, releer }, rol, zona, activo }: {
-  titularId: string; tipo: string; nombre: string; privada: string; documentos: ReturnType<typeof useDocumentos>; rol: string | undefined; zona: string | undefined; activo: boolean
+export function SeccionDocumentos({ titularId, tipo, nombre, documentos: { q, vigente: d, fallo, poner, releer }, rol, zona, activo }: {
+  titularId: string; tipo: string; nombre: string; documentos: ReturnType<typeof useDocumentos>; rol: string | undefined; zona: string | undefined; activo: boolean
 }) {
   const navegar = useNavigate()
   if (fallo) return <SinSaberFacturacion titulo="No se pudieron abrir los documentos" texto="Lo demás de la ficha está al día." onReintentar={q.refetch} />
@@ -28,7 +28,7 @@ export function SeccionDocumentos({ titularId, tipo, nombre, privada, documentos
       ? <Button variant="text" size="small" aria-label="Completar los documentos" onClick={() => void navegar(`/titular/${titularId}/documentos`)} sx={TOCA}>Completar</Button>
       : <Box component="span" sx={{ color: cobranza.ok.ink, fontWeight: 600, fontSize: 14 }}>Completos</Box>}>
       <ListaDeDocumentos key={`subir-${titularId}`} titularId={titularId} nombre={nombre} d={suyo} rol={rol} zona={zona} activo={activo} enFicha onLista={poner} onReleer={releer} />
-      <ListaDeFirmas key={`firmar-${titularId}`} titularId={titularId} tipo={tipo} nombre={nombre} privada={privada} d={suyo} rol={rol} zona={zona} activo={activo} enFicha onLista={poner} onReleer={releer} />
+      <ListaDeFirmas key={`firmar-${titularId}`} titularId={titularId} tipo={tipo} nombre={nombre} d={suyo} rol={rol} zona={zona} activo={activo} enFicha onLista={poner} onReleer={releer} />
     </Seccion>
   )
 }
