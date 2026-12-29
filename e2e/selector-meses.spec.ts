@@ -254,6 +254,8 @@ for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
       await page.goto('/alta')
       await page.getByLabel('Nombre', { exact: true }).fill('Rosa Pendiente')
       await page.getByLabel(/^Teléfono/).fill('5555550102')
+      await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
+      await page.getByRole('option', { name: 'Propietario' }).click()
       await page.getByLabel('Unidad (obligatoria)').fill('uno')
       await page.getByRole('option', { name: /UNO-A-102/ }).click()
       const siguiente = page.getByRole('button', { name: /^Siguiente/ })

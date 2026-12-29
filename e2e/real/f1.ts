@@ -44,6 +44,12 @@ export function numeroTag(p: string): string {
 export const buscador = (page: Page) => page.getByRole('combobox', { name: 'Buscar' })
 
 // Alta de un residente con unidad nueva y un TAG, cobrada. Termina en la ficha del titular.
+/** En el alta el tipo de residente es obligatorio (la API y la importación lo dejan opcional). */
+export async function elegirTipoResidente(page: Page, tipo = 'Propietario') {
+  await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
+  await page.getByRole('option', { name: tipo }).click()
+}
+
 export async function altaCobrada(page: Page) {
   const nombre = `Bandeja ${sufijo()}`
   const tag = numeroTag('7')
@@ -51,6 +57,7 @@ export async function altaCobrada(page: Page) {
   await page.keyboard.press('Alt+KeyN')
   await page.getByLabel('Nombre', { exact: true }).fill(nombre)
   await page.getByLabel('Teléfono').fill('5555500301')
+  await elegirTipoResidente(page)
   await page.getByLabel('Edificio o torre').fill('T26')
   await page.getByLabel('Depto o casa').fill(sufijo())
   await page.getByRole('button', { name: 'Crear unidad' }).click()
