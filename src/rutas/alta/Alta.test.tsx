@@ -16,7 +16,7 @@ vi.mock('../../api/cliente', async (original) => {
   const falsa = async (entrada: Request) => {
     // Facturación apagada (404): sin esto el catálogo falla tras los reintentos y su aviso se suma a los alerts.
     if (entrada.url.includes('/catalogos/fiscales')) return new Response(JSON.stringify({ mensaje: 'No existe' }), { status: 404, headers: { 'Content-Type': 'application/json' } })
-    // Sin almacén de documentos en la privada (spec 050, D1): el alta no lleva el paso; el paso se prueba en `PasoDocumentos.test.tsx`.
+    // Sin almacén de documentos en la privada (spec 050, D1): el alta no lleva el paso; el paso se prueba en `AltaDocumentos.test.tsx`.
     if (entrada.url.includes('/altas-en-espera/')) return new Response(JSON.stringify({ codigo: 'DOCUMENTOS_APAGADOS', mensaje: 'Sin almacén.' }), { status: 409, headers: { 'Content-Type': 'application/json' } })
     altas.push((await entrada.clone().json()) as Record<string, unknown>)
     return new Response(JSON.stringify({ id: 'n1' }), { status: 201, headers: { 'Content-Type': 'application/json' } })

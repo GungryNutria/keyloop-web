@@ -39,9 +39,9 @@ import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos
 import { CampoRelacion } from './CampoRelacion'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
 import { useAltaEnCurso } from './altaEnCurso'
-import { useAlmacenDelAlta, useDocumentosDelAlta, yaRegistrada } from './documentosDelAlta'
+import { anclaAjena, useAlmacenDelAlta, useDocumentosDelAlta, yaGuardadaEn } from './documentosDelAlta'
 import { PasoDocumentos } from './PasoDocumentos'
-import { esAlmacenCaido, motivoDeBloqueo, rechazoSinTag, vanALaFicha } from './reglasDocumentos'
+import { esAlmacenCaido, motivoDeBloqueo, rechazoSinTag, vanALaFicha, VER_AL_TITULAR, YA_SE_GUARDO } from './reglasDocumentos'
 import { ID_RELACION, MSG_RELACION } from './relacion'
 import { CrearUnidad, SelectorUnidad, type UnidadElegida } from './Unidad'
 import { CamposVehiculoNuevo, MAX_MARCA_MODELO, SelectorVehiculo } from './VehiculoDelTag'
@@ -96,6 +96,8 @@ export function Alta() {
   const [sinAlmacen, setSinAlmacen] = useState(false)
   const [apagados, setApagados] = useState(false)
   const [reiniciadaDesde, setReiniciadaDesde] = useState<string | null>(null)
+  // Un 404 al preparar la ancla (unidad o ancla de otra privada) estrena otra una sola vez; si se repite, queda el error con Reintentar.
+  const [estrenadaPorAjena, setEstrenadaPorAjena] = useState(false)
 
   useDeclararSinGuardar(d.nombre.trim() ? `El alta en curso se descarta: ${d.nombre.trim()}.` : null)
   useEffect(() => enfocarPrimero(errores), [errores])
@@ -121,20 +123,24 @@ export function Alta() {
   const almacen = useAlmacenDelAlta(altaId)
   const apagadosAhora = lista ? !lista.habilitado : almacen === false ? true : apagados
   if (apagados !== apagadosAhora) setApagados(apagadosAhora)
-  // La ancla venció (24 horas) o ya es de un alta que sí se guardó: se empieza otra y el paso se vuelve a pedir.
-  const terminada = !!lista?.vencida || yaRegistrada(documentos.q.error)
-  if (terminada && reiniciadaDesde !== altaId) {
+  // La ancla venció (24 horas): se empieza otra y el paso se vuelve a pedir. Si ya es de un alta guardada no: daría un segundo titular.
+  const guardadaEn = yaGuardadaEn(documentos.q.error)
+  if (lista?.vencida && reiniciadaDesde !== altaId) {
     setReiniciadaDesde(altaId)
     setAltaId(crypto.randomUUID())
-    setVencidos(lista?.vencida ? lista.vencidos : [])
+    setVencidos(lista.vencidos)
     setSinAlmacen(false)
     if (paso === 'Resumen') setPaso('Documentos')
+  }
+  if (anclaAjena(documentos.q.error) && !estrenadaPorAjena) {
+    setEstrenadaPorAjena(true)
+    setAltaId(crypto.randomUUID())
   }
   // Lo guardado para volver del cobro sigue a la ancla nueva: al recargar no se pierde lo que se suba en ella.
   useEffect(() => { if (restaurado) actualizar({ altaId }) }, [restaurado, actualizar, altaId])
   const habilitados = !!lista?.habilitado
   // Sin almacén (503 al subir) o sin poder leer lo subido.
-  const caido = sinAlmacen || (documentos.q.isError && !yaRegistrada(documentos.q.error))
+  const caido = sinAlmacen || (documentos.q.isError && guardadaEn === null)
   const bloqueo = actual === 'Documentos'
     ? motivoDeBloqueo({ subiendo, caido, residente, faltan: lista?.faltan ?? [] })
     : null
@@ -220,7 +226,15 @@ export function Alta() {
   async function seguirDeDocumentos() {
     if (bloqueo || esperando) return
     let l
-    try { l = await documentos.comprobar() } catch (e) { if (esAlmacenCaido(e)) setSinAlmacen(true); return }
+    try {
+      l = await documentos.comprobar()
+    } catch (e) {
+      if (yaGuardadaEn(e) !== null) return
+      // A quien no es residente nada lo detiene: sin poder leer (red, 5xx) sigue al Resumen, como dice el aviso.
+      if (!residente) { setPaso('Resumen'); return }
+      if (esAlmacenCaido(e)) setSinAlmacen(true)
+      return
+    }
     if (l.vencida || (residente && l.habilitado && l.faltan.length > 0)) return
     setPaso('Resumen')
   }
@@ -323,7 +337,11 @@ export function Alta() {
   )
 
   if (!sesion || (rol !== 'cajero' && rol !== 'supervisor' && rol !== 'administrador')) return <SinPermiso pantalla="Dar de alta" rol={rol ?? 'cajero'} />
+  // Un residente con almacén nunca llega al cobro sin sus documentos: un borrador de antes (sin `altaId`) o «Atrás» tras el 422 lo regresan al paso 4.
+  const faltanAlResidente = residente && !apagados && !(lista?.habilitado && lista.faltan.length === 0)
+  const antesADocumentos = () => { if (!faltanAlResidente) return false; setPaso('Documentos'); return true }
   const aCobro = () => {
+    if (antesADocumentos()) return
     const borrador = { tipo, d, unidad, vehiculos, tags, fiscales, altaId }
     recordar(borrador)
     navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador } } })
@@ -336,15 +354,15 @@ export function Alta() {
   const botones = (
     <>
     {noSirve && <Typography id="tag-no-sirve" color="text.secondary" sx={{ mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{TAG_QUE_NO_SIRVE}</Typography>}
-    {bloqueo && <Typography id="docs-bloqueo" sx={{ ...FALTA, mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{bloqueo}</Typography>}
+    {bloqueo && <Typography id="docs-bloqueo" role="status" sx={{ ...FALTA, mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{bloqueo}</Typography>}
     <Box sx={bajoMd ? { display: 'flex', flexDirection: 'row-reverse', gap: 3 } : { display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
       {actual !== 'Resumen' ? (
-        <Button id="alta-siguiente" disabled={noSirve || !!bloqueo || esperando} aria-describedby={noSirve ? 'tag-no-sirve' : bloqueo ? 'docs-bloqueo' : undefined}
+        <Button id="alta-siguiente" disabled={noSirve || !!bloqueo || esperando || (actual === 'Documentos' && guardadaEn !== null)} aria-describedby={noSirve ? 'tag-no-sirve' : bloqueo ? 'docs-bloqueo' : undefined}
           {...(actual === 'Documentos' ? { type: 'button' as const, onClick: () => void seguirDeDocumentos() } : { type: 'submit' as const, form: 'alta-form' })} variant="contained" sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : conTicket ? (
-        <Button variant="contained" disabled={documentos.q.isPending && !apagados} onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{entrega ? 'Ir a la entrega' : 'Cobrar el alta'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+        <Button variant="contained" disabled={(documentos.q.isPending && !apagados) || guardadaEn !== null} onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{entrega ? 'Ir a la entrega' : 'Cobrar el alta'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : (
-        <Button variant="contained" disabled={guardando || (documentos.q.isPending && !apagados)} onClick={() => guardar(cuerpo())} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+        <Button variant="contained" disabled={guardando || (documentos.q.isPending && !apagados) || guardadaEn !== null} onClick={() => { if (!antesADocumentos()) guardar(cuerpo()) }} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       )}
       <Button variant="outlined" onClick={() => (numero === 1 ? cancelar() : setPaso(pasos[numero - 2]!))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{numero === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
     </Box>
@@ -452,7 +470,10 @@ export function Alta() {
               </>
             )}
 
-            {actual === 'Documentos' && (lista?.habilitado ? (
+            {guardadaEn !== null && (actual === 'Documentos' || actual === 'Resumen') && (
+              <AvisoDeError titulo={YA_SE_GUARDO} accion={guardadaEn ? <Button variant="outlined" onClick={() => { descartar(); navegar(`/titular/${guardadaEn}`, { replace: true }) }} sx={TOCA}>{VER_AL_TITULAR}</Button> : undefined}>{null}</AvisoDeError>
+            )}
+            {actual === 'Documentos' && guardadaEn === null && (lista?.habilitado ? (
               <PasoDocumentos altaId={altaId} residente={residente} tenencia={TENENCIAS.find(([v]) => v === d.tenencia)?.[1].toLowerCase() ?? ''} d={lista} vencidos={vencidos}
                 caido={caido} zona={zona} onLista={documentos.poner} onReleer={documentos.releer} onReintentar={reintentarDocumentos} onCaido={alSinAlmacen} onOcupado={setSubiendo} />
             ) : documentos.q.isError ? (

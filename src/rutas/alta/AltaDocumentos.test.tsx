@@ -17,6 +17,9 @@ interface Ancla { tipo: string; tenencia: string | null; documentos: Documento[]
 const inicial = () => ({
   anclas: new Map<string, Ancla>(), puts: [] as { altaId: string; cuerpo: Record<string, unknown> }[], gets: [] as string[], subidas: [] as { altaId: string; campos: Record<string, string> }[],
   altas: [] as Record<string, unknown>[], apagada: false, siguienteSubida: null as null | { estado: number; codigo: string }, rechazoAlta: null as null | Requerido[], n: 0,
+  /** PUT que responden 404 (unidad o ancla de otra privada), en orden. */ ajenas: 0,
+  /** La ancla ya se ligó a este titular: 409 `ALTA_YA_REGISTRADA`. */ registrada: null as string | null,
+  /** El GET falla (red o 5xx). */ getFalla: false,
 })
 const api = inicial()
 const requeridos = (a: Ancla): Requerido[] => (a.tipo !== 'residente' ? [] : ['ine', 'comprobante_domicilio', ...(a.tenencia === 'inquilino' ? ['contrato_arrendamiento' as const] : [])])
@@ -50,7 +53,10 @@ vi.mock('../../api/cliente', async (original) => {
     if (ancla) {
       const [, altaId, documentoId] = ancla as unknown as [string, string, string | undefined]
       if (api.apagada) return json(409, { codigo: 'DOCUMENTOS_APAGADOS', mensaje: 'Sin almacén.' })
+      if (api.registrada && r.method !== 'DELETE') return (r.method === 'PUT' && api.puts.push({ altaId, cuerpo: {} }), json(409, { codigo: 'ALTA_YA_REGISTRADA', mensaje: 'Esta alta ya se guardó.', detalles: { titularId: api.registrada } }))
       const a = api.anclas.get(altaId)
+      if (r.method === 'PUT' && api.ajenas > 0) { api.ajenas--; api.puts.push({ altaId, cuerpo: {} }); return json(404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' }) }
+      if (r.method === 'GET' && api.getFalla) return json(500, { codigo: 'ERROR', mensaje: 'Algo salió mal.' })
       if (r.method === 'PUT') {
         const cuerpo = (await r.json()) as Record<string, unknown>
         api.puts.push({ altaId, cuerpo })
@@ -270,5 +276,87 @@ describe('sin almacén en la privada (D1): el alta sigue como antes', () => {
     cleanup(); Object.assign(api, inicial())
     montar(nueva)
     expect(await screen.findByText('Paso 5 de 5 · Resumen')).toBeTruthy()
+  })
+})
+
+describe('review de #174: lo que no quita el paso ni estrena ancla de más', () => {
+  it('H1: un 404 al preparar no es «sin almacén»: estrena otra ancla una sola vez y sigue con el paso', async () => {
+    api.ajenas = 1
+    montar(RESIDENTE)
+    expect(await screen.findByText('Faltan 2')).toBeTruthy()
+    expect(screen.getByText('Paso 4 de 5 · Documentos')).toBeTruthy()
+    expect(api.puts.map((x) => x.altaId)[0]).toBe('a1')
+    expect(new Set(api.puts.map((x) => x.altaId)).size).toBe(2)
+  })
+  it('H1: si el 404 se repite, el error con Reintentar y el paso sigue ahí; no estrena una tercera', async () => {
+    api.ajenas = 2
+    montar(RESIDENTE)
+    expect(await screen.findByText('Los documentos no se pueden guardar ahora.')).toBeTruthy()
+    expect(screen.getByText('Paso 4 de 5 · Documentos')).toBeTruthy()
+    const ids = new Set(api.puts.map((x) => x.altaId))
+    expect(ids.size).toBe(2)
+    fireEvent.click(boton('Reintentar'))
+    expect(await screen.findByText('Faltan 2')).toBeTruthy()
+    expect(new Set(api.puts.map((x) => x.altaId))).toEqual(ids)
+  })
+  it('H2: ancla ya ligada a un alta guardada: no estrena otra, lo dice y lleva a su ficha', async () => {
+    api.registrada = 'titular-ejemplo'
+    montar(RESIDENTE)
+    expect(await screen.findByText('Esta alta ya se guardó.')).toBeTruthy()
+    expect(siguiente().disabled).toBe(true)
+    await new Promise((listo) => setTimeout(listo, 50))
+    expect(new Set(api.puts.map((x) => x.altaId))).toEqual(new Set(['a1']))
+    fireEvent.click(boton('Ver al titular'))
+    expect(await screen.findByText('Ficha abierta')).toBeTruthy()
+  })
+  it('H2: en el Resumen tampoco deja guardar', async () => {
+    api.registrada = 'titular-ejemplo'
+    montar({ ...PROVEEDOR, aDocumentos: false })
+    expect(await screen.findByText('Esta alta ya se guardó.')).toBeTruthy()
+    expect((boton(/^Guardar/) as HTMLButtonElement).disabled).toBe(true)
+  })
+  it('H3: a quien no es residente, si no se puede leer la ancla (red o 5xx), Siguiente lo pasa al Resumen', async () => {
+    montar(PROVEEDOR)
+    await screen.findByRole('heading', { level: 3, name: 'Adicionales (opcional) · 0 de 5' })
+    api.getFalla = true
+    fireEvent.click(siguiente())
+    expect(await screen.findByRole('heading', { name: 'Resumen antes de guardar' })).toBeTruthy()
+  })
+  it('H3: al residente no: se queda en el paso', async () => {
+    api.anclas.set('a1', { tipo: 'residente', tenencia: 'propietario', documentos: [doc('ine'), doc('comprobante_domicilio')], vencida: false })
+    montar(RESIDENTE)
+    await screen.findByText('Completos')
+    api.getFalla = true
+    fireEvent.click(siguiente())
+    await new Promise((listo) => setTimeout(listo, 50))
+    expect(screen.getByText('Paso 4 de 5 · Documentos')).toBeTruthy()
+  })
+  it('H4: borrador de antes (sin `altaId`) en el Resumen: Guardar lleva a Documentos y no da de alta', async () => {
+    montar({ ...RESIDENTE, altaId: undefined, aDocumentos: undefined })
+    await screen.findByText('Paso 5 de 5 · Resumen')
+    await waitFor(() => expect(api.puts.length).toBeGreaterThan(0))
+    await waitFor(() => expect((boton(/^Guardar/) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(boton(/^Guardar/))
+    expect(await screen.findByText('Paso 4 de 5 · Documentos')).toBeTruthy()
+    expect(api.altas).toEqual([])
+  })
+  it('H4: «Atrás» tras el 422 del cobro (al Resumen, sin el comprobante): Cobrar lleva a Documentos, no al cobro', async () => {
+    api.anclas.set('a1', { tipo: 'residente', tenencia: 'propietario', documentos: [doc('ine')], vencida: false })
+    montar({ ...RESIDENTE, tags: [{ numero: '10000881', vehiculo: '' }], aDocumentos: false })
+    await screen.findByText('Paso 5 de 5 · Resumen')
+    await waitFor(() => expect((boton(/^Cobrar el alta/) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(boton(/^Cobrar el alta/))
+    expect(await screen.findByText('Paso 4 de 5 · Documentos')).toBeTruthy()
+    expect(screen.getByText('Para seguir, sube el comprobante.').getAttribute('role')).toBe('status')
+  })
+  it('adicionales vencidos: lo dice en vez de quedarse en «0 de 5» callado', async () => {
+    const a: Ancla = { tipo: 'proveedor', tenencia: null, documentos: [doc('adicional', { descripcion: 'Carta poder' })], vencida: false }
+    api.anclas.set('a1', a)
+    montar(PROVEEDOR)
+    await renglon('Carta poder')
+    api.anclas.get('a1')!.vencida = true
+    fireEvent.click(siguiente())
+    expect(await screen.findByText('Los adicionales que se subieron vencieron a las 24 horas y se borraron. Súbelos otra vez si hacen falta.')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 3, name: 'Adicionales (opcional) · 0 de 5' })).toBeTruthy()
   })
 })
