@@ -34,7 +34,7 @@ import { crearCandado, type Candado } from '../../lib/candado'
 import { errorDeSustituir, type MetodoDevolucion } from '../../lib/anulacion'
 import { cuentaConSaldo, saldoSinDevolver, type CuentaConSaldo } from '../../lib/saldo'
 import { vigenciaDelCiclo } from '../../lib/cicloEscolar'
-import { actualizarAltaEnCurso, borrarAltaEnCurso, hayAltaEnCurso } from '../../lib/altaEnCurso'
+import { actualizarAltaEnCurso, borrarAltaEnCurso, hayAltaEnCurso, leerAltaGuardada } from '../../lib/altaEnCurso'
 import { useAnchoMinimo, useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { exigir, useSesion } from '../../sesion/sesion'
@@ -458,11 +458,16 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const contenedor = useRef<HTMLDivElement>(null)
   // Spec 044: `null` = sin contestar. Con datos guardados hay que elegir; sin ellos abre en No, para no sumar un clic a cada cobro.
   const [respuesta, setRespuesta] = useState<boolean | null>(null)
-  const [fiscalesDelAlta, setFiscalesDelAlta] = useState(alta?.titular?.datosFiscales ?? null)
-  const fiscales = alta?.titular ? fiscalesDelAlta : ficha?.datosFiscales?.[0] ?? null
-  // Lo capturado en el alta queda guardado mientras se cobra (`altaEnCurso`): la facturación que se agregue aquí también regresa.
+  // Lo capturado en el alta queda guardado mientras se cobra (`altaEnCurso`): la facturación que se agregue aquí también regresa y, al
+  // recargar el cobro, se lee de ahí (el estado de la ruta trae la de antes de cobrar).
   const claveAlta = useClaveDeAlta()
   const enAlta = !!alta?.titular
+  const [fiscalesDelAlta, setFiscalesDelAlta] = useState(() => {
+    const g = enAlta && alta?.borrador ? leerAltaGuardada<BorradorAlta>(claveAlta) : null
+    const misma = g && g.d.nombre === alta?.borrador?.d.nombre && JSON.stringify(g.tags) === JSON.stringify(alta?.borrador?.tags)
+    return misma && g.fiscales !== undefined ? g.fiscales : alta?.titular?.datosFiscales ?? null
+  })
+  const fiscales = alta?.titular ? fiscalesDelAlta : ficha?.datosFiscales?.[0] ?? null
   useEffect(() => { if (enAlta) actualizarAltaEnCurso<BorradorAlta>(claveAlta, { fiscales: fiscalesDelAlta }) }, [enAlta, claveAlta, fiscalesDelAlta])
   // Sin saber si hay facturación vale igual: con datos guardados no se cobra sin factura hasta que alguien lo decida.
   const quiereFactura = catalogo || onSaberFacturacion ? respuesta ?? (estanCompletos(fiscales) ? null : false) : false
@@ -783,9 +788,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     navegar(titularId ? `/titular/${titularId}` : '/')
   }
   // Regresar al alta no pierde nada: con lo guardado es la misma entrada del historial que la flecha del navegador; sin almacenamiento,
-  // como la ruta, lo lleva en el estado. Lo elegido en el cobro (meses, método) sí se vuelve a elegir.
+  // como la ruta, lo lleva en el estado. Lo elegido en el cobro (meses, método) sí se vuelve a elegir. Mientras se envía o no se sabe si el
+  // ticket se guardó no se ofrece: otro Confirmar llevaría otra Idempotency-Key y podría cobrar dos veces.
   const restaurar = alta?.borrador && { ...alta.borrador, fiscales: fiscalesDelAlta }
-  const atras = enAlta && restaurar ? () => {
+  const atras = enAlta && restaurar && !enDuda && !dudoso ? () => {
     if (hayAltaEnCurso(claveAlta) && (window.history.state as { idx?: number } | null)?.idx) navegar(-1)
     else navegar('/alta', { state: { restaurar } })
   } : null

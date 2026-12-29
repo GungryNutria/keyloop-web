@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { borrarAltaEnCurso, claveDeAlta, guardarAltaEnCurso, leerAltaEnCurso } from '../../lib/altaEnCurso'
 import { useSesion } from '../../sesion/sesion'
 import type { BorradorAlta } from './datos'
@@ -15,9 +15,16 @@ export function useClaveDeAlta() {
  * o, si no hay, lo que trae el estado de la ruta (la migaja del cobro). `recordar` lo guarda al ir al cobro; `descartar` lo tira.
  */
 export function useAltaEnCurso() {
-  const { state, key } = useLocation()
+  const { pathname, search, hash, state, key } = useLocation()
+  const navegar = useNavigate()
   const clave = useClaveDeAlta()
-  const [restaurado] = useState(() => leerAltaEnCurso<BorradorAlta>(clave, key) ?? (state as { restaurar?: BorradorAlta } | null)?.restaurar)
+  // Una entrada directa por URL tiene la clave 'default', igual que la siguiente: no se le restaura nada y se cambia por una clave propia
+  // antes de guardar, para que otra carga directa de /alta no herede esta alta.
+  const directa = key === 'default'
+  const [restaurado] = useState(() => (directa ? null : leerAltaEnCurso<BorradorAlta>(clave, key)) ?? (state as { restaurar?: BorradorAlta } | null)?.restaurar)
+  useEffect(() => {
+    if (directa) navegar({ pathname, search, hash }, { replace: true, state })
+  }, [directa, navegar, pathname, search, hash, state])
   return {
     restaurado,
     recordar: (borrador: BorradorAlta) => guardarAltaEnCurso(clave, key, borrador),

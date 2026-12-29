@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import type { BorradorAlta } from '../rutas/alta/datos'
-import { actualizarAltaEnCurso, borrarAltaEnCurso, CADUCA_MS, claveDeAlta, guardarAltaEnCurso, hayAltaEnCurso, leerAltaEnCurso } from './altaEnCurso'
+import { actualizarAltaEnCurso, borrarAltaEnCurso, CADUCA_MS, claveDeAlta, guardarAltaEnCurso, hayAltaEnCurso, leerAltaEnCurso, leerAltaGuardada, tirarCaducadas } from './altaEnCurso'
 
 // El alta en curso guardada mientras se cobra (datos ficticios).
 const borrador: BorradorAlta = { tipo: 'residente', d: { nombre: 'Rosa Ejemplo' }, unidad: null, vehiculos: [{ marcaModelo: 'Sedán', placas: 'ABC1234' }], tags: [{ numero: '10000881', vehiculo: '0' }], fiscales: null }
@@ -46,5 +46,19 @@ describe('altaEnCurso', () => {
     expect(Object.keys(sessionStorage).sort()).toEqual(['caja.altaEnCurso.u1.p2', 'otra.cosa'])
     borrarAltaEnCurso()
     expect(Object.keys(sessionStorage)).toEqual(['otra.cosa'])
+  })
+
+  it('al arrancar se tiran las caducadas y nada más', () => {
+    guardarAltaEnCurso(clave, 'e1', borrador, 0)
+    guardarAltaEnCurso(claveDeAlta('u1', 'p2'), 'e1', borrador, CADUCA_MS)
+    sessionStorage.setItem('otra.cosa', 'x')
+    tirarCaducadas(CADUCA_MS + 1)
+    expect(Object.keys(sessionStorage).sort()).toEqual(['caja.altaEnCurso.u1.p2', 'otra.cosa'])
+  })
+
+  it('el cobro que se recarga lee lo guardado sin importar la entrada, si no caducó', () => {
+    guardarAltaEnCurso(clave, 'e1', borrador, 0)
+    expect(leerAltaGuardada(clave, CADUCA_MS)).toEqual(borrador)
+    expect(leerAltaGuardada(clave, CADUCA_MS + 1)).toBeNull()
   })
 })

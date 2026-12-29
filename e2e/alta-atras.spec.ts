@@ -22,6 +22,9 @@ async function hastaElCobro(page: Page) {
   await page.getByLabel('Teléfono').fill('5555550102')
   await page.getByLabel('Unidad (obligatoria)').fill('uno')
   await page.getByRole('option', { name: /UNO-A-102/ }).click()
+  // Obligatorio desde #158; el nombre parcial también encuentra «Tipo de residente (opcional)» de antes.
+  await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
+  await page.getByRole('option', { name: 'Propietario' }).click()
   await page.getByRole('button', { name: /^Siguiente/ }).click()
   await page.getByRole('button', { name: 'Agregar vehículo' }).click()
   await page.getByLabel('Placas del vehículo 1 (opcional)').fill('ABC1234')

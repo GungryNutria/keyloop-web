@@ -10,8 +10,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router-dom'
+import { tirarCaducadas } from './lib/altaEnCurso'
 import { router } from './rutas/router'
 import { tema } from './tema/tema'
+
+tirarCaducadas()
 
 const clienteDeConsultas = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
