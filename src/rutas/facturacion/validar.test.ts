@@ -30,18 +30,21 @@ describe('datos de facturación (spec 044)', () => {
     expect(capturarRfc('', ' eema-800101 ab1').valor).toBe('EEMA800101AB1')
   })
 
-  it('RFC: 13 como máximo; lo pegado se limpia y después se recorta', () => {
-    expect(capturarRfc('', 'eema800101ab1xyz')).toEqual({ valor: 'EEMA800101AB1', noCabe: false })
+  it('RFC: 13 como máximo; lo pegado se limpia y, si no cabe, no se corta: se rechaza y se avisa', () => {
+    expect(capturarRfc('', 'eema800101ab1xyz')).toEqual({ valor: '', noCabe: true })
+    expect(capturarRfc('TDE', 'TDE200101AB2 y algo más')).toEqual({ valor: 'TDE', noCabe: true })
     expect(capturarRfc('', 'EEMA-800101-AB1')).toEqual({ valor: 'EEMA800101AB1', noCabe: false })
     // Una tecla de más con el campo lleno no entra, esté donde esté el cursor.
-    expect(capturarRfc('EEMA800101AB1', 'EEMAZ800101AB1').valor).toBe('EEMA800101AB1')
+    expect(capturarRfc('EEMA800101AB1', 'EEMAZ800101AB1')).toEqual({ valor: 'EEMA800101AB1', noCabe: false })
     expect(capturarRfc('EEMA800101AB1', 'EEMA800101AB1 ').valor).toBe('EEMA800101AB1')
   })
 
-  it('código postal: solo números, 5 como máximo', () => {
+  it('código postal: solo números, 5 como máximo; lo pegado que no cabe no se corta', () => {
     expect(capturarCodigoPostal('', 'C.P. 64000')).toEqual({ valor: '64000', noCabe: false })
-    expect(capturarCodigoPostal('', '640001')).toEqual({ valor: '64000', noCabe: false })
-    expect(capturarCodigoPostal('64000', '640009').valor).toBe('64000')
+    // Cortarlo daría «51236»: un código postal válido y falso.
+    expect(capturarCodigoPostal('', 'Calle 5 #123, CP 64000')).toEqual({ valor: '', noCabe: true })
+    expect(capturarCodigoPostal('', '640001')).toEqual({ valor: '', noCabe: true })
+    expect(capturarCodigoPostal('64000', '640009')).toEqual({ valor: '64000', noCabe: false })
     expect(capturarCodigoPostal('640', '64a0').valor).toBe('640')
   })
 

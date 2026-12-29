@@ -7,7 +7,8 @@ import { mensajeDe } from '../configuracion/datos'
 import type { CampoFiscal, CatalogoFiscal, DatosFiscales } from './datos'
 import { AvisoFiscal } from './piezas'
 import {
-  ayudaDeRfc, capturarCodigoPostal, capturarRfc, conClave, errorDeCodigoPostal, errorDeRfc, erroresDeLaApi, ORDEN, regimenesPara, revisarDatos, usosPara,
+  ayudaDeRfc, capturarCodigoPostal, capturarRfc, conClave, errorDeCodigoPostal, errorDeRfc, erroresDeLaApi, limpiarCodigoPostal, limpiarRfc, MSG_CP_PEGADO, MSG_RFC_PEGADO,
+  ORDEN, regimenesPara, revisarDatos, usosPara,
   type ErroresFiscales, type Momento,
 } from './validar'
 
@@ -25,8 +26,8 @@ export function RevisarDatos({ idForma, catalogo, inicial, regimenesLeidos, orig
   error: unknown
   onGuardar: (datos: DatosFiscales) => void
 }) {
-  // Lo leído de la constancia o del QR pasa por el mismo saneado que lo escrito.
-  const [d, setD] = useState(() => ({ ...inicial, rfc: capturarRfc('', inicial.rfc).valor, codigoPostal: capturarCodigoPostal('', inicial.codigoPostal).valor }))
+  // Lo leído de la constancia o del QR se limpia igual que lo escrito; si pasa del tope no se corta: se marca.
+  const [d, setD] = useState(() => ({ ...inicial, rfc: limpiarRfc(inicial.rfc), codigoPostal: limpiarCodigoPostal(inicial.codigoPostal) }))
   // Lo que ya venía se revisa desde el principio, como si se hubiera dejado el campo.
   const [errores, setErrores] = useState<ErroresFiscales>(() => ({ rfc: errorDeRfc(d.rfc, 'sale'), codigoPostal: errorDeCodigoPostal(d.codigoPostal, 'sale') }))
   const poner = (campo: CampoFiscal) => (valor: string) => { setD((x) => ({ ...x, [campo]: valor })); setErrores((e) => ({ ...e, [campo]: undefined })) }
@@ -56,7 +57,7 @@ export function RevisarDatos({ idForma, catalogo, inicial, regimenesLeidos, orig
     setErrores({})
     onGuardar(r.datos)
   }
-  const comun = (c: CampoFiscal, ayuda?: string) => ({ id: idDe(c), error: !!errores[c], helperText: errores[c] ?? ayuda })
+  const comun = (c: CampoFiscal, ayuda?: string, pegado?: string) => ({ id: idDe(c), error: !!(pegado ?? errores[c]), helperText: pegado ?? errores[c] ?? ayuda })
   const lista = (c: CampoFiscal, etiqueta: string, valor: string, opciones: { clave: string; nombre: string }[]) => (
     <Campo etiqueta={etiqueta} {...comun(c)} select value={valor} onChange={(e) => poner(c)(e.target.value)}
       slotProps={{ select: { displayEmpty: true, renderValue: (v) => { const o = opciones.find((x) => x.clave === v); return o ? conClave(o) : <Box component="span" sx={{ color: 'text.secondary' }}>Elige…</Box> } } }}>
@@ -74,9 +75,9 @@ export function RevisarDatos({ idForma, catalogo, inicial, regimenesLeidos, orig
       {origen === 'qr' && <AvisoFiscal tono="azul">El QR solo trae el RFC. Escribe lo demás viendo la constancia.</AvisoFiscal>}
       <Box sx={DOS}>
         {/* Sin `maxLength`: cortaría lo pegado antes de limpiarlo (lib/captura.ts). El tope va en capturarRfc y capturarCodigoPostal. */}
-        <Campo etiqueta="RFC" {...comun('rfc', ayudaDeRfc(d.rfc))} value={d.rfc} onChange={(e) => rfc.alEscribir(e.target)} onBlur={() => revisarRfc(d.rfc, 'sale')}
+        <Campo etiqueta="RFC" {...comun('rfc', ayudaDeRfc(d.rfc), rfc.noCabe ? MSG_RFC_PEGADO : undefined)} value={d.rfc} onChange={(e) => rfc.alEscribir(e.target)} onBlur={() => revisarRfc(d.rfc, 'sale')}
           slotProps={{ htmlInput: { sx: MONO, autoCapitalize: 'characters', autoComplete: 'off', autoCorrect: 'off', spellCheck: false } }} />
-        <Campo etiqueta="Código postal" {...comun('codigoPostal', 'El del domicilio fiscal')} value={d.codigoPostal} onChange={(e) => cp.alEscribir(e.target)} onBlur={() => revisarCp(d.codigoPostal, 'sale')}
+        <Campo etiqueta="Código postal" {...comun('codigoPostal', 'El del domicilio fiscal', cp.noCabe ? MSG_CP_PEGADO : undefined)} value={d.codigoPostal} onChange={(e) => cp.alEscribir(e.target)} onBlur={() => revisarCp(d.codigoPostal, 'sale')}
           slotProps={{ htmlInput: { sx: MONO, inputMode: 'numeric', autoComplete: 'off' } }} />
       </Box>
       <Campo etiqueta="Nombre o razón social" {...comun('razonSocial', 'Igual que en la constancia')} value={d.razonSocial} onChange={(e) => poner('razonSocial')(e.target.value)} slotProps={{ htmlInput: { autoComplete: 'off' } }} />

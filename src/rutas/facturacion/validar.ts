@@ -1,5 +1,5 @@
 import { ErrorDeApi } from '../../api/errores'
-import type { Capturar } from '../../lib/captura'
+import { sobra, type Capturar } from '../../lib/captura'
 import { MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import type { CampoFiscal, CatalogoFiscal, DatosFiscales, DatosFiscalesGuardados, Persona, Regimen, UsoCfdi } from './datos'
 
@@ -24,17 +24,21 @@ export const MSG_RFC_FORMATO = 'RFC con formato inválido.'
 const MSG_GENERICO = 'Ese RFC es genérico: escribe el de la persona.'
 const MSG_CP = 'Escribe los 5 números.'
 
-/** Limpio y con tope. Lo pegado de más se recorta (después de limpiarlo: «EEMA-800101-AB1» cabe); una tecla de más con el campo lleno no entra. */
+export const MSG_RFC_PEGADO = `Lo pegado tiene más de ${MAX_RFC} letras y números.`
+export const MSG_CP_PEGADO = `Lo pegado tiene más de ${DIGITOS_CP} números.`
+
+/** Mayúsculas solas, sin espacios ni guiones. */
+export const limpiarRfc = (t: string) => t.toUpperCase().replace(/[^A-ZÑ&0-9]/g, '')
+export const limpiarCodigoPostal = (t: string) => t.replace(/\D/g, '')
+/** Se limpia y luego se mide («EEMA-800101-AB1» cabe). Lo que no cabe no se corta (lib/captura.ts): una tecla de más se ignora y lo pegado se avisa. */
 const conTope = (limpiar: (t: string) => string, max: number): Capturar => (anterior, texto) => {
   const limpio = limpiar(texto)
-  if (limpio.length <= max) return { valor: limpio, noCabe: false }
-  const tecla = anterior.length === max && texto.length === anterior.length + 1
-  return { valor: tecla ? anterior : limpio.slice(0, max), noCabe: false }
+  return limpio.length <= max ? { valor: limpio, noCabe: false } : sobra(anterior, texto)
 }
-/** Mayúsculas solas, sin espacios ni guiones, 13 como máximo. */
-export const capturarRfc = conTope((t) => t.toUpperCase().replace(/[^A-ZÑ&0-9]/g, ''), MAX_RFC)
-/** Solo números, 5 como máximo. */
-export const capturarCodigoPostal = conTope((t) => t.replace(/\D/g, ''), DIGITOS_CP)
+/** 13 como máximo. */
+export const capturarRfc = conTope(limpiarRfc, MAX_RFC)
+/** 5 como máximo. */
+export const capturarCodigoPostal = conTope(limpiarCodigoPostal, DIGITOS_CP)
 
 /** `escribe`: aún puede completarse; `sale`: dejó el campo; `guarda`: además, vacío es error. */
 export type Momento = 'escribe' | 'sale' | 'guarda'
