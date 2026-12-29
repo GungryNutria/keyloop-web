@@ -17,9 +17,39 @@ export const esGenerico = (rfc: string) => GENERICOS.has(rfc)
 /** Un RFC que se puede usar para facturarle a alguien. */
 export const rfcUtil = (rfc: string) => personaDe(rfc) !== null && !esGenerico(rfc)
 
-/** Mayúsculas solas, sin espacios ni guiones. */
-export const capturarRfc: Capturar = (_, texto) => ({ valor: texto.toUpperCase().replace(/[^A-ZÑ&0-9]/g, ''), noCabe: false })
-export const capturarCodigoPostal: Capturar = (_, texto) => ({ valor: texto.replace(/\D/g, ''), noCabe: false })
+export const MAX_RFC = 13
+export const DIGITOS_CP = 5
+const MSG_RFC = 'El RFC lleva 13 letras y números, o 12 si es empresa.'
+export const MSG_RFC_FORMATO = 'RFC con formato inválido.'
+const MSG_GENERICO = 'Ese RFC es genérico: escribe el de la persona.'
+const MSG_CP = 'Escribe los 5 números.'
+
+/** Limpio y con tope. Lo pegado de más se recorta (después de limpiarlo: «EEMA-800101-AB1» cabe); una tecla de más con el campo lleno no entra. */
+const conTope = (limpiar: (t: string) => string, max: number): Capturar => (anterior, texto) => {
+  const limpio = limpiar(texto)
+  if (limpio.length <= max) return { valor: limpio, noCabe: false }
+  const tecla = anterior.length === max && texto.length === anterior.length + 1
+  return { valor: tecla ? anterior : limpio.slice(0, max), noCabe: false }
+}
+/** Mayúsculas solas, sin espacios ni guiones, 13 como máximo. */
+export const capturarRfc = conTope((t) => t.toUpperCase().replace(/[^A-ZÑ&0-9]/g, ''), MAX_RFC)
+/** Solo números, 5 como máximo. */
+export const capturarCodigoPostal = conTope((t) => t.replace(/\D/g, ''), DIGITOS_CP)
+
+/** `escribe`: aún puede completarse; `sale`: dejó el campo; `guarda`: además, vacío es error. */
+export type Momento = 'escribe' | 'sale' | 'guarda'
+/** Mientras se escribe solo se marca lo que ya no puede ser bueno: 13 caracteres mal, o un genérico. Con 12 malos puede faltar uno (persona). */
+export function errorDeRfc(rfc: string, cuando: Momento): string | undefined {
+  if (personaDe(rfc)) return esGenerico(rfc) ? MSG_GENERICO : undefined
+  if (rfc.length === MAX_RFC || (cuando !== 'escribe' && rfc.length === MAX_RFC - 1)) return MSG_RFC_FORMATO
+  return cuando === 'guarda' || (cuando === 'sale' && rfc) ? MSG_RFC : undefined
+}
+export function errorDeCodigoPostal(cp: string, cuando: Momento): string | undefined {
+  if (/^\d{5}$/.test(cp) || cuando === 'escribe' || (cuando === 'sale' && !cp)) return undefined
+  return MSG_CP
+}
+/** La ayuda discreta de un RFC bueno: de quién es. */
+export const ayudaDeRfc = (rfc: string) => (rfcUtil(rfc) ? (personaDe(rfc) === 'moral' ? 'RFC de empresa' : 'RFC de persona') : undefined)
 
 /** Los guardados, como los pide el formulario: lo que falta va vacío. */
 export const paraEditar = (g: DatosFiscalesGuardados): DatosFiscales =>
@@ -51,9 +81,10 @@ export const ORDEN: CampoFiscal[] = ['rfc', 'codigoPostal', 'razonSocial', 'regi
 /** Los datos limpios, o el error de cada campo. */
 export function revisarDatos(d: DatosFiscales, catalogo: CatalogoFiscal, deLaConstancia: string[]): { datos: DatosFiscales } | { errores: ErroresFiscales } {
   const e: ErroresFiscales = {}
-  if (personaDe(d.rfc) === null) e.rfc = 'El RFC lleva 13 letras y números, o 12 si es empresa.'
-  else if (esGenerico(d.rfc)) e.rfc = 'Ese RFC es genérico: escribe el de la persona.'
-  if (!/^\d{5}$/.test(d.codigoPostal)) e.codigoPostal = 'Escribe los 5 números.'
+  const rfc = errorDeRfc(d.rfc, 'guarda')
+  if (rfc) e.rfc = rfc
+  const cp = errorDeCodigoPostal(d.codigoPostal, 'guarda')
+  if (cp) e.codigoPostal = cp
   const razonSocial = d.razonSocial.trim().replace(/\s+/g, ' ')
   if (!razonSocial) e.razonSocial = 'Falta el nombre.'
   const regimen = regimenesPara(catalogo, d.rfc, deLaConstancia).find((r) => r.clave === d.regimenFiscal)
