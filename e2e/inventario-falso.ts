@@ -64,6 +64,14 @@ export class InventarioFalso {
     return { ...b, porQuitar, seQuedan: b.agregados - b.quitados - porQuitar }
   }
 
+  /** `GET /tags/libres`: los Libres que empiezan con `q`, en orden, hasta `limite` (20 por omisión), con el total que coincide. */
+  libres(q: URLSearchParams): Respuesta {
+    const prefijo = q.get('q') ?? ''
+    const limite = Number(q.get('limite') ?? 20)
+    const todos = [...this.tags].filter(([n, t]) => t.estado === 'libre' && n.startsWith(prefijo)).map(([n]) => n).sort()
+    return ok({ items: todos.slice(0, limite).map((numero) => ({ numero })), total: todos.length, limite })
+  }
+
   /** `GET /tags/disponibilidad`; `reutilizable`: lo canceló la anulación del ticket al que sustituye el cobro. */
   disponibilidad(numero: string, gestiona: boolean, dueno: { titularId: string; nombre: string } | null, reutilizable: boolean): Respuesta {
     const t = this.tags.get(numero)
