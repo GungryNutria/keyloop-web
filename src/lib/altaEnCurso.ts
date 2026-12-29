@@ -47,6 +47,25 @@ export function hayAltaEnCurso(clave: string, ahora = Date.now()) {
   return !!g && ahora - g.guardadoEn <= CADUCA_MS
 }
 
+/** Lo guardado vigente, sin importar la entrada del historial: el cobro que se recarga lee aquí lo último capturado. */
+export function leerAltaGuardada<T>(clave: string, ahora = Date.now()): T | null {
+  const g = leer<T>(clave)
+  return g && ahora - g.guardadoEn <= CADUCA_MS ? g.borrador : null
+}
+
+/** Al arrancar la app: lo caducado no se queda en la pestaña (lleva RFC y teléfonos). */
+export function tirarCaducadas(ahora = Date.now()) {
+  try {
+    for (const k of Object.keys(sessionStorage)) {
+      if (!k.startsWith(PREFIJO)) continue
+      const g = leer(k)
+      if (!g || ahora - g.guardadoEn > CADUCA_MS) sessionStorage.removeItem(k)
+    }
+  } catch {
+    // sin almacenamiento no hay nada que tirar
+  }
+}
+
 /** Cambia parte de lo guardado (p. ej. la facturación capturada en el cobro), si lo hay. */
 export function actualizarAltaEnCurso<T>(clave: string, cambio: Partial<T>) {
   const g = leer<T>(clave)
