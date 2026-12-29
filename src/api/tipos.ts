@@ -2947,6 +2947,7 @@ export interface components {
             nombre: string;
             renglones: components["schemas"]["PropuestaRenglonDto"][];
             avisos: components["schemas"]["AvisoPropuestaDto"][];
+            tagsReutilizables?: components["schemas"]["TagReutilizableDto"][];
             cuotaCasa?: components["schemas"]["PropuestaCuotaCasaDto"];
             casaPorAutorizar?: components["schemas"]["CasaPorAutorizarDto"];
         };
@@ -3020,6 +3021,9 @@ export interface components {
             sustituyeTicketId?: string;
             /** @enum {string} */
             devolucionMetodo?: "efectivo" | "transferencia";
+            /** Format: uuid */
+            anulaTicketId?: string;
+            motivoAnulacion?: string;
         };
         RenglonVistaDto: {
             /** @enum {string} */
@@ -3107,6 +3111,9 @@ export interface components {
             sustituyeTicketId?: string;
             /** @enum {string} */
             devolucionMetodo?: "efectivo" | "transferencia";
+            /** Format: uuid */
+            anulaTicketId?: string;
+            motivoAnulacion?: string;
             totalEsperadoCentavos: number;
         };
         TagCreadoDto: {
@@ -3290,6 +3297,7 @@ export interface components {
                 id: string;
                 nombre: string;
             };
+            anulacionSinAutorizacion: boolean;
             sustituyeA: components["schemas"]["TicketLigadoDto"] | null;
             sustituidoPor: components["schemas"]["TicketLigadoDto"] | null;
             devolucion: components["schemas"]["DevolucionTicketDto"] | null;
@@ -3980,6 +3988,46 @@ export interface components {
             destino: "usado" | "perdido";
             folioNuevo: number | null;
         };
+        TicketAnuladoSinAutorizacionDto: {
+            ticketId: string;
+            folio: number;
+            dia: string;
+            totalCentavos: number;
+            /** @enum {string} */
+            metodo: "tarjeta" | "efectivo" | "transferencia" | "en_linea";
+        };
+        TicketNuevoSinAutorizacionDto: {
+            ticketId: string;
+            folio: number;
+            totalCentavos: number;
+        };
+        AnuladoSinAutorizacionDto: {
+            en: string;
+            hora: string;
+            usuario: components["schemas"]["PersonaDto"];
+            motivo: string;
+            anulado: components["schemas"]["TicketAnuladoSinAutorizacionDto"];
+            nuevo: components["schemas"]["TicketNuevoSinAutorizacionDto"];
+            diferenciaCentavos: number;
+            /** @enum {string|null} */
+            diferenciaMetodo: "tarjeta" | "efectivo" | "transferencia" | null;
+        };
+        TotalUsuarioSinAutorizacionDto: {
+            usuario: components["schemas"]["PersonaDto"];
+            veces: number;
+            devueltoCentavos: number;
+            cobradoCentavos: number;
+        };
+        SumaSinAutorizacionDto: {
+            veces: number;
+            devueltoCentavos: number;
+            cobradoCentavos: number;
+        };
+        AnuladosSinAutorizacionDto: {
+            filas: components["schemas"]["AnuladoSinAutorizacionDto"][];
+            porUsuario: components["schemas"]["TotalUsuarioSinAutorizacionDto"][];
+            total: components["schemas"]["SumaSinAutorizacionDto"];
+        };
         AjusteAplicadoDto: {
             motivo: string;
             solicitadoPor: components["schemas"]["PersonaDto"];
@@ -4032,6 +4080,7 @@ export interface components {
             ticketsEfectivo: number;
             ticketsConSaldo: components["schemas"]["TicketConSaldoDto"][];
             dineroRetenido: components["schemas"]["DineroRetenidoDto"][];
+            anuladosSinAutorizacion: components["schemas"]["AnuladosSinAutorizacionDto"];
             gastosRegistrados: number;
             gastosCancelados: number;
             cierre: components["schemas"]["CierreDto"] | null;
@@ -4200,6 +4249,7 @@ export interface components {
             gastosDelDia: components["schemas"]["GastosDelDiaDto"];
             reembolsosDelDia: components["schemas"]["ReembolsoDelDiaDto"][];
             dineroRetenido: components["schemas"]["DineroRetenidoDto"][];
+            anuladosSinAutorizacion: components["schemas"]["AnuladosSinAutorizacionDto"];
             ingresosDelDia: components["schemas"]["IngresosDelDiaDto"];
             gastoDiario: components["schemas"]["GastoDiarioDto"];
             ajustes: components["schemas"]["AjusteReporteDto"][];
@@ -6307,6 +6357,7 @@ export interface operations {
                 titularId: string;
                 reanudarTagId?: string;
                 reanudarCasa?: "true";
+                anulaTicketId?: string;
             };
             header?: never;
             path?: never;
@@ -8097,6 +8148,7 @@ export interface operations {
             query: {
                 numero: string;
                 sustituyeTicketId?: string;
+                anulaTicketId?: string;
             };
             header?: never;
             path?: never;
