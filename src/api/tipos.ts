@@ -2658,6 +2658,7 @@ export interface components {
             nivel?: string;
             dependenciaMotivo?: string;
             comentarios?: string;
+            nota?: string | null;
             datosFiscales?: components["schemas"]["DatosFiscalesDto"];
             vehiculos?: components["schemas"]["VehiculoNuevoDto"][];
             tags?: components["schemas"]["TagNuevoDto"][];
