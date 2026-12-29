@@ -13,7 +13,7 @@ import { DOCUMENTO, textoDelSubidoSinQuien, type Documento, type DocumentosAlta,
 import { useSubida, type Envio } from '../documentos/useSubida'
 import { cobranza } from '../../tema/tokens'
 import { useQuitarDelAlta } from './documentosDelAlta'
-import { adicionalesDe, esAlmacenCaido, MAX_DESCRIPCION, nombreDelAdicional, renglonesDelAlta, TOPE_ADICIONALES, type RenglonDelAlta } from './reglasDocumentos'
+import { ADICIONALES_VENCIDOS, adicionalesDe, esAlmacenCaido, MAX_DESCRIPCION, nombreDelAdicional, renglonesDelAlta, TOPE_ADICIONALES, type RenglonDelAlta } from './reglasDocumentos'
 
 const NUEVO = 'adicional-nuevo'
 const ID_DESCRIPCION = 'adicional-descripcion'
@@ -113,6 +113,7 @@ export function PasoDocumentos({ altaId, residente, tenencia, d, vencidos, caido
         <Box sx={{ mt: residente ? 2 : 1 }}>
           <Typography id="adicionales" component="h3" sx={{ fontSize: 16, fontWeight: 700 }}>Adicionales (opcional) · {adicionales.length} de {TOPE_ADICIONALES}</Typography>
           {residente && <Typography color="text.secondary">Cualquier otro archivo, por ejemplo una carta poder.</Typography>}
+          {vencidos.includes('adicional') && adicionales.length === 0 && <Typography sx={{ color: 'error.main', fontWeight: 600 }}>{ADICIONALES_VENCIDOS}</Typography>}
         </Box>
         <Box sx={{ mx: -4, borderBottom: 1, borderColor: 'hairline' }}>
           {adicionales.map((x) => {

@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
+import { PDF } from '../documentos-falsos'
 import { elegirMetodo } from '../metodo'
 
 // Las E2E de e2e/real/ corren contra keyloop-api de verdad (Postgres 17 con F1 sembrado).
@@ -70,6 +71,7 @@ export async function altaCobrada(page: Page) {
   await page.getByRole('button', { name: 'Agregar TAG' }).click()
   await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(tag)
   await page.getByRole('button', { name: /^Siguiente/ }).click()
+  await pasarDocumentos(page)
   await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
   await elegirMetodo(page)
   await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
@@ -137,4 +139,26 @@ export async function suspender(page: Page, nombre: string) {
   // Se pidió por fuera de la pantalla: su caché no lo sabe.
   await page.goto('/')
   return { nombre, tag, tagId, titularId }
+}
+
+/**
+ * Spec 050: tras los TAGs, el paso «Documentos» si la API guarda documentos (`DOCUMENTOS_ALMACEN=memoria`, README); sin almacén el alta va directo al
+ * Resumen. Al residente se le suben INE y comprobante (un PDF inventado); a los demás no se les pide nada. Deja la pantalla en el Resumen.
+ */
+export async function pasarDocumentos(page: Page, residente = true) {
+  const documentos = page.getByText(/^Paso 4 de 5 · Documentos/)
+  const resumen = page.getByRole('heading', { name: 'Resumen antes de guardar' })
+  await expect(documentos.or(resumen)).toBeVisible()
+  if (await resumen.isVisible()) return
+  if (residente) {
+    for (const nombre of ['INE', 'Comprobante de domicilio']) {
+      const renglon = page.getByRole('group', { name: nombre, exact: true })
+      const elegir = page.waitForEvent('filechooser')
+      await renglon.getByRole('button', { name: /^Subir PDF/ }).click()
+      await (await elegir).setFiles({ name: 'documento.pdf', mimeType: 'application/pdf', buffer: PDF })
+      await expect(renglon.getByRole('button', { name: /^Reemplazar/ })).toBeVisible()
+    }
+  }
+  await page.getByRole('button', { name: /^Siguiente/ }).click()
+  await expect(resumen).toBeVisible()
 }

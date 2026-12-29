@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { abrirFicha, cambiarA, entrarComo, importarTitular, numeroTag, sufijo } from './f1'
+import { abrirFicha, cambiarA, entrarComo, importarTitular, numeroTag, pasarDocumentos, sufijo } from './f1'
 import { elegirMetodo } from '../metodo'
 
 // El TAG nuevo de un escolar contra la API real con F1: por ciclo, por los tres caminos. El ciclo lo puede cambiar admin.spec.ts a la vez,
@@ -62,6 +62,7 @@ test.describe('TAG nuevo de un escolar (API real)', () => {
       await page.getByRole('button', { name: 'Agregar TAG' }).click()
       await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(uno)
       await siguiente.click()
+      await pasarDocumentos(page, false)
       let fin = await finDelCiclo(page, () => page.getByRole('button', { name: /^Cobrar el alta/ }).click())
       await cobrar(page, nombre, fin, [uno], [tarjeta(page, `TAG ${uno}`).getByLabel('Vigente hasta')])
 

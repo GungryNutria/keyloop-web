@@ -38,6 +38,13 @@ export function vanALaFicha(d: DocumentosAlta, residente: boolean): string[] {
   return [...pedidos, ...adicionalesDe(d).map(nombreDelAdicional)]
 }
 
+/** La ancla ya es de un alta que sí se guardó (409 `ALTA_YA_REGISTRADA`): no se estrena otra, que daría un segundo titular. Texto aprobado por el Chief. */
+export const YA_SE_GUARDO = 'Esta alta ya se guardó.'
+export const VER_AL_TITULAR = 'Ver al titular'
+
+/** La ancla venció con adicionales: la API dice que había (`vencidos`), no cuántos. */
+export const ADICIONALES_VENCIDOS = 'Los adicionales que se subieron vencieron a las 24 horas y se borraron. Súbelos otra vez si hacen falta.'
+
 export const ESPERA_SUBIDA = 'Espera a que termine de subir.'
 export const NO_SE_GUARDAN = 'No se puede seguir: los documentos no se pueden guardar ahora.'
 
