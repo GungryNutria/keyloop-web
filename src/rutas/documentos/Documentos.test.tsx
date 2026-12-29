@@ -18,14 +18,15 @@ type Lista = ListaDeDocumentos
 type Doc = Lista['documentos'][number]
 const doc = (clase: Doc['clase'], x: Partial<Doc> = {}): Doc => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'fotos', paginas: 2, bytes: 100, subidoEn: '2026-12-27T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, ...x })
 const lista = (tenencia: string | null, documentos: Doc[] = []): Lista => {
-  const requeridos: Lista['requeridos'] = ['ine', 'comprobante_domicilio', ...(tenencia === 'inquilino' ? ['contrato_arrendamiento' as const] : [])]
-  return { habilitado: true, acepta: requeridos, requeridos, faltan: requeridos.filter((c) => !documentos.some((d) => d.clase === c)), documentos, firmas: [], firmasPendientes: [] }
+  const requeridos: Lista['requeridos'] = api.tipo !== 'residente' ? [] : ['ine', 'comprobante_domicilio', ...(tenencia === 'inquilino' ? ['contrato_arrendamiento' as const] : [])]
+  // Spec 050: una API con adicionales los acepta para todos los tipos.
+  return { habilitado: true, acepta: [...requeridos, ...(api.adicionales ? ['adicional' as const] : [])], requeridos, faltan: requeridos.filter((c) => !documentos.some((d) => d.clase === c)), documentos, firmas: [], firmasPendientes: [] }
 }
 const APAGADA: Lista = { habilitado: false, acepta: [], requeridos: [], faltan: [], documentos: [], firmas: [], firmasPendientes: [] }
 interface Subida { campos: [string, string][]; archivos: { campo: string; nombre: string; bytes: string }[]; onAvance?: (x: number) => void; senal?: AbortSignal }
 const inicial = () => ({
   rol: 'cajero', tenencia: 'propietario' as string | null, estado: 'activo', documentos: [] as Doc[], respuesta: null as { estado: number; cuerpo: object } | null, apagada: false,
-  listaCaida: false, subidas: [] as Subida[], responde: null as ((s: Subida) => Promise<unknown>) | null, abiertos: [] as string[], eliminados: [] as unknown[], malas: [] as string[],
+  listaCaida: false, tipo: 'residente', adicionales: false, subidas: [] as Subida[], responde: null as ((s: Subida) => Promise<unknown>) | null, abiertos: [] as string[], eliminados: [] as unknown[], malas: [] as string[],
 })
 const api = inicial()
 let clientes: QueryClient
@@ -39,8 +40,10 @@ vi.mock('../../lib/subirFormulario', () => ({
     for (const [k, v] of cuerpo) { if (typeof v === 'string') s.campos.push([k, v]); else s.archivos.push({ campo: k, nombre: v.name, bytes: await v.text() }) }
     api.subidas.push(s)
     if (api.responde) return api.responde(s)
-    const clase = s.campos.find(([k]) => k === 'clase')![1] as Doc['clase']
-    api.documentos = [...api.documentos.filter((d) => d.clase !== clase), doc(clase, { id: `n${api.subidas.length}` })]
+    const campo = (k: string) => s.campos.find(([c]) => c === k)?.[1]
+    const clase = campo('clase') as Doc['clase']
+    if (clase === 'adicional') api.documentos = [...api.documentos.filter((d) => d.id !== campo('reemplaza')), doc(clase, { id: `n${api.subidas.length}`, descripcion: campo('descripcion') ?? null })]
+    else api.documentos = [...api.documentos.filter((d) => d.clase !== clase), doc(clase, { id: `n${api.subidas.length}` })]
     return actual()
   },
 }))
@@ -65,7 +68,7 @@ vi.mock('../../api/cliente', async (original) => {
   return { ...m, api: m.crearCliente('http://localhost', falsa as typeof fetch) }
 })
 const ficha = () => ({
-  id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', celular: '5555550100', telefonoProvisional: false, correo: null, estado: api.estado, motivoBaja: null, tenencia: api.tenencia, razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
+  id: 'maria', tipo: api.tipo, nombre: 'María Ejemplo', celular: '5555550100', telefonoProvisional: false, correo: null, estado: api.estado, motivoBaja: null, tenencia: api.tenencia, razonSocial: null, conFactura: false, escuela: null, puesto: null, alumno: null, nivel: null,
   dependenciaMotivo: null, comentarios: null, nota: null, unidad: { id: 'u101', clave: 'UNO-A-101' }, vehiculos: [], ultimosTickets: [], datosFiscales: [], tags: [], avisosWhatsapp: { acepta: false, actualizadoEn: null, origen: null },
 })
 beforeEach(() => { URL.createObjectURL = vi.fn(() => 'blob:prueba'); URL.revokeObjectURL = vi.fn() })
@@ -388,5 +391,93 @@ describe('el ticket de un alta', () => {
     montar('/ticket/t1', { tagsCreados: [], alta: 'Cobro' })
     expect(await screen.findByRole('button', { name: /^Siguiente/ })).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/documentos/)
+  })
+})
+
+describe('spec 050, frame 23: adicionales en la pantalla Documentos', () => {
+  const carta = doc('adicional', { id: 'ad1', descripcion: 'Carta poder', origen: 'pdf', paginas: null })
+  const adicionales = () => screen.findByRole('region', { name: /^Adicionales \(opcional\)/ })
+  it('una API sin adicionales no muestra la tarjeta', async () => {
+    montar(PAGINA)
+    await renglon('INE')
+    expect(screen.queryByRole('region', { name: /^Adicionales/ })).toBeNull()
+  })
+  it('la caja agrega con «Qué es» (sin él no abre el selector); no abre ni reemplaza; no cuenta en «Faltan»', async () => {
+    api.adicionales = true
+    api.documentos = [carta]
+    montar(PAGINA)
+    const tarjeta = await adicionales()
+    expect(within(tarjeta).getByRole('heading', { level: 2 }).textContent).toBe('Adicionales (opcional) · 1 de 5')
+    expect(screen.getByText('Faltan 2')).toBeTruthy()
+    const fila = within(tarjeta).getByRole('group', { name: 'Carta poder' })
+    expect(fila.textContent).toContain('PDF · 27 dic 2026, 11:28 · caja.norte')
+    expect(within(fila).queryByRole('button')).toBeNull()
+    const agregar = within(tarjeta).getByRole('group', { name: 'Agregar un archivo adicional' })
+    clic(agregar, 'Subir PDF del archivo adicional')
+    expect(await screen.findByText('Escribe qué es antes de subirlo.')).toBeTruthy()
+    expect(api.subidas).toEqual([])
+    fireEvent.change(within(agregar).getByLabelText('Qué es'), { target: { value: 'Acta constitutiva' } })
+    clic(agregar, 'Subir PDF del archivo adicional')
+    elegir('Archivo adicional en PDF', [pdf()])
+    expect(await within(tarjeta).findByRole('group', { name: 'Acta constitutiva' })).toBeTruthy()
+    expect(api.subidas[0]!.campos).toEqual([['clase', 'adicional'], ['descripcion', 'Acta constitutiva']])
+    expect(api.subidas[0]!.archivos.map((a) => a.nombre)).toEqual(['documento.pdf'])
+    expect(within(tarjeta).getByRole('heading', { level: 2 }).textContent).toBe('Adicionales (opcional) · 2 de 5')
+    expect(screen.getByText('Faltan 2')).toBeTruthy()
+  })
+  it('supervisor: abre y reemplaza (conserva la descripción); no elimina', async () => {
+    api.adicionales = true
+    api.rol = 'supervisor'
+    api.documentos = [carta]
+    montar(PAGINA)
+    const fila = within(await adicionales()).getByRole('group', { name: 'Carta poder' })
+    expect(within(fila).queryByRole('button', { name: 'Más acciones de Carta poder' })).toBeNull()
+    clic(fila, 'Reemplazar Carta poder')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Subir PDF' }))
+    elegir('Archivo adicional en PDF', [pdf()])
+    await waitFor(() => expect(api.subidas).toHaveLength(1))
+    expect(api.subidas[0]!.campos).toEqual([['clase', 'adicional'], ['reemplaza', 'ad1'], ['descripcion', 'Carta poder']])
+    const nueva = within(await adicionales()).getByRole('group', { name: 'Carta poder' })
+    clic(nueva, 'Abrir Carta poder')
+    await waitFor(() => expect(api.abiertos).toEqual(['n1']))
+  })
+  it('administrador: elimina con motivo', async () => {
+    api.adicionales = true
+    api.rol = 'administrador'
+    api.documentos = [carta]
+    montar(PAGINA)
+    const fila = within(await adicionales()).getByRole('group', { name: 'Carta poder' })
+    clic(fila, 'Más acciones de Carta poder')
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Eliminar' }))
+    const d = await screen.findByRole('dialog', { name: 'Eliminar Carta poder' })
+    expect(within(d).getByText('Ya no se podrá abrir.')).toBeTruthy()
+    fireEvent.change(within(d).getByLabelText('Motivo (obligatorio)'), { target: { value: 'Se subió por error' } })
+    clic(d, 'Eliminar')
+    await waitFor(() => expect(api.eliminados).toEqual([['/documentos/ad1', { motivo: 'Se subió por error' }]]))
+    expect(within(await adicionales()).queryByRole('group', { name: 'Carta poder' })).toBeNull()
+  })
+  it('con 5 ya no se agrega: lo dice', async () => {
+    api.adicionales = true
+    api.documentos = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco'].map((x, i) => doc('adicional', { id: `ad${i}`, descripcion: x }))
+    montar(PAGINA)
+    expect(within(await adicionales()).getByText('Ya tiene 5, el máximo. Un administrador puede eliminar uno para agregar otro.')).toBeTruthy()
+    expect(screen.queryByLabelText('Qué es')).toBeNull()
+  })
+  it('a un proveedor sin nada pedido la pantalla ya no lo regresa a la ficha: solo la tarjeta de adicionales', async () => {
+    api.adicionales = true
+    api.tipo = 'proveedor'
+    montar(PAGINA)
+    expect(await adicionales()).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Para subir' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Terminar' })).toBeTruthy()
+  })
+  it('en la ficha: el adicional en su tarjeta y «Agregar archivo» lleva a la pantalla', async () => {
+    api.adicionales = true
+    api.documentos = [doc('ine'), doc('comprobante_domicilio'), carta]
+    montar('/titular/maria')
+    const fila = await renglon('Carta poder')
+    expect(fila.textContent).toContain('Subido el 27 dic 2026 · caja.norte')
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar un archivo adicional' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Documentos de María Ejemplo' })).toBeTruthy()
   })
 })

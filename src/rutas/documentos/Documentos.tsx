@@ -18,10 +18,11 @@ import { ParaFirmar } from '../firmas/ParaFirmar'
 import { renglonesDeFirma } from '../firmas/textos'
 import { TIPO_TITULAR, useFicha } from '../titular/datos'
 import { SUPERFICIE } from '../titular/Seccion'
+import { Adicionales } from './Adicionales'
 import { useDocumentos } from './datos'
 import { ListaDeDocumentos } from './ListaDeDocumentos'
 import { FALTA, TOCA } from './piezas'
-import { cuantosFaltan } from './textos'
+import { cuantosFaltan, renglones } from './textos'
 
 /** De dónde se llega: del ticket de un alta (`Cobro` o `Entrega`), o de un alta sin TAG. Desde la ficha no hay nada. */
 export type DesdeElAlta = 'Cobro' | 'Entrega' | 'sinTag'
@@ -49,10 +50,12 @@ export function Documentos() {
   if (q.isError && !q.data) return <ErrorConReintento error={q.error} onReintentar={() => void q.refetch()} />
   if (!f || q.isPending) return <Cargando />
   const aLaFicha = `/titular/${id}`
-  const paraSubir = !!d && d.requeridos.length + d.documentos.length > 0
+  const paraSubir = !!d && renglones(d).length > 0
   const paraFirmar = !!d && renglonesDeFirma(d, f.tipo).actuales.length > 0
-  // Apagada, de una API anterior, dado de baja o alguien a quien no se le pide nada.
-  if (!d || f.estado !== 'activo' || (!paraSubir && !paraFirmar)) return <Navigate to={aLaFicha} replace state={desde === 'sinTag' ? { sinTag: true } : null} />
+  // Spec 050 (A4): con almacén, a todos se les reciben adicionales; una API anterior no los acepta.
+  const adicionales = !!d && d.acepta.includes('adicional')
+  // Apagada, de una API anterior, dado de baja o alguien a quien no se le pide nada ni acepta adicionales.
+  if (!d || f.estado !== 'activo' || (!paraSubir && !paraFirmar && !adicionales)) return <Navigate to={aLaFicha} replace state={desde === 'sinTag' ? { sinTag: true } : null} />
 
   const faltan = cuantosFaltan(d)
   const terminar = () => {
@@ -92,6 +95,7 @@ export function Documentos() {
         <Typography id="para-subir" component="h2" sx={{ fontSize: 16, fontWeight: 700, px: 4, py: 2.5 }}>Para subir</Typography>
         <ListaDeDocumentos key={id} titularId={id} nombre={f.nombre} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
       </Box>}
+      {adicionales && <Adicionales key={`adicionales-${id}`} titularId={id} nombre={f.nombre} d={d} rol={rol} zona={zona} onLista={poner} onReleer={releer} />}
       {paraFirmar && <ParaFirmar key={id} titularId={id} d={d} zona={zona} onLista={poner} onReleer={releer}>
         <ListaDeFirmas titularId={id} tipo={f.tipo} nombre={f.nombre} atendio={sesion?.usuario.nombre ?? ''} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
       </ParaFirmar>}

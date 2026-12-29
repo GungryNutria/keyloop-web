@@ -9,20 +9,22 @@ import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../comp
 import { mensajeDe } from '../configuracion/datos'
 import { useEliminarDocumento } from './datos'
 import { TOCA } from './piezas'
-import { DOCUMENTO, type Documento, type ListaDeDocumentos } from './textos'
+import { DOCUMENTO, nombreDelAdicional, type Documento, type ListaDeDocumentos } from './textos'
 
 /** Solo el administrador, con motivo. */
 export function EliminarDocumento({ doc, onCerrar, onListo, onFallo }: { doc: Documento; onCerrar: () => void; onListo: (d: ListaDeDocumentos) => void; onFallo: () => void }) {
   const id = useId()
   const [motivo, setMotivo] = useState('')
   const eliminar = useEliminarDocumento(onListo)
-  const t = DOCUMENTO[doc.clase]
+  // Un adicional se nombra por su descripción y nunca se pide (spec 050).
+  const adicional = doc.clase === 'adicional'
+  const el = adicional ? nombreDelAdicional(doc) : DOCUMENTO[doc.clase].el
   const cerrar = () => { if (!eliminar.isPending) onCerrar() }
   return (
     <Dialog open fullWidth maxWidth="xs" fullScreen={useDialogoCompleto()} aria-labelledby={id} onClose={cerrar}>
-      <TituloDeDialogo id={id} onCerrar={cerrar}>Eliminar {t.el}</TituloDeDialogo>
+      <TituloDeDialogo id={id} onCerrar={cerrar}>Eliminar {el}</TituloDeDialogo>
       <DialogContent sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', alignContent: 'start', gap: 3 }}>
-        <div>Ya no se podrá abrir y volverá a contar como faltante si se le pide.</div>
+        <div>{adicional ? 'Ya no se podrá abrir.' : 'Ya no se podrá abrir y volverá a contar como faltante si se le pide.'}</div>
         <Campo etiqueta="Motivo (obligatorio)" autoFocus multiline minRows={2} value={motivo} onChange={(e) => setMotivo(e.target.value)} slotProps={{ htmlInput: { maxLength: 300 } }} />
         {eliminar.error && <Typography role="alert" color="error">{mensajeDe(eliminar.error)}</Typography>}
       </DialogContent>

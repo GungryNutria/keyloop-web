@@ -4,19 +4,18 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { useEffect, useState } from 'react'
 import { useAviso } from '../../componentes/Avisos'
-import { Campo } from '../../componentes/Campo'
 import { mensajeDe } from '../configuracion/datos'
+import { AgregarAdicional, ID_DESCRIPCION } from '../documentos/AgregarAdicional'
 import { subirAlAlta } from '../documentos/datos'
 import { AvisoDeError, FALTA, TOCA } from '../documentos/piezas'
 import { Accion, Reemplazar, Renglon } from '../documentos/Renglon'
-import { DOCUMENTO, textoDelSubidoSinQuien, type Documento, type DocumentosAlta, type ListaDeDocumentos, type Clase } from '../documentos/textos'
+import { adicionalesDe, DOCUMENTO, nombreDelAdicional, textoDelSubidoSinQuien, TOPE_ADICIONALES, type Documento, type DocumentosAlta, type ListaDeDocumentos, type Clase } from '../documentos/textos'
 import { useSubida, type Envio } from '../documentos/useSubida'
 import { cobranza } from '../../tema/tokens'
 import { useQuitarDelAlta } from './documentosDelAlta'
-import { ADICIONALES_VENCIDOS, adicionalesDe, esAlmacenCaido, MAX_DESCRIPCION, nombreDelAdicional, renglonesDelAlta, TOPE_ADICIONALES, type RenglonDelAlta } from './reglasDocumentos'
+import { ADICIONALES_VENCIDOS, esAlmacenCaido, renglonesDelAlta, type RenglonDelAlta } from './reglasDocumentos'
 
 const NUEVO = 'adicional-nuevo'
-const ID_DESCRIPCION = 'adicional-descripcion'
 const enfocar = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 0)
 
 /**
@@ -32,7 +31,6 @@ export function PasoDocumentos({ altaId, residente, tenencia, d, vencidos, caido
 }) {
   const avisar = useAviso()
   const [descripcion, setDescripcion] = useState('')
-  const [sinDescripcion, setSinDescripcion] = useState(false)
   const subida = useSubida({ etiquetas: { pdf: 'Documento en PDF', fotos: 'Fotos del documento' }, onReleer, sinAviso: esAlmacenCaido, onListo: (lista, e) => {
     const nueva = lista as DocumentosAlta
     // El adicional nuevo es el que no estaba: ahí va el foco.
@@ -59,11 +57,6 @@ export function PasoDocumentos({ altaId, residente, tenencia, d, vencidos, caido
     onSuccess: () => { avisar(`${nombreDelAdicional(x)} quitado`); enfocar(ID_DESCRIPCION) },
     onError: onReleer,
   })
-  const agregar = (que: 'fotos' | 'pdf') => {
-    const nombre = descripcion.trim()
-    if (!nombre) { setSinDescripcion(true); enfocar(ID_DESCRIPCION); return }
-    subida.elegir(que, delAdicional(NUEVO, nombre))
-  }
 
   const adicionales = adicionalesDe(d)
   const lleno = adicionales.length >= TOPE_ADICIONALES
@@ -132,26 +125,8 @@ export function PasoDocumentos({ altaId, residente, tenencia, d, vencidos, caido
               </Renglon>
             )
           })}
-          <Box role="group" aria-label="Agregar un archivo adicional" sx={{ borderTop: 1, borderColor: 'hairline', px: 4, py: 3, display: 'grid', gap: 2 }}>
-            {lleno ? (
-              <Box sx={{ color: 'text.secondary' }}>Ya tiene {TOPE_ADICIONALES}, el máximo. Quita uno para agregar otro.</Box>
-            ) : (
-              <>
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) auto' }, gap: 2, alignItems: 'end' }}>
-                  <Campo etiqueta="Qué es" id={ID_DESCRIPCION} value={descripcion} disabled={subiendoNuevo} placeholder="Por ejemplo: carta poder"
-                    onChange={(e) => { setDescripcion(e.target.value); if (e.target.value.trim()) setSinDescripcion(false) }}
-                    // Enter no avanza el alta.
-                    onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }}
-                    error={sinDescripcion} helperText={sinDescripcion ? 'Escribe qué es antes de subirlo.' : undefined} slotProps={{ htmlInput: { maxLength: MAX_DESCRIPCION } }} />
-                  <Box sx={{ display: 'flex', gap: 2, '& .MuiButton-root': { flex: { xs: 1, sm: 'none' }, whiteSpace: 'nowrap' }, mb: sinDescripcion ? 3.5 : 0 }}>
-                    <Accion enFicha={false} apagado={apagado} etiqueta="Tomar fotos del archivo adicional" onClick={() => agregar('fotos')}>Tomar fotos</Accion>
-                    <Accion enFicha={false} apagado={apagado} etiqueta="Subir PDF del archivo adicional" onClick={() => agregar('pdf')}>Subir PDF</Accion>
-                  </Box>
-                </Box>
-                {subida.estado(NUEVO)}
-              </>
-            )}
-          </Box>
+          <AgregarAdicional descripcion={descripcion} onDescripcion={setDescripcion} subiendo={subiendoNuevo} apagado={apagado} estado={subida.estado(NUEVO)}
+            lleno={lleno ? `Ya tiene ${TOPE_ADICIONALES}, el máximo. Quita uno para agregar otro.` : null} onAgregar={(que, nombre) => subida.elegir(que, delAdicional(NUEVO, nombre))} />
         </Box>
       </Box>
       {subida.campos}

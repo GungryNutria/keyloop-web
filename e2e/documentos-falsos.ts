@@ -39,6 +39,8 @@ export function jpeg(b: Buffer) {
 
 export class DocumentosFalsos {
   habilitado = true
+  /** Spec 050: una API que acepta adicionales (para todos los tipos). */
+  adicionales = false
   // --- la firma: las reglas de keyloop-api (`firmas.service.ts`), sin sus textos ---
   /** Apagada, la API no pide firmas: así corre lo de subir documentos. */
   conFirmas = false
@@ -69,7 +71,7 @@ export class DocumentosFalsos {
     const f = this.api.titulares.get(id)
     if (!this.habilitado || !f) return { habilitado: this.habilitado, acepta: [], requeridos: [], faltan: [], documentos: [], firmas: [], firmasPendientes: [] }
     const requeridos: Lista['requeridos'] = f.tipo !== 'residente' ? [] : ['ine', 'comprobante_domicilio', ...(f.tenencia === 'inquilino' ? ['contrato_arrendamiento' as const] : [])]
-    return { habilitado: true, acepta: requeridos, requeridos, faltan: requeridos.filter((c) => !this.documentos.some((d) => d.clase === c)), documentos: this.documentos, firmas: this.firmas, firmasPendientes: this.pendientes(f.tipo as string), ...(this.conCelular ? { enlaceFirma: this.enlace() } : {}) }
+    return { habilitado: true, acepta: [...requeridos, ...(this.adicionales ? ['adicional' as const] : [])], requeridos, faltan: requeridos.filter((c) => !this.documentos.some((d) => d.clase === c)), documentos: this.documentos, firmas: this.firmas, firmasPendientes: this.pendientes(f.tipo as string), ...(this.conCelular ? { enlaceFirma: this.enlace() } : {}) }
   }
   private enlace() {
     const c = this.codigos.at(-1)
@@ -157,9 +159,12 @@ export class DocumentosFalsos {
       const sigue = this.sigue
       this.sigue = null
       if (sigue && sigue !== 'pierde') return json(sigue.estado, { codigo: sigue.codigo, mensaje: 'De la API.', detalles: sigue.detalles })
-      const clase = partes.find((p) => p.campo === 'clase')!.datos.toString() as Doc['clase']
+      const campo = (k: string) => partes.find((p) => p.campo === k)?.datos.toString()
+      const clase = campo('clase') as Doc['clase']
       const fotos = partes.filter((p) => p.campo === 'fotos').length
-      this.documentos = [...this.documentos.filter((d) => d.clase !== clase), doc(clase, { id: `n${this.subidas.length}`, origen: fotos ? 'fotos' : 'pdf', paginas: fotos || null })]
+      const nuevo = doc(clase, { id: `n${this.subidas.length}`, origen: fotos ? 'fotos' : 'pdf', paginas: fotos || null, descripcion: clase === 'adicional' ? campo('descripcion') ?? null : null })
+      // De los adicionales hay varios: `reemplaza` elige cuál (spec 050).
+      this.documentos = [...this.documentos.filter((d) => (clase === 'adicional' ? d.id !== campo('reemplaza') : d.clase !== clase)), nuevo]
       return sigue === 'pierde' ? r.abort('failed') : json(201, this.lista(id))
     })
     await page.route(/\/api\/v1\/documentos\/[^/]+(\/archivo)?$/, (r) => {
