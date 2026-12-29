@@ -146,6 +146,27 @@ describe('respuesta perdida de un ticket que entrega un TAG', () => {
     await reintentar(u)
   })
 
+  it('alta: «Atrás» no sale mientras se envía ni mientras no se sabe si se guardó (otro Confirmar llevaría otra llave)', async () => {
+    api.recibe = 'espera'
+    const borrador = { tipo: 'proveedor', d: { nombre: 'Rosa Ficticia' }, unidad: null, vehiculos: [], tags: [{ numero: NUEVO, vehiculo: '' }] }
+    const u = montar({ alta: { nombre: 'Rosa Ficticia', titular: { tipo: 'proveedor', nombre: 'Rosa Ficticia' }, tags: [{ numero: NUEVO }], borrador } }, '/alta/cobrar')
+    expect(await screen.findByRole('button', { name: 'Atrás' })).toBeTruthy()
+    await confirmar(u)
+    expect(screen.queryByRole('button', { name: 'Atrás' })).toBeNull()
+    act(() => api.soltar())
+    await screen.findByText('Ticket guardado')
+  })
+
+  it('alta: con la respuesta perdida no hay «Atrás», solo Reintentar con la misma llave', async () => {
+    const borrador = { tipo: 'proveedor', d: { nombre: 'Rosa Ficticia' }, unidad: null, vehiculos: [], tags: [{ numero: NUEVO, vehiculo: '' }] }
+    const u = montar({ alta: { nombre: 'Rosa Ficticia', titular: { tipo: 'proveedor', nombre: 'Rosa Ficticia' }, tags: [{ numero: NUEVO }], borrador } }, '/alta/cobrar')
+    await screen.findByRole('button', { name: 'Atrás' })
+    await confirmar(u)
+    await screen.findByRole('button', { name: /^Reintentar/ })
+    expect(screen.queryByRole('button', { name: 'Atrás' })).toBeNull()
+    await reintentar(u)
+  })
+
   it('mientras se envía tampoco se revisa, ni cuenta lo que ya venía en camino', async () => {
     api.recibe = 'espera'
     const u = montar()
