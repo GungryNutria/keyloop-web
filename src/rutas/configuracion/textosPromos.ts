@@ -1,10 +1,25 @@
 import type { components } from '../../api/tipos'
 import { formatoFechaConDia, formatoMoneda } from '../../lib/formato'
+import type { MetodoPromo } from './datos'
 
 // Spec 024 (diseño docs/diseno/024, D-2 a D-5) y spec 033: textos de las tarjetas de promos, por tipo. Las fechas viajan como
 // "AAAA-MM-DD" y se comparan como texto; `hoy` es el de la privada (GET /promos), nunca el reloj del navegador.
 
 export type TipoPromo = components['schemas']['PromoDto']['tipo']
+export type { MetodoPromo }
+
+/** En el orden de las casillas (el de los botones del cobro). */
+export const METODOS_PROMO: { metodo: MetodoPromo; etiqueta: string }[] = [
+  { metodo: 'efectivo', etiqueta: 'Efectivo' },
+  { metodo: 'transferencia', etiqueta: 'Transferencia' },
+  { metodo: 'tarjeta', etiqueta: 'Tarjeta' },
+]
+
+/** "efectivo", "efectivo y tarjeta", "efectivo, transferencia y tarjeta" (en el orden de las casillas). */
+export function listaDeMetodos(metodos: readonly MetodoPromo[], union = 'y'): string {
+  const nombres = METODOS_PROMO.filter((m) => metodos.includes(m.metodo)).map((m) => m.etiqueta.toLowerCase())
+  return nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} ${union} ${nombres.at(-1)!}` : (nombres[0] ?? 'ninguno')
+}
 
 interface TextosDePromo {
   titulo: string
@@ -52,6 +67,8 @@ export interface ValoresPromo {
   /** "AAAA-MM-DD" o `null` (sin límite). */
   inicio: string | null
   fin: string | null
+  /** Con qué métodos de caja aplica; `undefined` con una API anterior que no los manda (aplica con todos). */
+  metodos?: MetodoPromo[]
 }
 
 export type EstadoHoy = 'aplica' | 'empieza' | 'termino' | 'apagada'
@@ -75,6 +92,10 @@ export function estadoHoy(p: ValoresPromo & { aplicaHoy: boolean }, hoy: string)
   return p.inicio && p.inicio > hoy ? 'empieza' : 'termino'
 }
 
+/** « Solo con efectivo o transferencia.» si la promo no acepta todos los métodos de caja; nada si los acepta o no se saben. */
+const soloCon = (metodos: readonly MetodoPromo[] | undefined) =>
+  metodos && metodos.length > 0 && metodos.length < METODOS_PROMO.length ? ` Solo con ${listaDeMetodos(metodos, 'o')}.` : ''
+
 /** La píldora y el texto de la franja «Hoy» (frames 01 a 04). */
 export function franjaHoy(tipo: TipoPromo, p: ValoresPromo & { aplicaHoy: boolean }, hoy: string): { estado: EstadoHoy; pildora: string; texto: string } {
   const estado = estadoHoy(p, hoy)
@@ -84,7 +105,7 @@ export function franjaHoy(tipo: TipoPromo, p: ValoresPromo & { aplicaHoy: boolea
     case 'apagada':
       return { estado, pildora: 'Apagada', texto: textos.apagada }
     case 'aplica':
-      return { estado, pildora: 'Aplica hoy', texto: `${textos.aplica}${termina}` }
+      return { estado, pildora: 'Aplica hoy', texto: `${textos.aplica}${soloCon(p.metodos)}${termina}` }
     case 'empieza':
       return { estado, pildora: `Empieza el ${formatoFechaConDia(p.inicio!)}`, texto: `${textos.antes(diaSinAnio(diaAnterior(p.inicio!)))}${termina}` }
     case 'termino': {
@@ -112,6 +133,9 @@ export function cambiosDePromo(guardado: ValoresPromo, borrador: ValoresPromo): 
   }
   if (guardado.inicio !== borrador.inicio) salida.push({ etiqueta: 'Desde', antes: textoFecha(guardado.inicio), despues: textoFecha(borrador.inicio) })
   if (guardado.fin !== borrador.fin) salida.push({ etiqueta: 'Hasta', antes: textoFecha(guardado.fin), despues: textoFecha(borrador.fin) })
+  if (guardado.metodos && borrador.metodos && listaDeMetodos(guardado.metodos) !== listaDeMetodos(borrador.metodos)) {
+    salida.push({ etiqueta: 'Métodos de pago', antes: listaDeMetodos(guardado.metodos), despues: listaDeMetodos(borrador.metodos) })
+  }
   return salida
 }
 

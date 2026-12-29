@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cambiosDePromo, diaAnterior, ejemploDePromo, estadoHoy, fechasValidas, franjaHoy, notaDeConfirmar } from './textosPromos'
+import { cambiosDePromo, diaAnterior, ejemploDePromo, estadoHoy, fechasValidas, franjaHoy, listaDeMetodos, notaDeConfirmar } from './textosPromos'
 
 const HOY = '2026-12-21'
 const promo = (p: Partial<{ activa: boolean; inicio: string | null; fin: string | null; aplicaHoy: boolean }>) => ({ activa: true, inicio: null, fin: null, aplicaHoy: true, ...p })
@@ -71,5 +71,27 @@ describe('validación y confirmación (D-4, D-5)', () => {
 
   it('el ejemplo usa la mensualidad de residente vigente', () => {
     expect(ejemploDePromo(50000)).toEqual({ mensualidad: '$500.00', conPromo: '$5,500.00', sinPromo: '$6,000.00' })
+  })
+})
+
+describe('métodos de pago de la promo', () => {
+  it('la lista sale en el orden de las casillas', () => {
+    expect(listaDeMetodos(['tarjeta', 'efectivo', 'transferencia'])).toBe('efectivo, transferencia y tarjeta')
+    expect(listaDeMetodos(['transferencia', 'efectivo'], 'o')).toBe('efectivo o transferencia')
+    expect(listaDeMetodos(['tarjeta'])).toBe('tarjeta')
+  })
+
+  it('la franja dice con qué métodos aplica solo si no son todos', () => {
+    expect(franjaHoy('mes_regalo', { ...promo({}), metodos: ['efectivo', 'transferencia'] }, HOY).texto).toBe('Toda anualidad que se cobre en caja lleva 1 mes de regalo. Solo con efectivo o transferencia. Sin fecha de fin.')
+    expect(franjaHoy('mes_regalo', { ...promo({}), metodos: ['efectivo', 'tarjeta', 'transferencia'] }, HOY).texto).toBe('Toda anualidad que se cobre en caja lleva 1 mes de regalo. Sin fecha de fin.')
+  })
+
+  it('el cambio de métodos se revisa como los demás; sin métodos (API anterior) no cuenta', () => {
+    const base = { activa: true, inicio: null, fin: null }
+    expect(cambiosDePromo({ ...base, metodos: ['efectivo', 'transferencia'] }, { ...base, metodos: ['efectivo'] })).toEqual([
+      { etiqueta: 'Métodos de pago', antes: 'efectivo y transferencia', despues: 'efectivo' },
+    ])
+    expect(cambiosDePromo({ ...base, metodos: ['transferencia', 'efectivo'] }, { ...base, metodos: ['efectivo', 'transferencia'] })).toEqual([])
+    expect(cambiosDePromo(base, base)).toEqual([])
   })
 })

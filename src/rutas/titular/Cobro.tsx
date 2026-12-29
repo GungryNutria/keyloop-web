@@ -38,7 +38,7 @@ import { useAnchoMinimo, useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { exigir, useSesion } from '../../sesion/sesion'
 import { AvisoSuspendido, tituloCasaSuspendida, tituloTagSuspendido } from './AvisoSuspendido'
-import { esSinTarifa, mensajeDe, useAccesoPadres, useCicloActual, useConfiguracion, useTarifa, type MetodoPago } from '../configuracion/datos'
+import { esSinTarifa, mensajeDe, useAccesoPadres, useCicloActual, useConfiguracion, useTarifa, type MetodoPago, type MetodosPortaTag } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type TagConVehiculo } from '../alta/datos'
@@ -57,6 +57,7 @@ import { filaDeFicha, puntoDePartida, textoDePortaTags, textoSinRearmar } from '
 import { AvisoDeSustituir, ComoSeDevuelve, CuentaDelSaldo, SePuedeUsar, type Sustitucion } from './Sustituir'
 import { periodoDe, SelectorMeses, TOPE_MESES } from './SelectorMeses'
 import { CantidadPortaTag } from './CantidadPortaTag'
+import { aceptaMetodo, avisoDePromos, metodoParaCalcular, type PromoDeCaja } from './promosDelMetodo'
 import { CuotaCasaCobro, type CasaDelCobro } from './CuotaCasaCobro'
 import { renglonesVencidos } from './vencidosDelCobro'
 import { casaDePropuesta, casaDeUnidad } from './casaDelCobro'
@@ -409,12 +410,20 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const [reponiendo, setReponiendo] = useState<Record<string, string>>(() => reponiendoInicial ?? (reponerInicial ? { [reponerInicial]: '' } : {}))
   const [portaTag, setPortaTag] = useState(0)
   // Spec 033 (D-4): si la promo «Porta TAG gratis» está vigente lo decide la API. La última vista previa recibida manda sobre la
-  // configuración, que puede ser vieja, y se conserva aunque la siguiente vista previa falle.
-  const [portaGratisVista, setPortaGratisVista] = useState<boolean | null>(null)
-  const portaGratis = portaGratisVista ?? config.data?.portaTagGratis ?? false
+  // configuración, que puede ser vieja, y se conserva aunque la siguiente vista previa falle. La vista previa ya la cruza con su método:
+  // un «no» con un método que la promo no acepta no dice si está vigente, y entonces vale la configuración.
+  const [portaGratisVista, setPortaGratisVista] = useState<{ gratis: boolean; metodo: MetodoPago } | null>(null)
+  const portaMetodos = (config.data as { portaTagGratisMetodos?: MetodosPortaTag } | undefined)?.portaTagGratisMetodos ?? null
+  const promoPorta: PromoDeCaja = {
+    metodos: portaMetodos,
+    vigente: portaGratisVista && (portaGratisVista.gratis || aceptaMetodo({ vigente: true, metodos: portaMetodos }, portaGratisVista.metodo))
+      ? portaGratisVista.gratis : config.data?.portaTagGratis ?? false,
+  }
+  // El mes de regalo: la caja no lee sus métodos; los aprende de la vista previa (la API decide los meses), solo para el aviso y para
+  // calcular antes de elegir con un método que lo lleve. Con qué métodos salió una anualidad con regalo y con cuáles sin él.
+  const [regalo, setRegalo] = useState<{ con: MetodoPago[]; sin: MetodoPago[] }>({ con: [], sin: [] })
   // En el alta es una sola casilla para todos sus TAGs, y solo existe con la promo vigente. `null` = sin tocar: marcada.
   const [portaAlta, setPortaAlta] = useState<boolean | null>(null)
-  const portasAlta = alta && portaGratis && (portaAlta ?? true) ? alta.tags.length : 0
   // Spec 008: meses de la cuota de la casa (0 = no se cobra en este ticket). P-6: una casa sin pagos que compra un TAG paga al menos 1.
   const [mesesCuota, setMesesCuota] = useState(casa?.meses ?? 0)
   // Spec 036: lo que este ticket reactiva. «Quitar» lo saca del ticket y lo deja suspendido; el motivo se conserva para volver a agregarlo.
@@ -457,13 +466,21 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const casaSuspendida = !reanudaCasa && ficha?.casa?.suspendido?.vigente ? ficha.casa.suspendido : null
 
   const metodos = config.data?.metodosPago.activos ?? []
+  // Vigente si alguna vista previa lo trajo; no lo acepta un método con el que una anualidad salió sin él.
+  const promoMesRegalo: PromoDeCaja = { vigente: regalo.con.length > 0, metodos: metodos.filter((m) => !regalo.sin.includes(m) || regalo.con.includes(m)) }
   // Spec 034 (R1): sin preselección; solo si la privada acepta un único método, ese queda elegido.
   // Si el que eligió la cajera se desactiva a medio cobro, tiene que elegir otra vez: nunca se cambia por otro sin que lo pida.
   const metodo: MetodoPago | null = metodoElegido ? (metodos.includes(metodoElegido) ? metodoElegido : null) : metodos.length === 1 && !avisado ? metodos[0]! : null
-  // La vista previa exige un método. En la API el total es el mismo con cualquiera de los de la caja (solo `en_linea` cambia la
-  // anualidad y la caja no lo ofrece), así que antes de elegir se calcula con el de omisión. Al elegir otro se recalcula, y
-  // Confirmar espera ese total.
-  const metodoDeCalculo: MetodoPago = metodo ?? config.data?.metodosPago.porOmision ?? 'efectivo'
+  // La vista previa exige un método. Cada promo aplica solo con los métodos que aceptó el administrador: antes de elegir se calcula con
+  // uno que las acepte (la promo se ve como hoy). Al elegir se recalcula, sin perder lo capturado, y Confirmar espera ese total.
+  const metodoDeCalculo: MetodoPago = metodo ?? metodoParaCalcular(config.data?.metodosPago.porOmision ?? 'efectivo', metodos, [promoMesRegalo, promoPorta])
+  const portaGratis = promoPorta.vigente && aceptaMetodo(promoPorta, metodoDeCalculo)
+  const portasAlta = alta && portaGratis && (portaAlta ?? true) ? alta.tags.length : 0
+  // Por qué no se ve una promo con el método elegido: «El mes de regalo no aplica con tarjeta.»
+  const avisoPromos = avisoDePromos(metodo, [
+    { nombre: 'el mes de regalo', promo: promoMesRegalo, enElTicket: filas.some((f) => f.esquema === 'anual') },
+    { nombre: 'el porta TAG gratis', promo: promoPorta, enElTicket: alta ? alta.tags.length > 0 : filas.some((f) => f.nuevo) },
+  ])
   const grupoMetodo = useRef<HTMLDivElement>(null)
   const ultimoEnterDelMetodo = useRef(-Infinity)
 
@@ -595,7 +612,15 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const actual = JSON.stringify(borrador)
   const pedirVistaPrevia = async (body: Borrador): Promise<VistaPrevia> => {
     const v = await exigir(api.POST('/api/v1/cobro/vista-previa', { body }))
-    if (v.portaTagGratis !== undefined) setPortaGratisVista(v.portaTagGratis)
+    const gratis = v.portaTagGratis
+    if (gratis !== undefined) setPortaGratisVista((x) => (x?.gratis === gratis && x.metodo === body.metodo ? x : { gratis, metodo: body.metodo }))
+    const anuales = v.renglones.filter((r) => r.tipo === 'anual')
+    if (anuales.length > 0) {
+      const lado = anuales.some((r) => r.mesesRegalo > 0) ? 'con' : 'sin'
+      const otro = lado === 'con' ? 'sin' : 'con'
+      setRegalo((x) => (x[lado].includes(body.metodo) && !x[otro].includes(body.metodo) ? x
+        : { ...x, [lado]: [...x[lado].filter((m) => m !== body.metodo), body.metodo], [otro]: x[otro].filter((m) => m !== body.metodo) } as typeof x))
+    }
     return v
   }
   const confirmar = useMutation({
@@ -1161,6 +1186,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
               {metodos.map((m) => <ToggleButton key={m} value={m} sx={{ textTransform: 'none', whiteSpace: 'nowrap', height: { xs: 44, md: 36 }, px: { xs: 2, md: 4 }, ...(bajoMd ? { width: 'auto', flex: '1 1 auto' } : {}) }}>{METODO[m]}</ToggleButton>)}
             </ToggleButtonGroup>
             {!metodo && <Typography variant="body2" id="metodo-falta" sx={{ fontWeight: 600 }}>{FALTA_METODO}</Typography>}
+            {avisoPromos && <Typography variant="body2" color="text.secondary" role="status" sx={{ flex: { md: 1 }, minWidth: 0 }}>{avisoPromos}</Typography>}
           </Box>}
         </Box>
         {!bajoMd && !entrega && (
