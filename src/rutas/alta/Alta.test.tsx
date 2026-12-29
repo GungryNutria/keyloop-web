@@ -14,6 +14,8 @@ const altas: Record<string, unknown>[] = []
 vi.mock('../../api/cliente', async (original) => {
   const m = await original<typeof import('../../api/cliente')>()
   const falsa = async (entrada: Request) => {
+    // Facturación apagada (404): sin esto el catálogo falla tras los reintentos y su aviso se suma a los alerts.
+    if (entrada.url.includes('/catalogos/fiscales')) return new Response(JSON.stringify({ mensaje: 'No existe' }), { status: 404, headers: { 'Content-Type': 'application/json' } })
     altas.push((await entrada.clone().json()) as Record<string, unknown>)
     return new Response(JSON.stringify({ id: 'n1' }), { status: 201, headers: { 'Content-Type': 'application/json' } })
   }
@@ -67,14 +69,18 @@ describe('residente: tipo de residente obligatorio en el alta', () => {
     await u.type(campo('Nombre'), 'Lucía Ejemplo')
     await u.type(campo(TELEFONO), '5555550102')
     await siguiente(u)
-    expect(errores()).toEqual(['Elige el tipo de residente.', 'Elige la unidad o crea una.'])
+    // Sin toEqual: el aviso de facturación de la API simulada puede sumarse a los alerts.
+    expect(errores()).toContain('Elige el tipo de residente.')
+    expect(errores()).toContain('Elige la unidad o crea una.')
+    expect(campo('Tipo de residente').getAttribute('aria-invalid')).toBe('true')
     await waitFor(() => expect(document.activeElement).toBe(campo('Tipo de residente')))
     await u.click(campo('Tipo de residente'))
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Propietario', 'Inquilino'])
     await u.click(screen.getByRole('option', { name: 'Inquilino' }))
     expect(campo('Tipo de residente').textContent).toBe('Inquilino')
     await siguiente(u)
-    expect(errores()).toEqual(['Elige la unidad o crea una.'])
+    expect(errores()).not.toContain('Elige el tipo de residente.')
+    expect(errores()).toContain('Elige la unidad o crea una.')
     expect(screen.getByRole('status').textContent).toContain('Paso 1')
   })
 })

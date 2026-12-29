@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { abrirCancelar, abrirFicha, altaCobrada, cambiarA, entrarComo, importarTitular, numeroTag, sinViolacionesGraves, sufijo } from './f1'
+import { abrirCancelar, abrirFicha, altaCobrada, cambiarA, elegirTipoResidente, entrarComo, importarTitular, numeroTag, sinViolacionesGraves, sufijo } from './f1'
 import { elegirMetodo } from '../metodo'
 
 // T-25 contra la API real con F1: alta guiada que termina en el cobro, unidad, reposición y estado de TAG.
@@ -28,6 +28,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await expect(page.getByRole('button', { name: 'Personal especial' })).toHaveCount(0) // el cajero no da de alta personal especial
     await page.getByLabel('Nombre', { exact: true }).fill(nombre)
     await page.getByLabel('Teléfono').fill('55 5550 0301')
+    await elegirTipoResidente(page)
     await crearUnidadNueva(page, sufijo())
     await sinViolacionesGraves(page)
     await page.keyboard.press('Enter') // Siguiente (paso 2)
@@ -76,12 +77,13 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await page.getByRole('button', { name: /^Siguiente/ }).click()
   })
 
-  test('AC-120/AC-UX-78: un residente sin tenencia, vehículos ni TAG se guarda sin cobro y su ficha abre en Agregar TAG', async ({ page }) => {
+  test('AC-120/AC-UX-78: un residente sin vehículos ni TAG se guarda sin cobro y su ficha abre en Agregar TAG', async ({ page }) => {
     await entrarComo(page, 'caja.norte')
     const nombre = `Pendiente ${sufijo()}`
     await abrirAlta(page)
     await page.getByLabel('Nombre', { exact: true }).fill(nombre)
     await page.getByLabel('Teléfono').fill('5555500309') // 003/FX-6: el teléfono es obligatorio
+    await elegirTipoResidente(page)
     await crearUnidadNueva(page, sufijo())
     await page.keyboard.press('Enter')
     await expect(page.getByRole('button', { name: 'Agregar vehículo' })).toBeFocused()
@@ -91,7 +93,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: 'Resumen antes de guardar' })).toBeVisible()
-    await expect(page.getByText('Falta dato').first()).toBeVisible()
+    await expect(page.locator('dl')).toContainText('Propietario')
     await expect(page.getByText(/^Sin TAG: se guarda sin cobro\./)).toBeVisible()
     await sinViolacionesGraves(page)
     await page.keyboard.press('Enter') // Guardar
@@ -107,6 +109,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await abrirAlta(page)
     await page.getByLabel('Nombre', { exact: true }).fill('Prueba errores')
     await page.getByLabel('Teléfono').fill('5555500301')
+    await elegirTipoResidente(page)
     await crearUnidadNueva(page, sufijo())
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: /^Siguiente/ }).click() // vehículos
