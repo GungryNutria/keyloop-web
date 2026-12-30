@@ -58,6 +58,13 @@ export function cambiosDeDomicilios(d: components['schemas']['DomiciliosResumenD
   ] as const).filter(([n]) => n > 0).map(([n, uno, varios]) => cuantos(n, uno, varios))
 }
 
+/** Trae algo, pero todo está ya como en el archivo: no hay nada que importar. */
+export function noCambiaNada(r: Resumen): boolean {
+  const { conteos: c, historial: h } = r
+  const cambios = c.nuevas + c.actualizadas + r.unidadesNuevas.length + (r.titularesQueCambian?.total ?? 0) + (r.domicilios ? cambiosDeDomicilios(r.domicilios).length : 0) + (h ? h.nuevas + h.actualizadas + h.aCero : 0)
+  return cambios === 0 && c.sinCambios + (h?.sinCambios ?? 0) > 0
+}
+
 const MAX_CLAVES = 20
 /** "A, B y 5,157 más": con miles de claves no se escriben todas. */
 export function muestraDeClaves(claves: string[]): string {
