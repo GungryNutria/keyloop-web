@@ -218,6 +218,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await expect(page.getByText('Si lo tomas aquí, esa caja ya no podrá guardarlo.')).toBeVisible()
       await revisar(page, '14-tomado-por-otra-caja', DIALOGO)
       expect(p.tomado).toBe('otra')
+      await expect(boton(page, 'Cerrar').last()).toBeFocused()
       await boton(page, 'Tomarlo aquí').click()
       await paso(page, '3 de 6 · TAGs')
       expect(a.retomados.at(-1)).toEqual({ codigo: CODIGO, tomar: true })
@@ -572,6 +573,44 @@ test.describe('con menos anchos', () => {
     await dialogo(page, '¿Salir del alta?').getByRole('button', { name: 'Salir' }).click()
     await expect(page).toHaveURL('/')
     expect(a.soltados).toHaveLength(1)
+  })
+
+  test('lo tiene otra caja: ni otro Enter ni un doble clic se lo quitan', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    const p = a.terminar('residente')
+    a.quitar(p.id, 'otra')
+    const aviso = page.getByText('Si lo tomas aquí, esa caja ya no podrá guardarlo.')
+    const abrir = async () => { await boton(page, 'Retomar pre-registro').click(); await campo(page).fill(CODIGO) }
+    // Enter en el campo, con el aviso ya a la vista: no manda nada.
+    await abrir()
+    await page.keyboard.press('Enter')
+    await expect(aviso).toBeVisible()
+    await campo(page).press('Enter')
+    await campo(page).press('Enter')
+    await expect(aviso).toBeVisible()
+    expect(a.retomados).toEqual([{ codigo: CODIGO }])
+    // Dos Enter seguidos: el segundo cae en «Cerrar».
+    await boton(page, 'Cerrar').last().focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    // El segundo clic de un doble clic cae donde ahora dice «Tomarlo aquí».
+    await abrir()
+    const c = (await boton(page, 'Retomar').boundingBox())!
+    const [x, y] = [c.x + c.width / 2, c.y + c.height / 2]
+    await page.mouse.click(x, y)
+    await expect(aviso).toBeVisible()
+    await page.mouse.move(x, y)
+    await page.mouse.down({ clickCount: 2 })
+    await page.mouse.up({ clickCount: 2 })
+    await page.waitForTimeout(300)
+    await expect(aviso).toBeVisible()
+    expect(a.retomados.filter((r) => 'tomar' in r)).toEqual([])
+    expect(p.tomado).toBe('otra')
+    // Con otro código a la vista, Enter vuelve a retomar.
+    await campo(page).fill('482914')
+    await campo(page).press('Enter')
+    await expect(page.getByText(/^Ese código no sirve/)).toBeVisible()
+    expect(a.retomados.filter((r) => 'tomar' in r)).toEqual([])
   })
 
   test('desde el QR: la persona termina y se retoma ahí mismo', async ({ page }) => {

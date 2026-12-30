@@ -30,6 +30,7 @@ export function BotonRetomar() {
 export function Retomar({ onCerrar }: { onCerrar: () => void }) {
   const id = useId()
   const campo = useRef<HTMLInputElement>(null)
+  const botonCerrar = useRef<HTMLButtonElement>(null)
   const zona = useConfiguracion().data?.zonaHoraria
   const abrir = useAbrirRetomado()
   const [escrito, setEscrito] = useState('')
@@ -48,12 +49,13 @@ export function Retomar({ onCerrar }: { onCerrar: () => void }) {
   const codigo = soloDigitos(escrito)
   const tomado = tomadoDe(error)
   const malo = esCodigoMalo(error)
-  const enviar = async (e: FormEvent) => {
-    e.preventDefault()
+  // Con el aviso de otra caja a la vista, el foco va a «Cerrar»: un segundo Enter no se lo quita.
+  useEffect(() => { if (tomadoDe(error)) botonCerrar.current?.focus() }, [error])
+  const enviar = async (tomar: boolean) => {
     if (codigo.length !== 6 || esperando || !candado.tomar()) return
     setEnviando(true)
     try {
-      const r = await retomar(codigo, tomado !== null)
+      const r = await retomar(codigo, tomar)
       onCerrar()
       abrir(r)
     } catch (x) {
@@ -62,11 +64,13 @@ export function Retomar({ onCerrar }: { onCerrar: () => void }) {
       if (esCodigoMalo(x)) setTimeout(() => campo.current?.select(), 0)
     } finally { setEnviando(false); candado.soltar() }
   }
+  // Enter retoma, pero nunca toma lo de otra caja: eso solo es con su botón.
+  const alEnviar = (e: FormEvent) => { e.preventDefault(); if (!tomado) void enviar(false) }
   const cerrar = () => { if (!enviando) onCerrar() }
 
   return (
     <Dialog open fullWidth fullScreen={useDialogoCompleto()} aria-labelledby={id} onClose={cerrar} slotProps={{ paper: { sx: { maxWidth: { sm: 480 } } } }}>
-      <Box component="form" noValidate autoComplete="off" onSubmit={(e) => void enviar(e)} sx={{ display: 'contents' }}>
+      <Box component="form" noValidate autoComplete="off" onSubmit={alEnviar} sx={{ display: 'contents' }}>
       <TituloDeDialogo id={id} onCerrar={cerrar}>Retomar pre-registro</TituloDeDialogo>
       <DialogContent sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 3, alignContent: 'start' }}>
         <Campo etiqueta="Código de 6 dígitos" id="codigo-pre-registro" inputRef={campo} autoFocus value={escrito} disabled={esperando}
@@ -84,8 +88,11 @@ export function Retomar({ onCerrar }: { onCerrar: () => void }) {
         {error !== null && !malo && !tomado && esperaDe(error) === null && <AvisoDeError titulo="No se pudo retomar.">{porQueNo(error)}</AvisoDeError>}
       </DialogContent>
       <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA }}>
-        <Button variant="outlined" disabled={enviando} onClick={cerrar}>Cerrar</Button>
-        <Button type="submit" variant="contained" loading={enviando} disabled={codigo.length !== 6 || esperando || enviando}>{tomado ? 'Tomarlo aquí' : 'Retomar'}</Button>
+        <Button ref={botonCerrar} variant="outlined" disabled={enviando} onClick={cerrar}>Cerrar</Button>
+        {tomado
+          // Sale donde estaba «Retomar»: el segundo clic de un doble clic (`detail` 2) no cuenta.
+          ? <Button key="tomar" type="button" variant="contained" loading={enviando} disabled={enviando} onClick={(e) => { if (e.detail < 2) void enviar(true) }}>Tomarlo aquí</Button>
+          : <Button key="retomar" type="submit" variant="contained" loading={enviando} disabled={codigo.length !== 6 || esperando || enviando}>Retomar</Button>}
       </DialogActions>
       </Box>
     </Dialog>
