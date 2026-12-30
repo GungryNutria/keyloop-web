@@ -74,6 +74,10 @@ const pedirDia = (dia: string) => exigir(api.GET('/api/v1/cierres/dia', { params
 export const useCierreDia = (dia: string, privadaId: string | undefined, habilitado: boolean) =>
   useQuery({ queryKey: claveDelDia(dia, privadaId), enabled: habilitado, refetchOnWindowFocus: true, queryFn: () => pedirDia(dia) })
 
+/** El corte de hoy para Inicio (spec 056). Sin `fecha`, la API da siempre el de hoy: el cajero no puede pedir otro y no depende de un «hoy» guardado. */
+export const useCorteDeHoy = (privadaId: string | undefined) =>
+  useQuery({ queryKey: [...claveCierre, 'hoy', privadaId], enabled: !!privadaId, refetchOnWindowFocus: true, queryFn: () => exigir(api.GET('/api/v1/cierres/dia')) })
+
 const codigoDe = (e: unknown) => (e instanceof ErrorDeApi ? e.error.codigo : null)
 /** La API anterior a la spec 053 no deja ver el corte al cajero: se queda solo con sus gastos, como antes. */
 export const sinCorteParaElCajero = (e: unknown) => codigoDe(e) === 'SIN_PERMISO'
