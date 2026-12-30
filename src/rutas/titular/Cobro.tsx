@@ -16,6 +16,7 @@ import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { CampoMonto } from '../../componentes/CampoMonto'
 import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
+import { FaltaEfectivo } from '../../componentes/FaltaEfectivo'
 import { Cargando, ErrorConReintento, SinPrecios } from '../../componentes/Estados'
 import { EstadoCobranza } from '../../componentes/Indicadores'
 import { PromoDelRenglon } from '../../componentes/PromoDelRenglon'
@@ -32,6 +33,7 @@ import type { Objetivo } from '../../lib/suspension'
 import { CubiertoPorCasa } from '../../componentes/CubiertoPorCasa'
 import { MISMO_IMPULSO_MS } from '../../lib/impulso'
 import { crearCandado, type Candado } from '../../lib/candado'
+import { faltaEfectivo } from '../../lib/efectivo'
 import { errorDeAnularYCobrar, errorDeSustituir, NO_SE_ANULO, textoDeAnularYConfirmar, type MetodoDevolucion } from '../../lib/anulacion'
 import { cuentaConSaldo, saldoSinDevolver, type CuentaConSaldo } from '../../lib/saldo'
 import { vigenciaDelCiclo } from '../../lib/cicloEscolar'
@@ -813,6 +815,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Reintentar manda lo mismo que antes: no depende de lo que falte elegir ahora.
   const ayudaMetodo = dudoso ? null : ayudaFactura ? ayudaFactura : pideMetodo ? (metodo ? null : AYUDA_METODO) : pideForma && !formaDevolucion ? AYUDA_DEVOLVER : null
   const alSustituir = (e: Error): ReactNode => {
+    // La forma de devolver sigue elegible: se cambia a transferencia y se confirma otra vez.
+    if (faltaEfectivo(e, false)) return <><FaltaEfectivo error={e} />{sustitucion?.anula && <div>El ticket {sustitucion.folio} sigue vigente.</div>}</>
     if (!sustitucion?.anula) return errorDeSustituir(e, sustitucion?.folio ?? null, sustitucion?.saldo ?? 0, sustitucion?.venceEn ?? null)
     const x = errorDeAnularYCobrar(e, { folio: sustitucion.folio, porDevolver: cuenta?.porDevolver ?? 0, pidio: sustitucion.anula.pidio })
     return x && <ErrorDeAnularYCobrar {...x} />

@@ -465,6 +465,8 @@ export class ApiFalsa {
    * `solicitud` es la cancelación pendiente (D-1: siempre por solicitud), con quién la pidió y su motivo.
    */
   gastos: GastoFalso[] = []
+  /** SCRUM-79: lo que hay en la caja, para rechazar con 422 `EFECTIVO_INSUFICIENTE` lo que pida más en efectivo. Nulo: no se revisa. */
+  enCaja: { centavos: number; cierreFecha: string | null } | null = null
   /** Si es true, POST /gastos responde 409 DIA_CERRADO (D-6). */
   diaCerrado = false
   /** Cuerpos y llaves de POST /gastos, y cuerpos de POST /gastos/:id/solicitar-cancelacion, en orden. */
@@ -1241,6 +1243,8 @@ export class ApiFalsa {
       if (!(cuerpo.montoCentavos > 0)) return this.json(ruta, 422, { codigo: 'MONTO_INVALIDO', mensaje: 'El monto del gasto debe ser mayor que cero.' })
       if (!cuerpo.concepto?.trim()) return this.json(ruta, 422, { codigo: 'CONCEPTO_REQUERIDO', mensaje: 'El gasto necesita un concepto.' })
       if (this.diaCerrado || this.cierres.some((c) => c.fecha === this.hoyPrivada)) return this.json(ruta, 409, { codigo: 'DIA_CERRADO', mensaje: 'La caja de este día ya se cerró: no se pueden capturar más gastos.', detalles: { dia: this.hoyPrivada } })
+      const sinFondos = this.rechazoDeEfectivo('gasto', cuerpo.montoCentavos)
+      if (sinFondos) return this.json(ruta, sinFondos.estado, sinFondos.cuerpo)
       const g: GastoFalso = {
         id: `g${this.gastos.length + 1}`, folio: Math.max(0, ...this.gastos.map((x) => x.folio)) + 1, montoCentavos: cuerpo.montoCentavos, concepto: cuerpo.concepto.trim(),
         autorizo: cuerpo.autorizo?.trim() || null, estado: 'registrado', registradoPor: { id: p.id, nombre: p.nombre }, creadoEn: `${this.hoyPrivada}T23:00:00.000Z`,
@@ -1299,7 +1303,20 @@ export class ApiFalsa {
     if (!d) return no(422, 'DEVOLUCION_REQUERIDA', 'Elige si se devuelve dinero.')
     if (d.montoCentavos > t.totalCentavos) return no(422, 'DEVOLUCION_EXCEDE', 'No se puede devolver más de lo que se cobró.')
     if (d.montoCentavos > 0 && !d.metodo) return no(422, 'METODO_REQUERIDO', 'Elige cómo se devuelve: efectivo o transferencia.')
-    return d.montoCentavos > 0 && this.hoyCerrado() ? no(409, 'DIA_CERRADO', 'La caja de este día ya se cerró: no se puede registrar la devolución.') : null
+    if (d.montoCentavos > 0 && this.hoyCerrado()) return no(409, 'DIA_CERRADO', 'La caja de este día ya se cerró: no se puede registrar la devolución.')
+    return d.metodo === 'efectivo' ? this.rechazoDeEfectivo('devolucion', d.montoCentavos) : null
+  }
+
+  /** keyloop-api, `exigirEfectivoEnCaja`: dejarla en $0 sí se puede, y la cifra nunca va al cajero. */
+  private rechazoDeEfectivo(tipo: 'gasto' | 'devolucion', centavos: number): { estado: number; cuerpo: object } | null {
+    const hay = this.enCaja
+    if (!hay || centavos <= hay.centavos) return null
+    const que = tipo === 'gasto' ? 'No hay suficiente efectivo en la caja para este gasto.' : 'No hay suficiente efectivo en la caja para devolver esta cantidad.'
+    const como = hay.cierreFecha ? ['puede meter dinero con «Meter o quitar dinero hoy»', 'meta dinero con «Meter o quitar dinero hoy»'] : ['puede volver a contar la caja en Configuración › Caja', 'vuelva a contar la caja en Configuración › Caja']
+    return { estado: 422, cuerpo: {
+      codigo: 'EFECTIVO_INSUFICIENTE', mensaje: `${que} ${tipo === 'gasto' ? `Un administrador ${como[0]}.` : `Devuélvela por transferencia o pide a un administrador que ${como[1]}.`}`,
+      ...(this.persona!.rol === 'cajero' ? {} : { detalles: { maximoCentavos: Math.max(0, hay.centavos), cierreFecha: hay.cierreFecha } }),
+    } }
   }
 
   private hoyCerrado() {
@@ -1540,6 +1557,7 @@ export class ApiFalsa {
       if ((r.enLineaCentavos ?? 0) > enLinea) return no(422, { codigo: 'REEMBOLSO_EXCEDE', mensaje: 'La devolución a la tarjeta no puede pasar de lo sugerido en línea.', detalles: { parte: 'en_linea', maximoCentavos: enLinea } })
       if (r.montoCentavos > 0 && !r.metodo) return no(422, { codigo: 'METODO_REQUERIDO', mensaje: 'Elige cómo se devuelve: efectivo o transferencia.' })
       if (r.montoCentavos > 0 && this.cierres.some((c) => c.fecha === this.hoyPrivada)) return no(409, { codigo: 'DIA_CERRADO', mensaje: 'La caja de este día ya se cerró: no se puede registrar el reembolso.' })
+      if (r.metodo === 'efectivo') return this.rechazoDeEfectivo('devolucion', r.montoCentavos)
     }
     return null
   }
@@ -2196,6 +2214,8 @@ export class ApiFalsa {
       if (errorSustituir) return this.json(ruta, errorSustituir.estado, errorSustituir.cuerpo)
       if (vigente.porDevolverCentavos > 0 && !cuerpo.devolucionMetodo) return this.json(ruta, 422, { codigo: 'METODO_REQUERIDO', mensaje: 'Elige cómo se devuelve: efectivo o transferencia.' })
       if (vigente.porDevolverCentavos > 0 && this.hoyCerrado()) return this.json(ruta, 409, { codigo: 'DIA_CERRADO', mensaje: 'La caja de este día ya se cerró: no se puede registrar la devolución.' })
+      const sinFondos = cuerpo.devolucionMetodo === 'efectivo' ? this.rechazoDeEfectivo('devolucion', vigente.porDevolverCentavos) : null
+      if (sinFondos) return this.json(ruta, sinFondos.estado, sinFondos.cuerpo)
       if (cuerpo.sustituyeTicketId) {
         const t = this.detalles[cuerpo.sustituyeTicketId]!
         t.sustituidoPor = { id: 't1', folio: 101, estado: 'vigente', puedeVerlo: true }

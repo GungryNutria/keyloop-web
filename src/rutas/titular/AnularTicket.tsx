@@ -9,6 +9,7 @@ import { useAviso } from '../../componentes/Avisos'
 import { BotonDirecto, ErrorDeAccion } from '../../componentes/AccionDirecta'
 import { Campo } from '../../componentes/Campo'
 import { Cargando } from '../../componentes/Estados'
+import { FaltaEfectivo } from '../../componentes/FaltaEfectivo'
 import { useAccionDirecta } from '../../lib/accionDirecta'
 import { avisoDeAnulado, errorDeAnular, type cuerpoDeDevolucion } from '../../lib/anulacion'
 import { formatoMoneda } from '../../lib/formato'
@@ -92,7 +93,7 @@ function Formulario({ t, ref, motivo, onMotivo, devolucion, enviando, enDuda, er
       {!noSePuede && devolucion.campos && <Box sx={{ mb: 2.5 }}>{devolucion.campos}</Box>}
       {/* `key`: si la API dice que no se puede, se quita la pregunta que tenía el foco; el motivo lo recibe, para que Escape siga cerrando. */}
       <Campo key={noSePuede ? 'sin pregunta' : 'con pregunta'} etiqueta="Motivo (obligatorio)" autoFocus={noSePuede || !devolucion.campos} multiline minRows={2} placeholder="Por qué se anula" value={motivo} onChange={(e) => onMotivo(e.target.value)} />
-      {!!error && <Box sx={{ mt: 2.5 }}><ErrorDeAccion error={error} titulo="No se anuló el ticket." detalle={errorDeAnular(error, t.plazoAnular?.hasta)} noSeRepite="No se anulará dos veces." /></Box>}
+      {!!error && <Box sx={{ mt: 2.5 }}><ErrorDeAccion error={error} titulo="No se anuló el ticket." detalle={<FaltaEfectivo error={error}>{errorDeAnular(error, t.plazoAnular?.hasta)}</FaltaEfectivo>} noSeRepite="No se anulará dos veces." /></Box>}
       <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end', mt: 2.5 }}>
         <Button variant="outlined" onClick={onCerrar} disabled={enviando}>Volver</Button>
         <BotonDirecto color="error" enviando={enviando} textoEnviando="Anulando…" enDuda={enDuda} disabled={!motivo.trim() || noSePuede} onClick={onEnviar}>

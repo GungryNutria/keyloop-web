@@ -9,14 +9,16 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { useAviso } from '../../componentes/Avisos'
 import { Campo } from '../../componentes/Campo'
 import { CampoMonto } from '../../componentes/CampoMonto'
+import { FaltaEfectivo } from '../../componentes/FaltaEfectivo'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
+import { faltaEfectivo } from '../../lib/efectivo'
 import { formatoMoneda } from '../../lib/formato'
 import type { useRegistrarGasto } from './datos'
 import {
   errorAlRegistrar, LARGO_AUTORIZO, LARGO_CONCEPTO, resumenDeErrores, validarGasto, type CampoGasto, type ErroresGasto, type Gasto,
 } from './gastos'
 
-type Alerta = { tipo: 'diaCerrado' } | { tipo: 'texto'; texto: string; enfocar?: boolean } | null
+type Alerta = { tipo: 'diaCerrado' } | { tipo: 'efectivo'; error: unknown; titulo: string } | { tipo: 'texto'; texto: string; enfocar?: boolean } | null
 
 const ORDEN: CampoGasto[] = ['monto', 'concepto', 'autorizo']
 
@@ -62,7 +64,7 @@ export function AgregarGasto({ registrar, onCerrar, onAgregado }: { registrar: R
 
   const editar = (campo: CampoGasto) => {
     if (errores[campo]) setErrores((e) => ({ ...e, [campo]: undefined }))
-    if (alerta?.tipo === 'diaCerrado') setAlerta(null)
+    if (alerta && alerta.tipo !== 'texto') setAlerta(null)
   }
   const marcar = (e: ErroresGasto, texto?: string) => {
     setErrores(e)
@@ -89,7 +91,9 @@ export function AgregarGasto({ registrar, onCerrar, onAgregado }: { registrar: R
         },
         onError: (err) => {
           const r = errorAlRegistrar(err)
-          if (r.tipo === 'diaCerrado') setAlerta({ tipo: 'diaCerrado' })
+          const falta = faltaEfectivo(err, false)
+          if (falta) setAlerta({ tipo: 'efectivo', error: err, titulo: falta.titulo })
+          else if (r.tipo === 'diaCerrado') setAlerta({ tipo: 'diaCerrado' })
           else if (r.tipo === 'campos') marcar(r.errores)
           else setAlerta({ tipo: 'texto', texto: r.mensaje, enfocar: true })
         },
@@ -108,6 +112,12 @@ export function AgregarGasto({ registrar, onCerrar, onAgregado }: { registrar: R
             <CajaDeAlerta enfocar>
               <Typography color="error" sx={{ fontWeight: 700 }}>La caja de hoy ya está cerrada: el gasto no se registró.</Typography>
               <Typography>Avisa al supervisor. Los datos siguen en el formulario.</Typography>
+            </CajaDeAlerta>
+          )}
+          {alerta?.tipo === 'efectivo' && (
+            <CajaDeAlerta enfocar>
+              <Typography color="error" sx={{ fontWeight: 700 }}>{alerta.titulo}</Typography>
+              <Typography component="div"><FaltaEfectivo error={alerta.error} sinTitulo /></Typography>
             </CajaDeAlerta>
           )}
           {alerta?.tipo === 'texto' && (

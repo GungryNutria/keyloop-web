@@ -161,6 +161,9 @@ describe('errorAlCerrar', () => {
   it('la API de antes de la spec 053 rechaza el desglose: se dice, sin mandarlo de otra forma', () => {
     expect(errorAlCerrar(error(400, 'VALIDACION', 'Hay datos inválidos.', [{ campo: 'contadoDesglose', codigo: 'whitelistValidation', mensaje: 'x' }]))).toEqual({ tipo: 'general', mensaje: MSG_API_SIN_DESGLOSE })
   })
+  it('SCRUM-79: un día atrasado que dejaría la caja en negativo dice el mensaje de la API', () => {
+    expect(errorAlCerrar(error(422, 'EFECTIVO_INSUFICIENTE', 'Este corte dejaría la caja en negativo.'))).toMatchObject({ mensaje: 'Este corte dejaría la caja en negativo.' })
+  })
 })
 
 describe('ajusteDe (UX-D6)', () => {
