@@ -356,3 +356,135 @@ test('con la API anterior se elige y se crea como antes', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Crear unidad' })).toBeVisible()
   expect(api.domicilios).toBeNull()
 })
+
+/** Escribe el nombre completo y lo elige con Enter: MUI no avisa que el texto cambió, porque no cambió. */
+async function exacto(page: Page, nivel: string, texto: string) {
+  await campo(page, nivel).fill(texto)
+  await expect(page.getByRole('listbox', { name: nivel, exact: true }).getByRole('option').first()).toContainText(texto)
+  await page.keyboard.press('Enter')
+}
+/** Azul con Lucero (131 y 141) y Veleta (solo 900); Verde con una sola calle, Cedro. */
+function conUnicos() {
+  const d = conColonias()
+  d.calles = [
+    { id: 'lucero', nombre: 'Lucero', claveCorta: 'LUCERO', coloniaId: 'azul' }, { id: 'veleta', nombre: 'Veleta', claveCorta: 'VELETA', coloniaId: 'azul' },
+    { id: 'cedro', nombre: 'Cedro', claveCorta: 'CEDRO', coloniaId: 'verde' },
+  ]
+  d.edificios = [
+    { id: 'l131', nombre: '131', calleId: 'lucero' }, { id: 'l141', nombre: '141', calleId: 'lucero' }, { id: 'v900', nombre: '900', calleId: 'veleta' },
+    { id: 'c1', nombre: '1', calleId: 'cedro' }, { id: 'c2', nombre: '2', calleId: 'cedro' },
+  ]
+  d.unidades = d.edificios.flatMap((e) => ['101', '102'].map((interior) => ({ id: `${e.id}-${interior}`, calleId: e.calleId, edificioId: e.id, interior })))
+  return d
+}
+
+test('con el nombre exacto de la calle, al cambiar de colonia se ve la calle que se guarda', async ({ page }) => {
+  await abrirAlta(page, conUnicos())
+  await exacto(page, COLONIA, 'Prado Azul')
+  await exacto(page, CALLE, 'Lucero')
+  await expect(campo(page, EDIFICIO)).toBeFocused()
+  await exacto(page, COLONIA, 'Prado Verde')
+  await expect(campo(page, EDIFICIO)).toBeFocused()
+  await expect(campo(page, CALLE)).toHaveValue('Cedro')
+  await exacto(page, EDIFICIO, '2')
+  await exacto(page, DEPTO, '101')
+  await expect(page.getByText('Calle Cedro, Prado Verde')).toBeVisible()
+})
+
+test('con el nombre exacto del edificio, al cambiar de calle se ve el edificio que se guarda', async ({ page }) => {
+  await abrirAlta(page, conUnicos())
+  await exacto(page, COLONIA, 'Prado Azul')
+  // Veleta queda leída: al volver a ella su único edificio está desde el primer momento.
+  await exacto(page, CALLE, 'Veleta')
+  await expect(campo(page, EDIFICIO)).toHaveValue('900')
+  await exacto(page, CALLE, 'Lucero')
+  await exacto(page, EDIFICIO, '131')
+  await expect(campo(page, DEPTO)).toBeFocused()
+  await exacto(page, CALLE, 'Veleta')
+  await expect(campo(page, DEPTO)).toBeFocused()
+  await expect(campo(page, EDIFICIO)).toHaveValue('900')
+  await expect(campo(page, DEPTO)).toHaveValue('')
+  await exacto(page, DEPTO, '101')
+  await expect(page.getByText(/900, depto 101/)).toBeVisible()
+})
+
+test('volver a escribir y elegir lo ya elegido tampoco deja el texto pegado', async ({ page }) => {
+  await abrirAlta(page, conColonias())
+  await exacto(page, COLONIA, 'Prado Azul')
+  await expect(campo(page, CALLE)).toBeFocused()
+  await exacto(page, COLONIA, 'Prado Azul')
+  // Usar Farol, que no tiene colonia, cambia el nivel de arriba.
+  await agregar(page, CALLE, 'Farol')
+  await dialogo(page).getByRole('button', { name: 'Usar Farol' }).click()
+  await expect(campo(page, COLONIA)).toHaveValue('Sin colonia')
+  await expect(campo(page, CALLE)).toHaveValue('Farol')
+  await expect(campo(page, DEPTO)).toBeFocused()
+})
+
+test('otra casa «Sin edificio» en una calle con edificios: explica por qué pide edificio', async ({ page }) => {
+  await abrirAlta(page, conColonias(), 360)
+  await elegir(page, COLONIA, 'azul')
+  await elegir(page, CALLE, 'veleta')
+  await elegir(page, EDIFICIO, 'sin edificio')
+  await agregar(page, DEPTO, '9')
+  await expect(dialogo(page).getByText(/^Esta calle ya tiene edificios/)).toBeVisible()
+  await revisar(page, '2f-360')
+  await agregarYUsar(page).click()
+  await expect(dialogo(page).getByText('Escribe el edificio o torre.')).toBeVisible()
+})
+
+// Al cerrarse, el diálogo regresa el foco a su campo, que abre su lista, y de ahí el foco salta al nivel que sigue: la primera no debe quedarse abierta.
+/** Las listas a la vista son exactamente estas, y siguen siéndolo cuando todo se asienta; con Esc no queda ninguna. */
+async function soloAbiertas(page: Page, niveles: string[]) {
+  await expect(dialogo(page)).toHaveCount(0)
+  await quieto(page)
+  await page.waitForTimeout(200)
+  expect(await page.getByRole('listbox').evaluateAll((l) => l.map((x) => x.getAttribute('aria-label')))).toEqual(niveles)
+  if (niveles.length) await expect(campo(page, niveles[0]!)).toBeFocused()
+}
+for (const [ancho, alto] of ANCHOS) {
+  test(`a ${ancho}: después de cada salida del diálogo solo queda abierta la lista que toca`, async ({ page }) => {
+    const api = await abrirAlta(page, conColonias(), ancho)
+    const usar = (n: string) => dialogo(page).getByRole('button', { name: n }).click()
+    // «Usar» en cada nivel.
+    await agregar(page, COLONIA, 'Prado Azules')
+    await usar('Usar Prado Azul')
+    await soloAbiertas(page, [CALLE])
+    await agregar(page, CALLE, 'Luceros')
+    await dialogo(page).getByLabel('Edificio o torre (opcional)').fill('Torre 3')
+    await dialogo(page).getByLabel(DEPTO).fill('9')
+    await usar('Usar Lucero')
+    await soloAbiertas(page, [EDIFICIO])
+    if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/usar-lucero-${ancho}.png` })
+    await agregar(page, EDIFICIO, 'Edificio 4')
+    await usar('Usar Torre 4')
+    await soloAbiertas(page, [DEPTO])
+    // «Volver», Esc y clic fuera regresan al mismo campo.
+    const salidas = [() => usar('Volver'), () => page.keyboard.press('Escape'), ...(ancho === 360 ? [] : [() => page.mouse.click(5, alto - 5)])]
+    for (const salir of salidas) {
+      await agregar(page, DEPTO, '305')
+      await salir()
+      await soloAbiertas(page, [DEPTO])
+      await page.keyboard.press('Escape')
+      await soloAbiertas(page, [])
+    }
+    // El 409, «Usar» una casa y «Agregar y usar» completan el domicilio: ninguna.
+    const cambiar = async () => { await page.getByRole('button', { name: 'Cambiar', exact: true }).click(); await expect(campo(page, DEPTO)).toBeFocused() }
+    await agregar(page, DEPTO, '305')
+    api.domicilios!.unidades.push({ id: 'de-otra', calleId: 'lucero', edificioId: 'lucero-4', interior: '305' })
+    await agregarYUsar(page).click()
+    await usar('Usar ese domicilio')
+    await soloAbiertas(page, [])
+    await expect(siguiente(page)).toBeFocused()
+    await cambiar()
+    await agregar(page, DEPTO, 'depto 204')
+    await usar('Usar 204')
+    await soloAbiertas(page, [])
+    await expect(siguiente(page)).toBeFocused()
+    await cambiar()
+    await agregar(page, DEPTO, '306')
+    await agregarYUsar(page).click()
+    await soloAbiertas(page, [])
+    await expect(siguiente(page)).toBeFocused()
+  })
+}

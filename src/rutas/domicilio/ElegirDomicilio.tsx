@@ -161,13 +161,14 @@ export function ElegirDomicilio({ id, elegida, onElegir, error, estrecho = false
       <Box onKeyDown={(ev) => { if (ev.key === 'Enter') ev.preventDefault() }}
         sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: columnas(2), lg: columnas(estrecho ? 2 : 4) }, gap: 3, alignItems: 'start' }}>
         {usaColonias && <CampoDeNivel {...comun('colonia')} onElegir={(x) => elegir('colonia', x)} {...NADA} opciones={opColonias} valor={colonia ?? null} bloqueado={null} />}
-        <CampoDeNivel {...comun('calle')} onElegir={(x) => elegir('calle', x)} {...NADA} valor={calle ? { id: calle.id, nombre: calle.nombre } : null} bloqueado={usaColonias && !colonia ? 'Primero la colonia' : null}
+        {/* Con otro nivel de arriba, el campo empieza de nuevo: no arrastra lo escrito. */}
+        <CampoDeNivel key={`calle ${colonia?.id}`} {...comun('calle')} onElegir={(x) => elegir('calle', x)} {...NADA} valor={calle ? { id: calle.id, nombre: calle.nombre } : null} bloqueado={usaColonias && !colonia ? 'Primero la colonia' : null}
           opciones={deLaColonia.map((c) => ({ id: c.id, nombre: c.nombre, derecha: c.edificios ? cuantos(c.edificios, 'edificio', 'edificios') : cuantos(c.unidades, 'casa', 'casas') }))} />
         {usaEdificios && (
-          <CampoDeNivel {...comun('edificio')} onElegir={(x) => elegir('edificio', x)} opciones={opEdificios} valor={edificio ?? null} cargando={qEdificios.isFetching && !qEdificios.data} fallo={qEdificios.isError && !qEdificios.data && !qEdificios.isFetching}
+          <CampoDeNivel key={`edificio ${calle?.id}`} {...comun('edificio')} onElegir={(x) => elegir('edificio', x)} opciones={opEdificios} valor={edificio ?? null} cargando={qEdificios.isFetching && !qEdificios.data} fallo={qEdificios.isError && !qEdificios.data && !qEdificios.isFetching}
             onReintentar={() => void qEdificios.refetch()} bloqueado={!calle ? 'Primero la calle' : !calleConEdificios ? 'Esta calle no tiene edificios' : null} />
         )}
-        <CampoDeNivel {...comun('interior')} onElegir={(x) => elegir('interior', x)} opciones={opUnidades} valor={null} cargando={qUnidades.isFetching && !qUnidades.data} fallo={qUnidades.isError && !qUnidades.data && !qUnidades.isFetching}
+        <CampoDeNivel key={`interior ${calle?.id} ${edificio?.id}`} {...comun('interior')} onElegir={(x) => elegir('interior', x)} opciones={opUnidades} valor={null} cargando={qUnidades.isFetching && !qUnidades.data} fallo={qUnidades.isError && !qUnidades.data && !qUnidades.isFetching}
           onReintentar={() => void qUnidades.refetch()} bloqueado={!calle ? (usaEdificios ? 'Primero el edificio' : 'Primero la calle') : calleConEdificios && !edificio ? 'Primero el edificio' : null} />
       </Box>
       {agregando && (
