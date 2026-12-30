@@ -68,6 +68,8 @@ export function useLugar(id: string | undefined) {
         ventana, ancho, alto: e.offsetHeight, compacto, delicada, panel,
         barra: cajaDe('main [data-barra-de-accion]'), campo: estaEscribiendo(foco) ? foco!.getBoundingClientRect() : null,
       })
+      // Con el foco dentro no se esconde: caería al fondo, y ahí el siguiente Enter confirma el cobro.
+      if (!lugar && e.contains(foco) && !document.querySelector('[role="dialog"]')) return
       if (lugar) Object.assign(e.style, { right: `${lugar.derecha}px`, bottom: `calc(${lugar.abajo}px + env(safe-area-inset-bottom))` })
       e.style.visibility = lugar ? 'visible' : 'hidden'
       setALaVista(lugar ? id : null)

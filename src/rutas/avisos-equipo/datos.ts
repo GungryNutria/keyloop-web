@@ -20,6 +20,8 @@ export function useMisAvisos(sesion: SesionVista, { sondea = false, activa = tru
     queryKey: claveMios(sesion),
     enabled: activa && !!privadaId,
     refetchOnWindowFocus: true,
+    // Nadie hizo nada: al volver la red, lo trae la siguiente vuelta del reloj, que no renueva la sesión.
+    refetchOnReconnect: false,
     queryFn: async (contexto) => {
       const r = await exigir(api.GET('/api/v1/avisos-equipo/mios', { headers: cabecerasDeSondeo(contexto) }))
       // La cookie ya es de otra privada (se cambió en otra pestaña): no se guarda como si fuera de esta.

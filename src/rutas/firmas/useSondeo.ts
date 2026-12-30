@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { DE_SONDEO } from '../../api/sondeo'
 import { idDe, leerLista, type Persona } from '../documentos/datos'
 import type { ListaDeDocumentos } from '../documentos/textos'
 
@@ -18,8 +19,9 @@ export function useSondeo(persona: Persona, enlaceId: string | null, alLeer: (d:
     let sigue = true
     let turno = 0
     let reloj: ReturnType<typeof setTimeout> | undefined
-    const preguntar = async (n: number) => {
-      const d = await leerLista(ultimo.current.persona).catch(() => null)
+    // Lo del reloj no renueva la sesión (`X-Sondeo`); al regresar a la pestaña hay alguien, y sí.
+    const preguntar = async (n: number, cabeceras?: typeof DE_SONDEO) => {
+      const d = await leerLista(ultimo.current.persona, cabeceras).catch(() => null)
       // Sin red se vuelve a preguntar; el que ya no es su turno, no.
       if (!sigue || n !== turno) return
       if (d) ultimo.current.alLeer(d)
@@ -28,7 +30,7 @@ export function useSondeo(persona: Persona, enlaceId: string | null, alLeer: (d:
     const programar = (espera = CADA_MS) => {
       clearTimeout(reloj)
       const n = ++turno
-      if (document.visibilityState !== 'hidden') reloj = setTimeout(() => void preguntar(n), espera)
+      if (document.visibilityState !== 'hidden') reloj = setTimeout(() => void preguntar(n, espera ? DE_SONDEO : undefined), espera)
     }
     const alCambiar = () => programar(0)
     programar()
