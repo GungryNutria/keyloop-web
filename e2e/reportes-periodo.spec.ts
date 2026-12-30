@@ -289,6 +289,8 @@ for (const [width, height] of [[1366, 768], [1180, 820], [1179, 820], [1024, 768
       await page.goto(url)
       await expect(resumen(page)).toBeVisible()
       await revisarMedidas(page, `${nombre} a ${width}`)
+      // «Descargar PDF» acaba de habilitarse: a media transición, su color no es el final.
+      await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished)))
       const axe = await new AxeBuilder({ page }).include('main').analyze()
       expect(axe.violations.filter((v) => ['serious', 'critical'].includes(v.impact ?? '')).map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([])
       await captura(page, nombre, true)
