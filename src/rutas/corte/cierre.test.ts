@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import {
-  ajusteDe, cambioDelEsperado, cifrasVistas, cuentaDe, cuerpoDelCierre, diferenciaDe, errorAlCerrar, esMiCierre, esperadoDe, ID_CAMPO, idContado, idRetiro, MSG_API_SIN_DESGLOSE, MSG_OBSERVACIONES, origenDelSaldo,
+  ajusteDe, cambioDelEsperado, cifrasVistas, cuentaDe, cuerpoDelCierre, diferenciaDe, errorAlCerrar, esMiCierre, ID_CAMPO, idContado, idRetiro, MSG_API_SIN_DESGLOSE, MSG_OBSERVACIONES, origenDelSaldo,
   pideObservaciones, retiroDeMas, sePuedeContar, soloPagosEnLinea, textoDeDiaSinCerrar, textoDeEfectivoPosterior, textoDeGastosDelCierre, textoDeMovimiento, textoDeTickets, textosDelCambioDeDia, textoSinContar,
   validarConteo,
   type CierreDia, type CierreHecho, type Conteo,
@@ -10,31 +10,14 @@ import { calcularCaptura, SIN_CONTAR, type Denominacion } from './denominaciones
 
 // Escenario de los frames 06 a 12 (diseño 010-012): Demo Norte, lun 14 dic 2026.
 const abierto: CierreDia = {
-  fecha: '2026-12-14', hoy: '2026-12-14', estado: 'abierto', requiereSaldoInicial: false, saldoInicialCorregido: null,
+  fecha: '2026-12-14', hoy: '2026-12-14', estado: 'abierto', cajaConfigurada: true, saldoInicialCorregido: null,
   saldoInicial: { centavos: 421530, origen: 'arrastre', desdeCierre: '2026-12-13', diasSinCerrar: [] },
   efectivoCobradoCentavos: 685000, gastosEfectivoCentavos: 232550, reembolsosEfectivoCentavos: 0, reembolsos: [], esperadoCentavos: 873980, ticketsEfectivo: 9, gastosRegistrados: 3, gastosCancelados: 1,
   cierre: null, movimientosPosteriores: [], efectoPosteriorCentavos: 0, saldoConMovimientosCentavos: null, efectivoPosteriorCentavos: 0, ajustePendiente: null, esUltimoCierre: false,
   ultimoCierreFecha: '2026-12-13', primerCierreFecha: '2026-10-01', ticketsConSaldo: [], dineroRetenido: [], anuladosSinAutorizacion: { filas: [], porUsuario: [], total: { veces: 0, devueltoCentavos: 0, cobradoCentavos: 0 } },
 }
-const primero: CierreDia = { ...abierto, requiereSaldoInicial: true, saldoInicial: null, esperadoCentavos: null, ultimoCierreFecha: null, primerCierreFecha: null }
+const primero: CierreDia = { ...abierto, cajaConfigurada: false, saldoInicial: null, esperadoCentavos: null, ultimoCierreFecha: null, primerCierreFecha: null }
 const error = (estado: number, codigo: string, mensaje: string, campos?: { campo: string; codigo: string; mensaje: string }[]) => new ErrorDeApi(estado, { codigo, mensaje, campos })
-
-describe('esperado y saldo (D-1, D-14)', () => {
-  it('usa el esperado de la API', () => {
-    expect(esperadoDe(abierto, null)).toBe(873980)
-  })
-  it('primer cierre: la API lo da nulo y sale del saldo capturado + efectivo − gastos', () => {
-    expect(esperadoDe(primero, null)).toBeNull()
-    expect(esperadoDe(primero, 0)).toBe(452450)
-    expect(esperadoDe(primero, 10000)).toBe(462450)
-  })
-  it('spec 019: en el primer cierre los reembolsos en efectivo también restan del esperado', () => {
-    expect(esperadoDe({ ...primero, reembolsosEfectivoCentavos: 120000 }, 0)).toBe(332450)
-  })
-  it('sin saldo inicial fuera del primer cierre (día anterior al primero) no hay esperado', () => {
-    expect(esperadoDe({ ...primero, requiereSaldoInicial: false, saldoInicialCorregido: null, estado: 'fueraDeOrden' }, 500)).toBeNull()
-  })
-})
 
 describe('diferencia (UX-D14)', () => {
   it('sin contado pide escribirlo; igual cuadra; menos faltan; más sobran', () => {
@@ -59,7 +42,12 @@ describe('textos del flujo', () => {
     expect(origenDelSaldo(abierto, true)).toBe('Del cierre del dom 13 dic 2026.')
     const conDias = { ...abierto, saldoInicial: { ...abierto.saldoInicial!, diasSinCerrar: [{ fecha: '2026-12-15', efectivoCentavos: 512000, gastosCentavos: 98000, netoCentavos: 414000 }] } }
     expect(origenDelSaldo(conDias)).toBe('Arrastrado: último cierre más 1 día sin cerrar.')
-    expect(origenDelSaldo(primero)).toBe('Se captura al contar.')
+    expect(origenDelSaldo(primero)).toBe('Falta contar con cuánto empieza la caja.')
+    // SCRUM-82: el de Configuración, y el capturado en cortes de antes.
+    const contado = { ...abierto, saldoInicial: { centavos: 300000, origen: 'configuracion' as const, desdeCierre: null, diasSinCerrar: [] } }
+    expect(origenDelSaldo(contado)).toBe('Lo que se contó en Configuración.')
+    expect(origenDelSaldo({ ...contado, saldoInicial: { ...contado.saldoInicial, diasSinCerrar: conDias.saldoInicial.diasSinCerrar } })).toBe('Lo que se contó en Configuración más 1 día sin cerrar.')
+    expect(origenDelSaldo({ ...contado, saldoInicial: { ...contado.saldoInicial, origen: 'captura' } }, true)).toBe('Capturado en el primer cierre.')
     expect(textoDeDiaSinCerrar({ fecha: '2026-12-15', efectivoCentavos: 512000, gastosCentavos: 98000 })).toBe('mar 15 dic 2026 sin cerrar: efectivo $5,120.00 − gastos $980.00')
   })
   it('movimientos posteriores (D-12)', () => {
@@ -75,8 +63,8 @@ const escrito = (x: Partial<Record<Denominacion, number>>, resto = '0') => calcu
 // Contado 9,390.00 − retiro 7,400.00 = 1,990.00, con un esperado de 9,440.00 (frames de la spec 053).
 const CONTADO = escrito({ 100000: 2, 50000: 10, 20000: 6, 10000: 7, 5000: 5, 2000: 4, 1000: 8, 500: 11, 200: 8, 100: 7, 50: 4 })
 const RETIRO = { nombre: ' Laura Muestra ', piezas: escrito({ 100000: 2, 50000: 10, 20000: 2 }, '') }
-const conteo: Conteo = { inicial: null, piezas: CONTADO, retiro: RETIRO, observaciones: ' Faltan $50. ' }
-const dia = { requiereSaldoInicial: false, saldoInicialCorregido: null, esperado: 944000 }
+const conteo: Conteo = { piezas: CONTADO, retiro: RETIRO, observaciones: ' Faltan $50. ' }
+const dia = { esperado: 944000 }
 
 describe('cuenta del conteo (spec 053)', () => {
   it('AC-1: 3 billetes de $200 y 50 monedas de $5 son $850.00', () => {
@@ -111,10 +99,9 @@ describe('validarConteo (spec 053)', () => {
     expect(validarConteo({ ...conteo, retiro: { nombre: 'Laura Muestra', piezas: SIN_CONTAR } }, dia)).toEqual({ errores: { retiro: 'Escribe cuántas piezas salen o quita el retiro.' }, foco: idRetiro(100000) })
     expect(validarConteo({ ...conteo, retiro: { nombre: '', piezas: SIN_CONTAR } }, dia).foco).toBeNull()
   })
-  it('observaciones desde 50 centavos de diferencia, y el saldo inicial en el primer cierre', () => {
+  it('observaciones desde 50 centavos de diferencia', () => {
     expect(validarConteo({ ...conteo, observaciones: '  ' }, dia)).toEqual({ errores: { observaciones: MSG_OBSERVACIONES }, foco: ID_CAMPO.observaciones })
     expect(validarConteo({ ...conteo, observaciones: '' }, { ...dia, esperado: 939030 }).foco).toBeNull()
-    expect(validarConteo(conteo, { requiereSaldoInicial: true, esperado: null })).toEqual({ errores: { saldoInicial: 'Escribe el saldo inicial de la caja.' }, foco: ID_CAMPO.saldoInicial })
   })
 })
 
@@ -128,8 +115,8 @@ describe('cuerpoDelCierre (spec 053)', () => {
     expect(c).not.toHaveProperty('saldoInicialCentavos')
   })
   it('sin retiro no manda ni sus piezas ni quién lo recibe; una caja vacía manda la lista vacía, no nada', () => {
-    const c = cuerpoDelCierre({ inicial: 5000, piezas: escrito({}), retiro: { nombre: '', piezas: SIN_CONTAR }, observaciones: '' }, { fecha: '2026-12-29', requiereSaldoInicial: true, esperado: 0 })
-    expect(c).toEqual({ fecha: '2026-12-29', esperadoCentavos: 0, contadoCentavos: 0, retiroBancoCentavos: 0, contadoDesglose: [], saldoInicialCentavos: 5000 })
+    const c = cuerpoDelCierre({ piezas: escrito({}), retiro: { nombre: '', piezas: SIN_CONTAR }, observaciones: '' }, { fecha: '2026-12-29', esperado: 0 })
+    expect(c).toEqual({ fecha: '2026-12-29', esperadoCentavos: 0, contadoCentavos: 0, retiroBancoCentavos: 0, contadoDesglose: [] })
   })
 })
 
@@ -160,6 +147,12 @@ describe('errorAlCerrar', () => {
   })
   it('la API de antes de la spec 053 rechaza el desglose: se dice, sin mandarlo de otra forma', () => {
     expect(errorAlCerrar(error(400, 'VALIDACION', 'Hay datos inválidos.', [{ campo: 'contadoDesglose', codigo: 'whitelistValidation', mensaje: 'x' }]))).toEqual({ tipo: 'general', mensaje: MSG_API_SIN_DESGLOSE })
+  })
+  it('SCRUM-82: sin caja configurada, se refresca el corte', () => {
+    expect(errorAlCerrar(error(422, 'CAJA_SIN_CONFIGURAR', 'Antes del primer corte…')).tipo).toBe('refrescar')
+  })
+  it('SCRUM-79: un día atrasado que dejaría la caja en negativo dice el mensaje de la API', () => {
+    expect(errorAlCerrar(error(422, 'EFECTIVO_INSUFICIENTE', 'Este corte dejaría la caja en negativo.'))).toMatchObject({ mensaje: 'Este corte dejaría la caja en negativo.' })
   })
 })
 
@@ -241,10 +234,10 @@ describe('conteo a medias (SCRUM-83)', () => {
     expect(cambioDelEsperado(agregado, conGasto, true)).toEqual({ cifras: { antes: 873980, ahora: 838980 }, gasto: 17 })
   })
   it('se puede contar un día abierto, sin ajuste pendiente y con saldo inicial', () => {
-    expect(sePuedeContar(abierto, false)).toBe(true)
-    expect(sePuedeContar(primero, false)).toBe(false)
-    expect(sePuedeContar(primero, true)).toBe(true)
-    expect(sePuedeContar({ ...abierto, ajustePendiente: { cierreFecha: '2026-12-13' } as CierreDia['ajustePendiente'] }, true)).toBe(false)
-    for (const estado of ['cerrado', 'fueraDeOrden'] as const) expect(sePuedeContar({ ...abierto, estado }, true)).toBe(false)
+    expect(sePuedeContar(abierto)).toBe(true)
+    expect(sePuedeContar(primero)).toBe(false)
+    expect(sePuedeContar({ ...primero, cajaConfigurada: true })).toBe(true)
+    expect(sePuedeContar({ ...abierto, ajustePendiente: { cierreFecha: '2026-12-13' } as CierreDia['ajustePendiente'] })).toBe(false)
+    for (const estado of ['cerrado', 'fueraDeOrden'] as const) expect(sePuedeContar({ ...abierto, estado })).toBe(false)
   })
 })

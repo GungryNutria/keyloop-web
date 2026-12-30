@@ -407,6 +407,29 @@ test('al contar la caja no tapa la cuenta ni las casillas, y no se pierde lo cap
   await expect(casilla).toBeFocused()
 })
 
+test('al contar el dinero inicial no tapa el total ni las casillas; con la caja ya guardada sale normal', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const { f } = await entrar(page, 'admin.demo', (_, a) => { a.cajaInicial = null })
+  await page.goto('/configuracion/caja')
+  const casilla = page.locator('#contado-100000')
+  await casilla.fill('3')
+  // El propio no le sale a quien lo publicó.
+  f.publicar('Uno', 'a', { autor: 'otra.admin' })
+  await sondear(page, f)
+  await expect(aviso(page)).toBeVisible()
+  expect(await seTocan(aviso(page), page.locator('main [aria-label="Total contado"]'))).toBe(false)
+  expect(await seTocan(aviso(page), page.getByRole('region', { name: 'Cuenta el dinero que hay ahora en la caja' }))).toBe(false)
+  await expect(casilla).toBeFocused()
+  // En una columna no hay hueco: espera a que termine de contar.
+  await page.setViewportSize({ width: 360, height: 740 })
+  await expect(aviso(page)).toHaveCount(0)
+  for (const d of [50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50]) await page.locator(`#contado-${d}`).fill('1')
+  await page.getByRole('button', { name: 'Revisar', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByRole('heading', { name: 'Dinero contado en la caja' })).toBeVisible()
+  await expect(aviso(page)).toBeVisible()
+})
+
 test('con un diálogo abierto espera a que se cierre', async ({ page }) => {
   const { f } = await entrar(page)
   await page.keyboard.press('Tab')

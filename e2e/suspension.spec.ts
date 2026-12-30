@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { quieto } from './quieto'
 
 // Spec 019 (diseño docs/diseno/019, UX-4, UX-6 y UX-7): el cajero solicita la suspensión de un TAG pagado por adelantado, un
 // supervisor la aprueba con un reembolso en efectivo menor que el sugerido y el reembolso aparece en /corte. API simulada
@@ -32,6 +33,7 @@ async function entrar(page: Page, api: ApiFalsa, usuario: string) {
 async function sinViolacionesGraves(page: Page) {
   await expect.poll(() => page.evaluate(() =>
     Array.from(document.querySelectorAll('.MuiDialog-container, .MuiBackdrop-root:not(.MuiBackdrop-invisible)'), (e) => getComputedStyle(e).opacity).every((o) => o === '1'))).toBe(true)
+  await quieto(page)
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }

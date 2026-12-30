@@ -152,8 +152,11 @@ test.describe('Spec 010: gastos del día en /corte', () => {
     await captura(page, '04-dia-cerrado')
     await sinViolacionesGraves(page)
     // RC-1: la llave va atada al cuerpo. Reenviar lo mismo reusa la llave (la API devolvería el mismo gasto)...
+    // Hasta que llegue el segundo rechazo: si no, el aviso saldría después de corregir.
+    const rechazo = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/gastos'))
     await ventana(page).getByRole('button', { name: 'Agregar gasto' }).click()
-    await expect.poll(() => api.altasGasto.length).toBe(2)
+    await (await rechazo).finished()
+    await expect(ventana(page).getByRole('alert')).toBeFocused()
     expect(api.altasGasto[1]!.llave).toBe(api.altasGasto[0]!.llave)
     // ...y corregir el gasto estrena otra: con la misma llave, la API devolvería el anterior y el corregido no se registraría.
     await ventana(page).getByLabel('Concepto').fill('Papel para el ticket térmico')

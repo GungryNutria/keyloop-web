@@ -17,17 +17,6 @@ export const LARGO_OBSERVACIONES = 300
 export const LARGO_MOTIVO_AJUSTE = 300
 
 /**
- * El esperado que se ve y que se manda como `esperadoCentavos` (D-11). La API lo da nulo en el primer cierre (D-14): ahí sale del
- * saldo inicial capturado más el efectivo menos los gastos; `null` mientras no haya saldo inicial.
- */
-export function esperadoDe(d: CierreDia, saldoCapturado: number | null): number | null {
-  if (d.esperadoCentavos !== null) return d.esperadoCentavos
-  if (!d.requiereSaldoInicial || saldoCapturado === null) return null
-  // Spec 019: los reembolsos en efectivo también salen de la caja.
-  return saldoCapturado + d.efectivoCobradoCentavos - d.gastosEfectivoCentavos - d.reembolsosEfectivoCentavos
-}
-
-/**
  * Spec 053 (D5): el día siguiente arranca con lo que de verdad queda, contado − retiro. Es la vista previa de un cierre con desglose; el saldo de uno ya
  * hecho (también los de antes, que parten del esperado) se lee de la API y no se recalcula.
  */
@@ -73,12 +62,20 @@ export function textoDeGastosDelCierre(registrados: number, cancelados: number):
 
 const textoDeDias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'} sin cerrar`
 
+// SCRUM-82: nadie ha contado con cuánto empieza la caja; sin eso no hay corte ni sale efectivo.
+export const FALTA_LA_CAJA = 'Falta contar con cuánto empieza la caja.'
+export const CONTAR_PRIMERO = 'Primero cuenta con cuánto dinero empieza la caja.'
+export const PEDIR_LA_CAJA = 'Pídele a un administrador que ponga con cuánto dinero empieza la caja.'
+export const RUTA_DE_LA_CAJA = '/configuracion/caja'
+
 /** Sublínea del saldo inicial según su origen (UX-D8). `cerrado` usa la forma corta del frame 08. */
 export function origenDelSaldo(d: CierreDia, cerrado = false): string | null {
   const s = d.saldoInicial
-  if (d.requiereSaldoInicial) return 'Se captura al contar.'
+  if (!d.cajaConfigurada) return FALTA_LA_CAJA
   if (!s) return null
+  // Solo en cortes de antes de SCRUM-82, cuando se capturaba al hacer el primero.
   if (s.origen === 'captura') return 'Capturado en el primer cierre.'
+  if (s.origen === 'configuracion') return `Lo que se contó en Configuración${s.diasSinCerrar.length ? ` más ${textoDeDias(s.diasSinCerrar.length)}` : ''}.`
   if (s.diasSinCerrar.length) return `Arrastrado: último cierre más ${textoDeDias(s.diasSinCerrar.length)}.`
   if (!s.desdeCierre) return null
   return cerrado ? `Del cierre del ${formatoFechaConDia(s.desdeCierre)}.` : `Saldo a continuar del cierre del ${formatoFechaConDia(s.desdeCierre)}.`
@@ -113,8 +110,6 @@ export const NOTA_SOLO_EN_LINEA = 'El cierre no cambia. Un pago en línea no toc
 export interface RetiroEscrito { nombre: string; piezas: Captura }
 /** Todo lo que se escribe al contar la caja. */
 export interface Conteo {
-  /** Solo en el primer cierre. */
-  inicial: number | null
   piezas: Captura
   /** `null`: no se abrió. */
   retiro: RetiroEscrito | null
@@ -247,7 +242,7 @@ export function cambioDelEsperado(visto: CifrasVistas | null | undefined, d: Cie
 }
 
 /** Si desde `/corte` se puede ir a contar este día. */
-export const sePuedeContar = (d: CierreDia, admin: boolean) => d.estado === 'abierto' && !d.ajustePendiente && (!d.requiereSaldoInicial || admin)
+export const sePuedeContar = (d: CierreDia) => d.estado === 'abierto' && !d.ajustePendiente && d.cajaConfigurada
 
 export const LARGO_RECIBE = 80
 export const sinContar = (c: Captura): Denominacion[] => TODAS.filter((d) => c[d] === '')
@@ -261,25 +256,21 @@ export function cuentaDe(c: Conteo) {
   return { contado, retiro, saldo: saldoAContinuarDe({ contado, retiro }) }
 }
 
-export type CampoCierre = 'saldoInicial' | 'contado' | 'retiro' | 'recibe' | 'observaciones'
+export type CampoCierre = 'contado' | 'retiro' | 'recibe' | 'observaciones'
 export type ErroresCierre = Partial<Record<CampoCierre, string>>
 
 export const MSG_OBSERVACIONES = 'Escribe observaciones: el efectivo contado no coincide con el esperado.'
 
-export const ID_CAMPO = { saldoInicial: 'cierre-saldo-inicial', recibe: 'retiro-recibe', observaciones: 'cierre-observaciones' } as const
+export const ID_CAMPO = { recibe: 'retiro-recibe', observaciones: 'cierre-observaciones' } as const
 export const idContado = (d: Denominacion) => `contado-${d}`
 export const idRetiro = (d: Denominacion) => `retiro-${d}`
 
 /** Qué falta al pulsar «Revisar cierre», todo junto, y el campo al que va el foco (el primero de la pantalla). `foco` nulo: se puede revisar. */
-export function validarConteo(c: Conteo, d: { requiereSaldoInicial: boolean; esperado: number | null }): { errores: ErroresCierre; foco: string | null } {
+export function validarConteo(c: Conteo, d: { esperado: number | null }): { errores: ErroresCierre; foco: string | null } {
   const errores: ErroresCierre = {}
   const focos: string[] = []
   const falta = sinContar(c.piezas)
   const { contado, retiro } = cuentaDe(c)
-  if (d.requiereSaldoInicial && c.inicial === null) {
-    errores.saldoInicial = 'Escribe el saldo inicial de la caja.'
-    focos.push(ID_CAMPO.saldoInicial)
-  }
   if (falta[0]) {
     errores.contado = textoSinContar(falta)
     focos.push(idContado(falta[0]))
@@ -313,14 +304,13 @@ export function textoSinContar(falta: readonly Denominacion[]): string {
 }
 
 /** Lo que se manda a `POST /cierres`: los totales salen de las piezas, así que siempre coinciden con ellas. */
-export function cuerpoDelCierre(c: Conteo, d: { fecha: string; requiereSaldoInicial: boolean; esperado: number }): CuerpoCierre {
+export function cuerpoDelCierre(c: Conteo, d: { fecha: string; esperado: number }): CuerpoCierre {
   const { contado, retiro } = cuentaDe(c)
   const observaciones = c.observaciones.trim()
   return {
     fecha: d.fecha, esperadoCentavos: d.esperado, contadoCentavos: contado, retiroBancoCentavos: retiro, contadoDesglose: filasDe(piezasEscritas(c.piezas)),
     ...(c.retiro && retiro > 0 ? { retiroDesglose: filasDe(piezasEscritas(c.retiro.piezas)), retiroRecibe: c.retiro.nombre.trim() } : {}),
     ...(observaciones ? { observaciones } : {}),
-    ...(d.requiereSaldoInicial ? { saldoInicialCentavos: c.inicial ?? 0 } : {}),
   }
 }
 
@@ -337,9 +327,9 @@ export function esMiCierre(hecho: CierreHecho, usuarioId: string, c: Conteo): bo
 }
 
 const CAMPO_DEL_CODIGO: Record<string, CampoCierre> = {
-  RETIRO_MAYOR_QUE_CONTADO: 'retiro', RETIRO_SIN_MONTO: 'retiro', RETIRO_SIN_RECIBE: 'recibe', OBSERVACIONES_REQUERIDAS: 'observaciones', SALDO_INICIAL_REQUERIDO: 'saldoInicial',
+  RETIRO_MAYOR_QUE_CONTADO: 'retiro', RETIRO_SIN_MONTO: 'retiro', RETIRO_SIN_RECIBE: 'recibe', OBSERVACIONES_REQUERIDAS: 'observaciones',
 }
-const CAMPO_DE_LA_API: Record<string, CampoCierre> = { saldoInicialCentavos: 'saldoInicial', retiroRecibe: 'recibe', observaciones: 'observaciones' }
+const CAMPO_DE_LA_API: Record<string, CampoCierre> = { retiroRecibe: 'recibe', observaciones: 'observaciones' }
 
 /** La API anterior a la spec 053 no conoce el desglose y rechaza el cierre entero (400). */
 export const MSG_API_SIN_DESGLOSE = 'El sistema se está actualizando y todavía no puede guardar los billetes y las monedas. Reintenta en unos minutos.'
@@ -352,7 +342,7 @@ export type ErrorAlCerrar =
 
 /**
  * Dónde va un error de `POST /cierres` (spec/02, Confirmación): `CIFRAS_CAMBIARON` (D-11) regresa a la captura con las cifras nuevas; los
- * 422 de campo van al campo; fuera de orden, fecha futura y ajuste pendiente se quedan en el diálogo y refrescan. `DIA_CERRADO` no llega aquí:
+ * 422 de campo van al campo; fuera de orden, fecha futura, ajuste pendiente y caja sin configurar se quedan en el diálogo y refrescan. `DIA_CERRADO` no llega aquí:
  * se relee el día y se resuelve con `esMiCierre`.
  */
 export function errorAlCerrar(e: unknown): ErrorAlCerrar {
@@ -368,7 +358,7 @@ export function errorAlCerrar(e: unknown): ErrorAlCerrar {
     if (campo && !errores[campo]) errores[campo] = c.mensaje
   }
   if (Object.keys(errores).length) return { tipo: 'campos', errores }
-  if (['CIERRE_FUERA_DE_ORDEN', 'FECHA_FUTURA', 'AJUSTE_PENDIENTE', 'SIN_PERMISO', 'SALDO_INICIAL_NO_APLICA', 'SOLO_DIA_DE_HOY'].includes(codigo)) return { tipo: 'refrescar', mensaje: e.message }
+  if (['CIERRE_FUERA_DE_ORDEN', 'FECHA_FUTURA', 'AJUSTE_PENDIENTE', 'SIN_PERMISO', 'CAJA_SIN_CONFIGURAR', 'SOLO_DIA_DE_HOY'].includes(codigo)) return { tipo: 'refrescar', mensaje: e.message }
   return { tipo: 'general', mensaje: e.message }
 }
 
