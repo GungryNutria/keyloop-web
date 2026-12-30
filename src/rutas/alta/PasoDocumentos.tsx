@@ -9,11 +9,11 @@ import { AgregarAdicional, ID_DESCRIPCION } from '../documentos/AgregarAdicional
 import { subirAlAlta } from '../documentos/datos'
 import { AvisoDeError, FALTA, TOCA } from '../documentos/piezas'
 import { Accion, Reemplazar, Renglon } from '../documentos/Renglon'
-import { adicionalesDe, DOCUMENTO, nombreDelAdicional, textoDelSubidoSinQuien, TOPE_ADICIONALES, type Documento, type DocumentosAlta, type ListaDeDocumentos, type Clase } from '../documentos/textos'
+import { adicionalesDe, DOCUMENTO, esAlmacenCaido, nombreDelAdicional, textoDelSubidoSinQuien, TOPE_ADICIONALES, type Documento, type DocumentosAlta, type ListaDeDocumentos, type Clase } from '../documentos/textos'
 import { useSubida, type Envio } from '../documentos/useSubida'
 import { cobranza } from '../../tema/tokens'
 import { useQuitarDelAlta } from './documentosDelAlta'
-import { ADICIONALES_VENCIDOS, esAlmacenCaido, renglonesDelAlta, type RenglonDelAlta } from './reglasDocumentos'
+import { ADICIONALES_VENCIDOS, renglonesDelAlta, type RenglonDelAlta } from './reglasDocumentos'
 
 const NUEVO = 'adicional-nuevo'
 const enfocar = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 0)

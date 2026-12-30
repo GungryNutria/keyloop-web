@@ -13,6 +13,13 @@ const clave = (titularId: string, segun: string) => ['documentos', titularId, se
 /** Una API sin firmas no manda esos campos. */
 const completa = (d: ListaDeDocumentos): ListaDeDocumentos => ({ ...d, firmas: d.firmas ?? [], firmasPendientes: d.firmasPendientes ?? [] })
 export const leerDocumentos = (id: string) => exigir(api.GET('/api/v1/titulares/{id}/documentos', { params: { path: { id } } })).then(completa)
+/** La lista de un alta en espera (spec 050), antes de que exista el titular. */
+export const leerAlta = (altaId: string): Promise<DocumentosAlta> => exigir(api.GET('/api/v1/altas-en-espera/{altaId}', { params: { path: { altaId } } }))
+
+/** De quién es lo que se firma: de un titular o, antes de que exista, de su alta en espera (spec 050, F2). */
+export type Persona = { titularId: string; altaId?: undefined } | { altaId: string; titularId?: undefined }
+export const idDe = (p: Persona): string => p.titularId ?? p.altaId
+export const leerLista = (p: Persona): Promise<ListaDeDocumentos> => (p.titularId === undefined ? leerAlta(p.altaId) : leerDocumentos(p.titularId))
 /** Una API anterior no tiene la ruta: es lo mismo que la función apagada. */
 const APAGADA: ListaDeDocumentos = { habilitado: false, acepta: [], requeridos: [], faltan: [], documentos: [], firmas: [], firmasPendientes: [] }
 const leerOApagada = (id: string) => leerDocumentos(id).catch((e: unknown) => { if (e instanceof ErrorDeApi && e.estado === 404) return APAGADA; throw e })
@@ -54,16 +61,15 @@ function subirA(ruta: string, campos: Record<string, string | undefined>, archiv
   else archivos.fotos.forEach((b, i) => f.append('fotos', b, `foto-${i + 1}.jpg`))
   return subirFormulario(ruta, f, x)
 }
-const subir = (titularId: string, a: 'documentos' | 'firmas/papel', campos: Record<string, string | undefined>, archivos: Archivos, x: Seguimiento) =>
-  subirA(`/api/v1/titulares/${encodeURIComponent(titularId)}/${a}`, campos, archivos, x) as Promise<ListaDeDocumentos>
 /** `descripcion`: solo la del adicional (spec 050), obligatoria para esa clase. */
 export const subirDocumento = (titularId: string, clase: Clase, archivos: Archivos, reemplaza: string | undefined, x: Seguimiento, descripcion?: string) =>
-  subir(titularId, 'documentos', { clase, reemplaza, descripcion }, archivos, x)
+  subirA(`/api/v1/titulares/${encodeURIComponent(titularId)}/documentos`, { clase, reemplaza, descripcion }, archivos, x) as Promise<ListaDeDocumentos>
 /** Spec 050: lo que se sube en el alta, antes de que exista el titular. `descripcion`, solo la del adicional. */
 export const subirAlAlta = (altaId: string, campos: { clase: Clase; reemplaza?: string; descripcion?: string }, archivos: Archivos, x: Seguimiento) =>
   subirA(`/api/v1/altas-en-espera/${encodeURIComponent(altaId)}/documentos`, campos, archivos, x) as Promise<DocumentosAlta>
 /** Lo firmado con pluma: va con la impresión que se firmó o, al corregirlo, con el que reemplaza. */
-export const subirFirmado = (titularId: string, de: { impresionId: string } | { reemplaza: string }, archivos: Archivos, x: Seguimiento) => subir(titularId, 'firmas/papel', { ...de }, archivos, x)
+export const subirFirmado = (p: Persona, de: { impresionId: string } | { reemplaza: string }, archivos: Archivos, x: Seguimiento) =>
+  subirA(`/api/v1/${p.titularId === undefined ? 'altas-en-espera' : 'titulares'}/${encodeURIComponent(idDe(p))}/firmas/papel`, { ...de }, archivos, x) as Promise<ListaDeDocumentos>
 
 /** Cada llamada queda registrada en la API: se hace una por clic, y lo descargado se reutiliza. Quien la usa hace `reset()` al cerrar: con `gcTime` en 0, el archivo sale de la memoria. */
 export const useAbrirDocumento = () => useMutation({

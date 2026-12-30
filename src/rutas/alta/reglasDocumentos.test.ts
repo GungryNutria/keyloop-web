@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import type { Documento, DocumentosAlta } from '../documentos/textos'
-import { ESPERA_SUBIDA, faltanAlDarDeAlta, motivoDeBloqueo, NO_SE_GUARDAN, rechazoDelCobro, rechazoSinTag, renglonesDelAlta, vanALaFicha } from './reglasDocumentos'
+import { ESPERA_SUBIDA, faltanAlDarDeAlta, motivoDeBloqueo, motivoSinFirmas, NO_SE_GUARDAN, pasoQueFalta, rechazoDelCobro, rechazoSinTag, renglonesDelAlta, vanALaFicha } from './reglasDocumentos'
 
 // Spec 050 (F1), paso 4 del alta: las reglas sin pantalla. Datos inventados.
 const doc = (clase: Documento['clase'], x: Partial<Documento> = {}): Documento => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'fotos', paginas: 2, bytes: 1, subidoEn: '2026-12-29T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, ...x })
@@ -53,13 +53,33 @@ describe('el Resumen: lo que pasa a la ficha', () => {
 describe('422 DOCUMENTOS_REQUERIDOS al dar de alta', () => {
   const rechazo = (faltan: unknown) => new ErrorDeApi(422, { codigo: 'DOCUMENTOS_REQUERIDOS', mensaje: 'Faltan documentos del titular.', detalles: { faltan, requeridos: ['ine'], vencidos: [] } })
   it('lo que falta sale de detalles.faltan; otro error no es este', () => {
-    expect(faltanAlDarDeAlta(rechazo(['ine', 'otra']))).toEqual(['ine'])
+    expect(faltanAlDarDeAlta(rechazo(['ine', 'otra']))).toEqual({ documentos: ['ine'], firmas: [] })
     expect(faltanAlDarDeAlta(new ErrorDeApi(422, { codigo: 'VALIDACION', mensaje: 'x' }))).toBeNull()
     expect(faltanAlDarDeAlta(new Error('x'))).toBeNull()
   })
   it('en el cobro y en el alta sin TAG (frames 13 y 15)', () => {
-    expect(rechazoDelCobro(['ine'])).toBe('No se guardó el alta y no se cobró nada: falta la INE. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlo.')
-    expect(rechazoSinTag(['ine'])).toBe('Falta la INE. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlo.')
-    expect(rechazoSinTag(['ine', 'comprobante_domicilio'])).toBe('Faltan la INE y el comprobante. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlos.')
+    expect(rechazoDelCobro({ documentos: ['ine'], firmas: [] })).toBe('No se guardó el alta y no se cobró nada: falta la INE. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlo.')
+    expect(rechazoSinTag({ documentos: ['ine'], firmas: [] })).toBe('Falta la INE. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlo.')
+    expect(rechazoSinTag({ documentos: ['ine', 'comprobante_domicilio'], firmas: [] })).toBe('Faltan la INE y el comprobante. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlos.')
+  })
+  it('F2, por firmar (frames 24 y 25): lleva a «Firmas»; si también faltan documentos, ganan ellos', () => {
+    const conFirmas = (faltan: string[], ...clases: string[]) => faltanAlDarDeAlta(new ErrorDeApi(422, { codigo: 'DOCUMENTOS_REQUERIDOS', mensaje: 'x', detalles: { faltan, firmas: clases.map((clase) => ({ clase, titulo: 'x', version: 'v1', motivo: 'SIN_FIRMAR' })) } }))!
+    const una = conFirmas([], 'reglamento', 'otra')
+    expect(una.firmas.map((f) => f.clase)).toEqual(['reglamento'])
+    expect(pasoQueFalta(una)).toBe('Firmas')
+    expect(rechazoDelCobro(una)).toBe('No se guardó el alta y no se cobró nada: falta firmar el reglamento. Vuelve a Firmas.')
+    expect(rechazoSinTag(conFirmas([], 'aviso_privacidad', 'reglamento'))).toBe('Falta firmar el aviso de privacidad y el reglamento. Vuelve a Firmas.')
+    const todo = conFirmas(['ine'], 'reglamento')
+    expect(pasoQueFalta(todo)).toBe('Documentos')
+    expect(rechazoSinTag(todo)).toBe('Falta la INE. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlo.')
+  })
+})
+
+describe('Siguiente en «Firmas»', () => {
+  it('lo que falta firmar; sin almacén gana', () => {
+    expect(motivoSinFirmas(false, [{ clase: 'aviso_privacidad' }, { clase: 'reglamento' }])).toBe('Para seguir, falta firmar el aviso de privacidad y el reglamento.')
+    expect(motivoSinFirmas(false, [{ clase: 'reglamento' }])).toBe('Para seguir, falta firmar el reglamento.')
+    expect(motivoSinFirmas(true, [{ clase: 'reglamento' }])).toBe('No se puede seguir: las firmas no se pueden guardar ahora.')
+    expect(motivoSinFirmas(false, [])).toBeNull()
   })
 })

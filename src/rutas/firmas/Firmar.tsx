@@ -15,7 +15,7 @@ import { crearCandado } from '../../lib/candado'
 import { formatoFechaHora } from '../../lib/formato'
 import { cobranza, colores } from '../../tema/tokens'
 import { mensajeDe } from '../configuracion/datos'
-import { leerDocumentos } from '../documentos/datos'
+import { idDe, leerLista, type Persona } from '../documentos/datos'
 import { AvisoDeError, Dato, TOCA } from '../documentos/piezas'
 import type { ListaDeDocumentos } from '../documentos/textos'
 import { firmar, useTextoFirma } from './datos'
@@ -32,13 +32,15 @@ const REABRE: Record<string, string> = {
 }
 
 interface Comun {
-  titularId: string
+  persona: Persona
   nombre: string
   atendio: string
   zona: string | undefined
   d: ListaDeDocumentos
   onLista: (d: ListaDeDocumentos) => void
   onReleer: () => void
+  /** 503: no hay dónde guardar. Aquí se dice y se queda el trazo; al cerrar, lo dice la pantalla de atrás. */
+  onCaido?: () => void
   onCerrar: (clase: ClaseFirma) => void
   onPapel: (clase: ClaseFirma) => void
 }
@@ -52,12 +54,12 @@ export function Firmar({ inicial, ...x }: Comun & { inicial: ClaseFirma }) {
   return <UnaFirma key={cual.apertura} {...x} {...cual} onAbrir={abrir} />
 }
 
-function UnaFirma({ titularId, nombre, atendio, zona, d, clase, apertura, aviso, onAbrir, onLista, onReleer, onCerrar, onPapel }: Comun & {
+function UnaFirma({ persona, nombre, atendio, zona, d, clase, apertura, aviso, onAbrir, onLista, onReleer, onCaido, onCerrar, onPapel }: Comun & {
   clase: ClaseFirma; apertura: number; aviso: string | null; onAbrir: (c: ClaseFirma, aviso?: string) => void
 }) {
   const id = useId()
   const clientes = useQueryClient()
-  const texto = useTextoFirma(titularId, clase, apertura)
+  const texto = useTextoFirma(persona, clase, apertura)
   const t = texto.data
   const [fase, setFase] = useState<'leer' | 'firmar'>('leer')
   const [leido, setLeido] = useState(false)
@@ -100,20 +102,20 @@ function UnaFirma({ titularId, nombre, atendio, zona, d, clase, apertura, aviso,
   }
   const alFallar = async (e: unknown) => {
     const codigo = e instanceof ErrorDeApi ? e.error.codigo : ''
-    if (codigo === 'YA_FIRMADO') { listo(await leerDocumentos(titularId).catch(() => null), true); return }
+    if (codigo === 'YA_FIRMADO') { listo(await leerLista(persona).catch(() => null), true); return }
     if (codigo in REABRE) {
       onReleer()
-      void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
-      void clientes.invalidateQueries({ queryKey: ['firma-impreso', titularId] })
+      void clientes.invalidateQueries({ queryKey: ['titular', idDe(persona)] })
+      void clientes.invalidateQueries({ queryKey: ['firma-impreso', idDe(persona)] })
       onAbrir(clase, REABRE[codigo])
       return
     }
     if (codigo === 'TRAZO_INVALIDO') { setError(MUY_CORTA); return }
-    if (codigo === 'ALMACEN_NO_DISPONIBLE') { setError('No se guardó la firma. Reintenta.'); return }
+    if (codigo === 'ALMACEN_NO_DISPONIBLE') { onCaido?.(); setError('No se guardó la firma. Reintenta.'); return }
     if (e instanceof ErrorDeApi && e.estado > 0 && e.estado < 500) { onReleer(); setError(`No se guardó la firma. ${mensajeDe(e)}`); return }
     // Se perdió la respuesta: pudo guardarse. Solo consta si la lista trae la firma de lo que se leyó; si no está, la API puede seguir generando el
     // PDF. Reintentar manda lo mismo y no lo firma dos veces.
-    const nueva = await leerDocumentos(titularId).catch(() => null)
+    const nueva = await leerLista(persona).catch(() => null)
     if (nueva?.firmas.some((f) => esLaLeida(f))) { listo(nueva); return }
     setError('No sabemos si se guardó la firma. Reintenta: no se guarda dos veces.')
   }
@@ -122,11 +124,13 @@ function UnaFirma({ titularId, nombre, atendio, zona, d, clase, apertura, aviso,
     setError(null)
     if (esMuyCorta(dibujo.lineas, dibujo.hoja)) { setError(MUY_CORTA); candado.current.soltar(); return }
     setGuardando(true)
-    try { listo(await firmar(titularId, { clase, version: t.version, huella: t.huella, huellaImpreso: t.huellaImpreso, leidoCompleto: leido, trazo: paraEnviar(dibujo.lineas, dibujo.hoja) })) }
+    try { listo(await firmar(persona, { clase, version: t.version, huella: t.huella, huellaImpreso: t.huellaImpreso, leidoCompleto: leido, trazo: paraEnviar(dibujo.lineas, dibujo.hoja) })) }
     catch (e) { await alFallar(e) }
     finally { setGuardando(false); candado.current.soltar() }
   }
 
+  const enAlta = persona.altaId !== undefined
+  const volver = enAlta ? 'Volver a Firmas' : 'Volver a Documentos'
   const titulo = t?.titulo ?? FIRMA[clase].corto
   const sigue = d.firmasPendientes.find((p) => p.clase !== clase && !detenido(p))
   const enLaBarra = (onClick: () => void, texto: string) => <Button variant="outlined" disabled={guardando} onClick={onClick} sx={{ ...TOCA, color: '#fff', borderColor: '#fff', flexShrink: 0, '&.Mui-disabled': { color: 'rgba(255,255,255,.6)', borderColor: 'rgba(255,255,255,.4)' } }}>{texto}</Button>
@@ -140,10 +144,10 @@ function UnaFirma({ titularId, nombre, atendio, zona, d, clase, apertura, aviso,
           <Typography component="h3" tabIndex={-1} ref={(e: HTMLElement | null) => e?.focus()} sx={{ fontSize: 24, fontWeight: 700, outline: 'none' }}>{firmado.yaEstaba ? 'Ya estaba firmado' : 'Firmado'}</Typography>
           <Box sx={{ mb: 2 }}>
             <Box sx={{ overflowWrap: 'anywhere' }}>{t?.impreso.nombre ?? nombre}{firmado.en && ` · ${formatoFechaHora(firmado.en, zona)}`}</Box>
-            <div>{firmado.yaEstaba ? 'No se guardó otra firma: vale la que ya tenía.' : 'El PDF firmado ya está en su ficha.'}</div>
+            <div>{firmado.yaEstaba ? 'No se guardó otra firma: vale la que ya tenía.' : enAlta ? 'Pasa a su ficha al confirmar el alta.' : 'El PDF firmado ya está en su ficha.'}</div>
           </Box>
           {sigue && <Button variant="contained" onClick={() => onAbrir(sigue.clase)} sx={{ minHeight: 52 }}>Seguir con {FIRMA[sigue.clase].el}</Button>}
-          <Button variant={sigue ? 'outlined' : 'contained'} onClick={() => onCerrar(clase)} sx={{ minHeight: sigue ? 44 : 52 }}>Volver a Documentos</Button>
+          <Button variant={sigue ? 'outlined' : 'contained'} onClick={() => onCerrar(clase)} sx={{ minHeight: sigue ? 44 : 52 }}>{volver}</Button>
         </Box>
       </Box>
     )
@@ -154,7 +158,7 @@ function UnaFirma({ titularId, nombre, atendio, zona, d, clase, apertura, aviso,
       <Box sx={{ p: { xs: 4, md: 6 }, display: 'grid', gap: 3, justifyItems: 'start' }}>
         {rechazo ? <>
           <AvisoDeError titulo={`No se puede abrir ${FIRMA[clase].el}.`}>{mensajeDe(texto.error)}</AvisoDeError>
-          <Button variant="contained" onClick={() => { onReleer(); onCerrar(clase) }} sx={TOCA}>Volver a Documentos</Button>
+          <Button variant="contained" onClick={() => { onReleer(); onCerrar(clase) }} sx={TOCA}>{volver}</Button>
         </> : texto.error && !texto.isFetching ? <ErrorConReintento error={texto.error} onReintentar={() => void texto.refetch()} /> : <Cargando />}
       </Box>
     )
