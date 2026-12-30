@@ -11,7 +11,7 @@ import { ListaDeDocumentos } from './ListaDeDocumentos'
 import { FALTA, IconoDeEstado, TOCA } from './piezas'
 import { contenidoDeDocumentos } from './seccion'
 import { Renglon } from './Renglon'
-import { adicionalesDe, cuantosFaltan, diaDe, nombreDelAdicional, TOPE_ADICIONALES } from './textos'
+import { adicionalesDe, cuantosFaltan, diaDe, nombreDelAdicional, quienLoSubio, TOPE_ADICIONALES } from './textos'
 
 /** Bajo el nombre, en la cabecera de la ficha, para los tres roles. */
 export const FaltanDocumentos = () => <Box sx={{ ...FALTA, display: 'flex', alignItems: 'center', gap: 1 }}><IconoDeEstado listo={false} />Faltan documentos</Box>
@@ -42,7 +42,7 @@ export function SeccionDocumentos({ titularId, tipo, nombre, documentos: { q, vi
       )}>
       <ListaDeDocumentos key={`subir-${titularId}`} titularId={titularId} nombre={nombre} d={suyo} rol={rol} zona={zona} activo={activo} enFicha onLista={poner} onReleer={releer} />
       {adicionales.map((x) => (
-        <Renglon key={x.id} nombre={nombreDelAdicional(x)} idFoco={`documento-${x.id}`} titulo={nombreDelAdicional(x)} listo falta={false} enFicha detalle={`Subido el ${diaDe(x.subidoEn, zona)} · ${x.subidoPor.nombre}`} />
+        <Renglon key={x.id} nombre={nombreDelAdicional(x)} idFoco={`documento-${x.id}`} titulo={nombreDelAdicional(x)} listo falta={false} enFicha detalle={`Subido el ${diaDe(x.subidoEn, zona)} · ${quienLoSubio(x)}`} />
       ))}
       <ListaDeFirmas key={`firmar-${titularId}`} persona={{ titularId }} tipo={tipo} nombre={nombre} d={suyo} rol={rol} zona={zona} activo={activo} enFicha onLista={poner} onReleer={releer} />
     </Seccion>

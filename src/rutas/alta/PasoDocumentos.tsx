@@ -9,11 +9,12 @@ import { AgregarAdicional, ID_DESCRIPCION } from '../documentos/AgregarAdicional
 import { subirAlAlta } from '../documentos/datos'
 import { AvisoDeError, FALTA, TOCA } from '../documentos/piezas'
 import { Accion, Reemplazar, Renglon } from '../documentos/Renglon'
-import { adicionalesDe, DOCUMENTO, esAlmacenCaido, nombreDelAdicional, textoDelSubidoSinQuien, TOPE_ADICIONALES, type Documento, type DocumentosAlta, type ListaDeDocumentos, type Clase } from '../documentos/textos'
+import { adicionalesDe, DOCUMENTO, esAlmacenCaido, filasDelSubido, nombreDelAdicional, textoDelSubido, textoDelSubidoSinQuien, TOPE_ADICIONALES, type Documento, type DocumentosAlta, type ListaDeDocumentos, type Clase } from '../documentos/textos'
 import { useSubida, type Envio } from '../documentos/useSubida'
+import { useVisor } from '../documentos/useVisor'
 import { cobranza } from '../../tema/tokens'
 import { useQuitarDelAlta } from './documentosDelAlta'
-import { ADICIONALES_VENCIDOS, renglonesDelAlta, type RenglonDelAlta } from './reglasDocumentos'
+import { ADICIONALES_VENCIDOS, HORAS_ALTA, HORAS_PRE_REGISTRO, renglonesDelAlta, type RenglonDelAlta } from './reglasDocumentos'
 
 const NUEVO = 'adicional-nuevo'
 const enfocar = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 0)
@@ -21,9 +22,11 @@ const enfocar = (id: string) => setTimeout(() => document.getElementById(id)?.fo
 /**
  * Spec 050 (F1), paso 4 del alta (frames 01 a 22): al residente se le piden sus documentos; a todos se les reciben adicionales. Se sube a la ancla
  * del alta, no a un titular. En el alta nadie abre lo subido; quien lo subió lo reemplaza y quita el adicional. Salir del paso cancela la subida.
+ * `preRegistro` (spec 051, frame 17): lo subió la persona en su celular, así que la caja sí lo abre para revisarlo, y vive 48 horas.
  */
-export function PasoDocumentos({ altaId, residente, tenencia, d, vencidos, caido, zona, onLista, onReleer, onReintentar, onCaido, onOcupado }: {
+export function PasoDocumentos({ altaId, residente, tenencia, d, vencidos, preRegistro, caido, zona, onLista, onReleer, onReintentar, onCaido, onOcupado }: {
   altaId: string; residente: boolean; /** «propietario» */ tenencia: string; d: DocumentosAlta; vencidos: readonly Clase[]
+  /** De quién son, para el visor. */ preRegistro?: { nombre: string }
   /** Sin almacén (503) o sin poder leer la lista: no se sube nada. */
   caido: boolean; zona: string | undefined
   /** `onReleer`: tras un fallo, la lista pudo cambiar. `onReintentar`: del aviso sin almacén. */
@@ -43,7 +46,14 @@ export function PasoDocumentos({ altaId, residente, tenencia, d, vencidos, caido
   } })
   useEffect(() => { onOcupado(subida.ocupado) }, [subida.ocupado, onOcupado])
   useEffect(() => () => onOcupado(false), [onOcupado])
+  const visor = useVisor(onReleer, preRegistro && altaId)
   const apagado = subida.ocupado || caido
+  const horas = preRegistro ? HORAS_PRE_REGISTRO : HORAS_ALTA
+  const detalle = (x: Documento) => (preRegistro ? textoDelSubido : textoDelSubidoSinQuien)(x, zona)
+  const abrir = (x: Documento, el: string, titulo: string) => preRegistro && (
+    <Accion enFicha={false} apagado={subida.ocupado} etiqueta={`Abrir ${el}`} onClick={() => visor.ver({ id: x.id, el, titulo, nombre: preRegistro.nombre, archivo: `${x.clase.replaceAll('_', '-')}.pdf`, filas: filasDelSubido(x, zona) })}>{visor.abriendo === x.id ? 'Abriendo…' : 'Abrir'}</Accion>
+  )
+  const elegir: typeof subida.elegir = (que, e) => { visor.limpiar(); subida.elegir(que, e) }
   // Sin almacén, la API responde 503 a cualquier subida: lo dice el aviso de arriba.
   const mandar = (campos: Parameters<typeof subirAlAlta>[1]): Envio['mandar'] => (a, x) => subirAlAlta(altaId, campos, a, x).catch((e: unknown) => {
     if (esAlmacenCaido(e)) onCaido()
@@ -71,8 +81,8 @@ export function PasoDocumentos({ altaId, residente, tenencia, d, vencidos, caido
         </Box>
       )}
       <Typography color="text.secondary">{residente
-        ? 'Obligatorios para dar de alta a un residente. Pasan a su ficha al confirmar el alta; si no se termina, se borran solos en 24 horas.'
-        : 'Opcional: si traes algún archivo, súbelo aquí. Pasa a su ficha al confirmar el alta; si no se termina, se borra solo en 24 horas.'}</Typography>
+        ? `Obligatorios para dar de alta a un residente. Pasan a su ficha al confirmar el alta; si no se termina, se borran solos en ${horas} horas.`
+        : `Opcional: si traes algún archivo, súbelo aquí. Pasa a su ficha al confirmar el alta; si no se termina, se borra solo en ${horas} horas.`}</Typography>
       {caido && (
         <AvisoDeError titulo="Los documentos no se pueden guardar ahora." accion={<Button variant="outlined" onClick={onReintentar} sx={TOCA}>Reintentar</Button>}>
           {residente ? 'Sin ellos no se puede dar de alta a un residente. Lo que ya subiste no se pierde. Intenta en unos minutos; si sigue igual, avisa a un administrador.' : 'Puedes seguir sin ellos y subirlos después desde su ficha.'}
@@ -88,14 +98,15 @@ export function PasoDocumentos({ altaId, residente, tenencia, d, vencidos, caido
             return (
               <Renglon key={r.clase} nombre={t.titulo} idFoco={`documento-${r.clase}`} titulo={t.titulo} listo={r.estado === 'listo'} falta={r.estado === 'falta'} enFicha={false}
                 nota={r.estado === 'vencio' ? 'Venció' : undefined}
-                detalle={r.doc ? textoDelSubidoSinQuien(r.doc, zona) : r.estado === 'vencio' ? 'Lo subido se guarda 24 horas y se borró. Súbelo otra vez.' : t.ayuda}
-                acciones={r.doc ? <Reemplazar {...comun} que={t.el} onElegir={(que) => subida.elegir(que, e)} /> : (
+                detalle={r.doc ? detalle(r.doc) : r.estado === 'vencio' ? 'Lo subido se guarda 24 horas y se borró. Súbelo otra vez.' : t.ayuda}
+                acciones={r.doc ? <>{abrir(r.doc, t.el, t.titulo)}<Reemplazar {...comun} que={t.el} onElegir={(que) => elegir(que, e)} /></> : (
                   <>
                     <Accion {...comun} onClick={() => subida.elegir('fotos', e)}>Tomar fotos</Accion>
                     <Accion {...comun} onClick={() => subida.elegir('pdf', e)}>Subir PDF</Accion>
                   </>
                 )}>
                 {subida.estado(r.clase, r.doc?.id)}
+                {r.doc && visor.fallo(r.doc.id)}
               </Renglon>
             )
           })}
@@ -113,14 +124,16 @@ export function PasoDocumentos({ altaId, residente, tenencia, d, vencidos, caido
             const nombre = nombreDelAdicional(x)
             const clave = `adicional-${x.id}`
             return (
-              <Renglon key={x.id} nombre={nombre} idFoco={`documento-${x.id}`} titulo={nombre} listo falta={false} enFicha={false} detalle={textoDelSubidoSinQuien(x, zona)}
+              <Renglon key={x.id} nombre={nombre} idFoco={`documento-${x.id}`} titulo={nombre} listo falta={false} enFicha={false} detalle={detalle(x)}
                 acciones={(
                   <>
-                    <Reemplazar enFicha={false} apagado={apagado || quitar.isPending} que={nombre} onElegir={(que) => subida.elegir(que, delAdicional(clave, nombre, x.id))} />
+                    {abrir(x, nombre, nombre)}
+                    <Reemplazar enFicha={false} apagado={apagado || quitar.isPending} que={nombre} onElegir={(que) => elegir(que, delAdicional(clave, nombre, x.id))} />
                     <Accion enFicha={false} apagado={apagado || quitar.isPending} etiqueta={`Quitar ${nombre}`} onClick={() => alQuitar(x)}>Quitar</Accion>
                   </>
                 )}>
                 {subida.estado(clave, x.id)}
+                {visor.fallo(x.id)}
                 {quitar.isError && quitar.variables === x.id && <AvisoDeError titulo={`No se quitó ${nombre}.`}>{mensajeDe(quitar.error)}</AvisoDeError>}
               </Renglon>
             )
@@ -130,6 +143,7 @@ export function PasoDocumentos({ altaId, residente, tenencia, d, vencidos, caido
         </Box>
       </Box>
       {subida.campos}
+      {visor.dialogo}
     </>
   )
 }

@@ -72,11 +72,14 @@ export const subirFirmado = (p: Persona, de: { impresionId: string } | { reempla
   subirA(`/api/v1/${p.titularId === undefined ? 'altas-en-espera' : 'titulares'}/${encodeURIComponent(idDe(p))}/firmas/papel`, { ...de }, archivos, x) as Promise<ListaDeDocumentos>
 
 /** Cada llamada queda registrada en la API: se hace una por clic, y lo descargado se reutiliza. Quien la usa hace `reset()` al cerrar: con `gcTime` en 0, el archivo sale de la memoria. */
-export const useAbrirDocumento = () => useMutation({
+export const useAbrirDocumento = (preRegistroId?: string) => useMutation({
   gcTime: 0,
   networkMode: 'always',
   mutationFn: async (id: string) => {
-    const datos = (await exigir(api.GET('/api/v1/documentos/{id}/archivo', { params: { path: { id } }, parseAs: 'blob' }))) as unknown as Blob
+    // Lo de un pre-registro (spec 051) todavía no es de un titular: se abre por su propia ruta, también el cajero.
+    const datos = (await exigir(preRegistroId
+      ? api.GET('/api/v1/pre-registros/{id}/documentos/{documentoId}/archivo', { params: { path: { id: preRegistroId, documentoId: id } }, parseAs: 'blob' })
+      : api.GET('/api/v1/documentos/{id}/archivo', { params: { path: { id } }, parseAs: 'blob' }))) as unknown as Blob
     return new Blob([datos], { type: 'application/pdf' })
   },
 })

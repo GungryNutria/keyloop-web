@@ -48,8 +48,14 @@ export const cuantosFaltan = (d: ListaDeDocumentos): number => d.faltan.length +
 const cuanto = (d: Documento) => (d.paginas === null ? 'PDF' : `${d.paginas} ${d.paginas === 1 ? 'foto' : 'fotos'}`)
 /** «2 fotos · 27 dic 2026, 11:28» */
 export const textoDelSubidoSinQuien = (d: Documento, zona?: string): string => `${cuanto(d)} · ${formatoFechaHora(d.subidoEn, zona)}`
+/** Lo que la persona subió en su celular (spec 051) trae en `subidoPor` a quien hizo el QR: no se dice, porque no fue esa persona. */
+export const quienLoSubio = (d: Documento): string => (d.enSuCelular ? 'en su celular' : d.subidoPor.nombre)
+/** Los renglones del visor. */
+export const filasDelSubido = (d: Documento, zona?: string): [string, string][] => [
+  ['Subido', formatoFechaHora(d.subidoEn, zona)], d.enSuCelular ? ['Dónde', 'En su celular'] : ['Lo subió', d.subidoPor.nombre], ...(d.paginas !== null ? [['Fotos', String(d.paginas)] as [string, string]] : []),
+]
 /** «2 fotos · 27 dic 2026, 11:28 · caja.norte» */
-export const textoDelSubido = (d: Documento, zona?: string): string => `${textoDelSubidoSinQuien(d, zona)} · ${d.subidoPor.nombre}`
+export const textoDelSubido = (d: Documento, zona?: string): string => `${textoDelSubidoSinQuien(d, zona)} · ${quienLoSubio(d)}`
 /** «27 dic 2026» */
 export const diaDe = (iso: string, zona?: string): string => formatoFechaHora(iso, zona).split(',')[0]!
 

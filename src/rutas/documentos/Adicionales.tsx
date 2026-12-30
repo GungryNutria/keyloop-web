@@ -2,13 +2,12 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 import { useAviso } from '../../componentes/Avisos'
-import { formatoFechaHora } from '../../lib/formato'
 import { SUPERFICIE } from '../titular/Seccion'
 import { AgregarAdicional, ID_DESCRIPCION } from './AgregarAdicional'
 import { subirDocumento } from './datos'
 import { EliminarDocumento } from './EliminarDocumento'
 import { Accion, MasAcciones, Reemplazar, Renglon } from './Renglon'
-import { adicionalesDe, nombreDelAdicional, textoDelSubido, TOPE_ADICIONALES, type Documento, type ListaDeDocumentos as Lista } from './textos'
+import { adicionalesDe, filasDelSubido, nombreDelAdicional, textoDelSubido, TOPE_ADICIONALES, type Documento, type ListaDeDocumentos as Lista } from './textos'
 import { useSubida, type Envio } from './useSubida'
 import { useVisor } from './useVisor'
 
@@ -42,7 +41,7 @@ export function Adicionales({ titularId, nombre, d, rol, zona, onLista, onReleer
   const elegir = (que: 'fotos' | 'pdf', e: Envio) => { visor.limpiar(); subida.elegir(que, e) }
   const ver = (x: Documento) => visor.ver({
     id: x.id, el: nombreDelAdicional(x), titulo: nombreDelAdicional(x), nombre, archivo: 'adicional.pdf',
-    filas: [['Subido', formatoFechaHora(x.subidoEn, zona)], ['Lo subió', x.subidoPor.nombre], ...(x.paginas !== null ? [['Fotos', String(x.paginas)] as [string, string]] : [])],
+    filas: filasDelSubido(x, zona),
   })
 
   const adicionales = adicionalesDe(d)

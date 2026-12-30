@@ -4,8 +4,7 @@ import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
-import qrcode from 'qrcode-generator'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useAviso } from '../../componentes/Avisos'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { crearCandado } from '../../lib/candado'
@@ -16,27 +15,9 @@ import { AvisoDeError, FALTA, IconoDeEstado, TOCA } from '../documentos/piezas'
 import type { ListaDeDocumentos } from '../documentos/textos'
 import { cancelarEnlace, crearEnlace, type Enlace } from './datos'
 import { DatosPorConfirmar } from './DatosImpresos'
+import { Qr } from './Qr'
 import { enLista, FIRMA, type ClaseFirma } from './textos'
 import { useSondeo } from './useSondeo'
-
-/** El QR se dibuja aquí mismo: el código no se manda a ningún otro lado. */
-function Qr({ texto }: { texto: string }) {
-  const { lado, camino } = useMemo(() => {
-    const q = qrcode(0, 'M')
-    q.addData(texto)
-    q.make()
-    const n = q.getModuleCount()
-    let d = ''
-    for (let f = 0; f < n; f++) for (let c = 0; c < n; c++) if (q.isDark(f, c)) d += `M${c + 4} ${f + 4}h1v1h-1z`
-    // Cuatro cuadros en blanco alrededor: sin ellos muchas cámaras no lo leen.
-    return { lado: n + 8, camino: d }
-  }, [texto])
-  return (
-    <Box component="svg" role="img" aria-label="Código para firmar en el celular" viewBox={`0 0 ${lado} ${lado}`} shapeRendering="crispEdges" sx={{ width: 258, height: 258, maxWidth: '100%', bgcolor: '#fff', border: 1, borderColor: 'hairline', borderRadius: 1.5, display: 'block' }}>
-      <path d={camino} fill="#000" />
-    </Box>
-  )
-}
 
 /** Frame 14: confirmar los datos con la persona, crear el código y seguir cómo va. Un solo código para todo lo que se puede firmar. */
 export function EnCelular({ persona, clase, d, onLista, onReleer, onCerrar, onCorregir }: {
@@ -66,7 +47,7 @@ export function EnCelular({ persona, clase, d, onLista, onReleer, onCerrar, onCo
   // `null`: sigue vivo.
   const acabado = !enlace ? null : listo ? 'listo' : minutos <= 0 ? 'vencido' : visto && visto.enlaceFirma?.id !== enlace.id ? 'muerto' : null
   // Mientras se crea o se cancela no se pregunta: la lista ya puede traer el nuevo antes de que aquí se sepa cuál es.
-  useSondeo(persona, enlace && acabado === null && !ocupado ? enlace.id : null, (nueva) => { setVisto(nueva); onLista(nueva) })
+  useSondeo(persona, enlace && acabado === null && !ocupado ? enlace.id : null, (nueva) => { setVisto(nueva); onLista(nueva) }, onReleer)
 
   const hacer = async (que: 'crear' | 'cancelar', accion: () => Promise<void>) => {
     if (!candado.current.tomar()) return
@@ -93,7 +74,7 @@ export function EnCelular({ persona, clase, d, onLista, onReleer, onCerrar, onCo
           {d.enlaceFirma && <Box role="note" sx={FALTA}>Ya hay un código. Al crear otro, ese deja de servir.</Box>}
         </> : acabado === 'listo' ? <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontWeight: 600, color: cobranza.ok.ink }}><IconoDeEstado listo />Listo: ya firmó todo.</Box> : (
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: acabado ? 'minmax(0, 1fr)' : '258px minmax(0, 1fr)' }, gap: 5, justifyItems: { xs: 'center', sm: 'stretch' }, alignItems: 'center' }}>
-            {!acabado && <Qr texto={`${window.location.origin}/firma#${enlace.token}`} />}
+            {!acabado && <Qr texto={`${window.location.origin}/firma#${enlace.token}`} etiqueta="Código para firmar en el celular" />}
             <Box sx={{ width: '100%', display: 'grid', gap: 3 }}>
               {!acabado && (
                 <Box component="ol" sx={{ m: 0, pl: 5, display: 'grid', gap: 2 }}>

@@ -32,6 +32,12 @@ export interface BorradorAlta {
   aDocumentos?: boolean
   /** Lo mismo con «Volver a Firmas». */
   aFirmas?: boolean
+  /** Spec 051: es un pre-registro retomado, y su id es el `altaId`. Aquí nunca van su código ni el token del QR. */
+  preRegistro?: { id: string; venceEn: string }
+  /** De un pre-registro, lo que cobra `/alta/cobrar`: no va en el historial del navegador (`preRegistro/enCurso.ts`). */
+  cobro?: Omit<AltaPayload, 'borrador'>
+  /** Recién retomado (o recargado antes del Resumen): abre en TAGs. */
+  aTags?: boolean
 }
 
 export const NUMERO_DE_TAG = /^\d{8}$/
