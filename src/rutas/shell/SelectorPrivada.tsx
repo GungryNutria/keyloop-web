@@ -140,7 +140,7 @@ export function SelectorPrivada({ sesion, abierto, onAbrir, onCerrar }: Props) {
         onKeyDown={numero}
         slotProps={{ list: { 'aria-label': 'Tus privadas', sx: { width: 300, py: 1 } } }}
       >
-        <Typography variant="body2" color="text.secondary" sx={{ px: 3, py: 1 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', px: 3, py: 1 }}>
           {empresa?.nombre} · tus privadas
         </Typography>
         {privadas.map((p, i) => {
@@ -159,7 +159,7 @@ export function SelectorPrivada({ sesion, abierto, onAbrir, onCerrar }: Props) {
             </MenuItem>
           )
         })}
-        <Typography variant="body2" color="text.secondary" sx={{ px: 3, pt: 2, pb: 1 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', px: 3, pt: 2, pb: 1 }}>
           Alt P abre el menú. Flechas o número eligen y Enter cambia. Esc cierra.
         </Typography>
       </Menu>
@@ -170,7 +170,7 @@ export function SelectorPrivada({ sesion, abierto, onAbrir, onCerrar }: Props) {
         </DialogTitle>
         <DialogContent>
           <Typography sx={{ mb: 3 }}>{sinGuardar()}</Typography>
-          <Typography color="text.secondary">
+          <Typography sx={{ color: 'text.secondary' }}>
             Los tickets en espera de {privadaActiva.nombre} no se pierden: los verás al volver a esa privada.
           </Typography>
         </DialogContent>

@@ -24,7 +24,7 @@ export function Activacion({ privada, activo, pagarDisponible }: { privada: stri
         <Typography sx={{ fontWeight: 700 }}>Pago en línea en el portal</Typography>
         <Interruptor checked={activo} onChange={() => { activar.reset(); setConfirmando(true) }} slotProps={{ input: { 'aria-describedby': idEstado } }} />
       </Box>
-      <Typography id={idEstado} variant="body2" color="text.secondary">
+      <Typography id={idEstado} variant="body2" sx={{ color: 'text.secondary' }}>
         {textoDeActivacion(activo, privada)}
         {!pagarDisponible && <> {AVISO_SIN_PAGAR}</>}
       </Typography>

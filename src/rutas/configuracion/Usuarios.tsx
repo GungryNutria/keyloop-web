@@ -106,7 +106,7 @@ export function Usuarios({ sesion }: { sesion: SesionVista }) {
           </Table>
         </Desplazable>
         {mensajeDe(alternar.error) && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(alternar.error)}</Typography>}
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>
           El filtro muestra a quienes tienen asignada la privada. Desactivar a alguien cierra sus sesiones.
         </Typography>
       </Panel>
@@ -124,7 +124,7 @@ export function Usuarios({ sesion }: { sesion: SesionVista }) {
             </ToggleButtonGroup>
           </Box>
           {rol === 'administrador' ? (
-            <Typography variant="body2" color="text.secondary">Con rol Administrador, las casillas se sustituyen por “Todas las privadas de la empresa”.</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>Con rol Administrador, las casillas se sustituyen por “Todas las privadas de la empresa”.</Typography>
           ) : (
             <Box role="group" aria-labelledby="privadas-usuario">
               <Typography variant="subtitle2" id="privadas-usuario">Privadas asignadas</Typography>

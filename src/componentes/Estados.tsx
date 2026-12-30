@@ -83,7 +83,7 @@ export function SinPermiso({ pantalla, rol, quien }: { pantalla: string; rol: Ro
         {pantalla}
         {quien ? ` es ${quien}` : ''}
       </Typography>
-      <Typography color="text.secondary" gutterBottom>
+      <Typography sx={{ color: 'text.secondary' }} gutterBottom>
         Tu rol ({ROL_ETIQUETA[rol]}) no puede ver esta pantalla. Pide el acceso a un administrador.
       </Typography>
       <Button variant="outlined" component={EnlaceRuta} to="/" sx={{ mt: 2 }}>
@@ -99,7 +99,7 @@ export function SinPrivadas({ onSalir }: { onSalir: () => void }) {
       <Typography variant="h1" component="h1" sx={{ mb: 2 }}>
         No tienes privadas asignadas
       </Typography>
-      <Typography color="text.secondary" gutterBottom>
+      <Typography sx={{ color: 'text.secondary' }} gutterBottom>
         Pídeselo al administrador.
       </Typography>
       <Button variant="outlined" onClick={onSalir} sx={{ mt: 2 }}>

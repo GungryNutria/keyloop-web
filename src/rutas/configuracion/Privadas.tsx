@@ -76,7 +76,7 @@ function NuevaPrivada({ privadas, onListo }: { privadas: { id: string; nombre: s
           <Box sx={{ gridColumn: '1 / -1' }}>
             <Typography id={idModalidad} variant="subtitle2" component="p" sx={{ mb: 1 }}>Modalidad de cobro</Typography>
             <OpcionesDeModalidad valor={modalidad} opciones={MODALIDADES} idEtiqueta={idModalidad} idAyuda={modalidad === 'por_unidad' ? `${idModalidad}-ayuda` : undefined} columnas onCambio={cambia(setModalidad)} />
-            {modalidad === 'por_unidad' && <Typography id={`${idModalidad}-ayuda`} variant="body2" color="text.secondary" sx={{ mt: 1 }}>Con Por casa, captura la cuota mensual por casa en Precios antes de cobrar.</Typography>}
+            {modalidad === 'por_unidad' && <Typography id={`${idModalidad}-ayuda`} variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>Con Por casa, captura la cuota mensual por casa en Precios antes de cobrar.</Typography>}
           </Box>
           <Box sx={{ gridColumn: '1 / -1', display: 'flex', gap: 3, justifyContent: 'flex-end' }}>
             <Button variant="outlined" onClick={onListo}>Cancelar</Button>
@@ -116,7 +116,7 @@ export function Privadas() {
   return (
     <Box sx={{ display: 'grid', gap: 3, maxWidth: 720 }}>
       <Panel titulo={`Privadas (${lista.data.length})`}>
-        {lista.data.length === 0 && <Typography color="text.secondary">Todavía no hay privadas. Da de alta la primera.</Typography>}
+        {lista.data.length === 0 && <Typography sx={{ color: 'text.secondary' }}>Todavía no hay privadas. Da de alta la primera.</Typography>}
         <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none' }}>
           {lista.data.map((p) => <li key={p.id}><Typography>{p.nombre}</Typography></li>)}
         </Box>

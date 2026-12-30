@@ -21,7 +21,7 @@ export function SoloEscritorio({ minimo, pantalla, children, encabezado = 1 }: {
     return (
       <Box role="region" aria-label="Solo escritorio" sx={{ maxWidth: 480, p: 5, bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5 }}>
         <Typography variant="h1" component={encabezado === 1 ? 'h1' : 'h2'} sx={{ mb: 2 }}>Esta pantalla es para escritorio</Typography>
-        <Typography color="text.secondary" sx={{ mb: 3 }}>
+        <Typography sx={{ color: 'text.secondary', mb: 3 }}>
           {pantalla} necesita una pantalla de al menos {minimo} px de ancho. Ábrela en una computadora.
         </Typography>
         <Button variant="contained" fullWidth component={EnlaceRuta} to="/" sx={{ minHeight: 48 }}>Ir a la caja</Button>
