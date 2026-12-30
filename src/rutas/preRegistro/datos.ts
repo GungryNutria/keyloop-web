@@ -8,10 +8,11 @@ import { guardarDelHistorial, leerAltaGuardada } from '../../lib/altaEnCurso'
 import { exigir, useSesion } from '../../sesion/sesion'
 import { regresoAlAlta, useClaveDeAlta } from '../alta/altaEnCurso'
 import type { BorradorAlta } from '../alta/datos'
+import { faltanAlDarDeAlta } from '../alta/reglasDocumentos'
 import { leerAlta } from '../documentos/datos'
 import type { DocumentosAlta } from '../documentos/textos'
 import type { PorCobrar } from '../titular/porCobrar'
-import { borradorDe, type Creado, type Estado, type Retomado } from './textos'
+import { borradorDe, YA_VENCIO, type Creado, type Estado, type Retomado } from './textos'
 
 // Spec 051: lo que la caja habla con `/pre-registros`. El token del QR y el código de 6 dígitos viajan solo en cuerpos y viven solo en el estado de su
 // pantalla: ni en la dirección, ni en las claves de las consultas, ni en el navegador, ni en la consola.
@@ -30,6 +31,15 @@ export const soltar = (id: string) => exigir(api.DELETE('/api/v1/pre-registros/{
 export const retomar = (codigo: string, tomar: boolean): Promise<Retomado> => exigir(api.POST('/api/v1/pre-registros/retomar', { body: { codigo, ...(tomar ? { tomar } : {}) } }))
 /** Reemplaza todo lo capturado. `vehiculos` va siempre, aunque no haya: sin él la API lo rechaza. */
 export const guardar = (id: string, body: CuerpoGuardar): Promise<DocumentosAlta> => exigir(api.PUT('/api/v1/pre-registros/{id}', { ...path(id), body }))
+
+/**
+ * Al dar de alta un pre-registro que venció, la API dice que falta todo (422 `DOCUMENTOS_REQUERIDOS`), y `vencidos` puede venir vacío. Se pregunta antes de
+ * decirlo: subir y firmar otra vez no lo arregla. Va en el `catch` del envío; sin `id`, o si no se pudo saber, queda el error de la API.
+ */
+export const siVencio = (id: string | undefined) => async (e: unknown): Promise<never> => {
+  if (id && faltanAlDarDeAlta(e) && (await leerAlta(id).then((a) => a.vencida, () => false))) throw new ErrorDeApi(410, { codigo: 'ALTA_VENCIDA', mensaje: YA_VENCIO })
+  throw e
+}
 
 /**
  * ¿Se ofrece? Con una API sin estas rutas, no; y sin almacén en la privada, tampoco. Un id que no es un id distingue las dos cosas sin tocar ningún dato: donde

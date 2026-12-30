@@ -10,10 +10,10 @@ export interface RegresoAlAlta {
   restaurar?: string
   aDocumentos?: boolean
   aFirmas?: boolean
-  /** Es un pre-registro retomado (spec 051): el alta empieza de nuevo con él, aunque ya se estuviera en ella. */
-  retomada?: true
+  /** El id de un pre-registro retomado (spec 051): el alta empieza de nuevo con él, aunque ya se estuviera en ella. Si lo capturado ya no está, dice cómo va. */
+  retomada?: string
 }
-export const regresoAlAlta = (ref: string | undefined, borrador?: BorradorAlta): RegresoAlAlta => ({ restaurar: ref, ...(borrador?.preRegistro ? { retomada: true } : {}) })
+export const regresoAlAlta = (ref: string | undefined, borrador?: BorradorAlta): RegresoAlAlta => ({ restaurar: ref, ...(borrador?.preRegistro ? { retomada: borrador.preRegistro.id } : {}) })
 /** La referencia de un alta, en el `state` del alta o en el de su cobro. */
 export const refDe = (state: unknown): string | null => {
   const x = state as (RegresoAlAlta & EstadoDelCobro) | null

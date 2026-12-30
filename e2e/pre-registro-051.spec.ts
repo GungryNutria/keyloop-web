@@ -33,7 +33,8 @@ async function historialLimpio(page: Page) {
   const estado = await page.evaluate(() => (history.state as { usr?: Record<string, unknown> } | null)?.usr ?? {})
   expect(Object.keys(estado)).toEqual(new URL(page.url()).pathname === '/alta/cobrar' ? ['ref'] : ['restaurar', 'retomada'])
   expect(estado.ref ?? estado.restaurar).toMatch(/^[0-9a-f-]{36}$/)
-  expect(estado.retomada ?? true).toBe(true)
+  // El id del pre-registro, como en el QR.
+  if (estado.retomada) expect(estado.retomada).toMatch(/^[0-9a-f-]{36}$/)
 }
 /** Todo lo que la página deja a la vista de otro: dirección, historial, almacenamiento y consola. */
 function vigilar(page: Page) {
@@ -785,6 +786,111 @@ test.describe('con menos anchos', () => {
     expect(a.soltados).toEqual([])
     expect(await guardado(page)).toEqual([])
   })
+  /** Retomado desde su propio QR, como en la caja: la flecha de atrás regresa a él. */
+  const desdeElQr = async (page: Page, a: PreRegistrosFalsos) => {
+    await elegirResidente(page)
+    await boton(page, 'Proveedor').click()
+    await boton(page, 'Crear QR').click()
+    await expect(page.getByText('Todavía no lo abre.')).toBeVisible()
+    const id = [...a.pres.keys()][0]!
+    a.terminar('proveedor', { id })
+    await expect(page.getByRole('heading', { name: 'Ya terminó' })).toBeVisible({ timeout: 10_000 })
+    await retomar(page)
+    await paso(page, '3 de 6 · TAGs')
+    return id
+  }
+  test('Guardar sin TAG en duda y ya guardado: con la flecha de atrás y la de adelante dice que ya se dio de alta', async ({ page }) => {
+    const { api, anclas: a } = await conPre(page)
+    const id = await desdeElQr(page, a)
+    await hastaElResumen(page)
+    api.pierdeRespuesta = /^POST \/api\/v1\/titulares$/
+    await page.getByRole('button', { name: /^Guardar/ }).click()
+    await expect(page.getByRole('alert').first()).toBeVisible()
+    a.registrados.set(id, 'maria')
+    const yaEsta = async () => {
+      await expect(page.getByRole('heading', { name: 'Ya se dio de alta' })).toBeVisible()
+      await expect(page.getByLabel('Nombre', { exact: true })).toHaveCount(0)
+    }
+    await page.goBack()
+    await yaEsta()
+    await page.goForward()
+    await yaEsta()
+    await page.goBack()
+    await yaEsta()
+  })
+  test('al salir y regresar con la flecha de adelante, dice cómo va y se retoma', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    await retomado(page, a)
+    await page.goBack()
+    await pregunta(page).getByRole('button', { name: 'Salir' }).click()
+    await expect(page).toHaveURL('/')
+    await page.goForward()
+    await expect(page.getByRole('heading', { name: 'Ya terminó' })).toBeVisible()
+    await retomar(page)
+    await paso(page, '3 de 6 · TAGs')
+  })
+  test('venció con el cobro abierto: al confirmar dice que venció, no que faltan documentos', async ({ page }) => {
+    const { api, anclas: a } = await conPre(page)
+    const p = await retomado(page, a)
+    await alCobro(page)
+    await elegirMetodo(page)
+    a.vencer(p.id)
+    // El primer aviso, y no uno que luego se corrige.
+    await page.evaluate(() => { const w = window as unknown as { dicho: string }; w.dicho = ''; new MutationObserver(() => { w.dicho += document.body.innerText }).observe(document.body, { childList: true, subtree: true, characterData: true }) })
+    await page.getByRole('button', { name: /^Confirmar/ }).click()
+    await expect(page.getByText('Este pre-registro ya venció. No se guardó el alta y no se cobró nada. Hay que empezar otro.').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Volver a (Documentos|Firmas)/ })).toHaveCount(0)
+    expect(await page.evaluate(() => (window as unknown as { dicho: string }).dicho)).not.toMatch(/faltan? |falta firmar/i)
+    expect(api.tickets).toEqual([])
+    if (process.env.CAPTURAS_051) await page.screenshot({ path: `${process.env.CAPTURAS_051}/47-vencio-en-el-cobro-1366.png` })
+    await page.getByRole('button', { name: /^Cancelar/ }).first().click()
+    await expect(page).toHaveURL('/')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+  test('venció antes de guardar sin TAG: también dice que venció', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    const p = await retomado(page, a, 'proveedor')
+    await hastaElResumen(page)
+    a.vencer(p.id)
+    await page.getByRole('button', { name: /^Guardar/ }).click()
+    await expect(page.getByText('Este pre-registro ya venció. No se guardó el alta', { exact: false }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Volver a (Documentos|Firmas)/ })).toHaveCount(0)
+  })
+  for (const tipo of ['residente', 'proveedor'] as const) {
+    test(`se apaga el almacén a media alta (${tipo}): lo dice al salir de TAGs, no salta al Resumen, y Reintentar sigue`, async ({ page }) => {
+      const { anclas: a } = await conPre(page)
+      await retomado(page, a, tipo)
+      await conTag(page)
+      a.sinAlmacen = true
+      await siguiente(page).click()
+      await paso(page, '4 de 6 · Documentos')
+      await expect(page.getByText('Los documentos no se pueden guardar ahora.', { exact: true })).toBeVisible()
+      await expect(page.getByText('Sin ellos no se puede terminar este pre-registro.', { exact: false })).toBeVisible()
+      await expect(siguiente(page)).toBeDisabled()
+      await revisar(page, `48-almacen-apagado-${tipo}`, 'main .MuiPaper-root')
+      await boton(page, 'Reintentar').click()
+      await expect(siguiente(page)).toBeDisabled()
+      a.sinAlmacen = false
+      await boton(page, 'Reintentar').click()
+      await expect(siguiente(page)).toBeEnabled()
+      // Entre Documentos y Firmas, lo mismo.
+      a.sinAlmacen = true
+      await siguiente(page).click()
+      await expect(page.getByText('Los documentos no se pueden guardar ahora.', { exact: true })).toBeVisible()
+      await paso(page, '4 de 6 · Documentos')
+      a.sinAlmacen = false
+      await boton(page, 'Reintentar').click()
+      await siguiente(page).click()
+      await paso(page, '5 de 6 · Firmas')
+      a.sinAlmacen = true
+      await siguiente(page).click()
+      await expect(page.getByText('Las firmas no se pueden guardar ahora.', { exact: true })).toBeVisible()
+      a.sinAlmacen = false
+      await boton(page, 'Reintentar').click()
+      await siguiente(page).click()
+      await paso(page, '6 de 6 · Resumen')
+    })
+  }
   test('cobro con la respuesta perdida: salir por el menú tampoco deja nada guardado', async ({ page }) => {
     const consola: string[] = []
     page.on('console', (m) => consola.push(m.text()))
@@ -1119,6 +1225,25 @@ test.describe('una respuesta tardía no mueve la pantalla', () => {
     await expect(nombre(page)).toHaveValue('Capturando Otra')
   })
 
+  test('Guardar que contesta tarde no abre la ficha ni borra el alta que ya se empezó', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    a.exige = false
+    await page.getByRole('button', { name: /^Dar de alta/ }).click()
+    await boton(page, 'Visita programada').click()
+    await nombre(page).fill('Visita Demo')
+    await page.getByLabel(/^Teléfono/).first().fill('5555550199')
+    for (const p of ['2 de', '3 de', '4 de', '5 de']) { await siguiente(page).click(); await paso(page, p) }
+    const post = await retener(page, /\/api\/v1\/titulares$/, 'POST')
+    await page.getByRole('button', { name: /^Guardar/ }).click()
+    await expect.poll(() => post.n).toBe(1)
+    await page.getByRole('navigation', { name: 'Ruta' }).getByRole('link', { name: 'Caja' }).click()
+    await page.getByRole('button', { name: /^Dar de alta/ }).click()
+    await nombre(page).fill('Capturando Otra')
+    await post.soltar()
+    await expect(page).toHaveURL('/alta')
+    await expect(nombre(page)).toHaveValue('Capturando Otra')
+  })
+
   test('cancelar que contesta tarde no regresa a Caja', async ({ page }) => {
     await conPre(page)
     await elegirResidente(page)
@@ -1154,7 +1279,7 @@ test.describe('al recargar con un QR, si no se sabe si hay pre-registro', () => 
     await page.route(/pre-registros\/disponible$/, (r) => (falla ? r.fulfill({ status: 502, contentType: 'text/html', body: 'x' }) : r.fallback()))
     await page.reload()
     await expect(page.getByRole('heading', { level: 1, name: 'Alta de titular' })).toBeVisible()
-    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveText('No pudimos mostrar el pre-registro.Si ya lo escaneó, puede seguir en su celular.')
     await expect(page.getByLabel('Nombre', { exact: true })).toHaveCount(0)
     await expect(page.getByText(/^Paso /)).toHaveCount(0)
     await revisar(page, '06d-recargado-sin-respuesta', 'main .MuiPaper-root')

@@ -44,6 +44,6 @@ describe('useAltaEnCurso', () => {
 
 it('al historial va solo la referencia, y si es un pre-registro retomado; de otra cosa no se saca una', () => {
   expect(regresoAlAlta('r1', borrador)).toEqual({ restaurar: 'r1' })
-  expect(regresoAlAlta('r1', { ...borrador, preRegistro: { id: 'pre-1', venceEn: '' } })).toEqual({ restaurar: 'r1', retomada: true })
+  expect(regresoAlAlta('r1', { ...borrador, preRegistro: { id: 'pre-1', venceEn: '' } })).toEqual({ restaurar: 'r1', retomada: 'pre-1' })
   expect([{ restaurar: 'r1' }, { ref: 'r1' }, null, {}, { ref: '' }, { qr: 'pre-1' }, { restaurar: borrador }].map(refDe)).toEqual(['r1', 'r1', null, null, null, null, null])
 })

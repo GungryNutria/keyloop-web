@@ -8,6 +8,7 @@ import { crearCandado } from '../../lib/candado'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { yaGuardadaEn } from './documentosDelAlta'
+import { siVencio } from '../preRegistro/datos'
 import { faltanAlDarDeAlta } from './reglasDocumentos'
 import type { Ficha } from '../titular/datos'
 
@@ -25,14 +26,14 @@ export const AVISO_ALTA = {
 
 const EN_CURSO = 'SOLICITUD_EN_CURSO'
 /** La API contestó sobre este cuerpo: no se guardó. Un 401, un 403 o el 409 `ELEGIR_PRIVADA` llegan antes de mirar la llave y no dicen nada del envío anterior. */
-const noSeGuardo = (e: ErrorDeApi) => [400, 409, 422].includes(e.estado) && ![EN_CURSO, 'ELEGIR_PRIVADA'].includes(e.error.codigo)
+const noSeGuardo = (e: ErrorDeApi) => [400, 409, 410, 422].includes(e.estado) && ![EN_CURSO, 'ELEGIR_PRIVADA'].includes(e.error.codigo)
 
 /**
  * `POST /titulares` con `Idempotency-Key`. La API devuelve la ficha de una llave ya usada sin comparar el cuerpo, así que cada cuerpo lleva
  * la suya (como en `useRegistrarGasto`): reenviar lo mismo no duplica y editar un dato estrena llave. Aquí se guardan todas, no solo la
  * última: quien edita y luego deja los datos como estaban vuelve a la llave del primer envío.
  */
-export function useGuardarAlta(alGuardar: (f: Ficha) => void) {
+export function useGuardarAlta(alGuardar: (f: Ficha) => void, preRegistro?: string) {
   const llaves = useRef(new Map<string, string>())
   // Los cuerpos enviados de los que no se sabe si se guardaron.
   const [dudas, setDudas] = useState<readonly string[]>([])
@@ -44,7 +45,7 @@ export function useGuardarAlta(alGuardar: (f: Ficha) => void) {
       const texto = JSON.stringify(cuerpo)
       const llave = llaves.current.get(texto) ?? crypto.randomUUID()
       llaves.current.set(texto, llave)
-      return exigir(api.POST('/api/v1/titulares', { params: { header: { 'Idempotency-Key': llave } }, body: cuerpo }))
+      return exigir(api.POST('/api/v1/titulares', { params: { header: { 'Idempotency-Key': llave } }, body: cuerpo })).catch(siVencio(preRegistro))
     },
     onSuccess: alGuardar,
     onError: (e, cuerpo) => {

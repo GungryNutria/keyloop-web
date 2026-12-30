@@ -50,6 +50,7 @@ import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
 import { CampoNumeroDeTag } from './CampoNumeroDeTag'
 import { regresoAlAlta, useClaveDeAlta, type RegresoAlAlta } from '../alta/altaEnCurso'
 import { AlSalirSuelta, PerdioElPreRegistro, useSalida } from '../preRegistro/Avisos'
+import { siVencio } from '../preRegistro/datos'
 import { perdidaDe, soloDeLaCaja } from '../preRegistro/textos'
 import { usePorCobrar, type EstadoDelCobro, type PorCobrar } from './porCobrar'
 import { CLAVE_DISPONIBILIDAD, numerosDelEnvio, SeVende, TAG_QUE_NO_SIRVE, useDisponibilidad } from './disponibilidad'
@@ -677,7 +678,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     mutationFn: ({ borrador, total, clave }: Envio) => exigir(api.POST('/api/v1/tickets', {
       body: { ...borrador, totalEsperadoCentavos: total },
       headers: { 'Idempotency-Key': clave },
-    })),
+    })).catch(siVencio(pre?.id)),
     onSuccess: (t) => {
       liberar()
       seGuardo.current = true
