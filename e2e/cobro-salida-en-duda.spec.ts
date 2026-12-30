@@ -94,6 +94,8 @@ test('recargar o cerrar: lo pregunta el navegador solo con la duda', async ({ pa
   await perder(page, api)
   expect(await seDetiene()).toBe(true)
   await reintentar(page).click()
+  // La dirección cambia antes de que se quite el cobro: se espera a ver el ticket.
+  await expect(page.getByText('Ticket guardado')).toBeVisible()
   await expect(page).toHaveURL(/\/ticket\//)
   expect(await seDetiene()).toBe(false)
 })
