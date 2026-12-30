@@ -74,7 +74,7 @@ function Movimientos({ d, rol }: { d: CierreDia; rol: SesionVista['usuario']['ro
       </Box>
       {soloPagosEnLinea(d.movimientosPosteriores) ? <Typography variant="body2" sx={{ mt: 1.5 }}>{NOTA_SOLO_EN_LINEA}</Typography> : conDesglose(d.cierre!) ? (
       <Typography variant="body2" sx={{ mt: 1.5 }}>
-        Hubo cambios después del cierre. El saldo sale de lo que se contó: {rol === 'cajero' ? 'avisa a un supervisor' : 'ajústalo'} solo si en la caja hay otra cantidad.
+        El saldo a continuar sale de lo que se contó: {rol === 'administrador' ? 'ajústalo' : rol === 'cajero' ? 'avisa a un supervisor' : 'pide un ajuste'} solo si este dinero entró o salió de la caja después de contar.
       </Typography>
       ) : (
       <Typography variant="body2" sx={{ mt: 1.5 }}>

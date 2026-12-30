@@ -20,8 +20,9 @@ import { useAnchoMinimo } from '../../lib/medidas'
 import type { SesionVista } from '../../sesion/sesion'
 import {
   cuentaDe, cuerpoDelCierre, errorAlCerrar, esAtrasado, esMiCierre, esperadoDe, ID_CAMPO, LARGO_OBSERVACIONES, pideObservaciones, retiroDeMas, rutaDeContar, rutaDelCorte, sinContar,
-  textoDeEfectivoPosterior, textoSinContar, validarConteo, type CampoCierre, type CierreDia, type Conteo, type ConteoGuardado, type ErroresCierre, type TrasContar,
+  textoSinContar, validarConteo, type CampoCierre, type CierreDia, type Conteo, type ConteoGuardado, type ErroresCierre, type TrasContar,
 } from './cierre'
+import { AvisoDeEfectivoPosterior } from './AvisoDeEfectivoPosterior'
 import { ConContador } from './ConContador'
 import { ConfirmarCierre } from './ConfirmarCierre'
 import { sinCorteParaElCajero, useCerrarDia, yaEsOtroDia } from './datos'
@@ -114,7 +115,6 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
   const listo = falta.length === 0
   const empezo = falta.length < TODAS.length
   const cuenta = cuentaDe(conteo)
-  const posterior = textoDeEfectivoPosterior(d)
   const alEmpezar = useEffectEvent(() => onEnCurso({ empezo }))
   useEffect(() => { alEmpezar() }, [empezo])
   const esperado = esperadoDe(d, inicial)
@@ -223,7 +223,7 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
           <Typography sx={{ fontWeight: 700 }}>{cambio}</Typography>
         </Box>
       )}
-      {posterior && <Box role="note" sx={{ ...AVISO, mb: 3 }}><Typography sx={{ fontWeight: 700 }}>{posterior}</Typography></Box>}
+      <AvisoDeEfectivoPosterior d={d} />
       <Box sx={{ display: 'grid', gridTemplateColumns: dosColumnas ? 'minmax(0, 1fr) 300px' : 'minmax(0, 1fr)', gap: 4, alignItems: 'start' }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
           {d.requiereSaldoInicial && (

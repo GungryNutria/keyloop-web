@@ -193,8 +193,11 @@ describe('movimientos después del cierre con pagos en línea (spec 020 F2, fram
 
 describe('avisos al contar (spec 053)', () => {
   it('efectivo de días posteriores: entró, salió, nada, o la API no lo manda', () => {
-    expect(textoDeEfectivoPosterior({ efectivoPosteriorCentavos: 100000 })).toBe('Después de este día entraron $1,000.00 en efectivo. Sepáralos y no los cuentes aquí.')
-    expect(textoDeEfectivoPosterior({ efectivoPosteriorCentavos: -30000 })).toContain('salieron $300.00 en efectivo.')
+    expect(textoDeEfectivoPosterior({ efectivoPosteriorCentavos: 100000 })).toEqual({ que: 'Después de este día entraron $1,000.00 en efectivo, ya restado lo que salió.', hacer: 'Sepáralos: no van en este conteo.' })
+    expect(textoDeEfectivoPosterior({ efectivoPosteriorCentavos: -30000 })).toEqual({
+      que: 'Después de este día salieron $300.00 en efectivo.',
+      hacer: 'Ya no están en la caja, pero ese día sí estaban: súmalos a este conteo. Anótalos en los billetes y monedas con que se pagó; si no lo sabes, en los que sumen esa cantidad.',
+    })
     for (const x of [0, null, undefined]) expect(textoDeEfectivoPosterior({ efectivoPosteriorCentavos: x as number | null })).toBeNull()
   })
 

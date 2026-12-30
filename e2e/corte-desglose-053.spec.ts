@@ -525,8 +525,8 @@ test.describe('Spec 053: día atrasado', () => {
   }
 
   for (const [caso, api, texto] of [
-    ['entró dinero después', atrasado(120000, 20000), 'Después de este día entraron $1,000.00 en efectivo. Sepáralos y no los cuentes aquí.'],
-    ['salió dinero después', atrasado(0, 30000), 'Después de este día salieron $300.00 en efectivo. Ya no están en la caja, pero ese día sí estaban: súmalos a lo que cuentes aquí.'],
+    ['entró dinero después', atrasado(120000, 20000), 'Después de este día entraron $1,000.00 en efectivo, ya restado lo que salió. Sepáralos: no van en este conteo.'],
+    ['salió dinero después', atrasado(0, 30000), 'Después de este día salieron $300.00 en efectivo. Ya no están en la caja, pero ese día sí estaban: súmalos a este conteo. Anótalos en los billetes y monedas con que se pagó; si no lo sabes, en los que sumen esa cantidad.'],
   ] as const) {
     test(`${caso}: se avisa antes de contar y al confirmar, y nada dice «mañana»`, async ({ page }) => {
       await entrar(page, 'super.norte', api)
@@ -575,7 +575,7 @@ test.describe('Spec 053: movimientos después de un cierre con desglose', () => 
     api.movimientos[HOY] = [{ tipo: 'ticket_anulado', folio: 120, metodo: 'efectivo', en: '2026-12-30T04:10:00.000Z', hora: '22:10', montoCentavos: 30000, efectoCentavos: -30000 }]
     await entrar(page, 'admin.demo', api)
     await page.goto('/corte')
-    await expect(panel(page).getByRole('note')).toContainText('Hubo cambios después del cierre. El saldo sale de lo que se contó: ajústalo solo si en la caja hay otra cantidad.')
+    await expect(panel(page).getByRole('note')).toContainText('El saldo a continuar sale de lo que se contó: ajústalo solo si este dinero entró o salió de la caja después de contar.')
     await expect(panel(page)).not.toContainText('$1,690.00')
     await panel(page).getByRole('button', { name: 'Ajustar saldo' }).click()
     await expect(dialogo(page)).toContainText('Saldo a continuar actual$1,990.00')
@@ -852,6 +852,7 @@ test('capturas de la spec 053', async ({ browser }) => {
     return a
   }
   const atrasado = () => { const a = escenario(); a.hoyPrivada = MANANA; a.cobrosEfectivo[MANANA] = { centavos: 100000, tickets: 1 }; return a }
+  const salio = () => { const a = escenario(); a.hoyPrivada = MANANA; a.gastos.push({ ...gasto(44, 30000, 'Focos', 'super.norte'), dia: MANANA }); return a }
   const conMovimiento = () => {
     const a = con(cierreDeHoy())()
     a.movimientos[HOY] = [{ tipo: 'ticket_anulado', folio: 120, metodo: 'efectivo', en: '2026-12-30T04:10:00.000Z', hora: '22:10', montoCentavos: 30000, efectoCentavos: -30000 }]
@@ -874,6 +875,9 @@ test('capturas de la spec 053', async ({ browser }) => {
     ['21-atrasado', 'super.norte', atrasado, `/corte/contar?dia=${HOY}`, llenar],
     ['22-atrasado-confirmar', 'super.norte', atrasado, `/corte/contar?dia=${HOY}`, async (p) => { await llenar(p); await revisar(p) }],
     ['23-movimientos', 'super.norte', conMovimiento, '/corte'],
+    ['25-salio-dinero-contar', 'super.norte', salio, `/corte/contar?dia=${HOY}`],
+    ['26-salio-dinero-confirmar', 'super.norte', salio, `/corte/contar?dia=${HOY}`, async (p) => { await llenar(p); await revisar(p) }],
+    ['27-cajero-movimientos', 'caja.norte', conMovimiento, '/corte'],
     ['24-ajuste-con-error', 'super.norte', con(cierreDeHoy()), '/corte', async (p) => { await ajustar(p); await p.locator('#ajuste-100000').fill(''); await dialogo(p).getByRole('button', { name: 'Pedir ajuste' }).click() }],
     ['17-cajero-cerrado', 'caja.norte', con(cierreDeHoy({ cerradoPor: quien('caja.norte') })), '/corte'],
   ]

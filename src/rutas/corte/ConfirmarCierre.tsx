@@ -9,7 +9,8 @@ import { BotonDirecto, ErrorDeAccion } from '../../componentes/AccionDirecta'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { Tecla } from '../../componentes/Tecla'
 import { formatoFechaConDia, formatoMoneda } from '../../lib/formato'
-import { cuentaDe, esAtrasado, textoDeEfectivoPosterior, type CierreDia, type Conteo } from './cierre'
+import { AvisoDeEfectivoPosterior } from './AvisoDeEfectivoPosterior'
+import { cuentaDe, esAtrasado, type CierreDia, type Conteo } from './cierre'
 import { piezasEscritas } from './denominaciones'
 import { AVISO, MONO, TEXTO_EN_CIFRA } from './Etiquetas'
 import { Diferencia, Renglon } from './Renglon'
@@ -34,7 +35,6 @@ export function ConfirmarCierre({ d, esperado, conteo, enviando, enDuda, error, 
   const aviso = useRef<HTMLDivElement>(null)
   const { contado, retiro, saldo } = cuentaDe(conteo)
   const observaciones = conteo.observaciones.trim()
-  const posterior = textoDeEfectivoPosterior(d)
   const cerrar = () => { if (!enviando) onVolver() }
   useEffect(() => { if (error) aviso.current?.scrollIntoView({ block: 'nearest' }) }, [error])
   return (
@@ -64,7 +64,7 @@ export function ConfirmarCierre({ d, esperado, conteo, enviando, enDuda, error, 
           </Box>
           <TablaDePiezas nombre="Billetes y monedas" contado={piezasEscritas(conteo.piezas)} retiro={retiro > 0 ? piezasEscritas(conteo.retiro!.piezas) : null} ajuste={null} />
         </Box>
-        {posterior && <Box role="note" sx={{ ...AVISO, mt: 3 }}><Typography sx={{ fontWeight: 700 }}>{posterior}</Typography></Box>}
+        <AvisoDeEfectivoPosterior d={d} />
         <Box sx={{ ...AVISO, mt: 3 }}>
           <Typography>{esAtrasado(d) ? 'El día siguiente' : 'Mañana'} arranca con <Box component="b" sx={MONO}>{formatoMoneda(saldo)}</Box> de saldo inicial.</Typography>
         </Box>
