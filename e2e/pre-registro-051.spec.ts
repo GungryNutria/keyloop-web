@@ -160,6 +160,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await revisar(page, '08-ya-termino', 'main .MuiPaper-root')
       await limpio([...a.tokens, CODIGO])
       await boton(page, 'Cancelar pre-registro').click()
+      await expect(page.getByText('Su código deja de servir y se borra lo que ya llenó.')).toBeVisible()
       await expect(boton(page, 'Dejarlo')).toBeFocused()
       await revisar(page, '10-cancelar', DIALOGO)
       await boton(page, 'Dejarlo').click()
@@ -181,11 +182,62 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await expect(page.getByText('En su celular llena sus datos y firma.')).toBeVisible()
       expect(a.creados).toEqual([{ tipo: 'proveedor' }])
       ;[...a.pres.values()][0]!.cancelado = true
-      await expect(page.getByRole('heading', { name: 'Este QR ya venció' })).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByRole('heading', { name: 'Este pre-registro ya no sirve' })).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByText('Pasaron 48 horas o se canceló. Lo que se llenó se borra. Crea otro para empezar de nuevo.')).toBeVisible()
       await expect(page.getByRole('img', { name: /^QR/ })).toHaveCount(0)
       await revisar(page, '06b-vencido', 'main .MuiPaper-root')
       await boton(page, 'Crear otro').click()
       await expect(boton(page, 'Proveedor')).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    test('al recargar: sin QR; si ya lo abrió, lo principal es dejarlo seguir', async ({ page }) => {
+      const limpio = vigilar(page)
+      const { anclas: a } = await conPre(page)
+      await elegirResidente(page)
+      await elegirUnidad(page)
+      await boton(page, 'Crear QR').click()
+      await expect(page.getByText('Todavía no lo abre.')).toBeVisible()
+      const [p] = [...a.pres.values()]
+      const qr = page.getByRole('img', { name: /^QR/ })
+      /** El principal es el relleno; va a la derecha, o arriba en el celular. */
+      const principal = async (este: string, otro: string) => {
+        await expect(boton(page, este)).toHaveClass(/MuiButton-contained/)
+        await expect(boton(page, otro)).toHaveClass(/MuiButton-outlined/)
+        const [x, y] = [(await boton(page, este).boundingBox())!, (await boton(page, otro).boundingBox())!]
+        if (ancho < 600) expect(x.y).toBeLessThan(y.y)
+        else expect(x.x).toBeGreaterThan(y.x)
+      }
+      await page.reload()
+      await expect(page.getByRole('heading', { name: 'El QR ya no está a la vista' })).toBeVisible()
+      await expect(page.getByText('Si no, crea un QR nuevo: el de antes deja de servir. Lo que ya llenó se conserva.')).toBeVisible()
+      await expect(qr).toHaveCount(0)
+      await principal('QR nuevo', 'Volver a Caja')
+      await revisar(page, '06c-recargado', 'main .MuiPaper-root')
+
+      p!.abierto = true
+      await page.reload()
+      await expect(page.getByText('Ya lo abrió en su celular. Falta que termine.')).toBeVisible()
+      const sigue = page.getByText('Puede seguir en su celular. Crea un QR nuevo solo si perdió su enlace: el de antes deja de servir.')
+      await expect(sigue).toBeVisible()
+      await principal('Volver a Caja', 'QR nuevo')
+      await expect(page.getByText(/[Cc]orreo/)).toHaveCount(0)
+      await revisar(page, '07b-recargado-abierto', 'main .MuiPaper-root')
+
+      a.sinRed = true
+      await expect(page.getByText('Sin conexión: no sabemos si ya lo abrió.')).toBeVisible({ timeout: 10_000 })
+      await expect(sigue).toBeVisible()
+      await principal('Volver a Caja', 'QR nuevo')
+      a.sinRed = false
+      await boton(page, 'QR nuevo').click()
+      await boton(page, 'Crear QR nuevo').click()
+      await expect(qr).toBeVisible()
+      await principal('Volver a Caja', 'QR nuevo')
+      await limpio(a.tokens)
+
+      a.registrados.set(p!.id, 'maria')
+      await expect(page.getByRole('heading', { name: 'Ya se dio de alta' })).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByText('Ya quedó registrado. Búscalo por su nombre.')).toBeVisible()
+      await revisar(page, '08b-registrado', 'main .MuiPaper-root')
     })
 
     test('retomar: equivocado, demasiados intentos, tomado por otra caja y tomarlo (11 a 14)', async ({ page }) => {
@@ -218,6 +270,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await expect(page.getByText('Si lo tomas aquí, esa caja ya no podrá guardarlo.')).toBeVisible()
       await revisar(page, '14-tomado-por-otra-caja', DIALOGO)
       expect(p.tomado).toBe('otra')
+      await expect(boton(page, 'Cerrar').last()).toBeFocused()
       await boton(page, 'Tomarlo aquí').click()
       await paso(page, '3 de 6 · TAGs')
       expect(a.retomados.at(-1)).toEqual({ codigo: CODIGO, tomar: true })
@@ -235,6 +288,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await volver(page).click()
       await volver(page).click()
       await paso(page, '1 de 6 · Titular')
+      await expect(page.getByText('No se puede cambiar. Si está mal, hay que empezar otro.')).toBeVisible()
       await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('María Ejemplo')
       await expect(page.getByLabel('Teléfono')).toHaveValue('5555550100')
       await expect(page.getByText('Quién llena los datos')).toHaveCount(0)
@@ -572,6 +626,44 @@ test.describe('con menos anchos', () => {
     await dialogo(page, '¿Salir del alta?').getByRole('button', { name: 'Salir' }).click()
     await expect(page).toHaveURL('/')
     expect(a.soltados).toHaveLength(1)
+  })
+
+  test('lo tiene otra caja: ni otro Enter ni un doble clic se lo quitan', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    const p = a.terminar('residente')
+    a.quitar(p.id, 'otra')
+    const aviso = page.getByText('Si lo tomas aquí, esa caja ya no podrá guardarlo.')
+    const abrir = async () => { await boton(page, 'Retomar pre-registro').click(); await campo(page).fill(CODIGO) }
+    // Enter en el campo, con el aviso ya a la vista: no manda nada.
+    await abrir()
+    await page.keyboard.press('Enter')
+    await expect(aviso).toBeVisible()
+    await campo(page).press('Enter')
+    await campo(page).press('Enter')
+    await expect(aviso).toBeVisible()
+    expect(a.retomados).toEqual([{ codigo: CODIGO }])
+    // Dos Enter seguidos: el segundo cae en «Cerrar».
+    await boton(page, 'Cerrar').last().focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    // El segundo clic de un doble clic cae donde ahora dice «Tomarlo aquí».
+    await abrir()
+    const c = (await boton(page, 'Retomar').boundingBox())!
+    const [x, y] = [c.x + c.width / 2, c.y + c.height / 2]
+    await page.mouse.click(x, y)
+    await expect(aviso).toBeVisible()
+    await page.mouse.move(x, y)
+    await page.mouse.down({ clickCount: 2 })
+    await page.mouse.up({ clickCount: 2 })
+    await page.waitForTimeout(300)
+    await expect(aviso).toBeVisible()
+    expect(a.retomados.filter((r) => 'tomar' in r)).toEqual([])
+    expect(p.tomado).toBe('otra')
+    // Con otro código a la vista, Enter vuelve a retomar.
+    await campo(page).fill('482914')
+    await campo(page).press('Enter')
+    await expect(page.getByText(/^Ese código no sirve/)).toBeVisible()
+    expect(a.retomados.filter((r) => 'tomar' in r)).toEqual([])
   })
 
   test('desde el QR: la persona termina y se retoma ahí mismo', async ({ page }) => {
