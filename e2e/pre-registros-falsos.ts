@@ -36,12 +36,17 @@ export class PreRegistrosFalsos extends AnclasConFirmas {
   /** Una API anterior a la spec 051. */
   sinRutas = false
   sinRed = false
+  /** Spec 051 E4. `undefined`: una API sin el campo. */
+  correo: boolean | undefined = false
+  correos: { id: string; correo: string; token: string }[] = []
+  /** Lo que tarda en contestar el envío. */
+  demoraCorreo = 0
   /** «QR nuevo» crea el enlace, pero la respuesta se pierde. */
   pierdeEnlace = false
   /** Ya dados de alta: el id de su titular. */
   registrados = new Map<string, string>()
   /** Lo que responde la siguiente llamada de cada tipo. */
-  sigue: Partial<Record<'crear' | 'retomar' | 'guardar' | 'enlace' | 'cancelar' | 'archivo', 'cae' | { estado: number; codigo: string; detalles?: object}>> = {}
+  sigue: Partial<Record<'crear' | 'retomar' | 'guardar' | 'enlace' | 'cancelar' | 'archivo' | 'correo', 'cae' | { estado: number; codigo: string; detalles?: object}>> = {}
 
   /** Lo que la persona hizo en su celular: llenó, subió y firmó todo. */
   terminar(tipo: Tipo, { id = '00000000-0000-4000-8000-0000000051aa', codigo = CODIGO, datos = DATOS[tipo] }: { id?: string; codigo?: string; datos?: Guardar } = {}): Pre {
@@ -93,7 +98,7 @@ export class PreRegistrosFalsos extends AnclasConFirmas {
       if (resto === 'disponible') { this.sondas++; return r.fulfill(json(400, { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.' })) }
       if (this.sinRed) return r.abort('failed')
       const [id = '', sub = '', documentoId = ''] = resto.split('/')
-      const que = resto === 'retomar' ? 'retomar' : m === 'POST' ? (sub === 'enlace' ? 'enlace' : 'crear') : m === 'PUT' ? 'guardar' : m === 'DELETE' && !sub ? 'cancelar' : sub === 'documentos' ? 'archivo' : null
+      const que = resto === 'retomar' ? 'retomar' : m === 'POST' ? (sub === 'enlace' ? 'enlace' : sub === 'correo' ? 'correo' : 'crear') : m === 'PUT' ? 'guardar' : m === 'DELETE' && !sub ? 'cancelar' : sub === 'documentos' ? 'archivo' : null
       const s = que && this.sigue[que]
       if (s) {
         delete this.sigue[que]
@@ -103,7 +108,7 @@ export class PreRegistrosFalsos extends AnclasConFirmas {
       const creado = (p: Pre) => {
         const token = `inventado-${this.tokens.length + 1}-`.padEnd(43, 'Ab_9')
         this.tokens.push(token)
-        return r.fulfill(json(201, { id: p.id, token, venceEn: p.vence, tipo: p.tipo, unidad: p.unidad, correoDisponible: false }))
+        return r.fulfill(json(201, { id: p.id, token, venceEn: p.vence, tipo: p.tipo, unidad: p.unidad, correoDisponible: this.correo }))
       }
       if (que === 'crear') {
         const c = req.postDataJSON() as { tipo: Tipo; unidadId?: string }
@@ -125,13 +130,22 @@ export class PreRegistrosFalsos extends AnclasConFirmas {
       }
       const p = this.pres.get(id)
       if (!p) return r.fulfill(NADA)
+      if (que === 'correo') {
+        if (this.demoraCorreo) await new Promise((listo) => setTimeout(listo, this.demoraCorreo))
+        const c = req.postDataJSON() as { correo: string; token: string }
+        if (!this.correo) return r.fulfill(NADA)
+        if (c.token !== this.tokens.at(-1)) return r.fulfill(json(410, { codigo: 'ENLACE_NO_VIGENTE', mensaje: 'Este enlace ya no sirve. Pide uno nuevo en la caja.' }))
+        if (this.correos.length >= 3) return r.fulfill(json(429, { codigo: 'CORREOS_AGOTADOS', mensaje: 'Ya se mandó este enlace las veces permitidas. La persona puede usar el QR.', detalles: { reintentarEn: 90000 } }))
+        this.correos.push({ id, ...c })
+        return r.fulfill(json(200, { enviadoEn: '2026-12-29T17:42:00.000Z', restantes: 3 - this.correos.length }))
+      }
       if (que === 'enlace') return p.terminado ? r.fulfill(json(409, { codigo: 'PRE_REGISTRO_TERMINADO', mensaje: 'La persona ya terminó. Pídele su código para retomarlo.' })) : this.pierdeEnlace ? (this.tokens.push('perdido'), r.abort('failed')) : (p.abierto = false, creado(p))
       if (que === 'cancelar') { p.cancelado = true; return r.fulfill({ status: 204 }) }
       if (sub === 'toma') { this.soltados.push(id); if (p.tomado === 'aqui') p.tomado = null; return r.fulfill({ status: 204 }) }
       if (m === 'GET' && !sub) {
         this.consultas++
         const estado = p.cancelado || this.anclas.get(id)?.vencida ? 'vencido' : p.tomado ? 'tomado' : p.terminado ? 'terminado' : p.abierto ? 'abierto' : 'sin_abrir'
-        return r.fulfill(json(200, { id, estado, venceEn: p.vence, tipo: p.tipo, unidad: p.unidad, abiertoEn: null, terminadoEn: null, tomadoPor: p.tomado ? { nombre: 'caja.sur' } : null, tomadoEn: p.tomado ? EN_USO.desde : null, correoDisponible: false }))
+        return r.fulfill(json(200, { id, estado, venceEn: p.vence, tipo: p.tipo, unidad: p.unidad, abiertoEn: null, terminadoEn: null, tomadoPor: p.tomado ? { nombre: 'caja.sur' } : null, tomadoEn: p.tomado ? EN_USO.desde : null, correoDisponible: this.correo }))
       }
       if (p.tomado !== 'aqui') return r.fulfill(json(409, this.perdido(p)))
       if (this.anclas.get(id)?.vencida) return r.fulfill(json(410, { codigo: 'ALTA_VENCIDA', mensaje: 'Este pre-registro venció o se canceló. Empieza otro.' }))

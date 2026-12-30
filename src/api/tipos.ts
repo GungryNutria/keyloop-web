@@ -804,6 +804,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pre-registros/{id}/correo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PreRegistrosController_correo_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pre-registros/{id}/toma": {
         parameters: {
             query?: never;
@@ -5623,6 +5639,14 @@ export interface components {
             tomadoEn: string | null;
             correoDisponible: boolean;
         };
+        EnviarCorreoPreRegistroDto: {
+            correo: string;
+            token: string;
+        };
+        CorreoPreRegistroDto: {
+            enviadoEn: string;
+            restantes: number;
+        };
         GuardarPreRegistroDto: {
             vehiculos: components["schemas"]["VehiculoNuevoDto"][];
             nombre: string;
@@ -7141,6 +7165,45 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PreRegistroCreadoDto"];
                 };
+            };
+        };
+    };
+    PreRegistrosController_correo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnviarCorreoPreRegistroDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorreoPreRegistroDto"];
+                };
+            };
+            /** @description `CORREOS_AGOTADOS`: 3 envíos del pre-registro. `CORREO_DIRECCION_LIMITE`: 5 a esa dirección en 24 horas. `DEMASIADOS_INTENTOS`: 30 por usuario en una hora. Todos con `detalles.reintentarEn`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `CORREO_NO_ENVIADO`: no se confirmó el envío (no asegura que no haya llegado). El QR sigue sirviendo. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

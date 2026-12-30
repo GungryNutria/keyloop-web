@@ -31,7 +31,7 @@ import { AlSalirSuelta, DelPreRegistro, PerdioElPreRegistro, useSalida } from '.
 import { guardar as guardarPreRegistro, useConPreRegistro } from '../preRegistro/datos'
 import { dejarEnCurso, referenciaDe } from '../preRegistro/enCurso'
 import { PreRegistro, QuienLlena, type Modo } from '../preRegistro/PreRegistro'
-import { MAX_VEHICULOS, perdidaDe, porQueNo, seLlenaEnCelular, soloDeLaCaja, TOPE_VEHICULOS } from '../preRegistro/textos'
+import { MAX_VEHICULOS, perdidaDe, porQueNo, qrDe, seLlenaEnCelular, soloDeLaCaja, TOPE_VEHICULOS } from '../preRegistro/textos'
 import { DialogoFacturacion } from '../facturacion/DialogoFacturacion'
 import { FacturacionDelAlta } from '../facturacion/FacturacionDelAlta'
 import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
@@ -93,7 +93,8 @@ function FormularioDelAlta() {
   const { libre, liberar } = useSalida()
   const cancelar = () => { if (!pre) descartar(); navegar('/') }
   const conPreRegistro = useConPreRegistro()
-  const [modo, setModo] = useState<Modo>('caja')
+  const { state: estadoDeLaRuta } = useLocation() as { state: unknown }
+  const [modo, setModo] = useState<Modo>(() => (qrDe(estadoDeLaRuta) ? 'residente' : 'caja'))
   // «Volver a Documentos» o «Volver a Firmas» del cobro (422) regresa a ese paso; «Atrás», al Resumen.
   const [paso, setPaso] = useState<Paso>(restaurado ? (restaurado.aDocumentos ? 'Documentos' : restaurado.aFirmas ? 'Firmas' : restaurado.aTags ? 'TAGs' : 'Resumen') : 'Titular')
   const [tipo, setTipo] = useState<Tipo>((restaurado?.tipo as Tipo | undefined) ?? 'residente')

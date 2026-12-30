@@ -22,6 +22,9 @@ export type CuerpoGuardar = components['schemas']['GuardarPreRegistroDto']
 const path = (id: string) => ({ params: { path: { id } } })
 export const crear = (body: CuerpoCrear): Promise<Creado> => exigir(api.POST('/api/v1/pre-registros', { body }))
 export const renovar = (id: string): Promise<Creado> => exigir(api.POST('/api/v1/pre-registros/{id}/enlace', path(id)))
+/** El token va solo en el cuerpo. */
+export const enviarPorCorreo = (id: string, body: components['schemas']['EnviarCorreoPreRegistroDto']): Promise<components['schemas']['CorreoPreRegistroDto']> =>
+  exigir(api.POST('/api/v1/pre-registros/{id}/correo', { ...path(id), body }))
 export const cancelar = (id: string) => exigir(api.DELETE('/api/v1/pre-registros/{id}', path(id)))
 export const soltar = (id: string) => exigir(api.DELETE('/api/v1/pre-registros/{id}/toma', path(id)))
 export const retomar = (codigo: string, tomar: boolean): Promise<Retomado> => exigir(api.POST('/api/v1/pre-registros/retomar', { body: { codigo, ...(tomar ? { tomar } : {}) } }))

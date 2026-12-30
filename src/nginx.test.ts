@@ -20,7 +20,7 @@ describe('nginx.conf', () => {
   it('lo que lleva datos de la persona, de ida o de vuelta: sin copias temporales', () => {
     for (const ruta of [`documentos/${ID}/archivo`, `titulares/${ID}/firmas`, `titulares/${ID}/firmas/impresion`, `titulares/${ID}/firmas/reglamento/texto`,
       `altas-en-espera/${ID}/firmas`, `altas-en-espera/${ID}/firmas/impresion`, `altas-en-espera/${ID}/firmas/aviso_privacidad/texto`, `titulares/${ID}/enlaces-firma`, `altas-en-espera/${ID}/enlaces-firma`, 'firma/abrir', 'firma/texto', 'firma/firmar',
-      'pre-registros', 'pre-registros/retomar', `pre-registros/${ID}`, `pre-registros/${ID}/enlace`, `pre-registros/${ID}/toma`, `pre-registros/${ID}/documentos/${ID}/archivo`]) {
+      'pre-registros', 'pre-registros/retomar', `pre-registros/${ID}`, `pre-registros/${ID}/enlace`, `pre-registros/${ID}/correo`, `pre-registros/${ID}/toma`, `pre-registros/${ID}/documentos/${ID}/archivo`]) {
       expect(lineas(`/api/v1/${ruta}`), ruta).toEqual([...PROXY, 'client_max_body_size 5m;', 'proxy_buffering off;', 'proxy_request_buffering off;', 'proxy_read_timeout 120s;'])
     }
   })

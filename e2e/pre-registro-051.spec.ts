@@ -642,7 +642,9 @@ test.describe('con menos anchos', () => {
     await paso(page, '3 de 6 · TAGs')
     await conTag(page)
     await preguntaYSuelta(page, a, id, () => page.goBack(), () => expect(page.getByLabel(/^Número de TAG 1/)).toHaveValue(TAG))
-    await altaNueva(page)
+    // Regresa a cómo va ese pre-registro, que sigue vigente.
+    await expect(page.getByRole('heading', { name: 'Ya terminó' })).toBeVisible()
+    await expect(boton(page, 'Retomar pre-registro')).toBeVisible()
   })
 
   for (const [como, cerrar] of [['ya venció', (a: PreRegistrosFalsos, id: string) => { a.vencer(id) }], ['ya se dio de alta', (a: PreRegistrosFalsos, id: string) => { a.registrados.set(id, 'maria') }]] as const) {

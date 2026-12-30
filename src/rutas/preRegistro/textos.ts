@@ -1,5 +1,6 @@
 import { ErrorDeApi } from '../../api/errores'
 import type { components } from '../../api/tipos'
+import { enDuda } from '../../lib/accionDirecta'
 import { formatoFechaHora, formatoHora } from '../../lib/formato'
 import type { BorradorAlta } from '../alta/datos'
 import { diaDe } from '../documentos/textos'
@@ -19,6 +20,13 @@ export const seLlenaEnCelular = (tipo: string): tipo is TipoPre => (TIPOS_PRE as
 /** Tope de la API; el alta por caja no tiene. */
 export const MAX_VEHICULOS = 10
 export const TOPE_VEHICULOS = `Un pre-registro lleva ${MAX_VEHICULOS} vehículos como máximo. Los demás se agregan después, en su ficha.`
+
+/** Lo que la caja sabe de un pre-registro en pantalla. El token solo está recién creado: al recargar o volver ya no se puede saber. */
+export type EnPantalla = Pick<Creado, 'id' | 'tipo' | 'unidad' | 'venceEn'> & { token: string | null; correoDisponible?: boolean }
+
+/** El `state` de `/alta` con un QR en pantalla: solo su id, que la API vuelve a comprobar. */
+export interface EstadoDelQr { qr: string }
+export const qrDe = (state: unknown): string | null => { const q = (state as Partial<EstadoDelQr> | null)?.qr; return typeof q === 'string' && q ? q : null }
 
 const con = (e: unknown, codigo: string) => (e instanceof ErrorDeApi && e.error.codigo === codigo ? e.error.detalles ?? {} : null)
 const nombreDe = (x: unknown): string | null => { const n = (x as { nombre?: unknown } | null | undefined)?.nombre; return typeof n === 'string' && n ? n : null }
@@ -64,6 +72,12 @@ export function porQueNo(e: unknown): string {
   const espera = esperaDe(e)
   if (espera !== null) return textoDeEspera(espera)
   return e instanceof ErrorDeApi && e.estado > 0 ? e.message : 'No se pudo conectar. Reintenta.'
+}
+
+/** Spec 051 E4: por qué no salió el correo. Sin respuesta, o con un 502, pudo llegar: no se afirma que no. */
+export function porQueNoSeEnvio(e: unknown): { titulo: string; texto: string } {
+  if (!(e instanceof ErrorDeApi) || enDuda(e)) return { titulo: 'No pudimos confirmar el envío.', texto: 'Usa el QR o intenta otra vez.' }
+  return { titulo: 'No se envió el correo.', texto: porQueNo(e) }
 }
 
 export const soloDigitos = (x: string): string => x.replace(/\D/g, '')

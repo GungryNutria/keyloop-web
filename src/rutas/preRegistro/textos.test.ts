@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import type { BorradorAlta } from '../alta/datos'
 import { filasDelSubido, quienLoSubio, type Documento } from '../documentos/textos'
-import { borradorDe, desdeCuando, esperaDe, perdidaDe, porQueNo, soloDeLaCaja, soloDigitos, textoDeEspera, textoDePerdida, tomadoDe, type Retomado } from './textos'
+import { borradorDe, desdeCuando, esperaDe, perdidaDe, porQueNo, porQueNoSeEnvio, qrDe, soloDeLaCaja, soloDigitos, textoDeEspera, textoDePerdida, tomadoDe, type Retomado } from './textos'
 
 const e = (estado: number, codigo: string, detalles?: Record<string, unknown>) => new ErrorDeApi(estado, { codigo, mensaje: 'De la API.', detalles })
 
@@ -74,4 +74,12 @@ it('lo que subió la persona en su celular nunca dice quién hizo el QR', () => 
   expect(quienLoSubio(doc)).toBe('en su celular')
   expect(JSON.stringify(filasDelSubido(doc))).not.toContain('caja.norte')
   expect(filasDelSubido({ ...doc, enSuCelular: false })).toContainEqual(['Lo subió', 'caja.norte'])
+})
+
+describe('el enlace por correo', () => {
+  it('sin respuesta o con un 502 no se afirma que no salió; con un rechazo, sí', () => {
+    for (const x of [e(502, 'CORREO_NO_ENVIADO'), e(0, 'SIN_CONEXION'), new Error('x')]) expect(porQueNoSeEnvio(x)).toEqual({ titulo: 'No pudimos confirmar el envío.', texto: 'Usa el QR o intenta otra vez.' })
+    expect(porQueNoSeEnvio(e(429, 'CORREOS_AGOTADOS', { reintentarEn: 90000 }))).toEqual({ titulo: 'No se envió el correo.', texto: 'De la API.' })
+  })
+  it('en el historial solo va el id', () => expect([{ qr: 'pre-1' }, { qr: 3 }, { retomada: 'x' }, null].map(qrDe)).toEqual(['pre-1', null, null, null]))
 })
