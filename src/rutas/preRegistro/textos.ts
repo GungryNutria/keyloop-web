@@ -20,6 +20,13 @@ export const seLlenaEnCelular = (tipo: string): tipo is TipoPre => (TIPOS_PRE as
 export const MAX_VEHICULOS = 10
 export const TOPE_VEHICULOS = `Un pre-registro lleva ${MAX_VEHICULOS} vehículos como máximo. Los demás se agregan después, en su ficha.`
 
+/** Lo que la caja sabe de un pre-registro en pantalla. El token solo está recién creado: al recargar o volver ya no se puede saber. */
+export type EnPantalla = Pick<Creado, 'id' | 'tipo' | 'unidad' | 'venceEn'> & { token: string | null }
+
+/** El `state` de `/alta` con un QR en pantalla: solo su id, que la API vuelve a comprobar. */
+export interface EstadoDelQr { qr: string }
+export const qrDe = (state: unknown): string | null => { const q = (state as Partial<EstadoDelQr> | null)?.qr; return typeof q === 'string' && q ? q : null }
+
 const con = (e: unknown, codigo: string) => (e instanceof ErrorDeApi && e.error.codigo === codigo ? e.error.detalles ?? {} : null)
 const nombreDe = (x: unknown): string | null => { const n = (x as { nombre?: unknown } | null | undefined)?.nombre; return typeof n === 'string' && n ? n : null }
 

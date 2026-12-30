@@ -31,7 +31,7 @@ import { AlSalirSuelta, DelPreRegistro, PerdioElPreRegistro, useSalida } from '.
 import { guardar as guardarPreRegistro, useConPreRegistro } from '../preRegistro/datos'
 import { dejarEnCurso, referenciaDe } from '../preRegistro/enCurso'
 import { PreRegistro, QuienLlena, type Modo } from '../preRegistro/PreRegistro'
-import { MAX_VEHICULOS, perdidaDe, porQueNo, seLlenaEnCelular, soloDeLaCaja, TOPE_VEHICULOS } from '../preRegistro/textos'
+import { MAX_VEHICULOS, perdidaDe, porQueNo, qrDe, seLlenaEnCelular, soloDeLaCaja, TOPE_VEHICULOS } from '../preRegistro/textos'
 import { DialogoFacturacion } from '../facturacion/DialogoFacturacion'
 import { FacturacionDelAlta } from '../facturacion/FacturacionDelAlta'
 import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
@@ -93,7 +93,8 @@ function FormularioDelAlta() {
   const { libre, liberar } = useSalida()
   const cancelar = () => { if (!pre) descartar(); navegar('/') }
   const conPreRegistro = useConPreRegistro()
-  const [modo, setModo] = useState<Modo>('caja')
+  const { state: estadoDeLaRuta } = useLocation() as { state: unknown }
+  const [modo, setModo] = useState<Modo>(() => (qrDe(estadoDeLaRuta) ? 'residente' : 'caja'))
   // «Volver a Documentos» o «Volver a Firmas» del cobro (422) regresa a ese paso; «Atrás», al Resumen.
   const [paso, setPaso] = useState<Paso>(restaurado ? (restaurado.aDocumentos ? 'Documentos' : restaurado.aFirmas ? 'Firmas' : restaurado.aTags ? 'TAGs' : 'Resumen') : 'Titular')
   const [tipo, setTipo] = useState<Tipo>((restaurado?.tipo as Tipo | undefined) ?? 'residente')
@@ -494,7 +495,7 @@ function FormularioDelAlta() {
               <>
                 {conPreRegistro && !pre && <QuienLlena modo="caja" onModo={elegirModo} />}
                 {/* El tipo de un pre-registro no se cambia: la API no lo acepta, y de él dependen los documentos y las firmas. */}
-                {pre ? <Box><Typography variant="subtitle2">Tipo de titular</Typography><div>{TIPO_TITULAR[tipo]}</div></Box> : <Box>
+                {pre ? <Box><Typography variant="subtitle2">Tipo de titular</Typography><div>{TIPO_TITULAR[tipo]}</div><Typography variant="body2" sx={{ color: 'text.secondary' }}>No se puede cambiar. Si está mal, hay que empezar otro.</Typography></Box> : <Box>
                   <Typography variant="subtitle2" id="alta-tipo" sx={{ mb: 1 }}>Tipo de titular</Typography>
                   <ToggleButtonGroup exclusive size="small" color="primary" value={tipo} aria-labelledby="alta-tipo" orientation={bajoSm ? 'vertical' : 'horizontal'} fullWidth={bajoSm} onChange={(_, v: Tipo | null) => v && elegirTipo(v)}>
                     {tipos.map((t) => <ToggleButton key={t} value={t} sx={{ textTransform: 'none', height: { xs: 44, md: 36 }, px: 3 }}>{TIPO_TITULAR[t]}</ToggleButton>)}

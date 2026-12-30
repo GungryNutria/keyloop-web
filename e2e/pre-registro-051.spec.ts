@@ -160,6 +160,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await revisar(page, '08-ya-termino', 'main .MuiPaper-root')
       await limpio([...a.tokens, CODIGO])
       await boton(page, 'Cancelar pre-registro').click()
+      await expect(page.getByText('Su código deja de servir y se borra lo que ya llenó.')).toBeVisible()
       await expect(boton(page, 'Dejarlo')).toBeFocused()
       await revisar(page, '10-cancelar', DIALOGO)
       await boton(page, 'Dejarlo').click()
@@ -181,11 +182,62 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await expect(page.getByText('En su celular llena sus datos y firma.')).toBeVisible()
       expect(a.creados).toEqual([{ tipo: 'proveedor' }])
       ;[...a.pres.values()][0]!.cancelado = true
-      await expect(page.getByRole('heading', { name: 'Este QR ya venció' })).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByRole('heading', { name: 'Este pre-registro ya no sirve' })).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByText('Pasaron 48 horas o se canceló. Lo que se llenó se borra. Crea otro para empezar de nuevo.')).toBeVisible()
       await expect(page.getByRole('img', { name: /^QR/ })).toHaveCount(0)
       await revisar(page, '06b-vencido', 'main .MuiPaper-root')
       await boton(page, 'Crear otro').click()
       await expect(boton(page, 'Proveedor')).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    test('al recargar: sin QR; si ya lo abrió, lo principal es dejarlo seguir', async ({ page }) => {
+      const limpio = vigilar(page)
+      const { anclas: a } = await conPre(page)
+      await elegirResidente(page)
+      await elegirUnidad(page)
+      await boton(page, 'Crear QR').click()
+      await expect(page.getByText('Todavía no lo abre.')).toBeVisible()
+      const [p] = [...a.pres.values()]
+      const qr = page.getByRole('img', { name: /^QR/ })
+      /** El principal es el relleno; va a la derecha, o arriba en el celular. */
+      const principal = async (este: string, otro: string) => {
+        await expect(boton(page, este)).toHaveClass(/MuiButton-contained/)
+        await expect(boton(page, otro)).toHaveClass(/MuiButton-outlined/)
+        const [x, y] = [(await boton(page, este).boundingBox())!, (await boton(page, otro).boundingBox())!]
+        if (ancho < 600) expect(x.y).toBeLessThan(y.y)
+        else expect(x.x).toBeGreaterThan(y.x)
+      }
+      await page.reload()
+      await expect(page.getByRole('heading', { name: 'El QR ya no está a la vista' })).toBeVisible()
+      await expect(page.getByText('Si no, crea un QR nuevo: el de antes deja de servir. Lo que ya llenó se conserva.')).toBeVisible()
+      await expect(qr).toHaveCount(0)
+      await principal('QR nuevo', 'Volver a Caja')
+      await revisar(page, '06c-recargado', 'main .MuiPaper-root')
+
+      p!.abierto = true
+      await page.reload()
+      await expect(page.getByText('Ya lo abrió en su celular. Falta que termine.')).toBeVisible()
+      const sigue = page.getByText('Puede seguir en su celular. Crea un QR nuevo solo si perdió su enlace: el de antes deja de servir.')
+      await expect(sigue).toBeVisible()
+      await principal('Volver a Caja', 'QR nuevo')
+      await expect(page.getByText(/[Cc]orreo/)).toHaveCount(0)
+      await revisar(page, '07b-recargado-abierto', 'main .MuiPaper-root')
+
+      a.sinRed = true
+      await expect(page.getByText('Sin conexión: no sabemos si ya lo abrió.')).toBeVisible({ timeout: 10_000 })
+      await expect(sigue).toBeVisible()
+      await principal('Volver a Caja', 'QR nuevo')
+      a.sinRed = false
+      await boton(page, 'QR nuevo').click()
+      await boton(page, 'Crear QR nuevo').click()
+      await expect(qr).toBeVisible()
+      await principal('Volver a Caja', 'QR nuevo')
+      await limpio(a.tokens)
+
+      a.registrados.set(p!.id, 'maria')
+      await expect(page.getByRole('heading', { name: 'Ya se dio de alta' })).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByText('Ya quedó registrado. Búscalo por su nombre.')).toBeVisible()
+      await revisar(page, '08b-registrado', 'main .MuiPaper-root')
     })
 
     test('retomar: equivocado, demasiados intentos, tomado por otra caja y tomarlo (11 a 14)', async ({ page }) => {
@@ -236,6 +288,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await volver(page).click()
       await volver(page).click()
       await paso(page, '1 de 6 · Titular')
+      await expect(page.getByText('No se puede cambiar. Si está mal, hay que empezar otro.')).toBeVisible()
       await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('María Ejemplo')
       await expect(page.getByLabel('Teléfono')).toHaveValue('5555550100')
       await expect(page.getByText('Quién llena los datos')).toHaveCount(0)
@@ -681,7 +734,9 @@ test.describe('con menos anchos', () => {
     await paso(page, '3 de 6 · TAGs')
     await conTag(page)
     await preguntaYSuelta(page, a, id, () => page.goBack(), () => expect(page.getByLabel(/^Número de TAG 1/)).toHaveValue(TAG))
-    await altaNueva(page)
+    // Regresa a cómo va ese pre-registro, que sigue vigente.
+    await expect(page.getByRole('heading', { name: 'Ya terminó' })).toBeVisible()
+    await expect(boton(page, 'Retomar pre-registro')).toBeVisible()
   })
 
   for (const [como, cerrar] of [['ya venció', (a: PreRegistrosFalsos, id: string) => { a.vencer(id) }], ['ya se dio de alta', (a: PreRegistrosFalsos, id: string) => { a.registrados.set(id, 'maria') }]] as const) {

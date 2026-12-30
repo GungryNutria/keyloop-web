@@ -130,7 +130,7 @@ export class PreRegistrosFalsos extends AnclasConFirmas {
       if (sub === 'toma') { this.soltados.push(id); if (p.tomado === 'aqui') p.tomado = null; return r.fulfill({ status: 204 }) }
       if (m === 'GET' && !sub) {
         this.consultas++
-        const estado = p.cancelado || this.anclas.get(id)?.vencida ? 'vencido' : p.tomado ? 'tomado' : p.terminado ? 'terminado' : p.abierto ? 'abierto' : 'sin_abrir'
+        const estado = this.registrados.has(id) ? 'registrado' : p.cancelado || this.anclas.get(id)?.vencida ? 'vencido' : p.tomado ? 'tomado' : p.terminado ? 'terminado' : p.abierto ? 'abierto' : 'sin_abrir'
         return r.fulfill(json(200, { id, estado, venceEn: p.vence, tipo: p.tipo, unidad: p.unidad, abiertoEn: null, terminadoEn: null, tomadoPor: p.tomado ? { nombre: 'caja.sur' } : null, tomadoEn: p.tomado ? EN_USO.desde : null, correoDisponible: false }))
       }
       if (p.tomado !== 'aqui') return r.fulfill(json(409, this.perdido(p)))

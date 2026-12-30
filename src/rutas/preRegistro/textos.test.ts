@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import type { BorradorAlta } from '../alta/datos'
 import { filasDelSubido, quienLoSubio, type Documento } from '../documentos/textos'
-import { borradorDe, desdeCuando, esperaDe, perdidaDe, porQueNo, soloDeLaCaja, soloDigitos, textoDeEspera, textoDePerdida, tomadoDe, type Retomado } from './textos'
+import { borradorDe, desdeCuando, esperaDe, perdidaDe, porQueNo, qrDe, soloDeLaCaja, soloDigitos, textoDeEspera, textoDePerdida, tomadoDe, type Retomado } from './textos'
 
 const e = (estado: number, codigo: string, detalles?: Record<string, unknown>) => new ErrorDeApi(estado, { codigo, mensaje: 'De la API.', detalles })
 
@@ -75,3 +75,5 @@ it('lo que subió la persona en su celular nunca dice quién hizo el QR', () => 
   expect(JSON.stringify(filasDelSubido(doc))).not.toContain('caja.norte')
   expect(filasDelSubido({ ...doc, enSuCelular: false })).toContainEqual(['Lo subió', 'caja.norte'])
 })
+
+it('en el historial solo va el id del QR', () => expect([{ qr: 'pre-1' }, { qr: 3 }, { retomada: 'x' }, null].map(qrDe)).toEqual(['pre-1', null, null, null]))
