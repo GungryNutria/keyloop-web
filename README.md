@@ -51,7 +51,7 @@ Las pantallas se construyen solo con el diseño aprobado (puerta de diseño). La
 ```bash
 docker run -d --name kl-pg -e POSTGRES_PASSWORD=pg -p 55432:5432 postgres:17
 docker exec kl-pg psql -U postgres -c "CREATE ROLE keyloop_owner LOGIN PASSWORD 'own' CREATEDB CREATEROLE" -c "CREATE DATABASE keyloop OWNER keyloop_owner"
-export APP_ENV=development PORT=3000 APP_ORIGEN=http://localhost:5173 KEYLOOP_HOY=2026-12-05 \
+export APP_ENV=development PORT=3000 APP_ORIGEN=http://localhost:5173 KEYLOOP_HOY=2026-12-05 DOCUMENTOS_ALMACEN=memoria \
   DATABASE_URL_MIGRACIONES=postgres://keyloop_owner:own@localhost:55432/keyloop \
   DATABASE_URL=postgres://keyloop_app:app@localhost:55432/keyloop
 npm run db:migrar

@@ -7,7 +7,9 @@ export function contenidoDeDocumentos(d: ListaDeDocumentos, tipo: string, rol: s
   const suyo = activo ? d : { ...d, requeridos: [], faltan: [], firmasPendientes: [] }
   const { actuales, anteriores } = renglonesDeFirma(suyo, tipo)
   const supervisa = rol === 'supervisor' || rol === 'administrador'
-  return suyo.documentos.length + suyo.requeridos.length + actuales.length + (supervisa ? anteriores.length : 0) > 0 ? suyo : null
+  // Spec 050 (A4): con almacén, a todo titular activo se le reciben adicionales; la tarjeta sale aunque no se le pida nada.
+  const recibeAdicionales = activo && d.habilitado && d.acepta.includes('adicional')
+  return recibeAdicionales || suyo.documentos.length + suyo.requeridos.length + actuales.length + (supervisa ? anteriores.length : 0) > 0 ? suyo : null
 }
 
 /** ¿La ficha le guarda su columna a «Documentos»? Mientras se leen, sí: si no, las otras tarjetas saltarían (spec 048). */

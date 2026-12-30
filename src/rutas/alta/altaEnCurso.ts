@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { borrarAltaEnCurso, claveDeAlta, guardarAltaEnCurso, leerAltaEnCurso } from '../../lib/altaEnCurso'
+import { actualizarAltaEnCurso, borrarAltaEnCurso, claveDeAlta, guardarAltaEnCurso, leerAltaEnCurso } from '../../lib/altaEnCurso'
 import { useSesion } from '../../sesion/sesion'
 import type { BorradorAlta } from './datos'
 
@@ -25,9 +25,12 @@ export function useAltaEnCurso() {
   useEffect(() => {
     if (directa) navegar({ pathname, search, hash }, { replace: true, state })
   }, [directa, navegar, pathname, search, hash, state])
+  const actualizar = useCallback((cambio: Partial<BorradorAlta>) => actualizarAltaEnCurso<BorradorAlta>(clave, cambio), [clave])
   return {
     restaurado,
     recordar: (borrador: BorradorAlta) => guardarAltaEnCurso(clave, key, borrador),
     descartar: () => borrarAltaEnCurso(clave),
+    /** Cambia lo guardado, si lo hay (p. ej. la ancla nueva de los documentos, spec 050). */
+    actualizar,
   }
 }

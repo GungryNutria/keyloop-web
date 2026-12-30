@@ -5,7 +5,7 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
@@ -23,6 +23,8 @@ import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { useSesion } from '../../sesion/sesion'
 import { conDatosFiscales, llevaFactura, useFacturacion, type DatosFiscales } from '../facturacion/datos'
+import { AvisoDeError, FALTA, TOCA } from '../documentos/piezas'
+import type { Clase } from '../documentos/textos'
 import { faltanDocumentos } from '../documentos/datos'
 import { DialogoFacturacion } from '../facturacion/DialogoFacturacion'
 import { FacturacionDelAlta } from '../facturacion/FacturacionDelAlta'
@@ -30,13 +32,16 @@ import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { camposDeEscolar, NIVELES, TENENCIAS, type CampoEscolar } from '../titular/campos'
 import { cobraComo } from '../titular/cambioDeTipo'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
-import { useTarifa } from '../configuracion/datos'
+import { useConfiguracion, useTarifa } from '../configuracion/datos'
 import { ayudaDeNumero, hayQueNoSirve, REPETIDO, TAG_QUE_NO_SIRVE, useDisponibilidad, useRevisarNumero } from '../titular/disponibilidad'
 import { CampoNumeroDeTag } from '../titular/CampoNumeroDeTag'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
 import { useAltaEnCurso } from './altaEnCurso'
+import { anclaAjena, useAlmacenDelAlta, useDocumentosDelAlta, yaGuardadaEn } from './documentosDelAlta'
+import { PasoDocumentos } from './PasoDocumentos'
+import { esAlmacenCaido, motivoDeBloqueo, rechazoSinTag, vanALaFicha, VER_AL_TITULAR, YA_SE_GUARDO } from './reglasDocumentos'
 import { ID_RELACION, MSG_RELACION } from './relacion'
 import { CrearUnidad, SelectorUnidad, type UnidadElegida } from './Unidad'
 import { CamposVehiculoNuevo, MAX_MARCA_MODELO, SelectorVehiculo } from './VehiculoDelTag'
@@ -46,7 +51,10 @@ const SIN_COBRO: Tipo[] = ['visita_programada', 'personal_especial']
 const VEHICULO_VACIO = { marcaModelo: '', placas: '' }
 // Spec 040 (A7 y A8): los campos de un escolar según su relación, con el error de cada uno.
 const FALTA_ESCOLAR: Record<CampoEscolar, string> = { alumno: 'Falta el nombre del alumno.', nivel: 'Elige el nivel.', escuela: 'Falta la escuela.' }
-const PASOS = ['Titular', 'Vehículos', 'TAGs', 'Resumen']
+// Spec 050 (F1): «Documentos» va antes del Resumen para todos los tipos, salvo sin almacén en la privada (D1).
+const PASOS = ['Titular', 'Vehículos', 'TAGs', 'Documentos', 'Resumen'] as const
+type Paso = (typeof PASOS)[number]
+const SIN_DOCUMENTOS: readonly Paso[] = PASOS.filter((p) => p !== 'Documentos')
 
 interface Errores { [campo: string]: string }
 const enfocarPrimero = (e: Errores) => {
@@ -54,7 +62,7 @@ const enfocarPrimero = (e: Errores) => {
   if (primero) setTimeout(() => document.getElementById(primero)?.focus(), 0)
 }
 
-// FX-9 y capturas B1 a B3: alta guiada en 4 pasos. Con TAGs, el último paso es el cobro (REQ-54) o la entrega (spec 042).
+// FX-9 y capturas B1 a B3: alta guiada en 4 pasos, 5 con Documentos (spec 050). Con TAGs, el último paso es el cobro (REQ-54) o la entrega (spec 042).
 export function Alta() {
   const navegar = useNavigate()
   const clientes = useQueryClient()
@@ -63,9 +71,10 @@ export function Alta() {
   const bajoSm = useBajoSm()
   const rol = sesion?.usuario.rol
   // Al volver del cobro (ruta, «Atrás», flecha del navegador o recarga), el alta regresa con lo capturado, en el Resumen.
-  const { restaurado, recordar, descartar } = useAltaEnCurso()
+  const { restaurado, recordar, descartar, actualizar } = useAltaEnCurso()
   const cancelar = () => { descartar(); navegar('/') }
-  const [paso, setPaso] = useState(restaurado ? 4 : 1)
+  // «Volver a Documentos» del cobro (422) regresa al paso 4; «Atrás», al Resumen.
+  const [paso, setPaso] = useState<Paso>(restaurado ? (restaurado.aDocumentos ? 'Documentos' : 'Resumen') : 'Titular')
   const [tipo, setTipo] = useState<Tipo>((restaurado?.tipo as Tipo | undefined) ?? 'residente')
   const [d, setD] = useState({ nombre: '', celular: '', correo: '', tenencia: '', razonSocial: '', puesto: '', escuela: '', alumno: '', nivel: '', dependenciaMotivo: '', nota: '', ...restaurado?.d })
   const [unidad, setUnidad] = useState<UnidadElegida | null>(restaurado?.unidad ?? null)
@@ -79,6 +88,17 @@ export function Alta() {
   const alBotonFiscal = () => setTimeout(() => document.getElementById('alta-facturacion')?.focus(), 0)
   const elegirTipo = (t: Tipo) => { setTipo(t); if (!llevaFactura(t)) setFiscales(null) }
 
+  // Spec 050: la ancla de lo subido. Solo se guarda su id: los documentos se vuelven a leer de la API.
+  const [altaId, setAltaId] = useState(() => restaurado?.altaId ?? crypto.randomUUID())
+  // De la ancla que venció: se piden otra vez, marcados «Venció».
+  const [vencidos, setVencidos] = useState<readonly Clase[]>([])
+  const [subiendo, setSubiendo] = useState(false)
+  const [sinAlmacen, setSinAlmacen] = useState(false)
+  const [apagados, setApagados] = useState(false)
+  const [reiniciadaDesde, setReiniciadaDesde] = useState<string | null>(null)
+  // Un 404 al preparar la ancla (unidad o ancla de otra privada) estrena otra una sola vez; si se repite, queda el error con Reintentar.
+  const [estrenadaPorAjena, setEstrenadaPorAjena] = useState(false)
+
   useDeclararSinGuardar(d.nombre.trim() ? `El alta en curso se descarta: ${d.nombre.trim()}.` : null)
   useEffect(() => enfocarPrimero(errores), [errores])
   const puedeEspecial = rol !== 'cajero'
@@ -87,6 +107,50 @@ export function Alta() {
 
   // Lo escrito para la otra relación se conserva por si regresa, pero ni se ve ni se manda.
   const escolares = tipo === 'escolar' ? camposDeEscolar(d.puesto) : []
+
+  // Sin almacén el paso no se cuenta; mientras no se sabe, sí: es preferible un paso que luego se quita a cobrar sin pedirlos.
+  const pasos = apagados ? SIN_DOCUMENTOS : PASOS
+  const actual: Paso = pasos.includes(paso) ? paso : 'Resumen'
+  const numero = pasos.indexOf(actual) + 1
+  const residente = tipo === 'residente'
+  const documentos = useDocumentosDelAlta(altaId, {
+    tipo, tenencia: residente && (d.tenencia === 'propietario' || d.tenencia === 'inquilino') ? d.tenencia : null,
+    nombre: d.nombre.trim() || null, unidadId: residente ? unidad?.id ?? null : null,
+  }, actual === 'Documentos' || actual === 'Resumen')
+  const lista = documentos.q.data
+  // Lo último que se supo del almacén se recuerda: al cambiar un dato, la lista nueva tarda y el paso no debe aparecer y desaparecer.
+  // Antes de la lista, lo dice la consulta del paso 1.
+  const almacen = useAlmacenDelAlta(altaId)
+  const apagadosAhora = lista ? !lista.habilitado : almacen === false ? true : apagados
+  if (apagados !== apagadosAhora) setApagados(apagadosAhora)
+  // La ancla venció (24 horas): se empieza otra y el paso se vuelve a pedir. Si ya es de un alta guardada no: daría un segundo titular.
+  const guardadaEn = yaGuardadaEn(documentos.q.error)
+  if (lista?.vencida && reiniciadaDesde !== altaId) {
+    setReiniciadaDesde(altaId)
+    setAltaId(crypto.randomUUID())
+    setVencidos(lista.vencidos)
+    setSinAlmacen(false)
+    if (paso === 'Resumen') setPaso('Documentos')
+  }
+  if (anclaAjena(documentos.q.error) && !estrenadaPorAjena) {
+    setEstrenadaPorAjena(true)
+    setAltaId(crypto.randomUUID())
+  }
+  // Lo guardado para volver del cobro sigue a la ancla nueva: al recargar no se pierde lo que se suba en ella.
+  useEffect(() => { if (restaurado) actualizar({ altaId }) }, [restaurado, actualizar, altaId])
+  const habilitados = !!lista?.habilitado
+  // Sin almacén (503 al subir) o sin poder leer lo subido.
+  const caido = sinAlmacen || (documentos.q.isError && guardadaEn === null)
+  const bloqueo = actual === 'Documentos'
+    ? motivoDeBloqueo({ subiendo, caido, residente, faltan: lista?.faltan ?? [] })
+    : null
+  const esperando = actual === 'Documentos' && !lista && !documentos.q.isError
+  // Al residente siempre (así la API lo exige aunque su bandera siga apagada); a los demás, solo si subieron algo.
+  const conDocumentos = !apagados && (residente || (habilitados && vanALaFicha(lista!, false).length > 0))
+  const alSinAlmacen = useCallback(() => setSinAlmacen(true), [])
+  const zona = useConfiguracion().data?.zonaHoraria
+  // Sin ancla todavía (falló el PUT) se vuelve a crear; con ella, se lee.
+  const reintentarDocumentos = () => { setSinAlmacen(false); if (lista) documentos.releer(); else void documentos.q.refetch() }
 
   const titular = (): CrearTitular => conDatosFiscales({
     tipo,
@@ -99,6 +163,7 @@ export function Alta() {
     ...(SIN_COBRO.includes(tipo) && d.dependenciaMotivo.trim() ? { dependenciaMotivo: d.dependenciaMotivo.trim() } : {}),
     // Vacía o solo espacios es «sin nota»: no viaja.
     ...(d.nota.trim() ? { nota: d.nota.trim() } : {}),
+    ...(conDocumentos ? { documentosAlta: altaId } : {}),
   }, fiscales)
   const vehiculosLlenos = vehiculos.filter((v) => v.marcaModelo.trim() || v.placas.trim())
   const tagsLlenos = tags.filter((t) => t.numero.trim())
@@ -146,21 +211,42 @@ export function Alta() {
     return { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}) }
   }
   // Sin TAG la ficha lo avisa y deja el foco en Agregar TAG (FX-9, AC-UX-78).
-  const { guardar, guardando, rechazo, aviso } = useGuardarAlta((f) => {
+  const { guardar, guardando, rechazo, faltan, olvidarRechazo, aviso, guardadaEn: guardadaAlGuardar } = useGuardarAlta((f) => {
     descartar()
     // Spec 045: sin ticket, los documentos siguen al guardar. Mientras se averigua, el candado del alta sigue tomado.
     void faltanDocumentos(clientes, f.id).then((si) => navegar(si ? `/titular/${f.id}/documentos` : `/titular/${f.id}`, { replace: true, state: si ? { alta: 'sinTag' } : { sinTag: true } }))
   })
-  const avisoDeDuda = paso === 4 ? aviso(cuerpo()) : null
+  const avisoDeDuda = actual === 'Resumen' ? aviso(cuerpo()) : null
+  // Ya es de un alta guardada: lo dijo la ancla o el Guardar.
+  const yaGuardada = guardadaEn ?? guardadaAlGuardar
   // Se revisan al completar los 8 dígitos y al volver a la pestaña; fuera de su paso no hace falta.
-  const disponibilidad = useDisponibilidad(paso === 3 ? tags.map((t) => t.numero) : [])
+  const disponibilidad = useDisponibilidad(actual === 'TAGs' ? tags.map((t) => t.numero) : [])
   const noSirve = hayQueNoSirve(disponibilidad)
   const revisar = useRevisarNumero()
 
+  // Spec 050: antes del Resumen se lee lo que hay de verdad en la API. Vencida, se empieza otra ancla (el efecto de arriba).
+  async function seguirDeDocumentos() {
+    if (bloqueo || esperando) return
+    let l
+    try {
+      l = await documentos.comprobar()
+    } catch (e) {
+      if (yaGuardadaEn(e) !== null) return
+      // A quien no es residente nada lo detiene: sin poder leer (red, 5xx) sigue al Resumen, como dice el aviso.
+      if (!residente) { setPaso('Resumen'); return }
+      if (esAlmacenCaido(e)) setSinAlmacen(true)
+      return
+    }
+    if (l.vencida || (residente && l.habilitado && l.faltan.length > 0)) return
+    setPaso('Resumen')
+  }
+
   async function siguiente(e?: FormEvent) {
     e?.preventDefault()
+    // Enter no sube ni avanza en Documentos: ahí Siguiente se toca.
+    if (actual === 'Documentos') return
     const nuevos: Errores = {}
-    if (paso === 1) {
+    if (actual === 'Titular') {
       if (!d.nombre.trim()) nuevos['alta-nombre'] = 'Falta el nombre.'
       // Spec 040 (A4): obligatorio en todos los tipos.
       const malTelefono = d.celular.trim() ? errorCelular(d.celular) : MSG_CELULAR
@@ -174,13 +260,13 @@ export function Alta() {
       if (tipo === 'personal_especial' && !d.dependenciaMotivo.trim()) nuevos['alta-dependencia'] = 'Falta la dependencia o el motivo.'
       if (tipo === 'residente' && !unidad) nuevos['alta-unidad'] = 'Elige la unidad o crea una.'
     }
-    if (paso === 2) {
+    if (actual === 'Vehículos') {
       // P-OPC-5: un vehículo necesita marca o placas; si lo agregaron vacío, se quita o se llena.
       for (const [i, v] of vehiculos.entries()) {
         if (!v.marcaModelo.trim() && !v.placas.trim()) nuevos[`alta-veh-${i}`] = 'Escriba la marca o las placas, o quite este vehículo.'
       }
     }
-    if (paso === 3) {
+    if (actual === 'TAGs') {
       const vistos = new Set<string>()
       for (const [i, t] of tags.entries()) {
         const n = t.numero.trim()
@@ -200,7 +286,7 @@ export function Alta() {
       }
     }
     setErrores(nuevos)
-    if (Object.keys(nuevos).length === 0) setPaso((p) => Math.min(p + 1, 4))
+    if (Object.keys(nuevos).length === 0) setPaso(pasos[numero] ?? 'Resumen')
   }
 
   // Resumen (FX-9 paso 6): los datos vacíos que la ficha marcará como "Falta dato" ya se ven así, sin Completar.
@@ -210,6 +296,7 @@ export function Alta() {
       <Box component="dd" sx={{ m: 0 }}>{valor || <VacioDeDato marcar={vacio.marcar} texto={vacio.texto} />}</Box>
     </Box>
   )
+  const van = habilitados ? vanALaFicha(lista!, residente) : []
   const resumen = () => (
     <Box component="dl" sx={{ display: 'grid', gap: 1, m: 0 }}>
       {fila(ETIQUETA_TELEFONO, d.celular.trim(), { marcar: true, texto: '' })}
@@ -238,6 +325,12 @@ export function Alta() {
           </Box>
         </Box>
       ))}
+      {van.length > 0 && (
+        <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+          <Typography component="dt" color="text.secondary">Documentos</Typography>
+          <Box component="dd" sx={{ m: 0, overflowWrap: 'anywhere' }}>{van.join(' · ')}</Box>
+        </Box>
+      )}
       <Box sx={{ display: 'flex', gap: 1.5 }}>
         <Typography component="dt" color="text.secondary">TAGs</Typography>
         <Box component="dd" sx={{ m: 0 }}>{tagsLlenos.length ? tagsLlenos.map((t) => t.numero).join(', ') : 'Sin TAG'}</Box>
@@ -246,8 +339,12 @@ export function Alta() {
   )
 
   if (!sesion || (rol !== 'cajero' && rol !== 'supervisor' && rol !== 'administrador')) return <SinPermiso pantalla="Dar de alta" rol={rol ?? 'cajero'} />
+  // Un residente con almacén nunca llega al cobro sin sus documentos: un borrador de antes (sin `altaId`) o «Atrás» tras el 422 lo regresan al paso 4.
+  const faltanAlResidente = residente && !apagados && !(lista?.habilitado && lista.faltan.length === 0)
+  const antesADocumentos = () => { if (!faltanAlResidente) return false; setPaso('Documentos'); return true }
   const aCobro = () => {
-    const borrador = { tipo, d, unidad, vehiculos, tags, fiscales }
+    if (antesADocumentos()) return
+    const borrador = { tipo, d, unidad, vehiculos, tags, fiscales, altaId }
     recordar(borrador)
     navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador } } })
   }
@@ -259,15 +356,17 @@ export function Alta() {
   const botones = (
     <>
     {noSirve && <Typography id="tag-no-sirve" color="text.secondary" sx={{ mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{TAG_QUE_NO_SIRVE}</Typography>}
+    {bloqueo && <Typography id="docs-bloqueo" role="status" sx={{ ...FALTA, mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{bloqueo}</Typography>}
     <Box sx={bajoMd ? { display: 'flex', flexDirection: 'row-reverse', gap: 3 } : { display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
-      {paso < 4 ? (
-        <Button id="alta-siguiente" disabled={noSirve} aria-describedby={noSirve ? 'tag-no-sirve' : undefined} type="submit" form="alta-form" variant="contained" sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+      {actual !== 'Resumen' ? (
+        <Button id="alta-siguiente" disabled={noSirve || !!bloqueo || esperando || (actual === 'Documentos' && yaGuardada !== null)} aria-describedby={noSirve ? 'tag-no-sirve' : bloqueo ? 'docs-bloqueo' : undefined}
+          {...(actual === 'Documentos' ? { type: 'button' as const, onClick: () => void seguirDeDocumentos() } : { type: 'submit' as const, form: 'alta-form' })} variant="contained" sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : conTicket ? (
-        <Button variant="contained" onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{entrega ? 'Ir a la entrega' : 'Cobrar el alta'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+        <Button variant="contained" disabled={(documentos.q.isPending && !apagados) || yaGuardada !== null} onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{entrega ? 'Ir a la entrega' : 'Cobrar el alta'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : (
-        <Button variant="contained" disabled={guardando} onClick={() => guardar(cuerpo())} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+        <Button variant="contained" disabled={guardando || (documentos.q.isPending && !apagados) || yaGuardada !== null} onClick={() => { if (!antesADocumentos()) guardar(cuerpo()) }} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       )}
-      <Button variant="outlined" onClick={() => (paso === 1 ? cancelar() : setPaso(paso - 1))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{paso === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
+      <Button variant="outlined" onClick={() => (numero === 1 ? cancelar() : setPaso(pasos[numero - 2]!))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{numero === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
     </Box>
     </>
   )
@@ -278,24 +377,24 @@ export function Alta() {
       <Box sx={{ mb: 3 }}>
         <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: 'Alta de titular' }]} />
         <Typography variant="h1" component="h1">Alta de titular</Typography>
-        <Typography role="status" variant="subtitle2">Paso {paso} de {PASOS.length} · {PASOS[paso - 1]}</Typography>
+        <Typography role="status" variant="subtitle2">Paso {numero} de {pasos.length} · {actual}</Typography>
       </Box>
       {!bajoMd && <Box role="list" aria-label="Pasos del alta" sx={{ display: 'flex', gap: 2, mb: 3 }}>
-        {PASOS.map((p, i) => (
-          <Box key={p} role="listitem" aria-current={paso === i + 1 ? 'step' : undefined}
-            sx={{ px: 3, py: 1.5, borderRadius: 1.5, border: 1, borderColor: paso === i + 1 ? 'primary.main' : 'hairline', bgcolor: paso === i + 1 ? 'primary.main' : 'background.paper', color: paso === i + 1 ? 'primary.contrastText' : 'text.primary', fontWeight: 600 }}>
+        {pasos.map((p, i) => (
+          <Box key={p} role="listitem" aria-current={numero === i + 1 ? 'step' : undefined}
+            sx={{ px: 3, py: 1.5, borderRadius: 1.5, border: 1, borderColor: numero === i + 1 ? 'primary.main' : 'hairline', bgcolor: numero === i + 1 ? 'primary.main' : 'background.paper', color: numero === i + 1 ? 'primary.contrastText' : 'text.primary', fontWeight: 600 }}>
             {i + 1} {p}
           </Box>
         ))}
       </Box>}
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: paso === 1 && tipo === 'residente' ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' } : 'minmax(0, 1fr)', gap: 4, alignItems: 'start' }}
+      <Box sx={{ display: 'grid', gridTemplateColumns: actual === 'Titular' && tipo === 'residente' ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' } : 'minmax(0, 1fr)', gap: 4, alignItems: 'start' }}
         onKeyDown={(e) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[role=listbox]')) cancelar() }}>
         <Panel>
           <Box component="form" id="alta-form" noValidate onSubmit={(e) => void siguiente(e)} sx={{ display: 'grid', gap: 3 }}>
-            {paso > 1 && <Typography variant="h2" component="h2" sx={{ fontSize: 17, fontWeight: 700 }}>{paso === 2 ? `Vehículos de ${d.nombre}` : paso === 3 ? `TAGs de ${d.nombre}` : 'Resumen antes de guardar'}</Typography>}
+            {actual !== 'Titular' && <Typography variant="h2" component="h2" sx={{ fontSize: 17, fontWeight: 700, overflowWrap: 'anywhere' }}>{actual === 'Vehículos' ? `Vehículos de ${d.nombre}` : actual === 'TAGs' ? `TAGs de ${d.nombre}` : actual === 'Documentos' ? `Documentos de ${d.nombre}` : 'Resumen antes de guardar'}</Typography>}
 
-            {paso === 1 && (
+            {actual === 'Titular' && (
               <>
                 <Box>
                   <Typography variant="subtitle2" id="alta-tipo" sx={{ mb: 1 }}>Tipo de titular</Typography>
@@ -338,7 +437,7 @@ export function Alta() {
               </>
             )}
 
-            {paso === 2 && (
+            {actual === 'Vehículos' && (
               <>
                 <Typography color="text.secondary">Opcional: marca o placas de cada vehículo. Se pueden ligar a un TAG en el siguiente paso.</Typography>
                 {vehiculos.map((v, i) => (
@@ -353,7 +452,7 @@ export function Alta() {
               </>
             )}
 
-            {paso === 3 && (
+            {actual === 'TAGs' && (
               <>
                 <Typography color="text.secondary">Opcional: uno o varios números de 8 dígitos y, si quieres, el vehículo de cada uno. Sin TAG el titular se guarda sin cobro.</Typography>
                 {tags.map((t, i) => (
@@ -373,7 +472,19 @@ export function Alta() {
               </>
             )}
 
-            {paso === 4 && (
+            {yaGuardada !== null && (actual === 'Documentos' || actual === 'Resumen') && (
+              <AvisoDeError titulo={YA_SE_GUARDO} accion={yaGuardada ? <Button variant="outlined" onClick={() => { descartar(); navegar(`/titular/${yaGuardada}`, { replace: true }) }} sx={TOCA}>{VER_AL_TITULAR}</Button> : undefined}>{null}</AvisoDeError>
+            )}
+            {actual === 'Documentos' && yaGuardada === null && (lista?.habilitado ? (
+              <PasoDocumentos altaId={altaId} residente={residente} tenencia={TENENCIAS.find(([v]) => v === d.tenencia)?.[1].toLowerCase() ?? ''} d={lista} vencidos={vencidos}
+                caido={caido} zona={zona} onLista={documentos.poner} onReleer={documentos.releer} onReintentar={reintentarDocumentos} onCaido={alSinAlmacen} onOcupado={setSubiendo} />
+            ) : documentos.q.isError ? (
+              <AvisoDeError titulo="Los documentos no se pueden guardar ahora." accion={<Button variant="outlined" onClick={reintentarDocumentos} sx={TOCA}>Reintentar</Button>}>
+                {residente ? 'Sin ellos no se puede dar de alta a un residente. Intenta en unos minutos; si sigue igual, avisa a un administrador.' : 'Puedes seguir sin ellos y subirlos después desde su ficha.'}
+              </AvisoDeError>
+            ) : <Cargando />)}
+
+            {actual === 'Resumen' && (
               <>
                 <Typography>{d.nombre.trim()} · {TIPO_TITULAR[tipo]}{unidad ? ` · ${unidad.clave}` : ''}</Typography>
                 {resumen()}
@@ -384,7 +495,9 @@ export function Alta() {
                       ? 'Los TAGs que se cobran se dan de alta junto con su primer cobro: si el ticket no se confirma, no queda nada guardado. El TAG nuevo se propone en el cobro y lo puedes quitar.'
                       : `${TIPO_TITULAR[tipo]}, sin cobro. Al registrar la entrega se guarda todo y sale un ticket en $0.00.`}
                 </Typography>
-                {rechazo && <Typography role="alert" color="error">{rechazo}</Typography>}
+                {faltan ? (
+                  <AvisoDeError titulo="No se guardó el alta." accion={<Button variant="outlined" onClick={() => { olvidarRechazo(); documentos.releer(); setPaso('Documentos') }} sx={TOCA}>Volver a Documentos</Button>}>{rechazoSinTag(faltan)}</AvisoDeError>
+                ) : rechazo && yaGuardada === null && <Typography role="alert" color="error">{rechazo}</Typography>}
                 {avisoDeDuda && <Typography role="alert" color="error">{avisoDeDuda}</Typography>}
               </>
             )}
@@ -392,7 +505,7 @@ export function Alta() {
             {!bajoMd && botones}
           </Box>
         </Panel>
-        {paso === 1 && tipo === 'residente' && <CrearUnidad onCreada={elegirUnidad} />}
+        {actual === 'Titular' && tipo === 'residente' && <CrearUnidad onCreada={elegirUnidad} />}
       </Box>
     </Box>
     {bajoMd && <BarraDeAccion aria-label="Atrás y Siguiente">{botones}</BarraDeAccion>}

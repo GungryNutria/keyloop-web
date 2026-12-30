@@ -30,7 +30,11 @@ async function rechazoDelPdf(archivo: File): Promise<ErrorDeApi | null> {
 /**
  * Subir fotos o un PDF, uno a la vez: elegir, avance, cancelar y reintentar con lo mismo. `campos` va una vez en la pantalla y `estado`, en el renglón.
  */
-export function useSubida({ etiquetas, onListo, onReleer }: { /** De sus campos de archivo: en una pantalla puede haber más de una lista. */ etiquetas: { pdf: string; fotos: string }; onListo: (d: ListaDeDocumentos, e: Envio) => void; onReleer: () => void }) {
+export function useSubida({ etiquetas, onListo, onReleer, sinAviso }: {
+  /** De sus campos de archivo: en una pantalla puede haber más de una lista. */ etiquetas: { pdf: string; fotos: string }; onListo: (d: ListaDeDocumentos, e: Envio) => void; onReleer: () => void
+  /** Un fallo que la pantalla dice en otro lado (en el alta, sin almacén): el renglón no lo repite. */
+  sinAviso?: (e: unknown) => boolean
+}) {
   const [pdf, setPdf] = useState<{ envio: Envio; parte: number } | null>(null)
   const [fallo, setFallo] = useState<{ envio: Envio; fallo: Fallo; archivo: File } | null>(null)
   const [fotos, setFotos] = useState<{ envio: Envio; archivos: File[] } | null>(null)
@@ -53,7 +57,7 @@ export function useSubida({ etiquetas, onListo, onReleer }: { /** De sus campos 
       if (rechazo) throw rechazo
       onListo(await envio.mandar({ pdf: archivo }, { senal: c.signal, onAvance: (parte) => setPdf({ envio, parte }) }), envio)
     } catch (e) {
-      if (!c.signal.aborted) setFallo({ envio, archivo, fallo: falloDeSubida(e, 'pdf') })
+      if (!c.signal.aborted && !sinAviso?.(e)) setFallo({ envio, archivo, fallo: falloDeSubida(e, 'pdf') })
       // Pudo guardarse, o alguien más lo cambió.
       onReleer()
     } finally {

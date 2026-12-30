@@ -48,6 +48,7 @@ vi.mock('../../api/cliente', async (original) => {
     if (ruta === '/tickets/t120/solicitar-anulacion') return json(201, { id: 's1', estado: 'pendiente' })
     if (ruta === '/tags/disponibilidad') return json(200, { numero: url.searchParams.get('numero'), disponible: true, estado: 'LIBRE', persona: null, motivoBloqueo: null, mensaje: null })
     if (ruta === '/solicitudes') return json(200, { items: [] })
+    if (ruta.startsWith('/altas-en-espera/')) return json(409, { codigo: 'DOCUMENTOS_APAGADOS', mensaje: 'Sin almacén.' })
     return json(404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
   }
   return { ...m, api: m.crearCliente('http://localhost', falsa as typeof fetch) }
@@ -173,7 +174,8 @@ describe('los caminos a la entrega', () => {
     await screen.findByText(/^Paso 3/)
     if (conTag) { clic('Agregar TAG'); escribirTag('10000201') }
     clic(/^Siguiente/)
-    await screen.findByText(/^Paso 4/)
+    // Sin almacén de documentos (spec 050): el paso 4 es el Resumen.
+    await screen.findByText('Paso 4 de 4 · Resumen')
   }
   it('alta con TAG: no se guarda aquí, va a la entrega; el resumen dice la dependencia', async () => {
     await hastaResumen(true)

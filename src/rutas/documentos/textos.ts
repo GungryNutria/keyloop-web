@@ -9,6 +9,10 @@ type Lista = components['schemas']['DocumentosTitularDto']
 export type ListaDeDocumentos = Omit<Lista, 'enlaceFirma'> & Partial<Pick<Lista, 'enlaceFirma'>>
 export type Documento = ListaDeDocumentos['documentos'][number]
 export type Clase = Documento['clase']
+/** Spec 050: la lista del alta, antes de que exista el titular. */
+export type DocumentosAlta = components['schemas']['DocumentosAltaDto']
+/** Los que se pueden pedir; el adicional nunca se pide (enmienda A4). */
+export type Requerido = Lista['requeridos'][number]
 
 export const MAX_FOTOS = 20
 export const MAX_PDF = 10 * 1024 * 1024
@@ -18,10 +22,19 @@ export const DOCUMENTO: Record<Clase, Textos> = {
   ine: { titulo: 'INE', ayuda: 'Por los dos lados', el: 'la INE', del: 'de la INE' },
   comprobante_domicilio: { titulo: 'Comprobante de domicilio', ayuda: 'Agua, luz, predial o escritura', el: 'el comprobante', del: 'del comprobante de domicilio' },
   contrato_arrendamiento: { titulo: 'Contrato de arrendamiento', ayuda: 'Completo y firmado', el: 'el contrato', del: 'del contrato de arrendamiento' },
+  // Spec 050 (A4): cada uno se nombra con su descripción; esto solo es por si llega sin ella.
+  adicional: { titulo: 'Archivo adicional', ayuda: 'Opcional', el: 'el archivo', del: 'del archivo' },
 }
-const ORDEN = Object.keys(DOCUMENTO) as Clase[]
+/** Los que se piden, en su orden. Los adicionales van en su propia sección. */
+export const ORDEN: Requerido[] = ['ine', 'comprobante_domicilio', 'contrato_arrendamiento']
 
 export interface Renglon { clase: Clase; doc: Documento | null; falta: boolean }
+
+/** Spec 050 (enmienda A4): hasta 5 adicionales por persona, en el alta y en la ficha, cada uno con su descripción. */
+export const TOPE_ADICIONALES = 5
+export const MAX_DESCRIPCION = 40
+export const adicionalesDe = (d: { documentos: Documento[] }): Documento[] => d.documentos.filter((x) => x.clase === 'adicional')
+export const nombreDelAdicional = (x: Documento): string => x.descripcion?.trim() || DOCUMENTO.adicional.titulo
 /** Lo que se le pide y lo que ya tiene, aunque hoy no se le pida (p. ej. el contrato de quien dejó de rentar). */
 export const renglones = (d: ListaDeDocumentos): Renglon[] => ORDEN.flatMap((clase) => {
   const doc = d.documentos.find((x) => x.clase === clase) ?? null
@@ -32,8 +45,10 @@ export const renglones = (d: ListaDeDocumentos): Renglon[] => ORDEN.flatMap((cla
 export const cuantosFaltan = (d: ListaDeDocumentos): number => d.faltan.length + d.firmasPendientes.length
 
 const cuanto = (d: Documento) => (d.paginas === null ? 'PDF' : `${d.paginas} ${d.paginas === 1 ? 'foto' : 'fotos'}`)
+/** «2 fotos · 27 dic 2026, 11:28» */
+export const textoDelSubidoSinQuien = (d: Documento, zona?: string): string => `${cuanto(d)} · ${formatoFechaHora(d.subidoEn, zona)}`
 /** «2 fotos · 27 dic 2026, 11:28 · caja.norte» */
-export const textoDelSubido = (d: Documento, zona?: string): string => `${cuanto(d)} · ${formatoFechaHora(d.subidoEn, zona)} · ${d.subidoPor.nombre}`
+export const textoDelSubido = (d: Documento, zona?: string): string => `${textoDelSubidoSinQuien(d, zona)} · ${d.subidoPor.nombre}`
 /** «27 dic 2026» */
 export const diaDe = (iso: string, zona?: string): string => formatoFechaHora(iso, zona).split(',')[0]!
 
