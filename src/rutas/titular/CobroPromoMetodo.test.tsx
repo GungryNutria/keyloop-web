@@ -3,12 +3,13 @@ import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AvisosProvider } from '../../componentes/Avisos'
 import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
 import { tema } from '../../tema/tema'
 import { Cobro } from './Cobro'
+import { estadoDelCobro } from './porCobrar.pruebas'
 
 // Cada promo aplica solo con los métodos que aceptó el administrador; la API calcula con el método del borrador. API simulada: el mes
 // de regalo acepta efectivo y transferencia; mes $90.
@@ -73,13 +74,11 @@ function montar(alta?: object) {
       <ThemeProvider theme={tema}>
         <AvisosProvider>
           <DatosSinGuardarProvider>
-            <MemoryRouter initialEntries={[alta ? { pathname: '/alta/cobrar', state: { alta } } : '/titular/maria/cobrar']}>
-              <Routes>
+            <RouterProvider router={createMemoryRouter(createRoutesFromElements(<>
                 <Route path="/alta/cobrar" element={<Cobro />} />
                 <Route path="/titular/:id/cobrar" element={<Cobro />} />
                 <Route path="/ticket/:id" element={<p>Ticket guardado</p>} />
-              </Routes>
-            </MemoryRouter>
+              </>), { initialEntries: [alta ? { pathname: '/alta/cobrar', state: estadoDelCobro({ alta }) } : '/titular/maria/cobrar'] })} />
           </DatosSinGuardarProvider>
         </AvisosProvider>
       </ThemeProvider>

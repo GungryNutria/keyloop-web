@@ -3,12 +3,13 @@ import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AvisosProvider } from '../../componentes/Avisos'
 import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
 import { tema } from '../../tema/tema'
 import { Cobro } from './Cobro'
+import { estadoDelCobro } from './porCobrar.pruebas'
 
 // Spec 033 (T-2, AC-15 a AC-21): el porta TAG gratis en la caja. API simulada con el contrato de keyloop-api PR #127; precios F1:
 // mes $90, TAG $200, porta TAG $30. El titular no debe nada: el ticket solo lleva lo que se agrega.
@@ -89,12 +90,10 @@ function montar(promo: boolean, alta?: { tags: { numero: string }[] }) {
       <ThemeProvider theme={tema}>
         <AvisosProvider>
           <DatosSinGuardarProvider>
-            <MemoryRouter initialEntries={[{ pathname: '/titular/maria/cobrar', state }]}>
-              <Routes>
+            <RouterProvider router={createMemoryRouter(createRoutesFromElements(<>
                 <Route path="/titular/:id/cobrar" element={<Cobro />} />
                 <Route path="/ticket/:id" element={<p>Ticket guardado</p>} />
-              </Routes>
-            </MemoryRouter>
+              </>), { initialEntries: [{ pathname: '/titular/maria/cobrar', state: estadoDelCobro(state) }] })} />
           </DatosSinGuardarProvider>
         </AvisosProvider>
       </ThemeProvider>

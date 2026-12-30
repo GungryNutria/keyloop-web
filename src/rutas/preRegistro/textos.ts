@@ -91,7 +91,7 @@ export function borradorDe(r: Retomado, previo: BorradorAlta | null): BorradorAl
   const vehiculos = r.vehiculos.map((v) => ({ marcaModelo: v.marcaModelo ?? '', placas: v.placas ?? '' }))
   const mismos = JSON.stringify(antes?.vehiculos) === JSON.stringify(vehiculos)
   return {
-    tipo: r.tipo, unidad: r.unidad, vehiculos, altaId: r.id, preRegistro: { id: r.id, venceEn: r.venceEn }, aTags: true,
+    tipo: r.tipo, unidad: r.unidad, vehiculos, altaId: r.id, preRegistro: { id: r.id, venceEn: r.venceEn }, paso: 'TAGs',
     d: { nombre: r.nombre ?? '', celular: r.celular ?? '', correo: r.correo ?? '', tenencia: r.tenencia ?? '', razonSocial: r.razonSocial ?? '', puesto: r.puesto ?? '', alumno: r.alumno ?? '', nivel: r.nivel ?? '', escuela: r.escuela ?? '', nota: antes?.d.nota ?? '' },
     // Un TAG apunta a su vehículo por el lugar: si cambiaron, se vuelve a elegir.
     tags: (antes?.tags ?? []).map((t) => (mismos ? t : { ...t, vehiculo: '' })),
@@ -101,6 +101,6 @@ export function borradorDe(r: Retomado, previo: BorradorAlta | null): BorradorAl
 
 /** De un pre-registro que ya no tiene esta caja: solo lo que se capturó aquí. Lo de la persona se queda en la API, y el vehículo de cada TAG se vuelve a elegir. */
 export const soloDeLaCaja = (b: BorradorAlta): BorradorAlta => ({
-  tipo: b.tipo, unidad: null, vehiculos: [], altaId: b.altaId, preRegistro: b.preRegistro, aTags: true,
+  tipo: b.tipo, unidad: null, vehiculos: [], altaId: b.altaId, ref: b.ref, preRegistro: b.preRegistro, paso: 'TAGs',
   d: { nota: b.d.nota ?? '' }, tags: b.tags.map((t) => ({ ...t, vehiculo: '' })), fiscales: b.fiscales ?? null,
 })

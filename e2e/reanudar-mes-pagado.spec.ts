@@ -167,7 +167,13 @@ for (const ancho of [1366, 360]) {
         await revisar(page, `08-falta-pagar-${que}`)
         await page.keyboard.press('Enter')
         await expect(page).toHaveURL(/\/titular\/maria\/cobrar$/)
-        expect(await page.evaluate(() => (history.state as { usr: unknown }).usr)).toEqual({ reanudar: que === 'casa' ? { casa: true, motivo: MOTIVO } : { tagId: 'tm1', motivo: MOTIVO } })
+        // En el historial va solo la referencia; el motivo, en lo guardado de quien está en la caja.
+        const [enElHistorial, guardado] = await page.evaluate(() => {
+          const usr = (history.state as { usr: { ref: string } }).usr
+          return [Object.keys(usr), Object.entries(sessionStorage).find(([k]) => k.endsWith(usr.ref))?.[1] ?? 'null'] as const
+        })
+        expect(enElHistorial).toEqual(['ref'])
+        expect((JSON.parse(guardado) as { borrador: unknown }).borrador).toEqual({ reanudar: que === 'casa' ? { casa: true, motivo: MOTIVO } : { tagId: 'tm1', motivo: MOTIVO } })
         await expect(page.getByRole('note').filter({ hasText: 'Se reactiva al confirmar.' })).toBeVisible()
         expect(api.reanudados).toHaveLength(1)
       })

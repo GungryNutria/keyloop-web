@@ -56,7 +56,7 @@ export function SelectorMeses({ numero, conAnualidad, meses, anual, anualEsDoce 
     <>
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 3, rowGap: 2, mt: 2 }}>
         <Box role="group" aria-label={`Meses de ${numero}`} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ display: { xs: 'none', md: 'block' }, width: 48 }}>Meses</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary', display: { xs: 'none', md: 'block' }, width: 48 }}>Meses</Typography>
           <Button variant="outlined" aria-label={etiquetas?.menos ?? `Un mes menos para ${numero}`} aria-describedby={describeMenos} disabled={anual ? !anualEsDoce : meses <= minimo} onClick={() => onMeses(anual ? TOPE_MESES - 1 : meses - 1)} sx={BOTON}>−</Button>
           <Typography component="span" sx={{ width: '9ch', textAlign: 'center', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{textoMeses(anual ? 12 : meses)}</Typography>
           {/* En Anualidad se apaga con `aria-disabled`: se llega a ella con este mismo botón y `disabled` soltaría el foco. */}
@@ -70,7 +70,7 @@ export function SelectorMeses({ numero, conAnualidad, meses, anual, anualEsDoce 
             </Button>
           ) : atajo(12)}
         </Box>
-        <Typography variant="body2" color="text.secondary" aria-hidden="true" sx={{ display: { xs: 'none', md: 'block' }, ml: 'auto', whiteSpace: 'nowrap' }}>↑ ↓ meses</Typography>
+        <Typography variant="body2" aria-hidden="true" sx={{ color: 'text.secondary', display: { xs: 'none', md: 'block' }, ml: 'auto', whiteSpace: 'nowrap' }}>↑ ↓ meses</Typography>
       </Box>
       <Box sx={{ mt: 1.5 }}>
         {tira}

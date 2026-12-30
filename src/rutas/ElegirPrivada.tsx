@@ -7,11 +7,13 @@ import { useEffect, useRef, useState } from 'react'
 import { ErrorDeApi } from '../api/errores'
 import { Logo } from '../componentes/Logo'
 import { Tecla } from '../componentes/Tecla'
+import { useSesionDeOtraPestana } from '../sesion/otraPestana'
 import { claveSesion, elegirPrivada, recordarPrivada, ROL_ETIQUETA, salir, ultimaPrivada, type SesionVista } from '../sesion/sesion'
 import { useNavigate } from 'react-router-dom'
 
 // FX-27 paso 2 y captura 02: quien tiene varias privadas elige una; la última que usó viene lista.
 export function ElegirPrivada({ sesion }: { sesion: SesionVista }) {
+  useSesionDeOtraPestana(sesion)
   const { usuario, empresa, privadas } = sesion
   const navegar = useNavigate()
   const clientes = useQueryClient()
@@ -76,7 +78,7 @@ export function ElegirPrivada({ sesion }: { sesion: SesionVista }) {
         <Typography variant="h1" component="h1" sx={{ mb: 2 }}>
           Elegir privada
         </Typography>
-        <Typography color="text.secondary" sx={{ mb: 4 }}>
+        <Typography sx={{ color: 'text.secondary', mb: 4 }}>
           {empresa?.nombre} · entras como {usuario.nombre}. La última que usaste ya viene seleccionada.
         </Typography>
 
@@ -109,7 +111,7 @@ export function ElegirPrivada({ sesion }: { sesion: SesionVista }) {
               >
                 <Box>
                   <Typography>{p.nombre}</Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                     {p.id === ultima ? 'Última que usaste · ' : ''}
                     {ROL_ETIQUETA[usuario.rol]}
                   </Typography>
@@ -139,7 +141,7 @@ export function ElegirPrivada({ sesion }: { sesion: SesionVista }) {
         </Button>
       </Box>
 
-      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 520, mx: 'auto', mt: 5 }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary', maxWidth: 520, mx: 'auto', mt: 5 }}>
         Flechas o el número eligen. Enter entra. Esc regresa a Entrar.
       </Typography>
     </Box>

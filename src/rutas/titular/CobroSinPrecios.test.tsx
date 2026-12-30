@@ -2,7 +2,7 @@
 import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AvisosProvider } from '../../componentes/Avisos'
 import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
@@ -30,9 +30,7 @@ it('Cobro sin tarifa vigente: la caja ve que faltan los precios, no un error gen
       <ThemeProvider theme={tema}>
         <AvisosProvider>
           <DatosSinGuardarProvider>
-            <MemoryRouter initialEntries={['/titular/maria/cobro']}>
-              <Routes><Route path="/titular/:id/cobro" element={<Cobro />} /></Routes>
-            </MemoryRouter>
+            <RouterProvider router={createMemoryRouter(createRoutesFromElements(<><Route path="/titular/:id/cobro" element={<Cobro />} /></>), { initialEntries: ['/titular/maria/cobro'] })} />
           </DatosSinGuardarProvider>
         </AvisosProvider>
       </ThemeProvider>

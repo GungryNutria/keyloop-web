@@ -90,7 +90,7 @@ export function ComoSeDevuelve({ ref, valor, onCambio }: { ref: Ref<HTMLDivEleme
   const bajoMd = useBajoMd()
   return (
     <Box sx={{ display: 'flex', gap: 3, alignItems: { xs: 'stretch', md: 'center' }, flexDirection: { xs: 'column', md: 'row' } }}>
-      <Typography variant="body2" color="text.secondary" id="devolver-etiqueta">Cómo se devuelve</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary' }} id="devolver-etiqueta">Cómo se devuelve</Typography>
       <ToggleButtonGroup ref={ref} tabIndex={-1} exclusive size="small" color="primary" fullWidth={bajoMd} value={valor} aria-labelledby="devolver-etiqueta" aria-describedby={valor ? undefined : 'metodo-falta'}
         onChange={(_, v: MetodoDevolucion | null) => v && onCambio(v)}>
         {([['efectivo', 'Efectivo'], ['transferencia', 'Transferencia']] as const).map(([m, texto]) => (
