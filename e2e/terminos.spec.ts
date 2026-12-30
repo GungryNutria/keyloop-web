@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { CELULARES, CODIGO, CONTRASENA_R, ResidenteFalso } from './residente-falsa'
+import { quieto } from './quieto'
 
 // Spec 025 (T-5 en la API, T-8 en la web; diseño 025, frames 15 y 16): los términos y condiciones en el portal. La casilla obligatoria al
 // crear la contraseña, la página pública (mismo sha256 que keyloop-api) y la compuerta 409 ACEPTAR_TERMINOS con la
@@ -15,6 +16,7 @@ const AVISO = /^He leído y acepto el aviso de privacidad/
 const TERMINOS = /^Acepto los términos y condiciones/
 
 async function sinViolaciones(page: Page) {
+  await quieto(page)
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations, JSON.stringify(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`))).toEqual([])
 }

@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeMaria } from './api-falsa'
 import { CELULARES, CODIGO, CONTRASENA_R, ResidenteFalso } from './residente-falsa'
+import { quieto } from './quieto'
 
 // Spec 021 (T-5): avisos de pago por WhatsApp en la web, con la API simulada (contrato keyloop-api@5ca2e5b). Datos ficticios de las
 // maquetas de docs/diseno/021/: Demo Norte, día 15, 9 días para pagar, periodo dic 2026. Solo local (el e2e no corre en Actions).
@@ -25,6 +26,7 @@ async function entrar(page: Page, usuario: string, preparar?: (api: ApiFalsa) =>
 }
 
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page)
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }
@@ -123,10 +125,10 @@ test.describe('Ficha: consentimiento de avisos (D-4)', () => {
     const api = await entrar(page, 'caja.norte', conCelular())
     await page.goto('/titular/maria')
     await expect(interruptorFicha(page)).not.toBeChecked()
-    await expect(datos(page)).toContainText('Pregúntale si quiere un aviso antes de que venza su pago.')
+    await expect(datos(page)).toContainText('Pregúntale si quiere avisos de pago cuando empiecen.')
     await interruptorFicha(page).click()
     const dialogo = page.getByRole('dialog', { name: '¿Acepta avisos por WhatsApp?' })
-    await expect(dialogo).toContainText('«¿Quieres que te mandemos por WhatsApp, al 81 8765 4321, un aviso antes de que venza tu pago?»')
+    await expect(dialogo).toContainText('«Todavía no enviamos avisos. Cuando empiecen, ¿quieres que te mandemos uno por WhatsApp, al 81 8765 4321, antes de que venza tu pago?»')
     await expect(dialogo.getByRole('button', { name: 'Cancelar' })).toBeFocused()
     await sinViolacionesGraves(page)
     await captura(page, '06-ficha-confirmar-1366')
@@ -139,11 +141,12 @@ test.describe('Ficha: consentimiento de avisos (D-4)', () => {
     await expect(dialogo).toHaveCount(0)
     await expect(interruptorFicha(page)).toBeChecked()
     await expect(datos(page)).toContainText('Acepta')
+    await expect(page.getByText('Guardamos su permiso.')).toBeVisible()
     await expect(datos(page)).toContainText('Se marcó en la caja · 2 dic 2026, 19:21')
     await captura(page, '05-ficha-acepta-1366')
 
     await interruptorFicha(page).click()
-    await expect(page.getByText('Ya no recibirá avisos por WhatsApp.')).toBeVisible()
+    await expect(page.getByText('Quitamos su permiso.')).toBeVisible()
     await expect(interruptorFicha(page)).not.toBeChecked()
     expect(api.avisosCambiados).toEqual([{ id: 'maria', cuerpo: { acepta: true } }, { id: 'maria', cuerpo: { acepta: false } }])
   })
@@ -226,17 +229,19 @@ test.describe('Portal del residente: tarjeta Avisos del Perfil (D-7)', () => {
       const avisos = page.getByRole('region', { name: 'Avisos' })
       const interruptor = avisos.getByRole('switch', { name: 'Recibir avisos de pago por WhatsApp' })
       await expect(interruptor).toBeChecked()
-      await expect(avisos).toContainText('Te escribimos al 55 •••• 5678 antes de que venza tu pago.')
+      await expect(avisos).toContainText('Guardamos tu permiso. Todavía no enviamos avisos.')
       await expect(avisos.getByRole('button')).toHaveCount(0)
       await sinScrollHorizontal(page)
       await sinViolacionesGraves(page)
       await captura(page, `13-perfil-avisos-${nombre}`, true)
       await interruptor.click()
-      await expect(page.getByText('Listo. Ya no te enviaremos avisos por WhatsApp.')).toBeVisible()
+      await expect(page.getByText('Listo. Quitamos tu permiso.')).toBeVisible()
       await expect(interruptor).not.toBeChecked()
-      await expect(avisos).toContainText('Hoy no te escribimos. Actívalo para recibir un aviso antes de que venza tu pago.')
+      await expect(avisos).toContainText('Todavía no enviamos avisos. Puedes dejar tu permiso desde ahora.')
       expect(api.llamadas.filter((l) => l.ruta === '/avisos' && l.metodo === 'PUT').map((l) => l.cuerpo)).toEqual([{ acepta: false }])
       await captura(page, `14-perfil-sin-avisos-${nombre}`, true)
+      await interruptor.click()
+      await expect(page.getByText('Listo. Guardamos tu permiso.')).toBeVisible()
     })
   }
 })
@@ -254,6 +259,7 @@ test.describe('Portal del residente: casilla al activar la cuenta (cambio del Ch
       await expect(page.getByRole('heading', { level: 1, name: 'Crea tu contraseña' })).toBeVisible()
       const casilla = page.getByRole('checkbox', { name: 'Acepto recibir notificaciones vía WhatsApp' })
       await expect(casilla).not.toBeChecked()
+      await expect(casilla).toHaveAccessibleDescription('Opcional. Todavía no enviamos avisos. Si aceptas, te escribiremos cuando empiecen. Lo quitas cuando quieras en Perfil.')
       await page.getByLabel('Contraseña', { exact: true }).fill('Nueva-clave-9')
       // Spec 023: la del aviso de privacidad es la obligatoria; la de WhatsApp no bloquea.
       await page.getByRole('checkbox', { name: /^He leído y acepto el aviso de privacidad/ }).check()

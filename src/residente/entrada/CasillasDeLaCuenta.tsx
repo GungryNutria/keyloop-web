@@ -50,7 +50,7 @@ export function CasillasDeLaCuenta({ valor, onCambio }: { valor: Casillas; onCam
       <CasillaDocumento id="ayuda-terminos" marcada={valor.terminos} onCambio={(terminos) => onCambio({ ...valor, terminos })} ayuda={AYUDA_TERMINOS}
         etiqueta={<>Acepto los <EnlaceEnOtraPestana href={RUTA_TERMINOS}>términos y condiciones</EnlaceEnOtraPestana></>} />
       <Casilla id="ayuda-avisos" marcada={valor.whatsapp} onCambio={(whatsapp) => onCambio({ ...valor, whatsapp })} etiqueta="Acepto recibir notificaciones vía WhatsApp">
-        <Box id="ayuda-avisos" sx={{ fontSize: 13, color: 'text.secondary' }}>Opcional. Te escribimos antes de que venza tu pago. Lo quitas cuando quieras en Perfil.</Box>
+        <Box id="ayuda-avisos" sx={{ fontSize: 13, color: 'text.secondary' }}>Opcional. Todavía no enviamos avisos. Si aceptas, te escribiremos cuando empiecen. Lo quitas cuando quieras en Perfil.</Box>
       </Casilla>
     </Box>
   )

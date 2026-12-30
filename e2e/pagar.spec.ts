@@ -346,7 +346,7 @@ for (const m of MEDIDAS) {
 
     test('Mis tickets (frame 17): el pago SPEI dice el cargo aparte', async ({ page }) => {
       await page.goto('/residente/tickets')
-      await expect(page.getByText('Tus pagos en la caja y en línea. Descarga el PDF de cada uno.')).toBeVisible()
+      await expect(page.getByText('Tus pagos. Descarga el PDF de cada uno.')).toBeVisible()
       await expect(page.getByText('En línea · SPEI').first()).toBeVisible()
       await expect(page.getByText('$300.00 + $6.00 de cargo por servicio').first()).toBeVisible()
       await revisarPantalla(page, `17-mis-tickets-${m.nombre}`)

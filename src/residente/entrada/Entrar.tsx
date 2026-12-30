@@ -15,9 +15,9 @@ import { colores, fuentes } from '../../tema/tokens'
 import { acceso, celularRecordado, claves, sesionAbierta, type SesionResidente } from '../api'
 import { destinoDe } from '../Shell'
 import { DocumentoDesactualizado, esDocumentoDesactualizado } from '../aviso-privacidad/AvisoDesactualizado'
-import { CampoContrasena, ReglasDeContrasena } from '../contrasena'
+import { AlertaDeLimite, CampoContrasena, ReglasDeContrasena, useLimiteDeIntentos } from '../contrasena'
 import { Alerta, ErrorEnLinea } from '../piezas'
-import { cuentaRegresiva, errorDeCampo, estadoDelCodigo, mensajeDe, normalizarCelular, reglasDeContrasena, type EstadoDelCodigo } from '../textos'
+import { cuentaRegresiva, errorDeCampo, esLimiteDeIntentos, estadoDelCodigo, mensajeDe, normalizarCelular, reglasDeContrasena, type EstadoDelCodigo } from '../textos'
 import { CampoCodigo } from './CampoCodigo'
 import { CasillasDeLaCuenta, obligatoriasMarcadas, SIN_MARCAR } from './CasillasDeLaCuenta'
 import { CrearCuenta } from './CrearCuenta'
@@ -75,8 +75,10 @@ export function EntrarResidente() {
     navegar(destinoDe(s), { replace: true })
   }
 
+  const limiteDelCelular = useLimiteDeIntentos()
   const consultar = useMutation({
     mutationFn: (c: string) => acceso.celular(c),
+    onError: limiteDelCelular.alFallar,
     onSuccess: (r) => {
       if (r.siguiente === 'contrasena') setPaso(r.recuperacion === 'caja' ? { paso: 'contrasenaCaja', yaExiste: false } : { paso: 'contrasena' })
       else if (r.siguiente === 'crear') setPaso({ paso: 'crearCuenta' })
@@ -135,6 +137,7 @@ export function EntrarResidente() {
       }
       setErrorCelular(null)
       setCelular(n)
+      limiteDelCelular.quitar()
       consultar.mutate(n)
     }
     const error = errorCelular ?? errorDeCampo(consultar.error, 'celular') ?? null
@@ -166,7 +169,8 @@ export function EntrarResidente() {
               </Box>
             </Box>
           )}
-          {consultar.isError && !errorDeCampo(consultar.error, 'celular') && <ErrorEnLinea>{mensajeDe(consultar.error)}</ErrorEnLinea>}
+          {limiteDelCelular.limite && <AlertaDeLimite limite={limiteDelCelular.limite} />}
+          {consultar.isError && !errorDeCampo(consultar.error, 'celular') && !esLimiteDeIntentos(consultar.error) && <ErrorEnLinea>{mensajeDe(consultar.error)}</ErrorEnLinea>}
           <Button type="submit" variant="contained" size="large" fullWidth loading={consultar.isPending}>Continuar</Button>
         </Box>
       </MarcoEntrada>
