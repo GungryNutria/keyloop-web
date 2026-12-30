@@ -390,6 +390,24 @@ test.describe('administrador', () => {
     expect(f.avisos.map((a) => a.titulo)).toEqual(['Uno', 'Dos bien'])
   })
 
+  test('si se sale con el envío en camino, no lo regresa: le avisa, con un enlace', async ({ page }) => {
+    const { f } = await entrar(page, 'admin.demo')
+    let soltar = () => {}
+    const espera = new Promise<void>((r) => { soltar = r })
+    await page.route('**/api/v1/avisos-equipo', async (r) => { if (r.request().method() === 'POST') await espera; await r.fallback() })
+    await page.goto('/avisos-equipo/nuevo')
+    await llenar(page, 'Uno')
+    await page.getByRole('button', { name: 'Publicar ahora' }).click()
+    await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: /^Caja/ }).click()
+    await expect(page).toHaveURL('/')
+    soltar()
+    await expect(page.getByText('Aviso publicado.')).toBeVisible()
+    await expect(page).toHaveURL('/')
+    expect(f.avisos).toHaveLength(1)
+    await page.getByRole('link', { name: 'Ver avisos' }).click()
+    await expect(page).toHaveURL('/avisos-equipo')
+  })
+
   for (const usuario of ['caja.norte', 'super.norte']) {
     test(`${usuario} no entra ni pide la lista`, async ({ page }) => {
       const { f } = await entrar(page, usuario)

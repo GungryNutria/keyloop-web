@@ -109,7 +109,7 @@ export const useAvisosDelEquipo = (sesion: SesionVista, activa = true) =>
  * La API devuelve el aviso de una llave ya usada sin comparar el cuerpo: la llave va atada a lo que se manda (patrón de `corte/datos.ts`). Reenviar lo
  * mismo no lo publica dos veces y corregirlo tras un fallo estrena otra.
  */
-export function useCrearAviso() {
+export function useCrearAviso(alPublicar: (cuerpo: CuerpoAviso) => void) {
   const clientes = useQueryClient()
   const llave = useRef<{ cuerpo: string; clave: string } | null>(null)
   return useMutation({
@@ -118,7 +118,8 @@ export function useCrearAviso() {
       if (llave.current?.cuerpo !== texto) llave.current = { cuerpo: texto, clave: crypto.randomUUID() }
       return exigir(api.POST('/api/v1/avisos-equipo', { body: cuerpo, headers: { 'Idempotency-Key': llave.current.clave } }))
     },
-    onSuccess: () => { llave.current = null },
+    // Aquí y no en `mutate`: también corre si ya se salió de la pantalla.
+    onSuccess: (_, cuerpo) => { llave.current = null; alPublicar(cuerpo) },
     // También si falla: con la respuesta perdida, pudo publicarse.
     onSettled: () => void clientes.invalidateQueries({ queryKey: claveAvisos }),
   })
