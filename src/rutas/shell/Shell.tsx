@@ -10,6 +10,7 @@ import { useAltoBajo, useBajoMd } from '../../lib/medidas'
 import { seccionesDe } from '../../sesion/navegacion'
 import { useSesionDeOtraPestana } from '../../sesion/otraPestana'
 import { claveSesion, salir, type SesionVista } from '../../sesion/sesion'
+import { VentanaDeAvisos } from '../avisos-equipo/VentanaDeAvisos'
 import { DialogoAtajos } from './DialogoAtajos'
 import { DialogoContrasena } from './DialogoContrasena'
 import { Encabezado, ID_CAJON } from './Encabezado'
@@ -242,6 +243,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
           </Box>
         </Drawer>
       )}
+      <VentanaDeAvisos key={`avisos-${privadaId}`} sesion={sesion} />
       <DialogoAtajos abierto={atajosAbierto} onCerrar={() => setAtajosAbierto(false)} />
       {contrasenaAbierta && <DialogoContrasena onCerrar={() => setContrasenaAbierta(false)} />}
     </Shell_.Provider>

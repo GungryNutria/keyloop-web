@@ -11,6 +11,7 @@ export function BarraDeAccion({ children, ...resto }: { children: ReactNode; 'ar
     <Box
       component="div"
       role="group"
+      data-barra-de-accion
       {...resto}
       sx={{
         position: 'sticky',

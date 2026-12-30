@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { formatoFechaConDia } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
+import { TarjetaDeAvisos } from '../avisos-equipo/TarjetaDeAvisos'
 import { useConfiguracion } from '../configuracion/datos'
 import { useCorteDeHoy } from '../corte/datos'
 import { claveReportePeriodo } from '../reportes/periodo/datos'
@@ -55,13 +56,13 @@ export function Inicio({ sesion }: { sesion: SesionVista }) {
       <Box sx={{ display: 'grid', gap: 4, alignItems: 'start', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1.7fr)' } }}>
         {cajero ? (
           <>
-            <Columna><CorteDeHoy sesion={sesion} zona={zona} /></Columna>
+            <Columna><CorteDeHoy sesion={sesion} zona={zona} /><TarjetaDeAvisos sesion={sesion} hoy={hoy} zona={zona} /></Columna>
             <Columna><MisTickets sesion={sesion} hoy={hoy} /><MiRitmo sesion={sesion} hoy={hoy} /></Columna>
           </>
         ) : (
           <>
             <Columna><PorAtender sesion={sesion} /><CorteDeHoy sesion={sesion} zona={zona} /></Columna>
-            <Columna><Resumen sesion={sesion} config={config} /></Columna>
+            <Columna><Resumen sesion={sesion} config={config} /><TarjetaDeAvisos sesion={sesion} hoy={hoy} zona={zona} /></Columna>
           </>
         )}
       </Box>

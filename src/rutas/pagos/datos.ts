@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/cliente'
+import { cabecerasDeSondeo, useSondeoDe } from '../../api/sondeo'
 import { exigir, type SesionVista } from '../../sesion/sesion'
 import { consultaDelFiltro, puedeVerPagosEnLinea, type EstadoPago, type Filtro } from './textos'
 
@@ -40,12 +41,14 @@ export function usePagosEnLinea(f: FiltrosPagos) {
 /** Las alertas abiertas de la privada activa, cada minuto. Solo se pide para quien tiene `pago.ver`. */
 export function useConsultaDeAlertas(sesion: SesionVista) {
   const privadaId = sesion.privadaActiva?.id
-  return useQuery({
+  const activa = !!privadaId && puedeVerPagosEnLinea(sesion.usuario.rol)
+  const alertas = useQuery({
     queryKey: [...clavePagos, 'alertas', privadaId],
-    enabled: !!privadaId && puedeVerPagosEnLinea(sesion.usuario.rol),
-    refetchInterval: 60_000,
-    queryFn: () => exigir(api.GET('/api/v1/pagos-en-linea', { params: { query: { privadaId, conAlerta: true, tamano: 1 } } })),
+    enabled: activa,
+    queryFn: (contexto) => exigir(api.GET('/api/v1/pagos-en-linea', { params: { query: { privadaId, conAlerta: true, tamano: 1 } }, headers: cabecerasDeSondeo(contexto) })),
   })
+  useSondeoDe(alertas, activa ? 60_000 : undefined)
+  return alertas
 }
 
 /** El número del riel. */
