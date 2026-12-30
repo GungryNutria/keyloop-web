@@ -91,10 +91,16 @@ export interface LimiteDeIntentos { hasta: number | null; texto: string }
 
 export const esLimiteDeIntentos = (error: unknown): boolean => error instanceof ErrorDeApi && error.estado === 429
 
+/** Los topes por red duran hasta 24 horas: pasada una hora, la hora sola engaña (puede ser la de mañana). */
+const UNA_HORA = 3600
+export const MAS_TARDE = 'Intenta de nuevo más tarde o pide ayuda en la caja.'
+
 export function limiteDeIntentos(error: unknown, ahora: Date = new Date()): LimiteDeIntentos | null {
   if (!(error instanceof ErrorDeApi) || error.estado !== 429) return null
   const s = error.error.detalles?.reintentarEnSegundos
   if (typeof s !== 'number') return { hasta: null, texto: 'Espera unos minutos y vuelve a intentar.' }
+  // Sin `hasta`, el botón no se frena: desde otra red (sus datos en vez del WiFi de la caja) sí puede pasar.
+  if (s > UNA_HORA) return { hasta: null, texto: MAS_TARDE }
   const hasta = ahora.getTime() + s * 1000
   return { hasta, texto: `Podrás intentar de nuevo a las ${horaLocal(new Date(hasta))}.` }
 }
