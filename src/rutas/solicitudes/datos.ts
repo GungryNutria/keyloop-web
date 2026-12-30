@@ -1,5 +1,6 @@
 import { useQueries, useQuery, type QueryClient } from '@tanstack/react-query'
 import { api } from '../../api/cliente'
+import { cabecerasDeSondeo, useSondeoDe } from '../../api/sondeo'
 import type { components } from '../../api/tipos'
 import { formatoMes } from '../../lib/formato'
 import type { Objetivo } from '../../lib/suspension'
@@ -57,14 +58,17 @@ export function refrescarTrasAplicar(clientes: QueryClient) {
 }
 
 /** Lista de la privada activa. Cajero: solo las suyas (lo fuerza la API). `mias` es para supervisor y administrador. */
-export const useSolicitudes = (filtro: { estado?: EstadoSolicitud; mias?: boolean }, opciones?: { activa?: boolean; cada?: number }) =>
-  useQuery({
+export const useSolicitudes = (filtro: { estado?: EstadoSolicitud; mias?: boolean }, opciones?: { activa?: boolean; cada?: number }) => {
+  const activa = opciones?.activa ?? true
+  const lista = useQuery({
     queryKey: [...claveSolicitudes, filtro],
-    enabled: opciones?.activa ?? true,
-    refetchInterval: opciones?.cada,
-    queryFn: () =>
-      exigir(api.GET('/api/v1/solicitudes', { params: { query: { estado: filtro.estado, mias: filtro.mias ? 'true' : undefined, tamano: 200 } } })),
+    enabled: activa,
+    queryFn: (contexto) =>
+      exigir(api.GET('/api/v1/solicitudes', { params: { query: { estado: filtro.estado, mias: filtro.mias ? 'true' : undefined, tamano: 200 } }, headers: cabecerasDeSondeo(contexto) })),
   })
+  useSondeoDe(lista, activa ? opciones?.cada : undefined)
+  return lista
+}
 
 /**
  * Spec 019 (UX-1): los TAGs y las casas con una solicitud de suspensión pendiente, para la marca y el botón deshabilitado. La ficha de la

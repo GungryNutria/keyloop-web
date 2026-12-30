@@ -11,7 +11,7 @@ const EMPRESA = { id: 'e1', nombre: 'Accesos Demo' }
 /** Logo de prueba de 2:1 (no 5:1) para comprobar que el riel no lo deforma. */
 const LOGO_2A1 = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" fill="#385890"/></svg>'
 
-const PRIVADAS = {
+export const PRIVADAS = {
   norte: { id: '11111111-1111-4111-8111-111111111111', nombre: 'Demo Norte' },
   sur: { id: '22222222-2222-4222-8222-222222222222', nombre: 'Demo Sur' },
   poniente: { id: '33333333-3333-4333-8333-333333333333', nombre: 'Demo Poniente' },
@@ -784,6 +784,9 @@ export class ApiFalsa {
         this.privadasNuevas.push({ id, nombre: cuerpo.nombre })
         return this.json(ruta, 201, { id })
       }
+      // Spec 056 (E4): sin avisos al equipo. Los de verdad, en `AvisosFalsos` (`avisos-056.ts`).
+      if (url.pathname === '/api/v1/avisos-equipo/mios') return this.json(ruta, 200, { privadaId: PRIVADAS[this.activa!].id, avisos: [] })
+      if (url.pathname === '/api/v1/avisos-equipo' && metodo === 'GET') return this.json(ruta, 200, [])
       const inventario = this.inventarioApi(ruta, url, metodo)
       if (inventario) return inventario
       const acceso = this.acceso028(ruta, url, metodo)

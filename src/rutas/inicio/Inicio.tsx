@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { formatoFechaConDia } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
+import { TarjetaDeAvisos } from '../avisos-equipo/TarjetaDeAvisos'
 import { useConfiguracion } from '../configuracion/datos'
 import { useCorteDeHoy } from '../corte/datos'
 import { claveReportePeriodo } from '../reportes/periodo/datos'
@@ -51,12 +52,12 @@ export function Inicio({ sesion }: { sesion: SesionVista }) {
       </Box>
       <Typography sx={{ fontSize: { xs: 18, md: 20 }, lineHeight: 1.35, minHeight: '1.35em', color: 'primary.dark', mt: 2, mb: 5, maxWidth: '64ch', textWrap: 'balance' }}>{frase}</Typography>
       {cajero ? (
-        // Una sola tarjeta: a todo el ancho, las cifras quedarían lejos de sus nombres.
-        <Box sx={{ maxWidth: { md: 480 } }}><CorteDeHoy sesion={sesion} zona={zona} /></Box>
+        // Una sola columna: a todo el ancho, las cifras quedarían lejos de sus nombres.
+        <Box sx={{ maxWidth: { md: 480 } }}><Columna><CorteDeHoy sesion={sesion} zona={zona} /><TarjetaDeAvisos sesion={sesion} hoy={hoy} zona={zona} /></Columna></Box>
       ) : (
         <Box sx={{ display: 'grid', gap: 4, alignItems: 'start', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1.7fr)' } }}>
           <Columna><PorAtender sesion={sesion} /><CorteDeHoy sesion={sesion} zona={zona} /></Columna>
-          <Columna><Resumen sesion={sesion} config={config} /></Columna>
+          <Columna><Resumen sesion={sesion} config={config} /><TarjetaDeAvisos sesion={sesion} hoy={hoy} zona={zona} /></Columna>
         </Box>
       )}
     </Box>
