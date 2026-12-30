@@ -17,7 +17,7 @@ import { Desplazable, MONO, NUM, Nota, TABLA } from './reporte/piezas'
  * quién aprobó y los folios) · Método · Monto. Sin devoluciones no se muestra.
  */
 /** Al anular, el folio ya va en el concepto; el sobrante lo entrega quien cobra, sin que nadie lo apruebe. */
-const quien = (r: ReembolsoDelDia) => (r.tipo === 'sobrante' ? `Entregó ${r.autorizoPor.nombre}` : textoDeAprobacion(r.autorizoPor.nombre, r.tipo === 'anulacion' ? [] : r.ticketFolios))
+const quien = (r: ReembolsoDelDia) => (!r.autorizoPor ? '' : r.tipo === 'sobrante' ? `Entregó ${r.autorizoPor.nombre}` : textoDeAprobacion(r.autorizoPor.nombre, r.tipo === 'anulacion' ? [] : r.ticketFolios))
 
 export function ReembolsosDelDia({ reembolsos, rol }: { reembolsos: ReembolsoDelDia[]; rol: Rol }) {
   // T-0 019: el enlace a Pagos en línea, solo para quien la ve (`ROLES_PAGO_VER`); las páginas solo pasan el rol.

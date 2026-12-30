@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import {
-  ajusteDe, cifrasQueCambiaron, diferenciaDe, errorAlCerrar, esperadoDe, MSG_OBSERVACIONES, MSG_RETIRO, origenDelSaldo, saldoAContinuarDe,
-  soloPagosEnLinea, textoDeDiaSinCerrar, textoDeGastosDelCierre, textoDeMovimiento, textoDeTickets, validarCierre, type CierreDia,
+  ajusteDe, cuentaDe, cuerpoDelCierre, diferenciaDe, errorAlCerrar, esMiCierre, esperadoDe, ID_CAMPO, idContado, idRetiro, MSG_API_SIN_DESGLOSE, MSG_OBSERVACIONES, origenDelSaldo,
+  pideObservaciones, retiroDeMas, soloPagosEnLinea, textoDeDiaSinCerrar, textoDeGastosDelCierre, textoDeMovimiento, textoDeTickets, textoSinContar, validarConteo,
+  type CierreDia, type CierreHecho, type Conteo,
 } from './cierre'
+import { calcularCaptura, SIN_CONTAR, type Denominacion } from './denominaciones'
 
 // Escenario de los frames 06 a 12 (diseño 010-012): Demo Norte, lun 14 dic 2026.
 const abierto: CierreDia = {
@@ -31,15 +33,6 @@ describe('esperado y saldo (D-1, D-14)', () => {
   it('sin saldo inicial fuera del primer cierre (día anterior al primero) no hay esperado', () => {
     expect(esperadoDe({ ...primero, requiereSaldoInicial: false, estado: 'fueraDeOrden' }, 500)).toBeNull()
   })
-  it('saldo a continuar = esperado − retiro, no contado − retiro (D-1): con faltante, parte del esperado (frame 06)', () => {
-    // Faltan $50.00: contado − retiro daría $2,689.80; el saldo correcto es $2,739.80.
-    expect(saldoAContinuarDe({ esperado: 873980, contado: 868980, retiro: 600000 })).toBe(273980)
-    // Sobran $100.00: contado − retiro daría $2,839.80.
-    expect(saldoAContinuarDe({ esperado: 873980, contado: 883980, retiro: 600000 })).toBe(273980)
-  })
-  it('retiro vacío vale 0 (frame 10)', () => {
-    expect(saldoAContinuarDe({ esperado: 687980, contado: null, retiro: null })).toBe(687980)
-  })
 })
 
 describe('diferencia (UX-D14)', () => {
@@ -65,7 +58,7 @@ describe('textos del flujo', () => {
     expect(origenDelSaldo(abierto, true)).toBe('Del cierre del dom 13 dic 2026.')
     const conDias = { ...abierto, saldoInicial: { ...abierto.saldoInicial!, diasSinCerrar: [{ fecha: '2026-12-15', efectivoCentavos: 512000, gastosCentavos: 98000, netoCentavos: 414000 }] } }
     expect(origenDelSaldo(conDias)).toBe('Arrastrado: último cierre más 1 día sin cerrar.')
-    expect(origenDelSaldo(primero)).toBe('Se captura arriba.')
+    expect(origenDelSaldo(primero)).toBe('Se captura al contar.')
     expect(textoDeDiaSinCerrar({ fecha: '2026-12-15', efectivoCentavos: 512000, gastosCentavos: 98000 })).toBe('mar 15 dic 2026 sin cerrar: efectivo $5,120.00 − gastos $980.00')
   })
   it('movimientos posteriores (D-12)', () => {
@@ -76,48 +69,96 @@ describe('textos del flujo', () => {
   })
 })
 
-describe('validarCierre (Q5)', () => {
-  const v = { requiereSaldoInicial: false, saldoInicial: null, contado: 868980, retiro: 600000, observaciones: '', esperado: 873980 }
-  it('con diferencia exige observaciones', () => {
-    expect(validarCierre(v)).toEqual({ observaciones: MSG_OBSERVACIONES })
-    expect(validarCierre({ ...v, observaciones: '  ' })).toEqual({ observaciones: MSG_OBSERVACIONES })
-    expect(validarCierre({ ...v, observaciones: 'Faltan $50 de cambio' })).toEqual({})
+/** Lo escrito: vacío donde no se dice, o `resto` («Poner 0 en las vacías»). */
+const escrito = (x: Partial<Record<Denominacion, number>>, resto = '0') => calcularCaptura((d) => (x[d] === undefined ? resto : String(x[d])))
+// Contado 9,390.00 − retiro 7,400.00 = 1,990.00, con un esperado de 9,440.00 (frames de la spec 053).
+const CONTADO = escrito({ 100000: 2, 50000: 10, 20000: 6, 10000: 7, 5000: 5, 2000: 4, 1000: 8, 500: 11, 200: 8, 100: 7, 50: 4 })
+const RETIRO = { nombre: ' Laura Muestra ', piezas: escrito({ 100000: 2, 50000: 10, 20000: 2 }, '') }
+const conteo: Conteo = { inicial: null, piezas: CONTADO, retiro: RETIRO, observaciones: ' Faltan $50. ' }
+const dia = { requiereSaldoInicial: false, esperado: 944000 }
+
+describe('cuenta del conteo (spec 053)', () => {
+  it('AC-1: 3 billetes de $200 y 50 monedas de $5 son $850.00', () => {
+    expect(cuentaDe({ ...conteo, piezas: escrito({ 20000: 3, 500: 50 }), retiro: null })).toEqual({ contado: 85000, retiro: 0, saldo: 85000 })
   })
-  it('si cuadra no las exige', () => {
-    expect(validarCierre({ ...v, contado: 873980 })).toEqual({})
+  it('D5: el saldo a continuar es contado − retiro, no esperado − retiro', () => {
+    expect(cuentaDe(conteo)).toEqual({ contado: 939000, retiro: 740000, saldo: 199000 })
   })
-  it('contado obligatorio, retiro ≤ contado y saldo inicial en el primer cierre', () => {
-    expect(validarCierre({ ...v, contado: null })).toEqual({ contado: 'Escribe lo contado.' })
-    expect(validarCierre({ ...v, retiro: 900000, observaciones: 'x' })).toEqual({ retiro: MSG_RETIRO })
-    expect(validarCierre({ ...v, requiereSaldoInicial: true, esperado: null, observaciones: 'x' })).toEqual({ saldoInicial: 'Escribe el saldo inicial de la caja.' })
+  it('D8: desde 50 centavos de diferencia se piden observaciones; menos, no', () => {
+    expect([944000, 943970, 943951, 943950, 944049, 944050].map((contado) => pideObservaciones(contado, 944000))).toEqual([false, false, false, true, false, true])
+  })
+})
+
+describe('validarConteo (spec 053)', () => {
+  it('completo, no falta nada', () => {
+    expect(validarConteo(conteo, dia)).toEqual({ errores: {}, foco: null })
+  })
+  it('vacía no es cero: dice cuáles faltan por contar y enfoca la primera', () => {
+    const piezas = { ...CONTADO, 500: '', 50: '' }
+    expect(validarConteo({ ...conteo, piezas, observaciones: '' }, dia)).toEqual({ errores: { contado: 'Faltan por contar: $5 y 50¢.' }, foco: idContado(500) })
+    expect(textoSinContar([500])).toBe('Falta por contar: $5.')
+    expect(validarConteo({ ...conteo, piezas: SIN_CONTAR, retiro: null }, dia).errores.contado).toBe('Cuenta los billetes y las monedas de la caja.')
+  })
+  it('AC-3: no se sacan más piezas de las que hay, aunque el total alcance', () => {
+    const c = { ...conteo, retiro: { ...RETIRO, piezas: escrito({ 50000: 12 }, '') } }
+    expect(cuentaDe(c).retiro).toBeLessThan(cuentaDe(c).contado)
+    expect(retiroDeMas(c)).toEqual([50000])
+    expect(validarConteo(c, dia).foco).toBe(idRetiro(50000))
+  })
+  it('un retiro lleva quién lo recibe; un nombre sin piezas no es un retiro; abierto y vacío es no retirar', () => {
+    expect(validarConteo({ ...conteo, retiro: { ...RETIRO, nombre: ' ' } }, dia)).toEqual({ errores: { recibe: 'Escribe el nombre de quien lo recibe.' }, foco: ID_CAMPO.recibe })
+    expect(validarConteo({ ...conteo, retiro: { nombre: 'Laura Muestra', piezas: SIN_CONTAR } }, dia)).toEqual({ errores: { retiro: 'Escribe cuántas piezas salen o quita el retiro.' }, foco: idRetiro(100000) })
+    expect(validarConteo({ ...conteo, retiro: { nombre: '', piezas: SIN_CONTAR } }, dia).foco).toBeNull()
+  })
+  it('observaciones desde 50 centavos de diferencia, y el saldo inicial en el primer cierre', () => {
+    expect(validarConteo({ ...conteo, observaciones: '  ' }, dia)).toEqual({ errores: { observaciones: MSG_OBSERVACIONES }, foco: ID_CAMPO.observaciones })
+    expect(validarConteo({ ...conteo, observaciones: '' }, { ...dia, esperado: 939030 }).foco).toBeNull()
+    expect(validarConteo(conteo, { requiereSaldoInicial: true, esperado: null })).toEqual({ errores: { saldoInicial: 'Escribe el saldo inicial de la caja.' }, foco: ID_CAMPO.saldoInicial })
+  })
+})
+
+describe('cuerpoDelCierre (spec 053)', () => {
+  it('los totales salen de las piezas y solo van las que no son cero', () => {
+    const c = cuerpoDelCierre(conteo, { ...dia, fecha: '2026-12-29' })
+    expect(c).toMatchObject({ fecha: '2026-12-29', esperadoCentavos: 944000, contadoCentavos: 939000, retiroBancoCentavos: 740000, retiroRecibe: 'Laura Muestra', observaciones: 'Faltan $50.' })
+    expect(c.retiroDesglose).toEqual([{ denominacionCentavos: 100000, cantidad: 2 }, { denominacionCentavos: 50000, cantidad: 10 }, { denominacionCentavos: 20000, cantidad: 2 }])
+    const suma = (xs: { denominacionCentavos: number; cantidad: number }[]) => xs.reduce((t, x) => t + x.denominacionCentavos * x.cantidad, 0)
+    expect([suma(c.contadoDesglose!), suma(c.retiroDesglose!)]).toEqual([939000, 740000])
+    expect(c).not.toHaveProperty('saldoInicialCentavos')
+  })
+  it('sin retiro no manda ni sus piezas ni quién lo recibe; una caja vacía manda la lista vacía, no nada', () => {
+    const c = cuerpoDelCierre({ inicial: 5000, piezas: escrito({}), retiro: { nombre: '', piezas: SIN_CONTAR }, observaciones: '' }, { fecha: '2026-12-29', requiereSaldoInicial: true, esperado: 0 })
+    expect(c).toEqual({ fecha: '2026-12-29', esperadoCentavos: 0, contadoCentavos: 0, retiroBancoCentavos: 0, contadoDesglose: [], saldoInicialCentavos: 5000 })
+  })
+})
+
+describe('esMiCierre: se perdió la respuesta, no el cierre', () => {
+  const cuerpo = cuerpoDelCierre(conteo, { ...dia, fecha: '2026-12-29' })
+  const hecho = { cerradoPor: { id: 'u1', nombre: 'caja.norte' }, contadoDesglose: cuerpo.contadoDesglose!, retiroBancoCentavos: 740000, retiroDesglose: cuerpo.retiroDesglose! } as CierreHecho
+  it('misma persona y mismas piezas', () => {
+    expect(esMiCierre(hecho, 'u1', conteo)).toBe(true)
+  })
+  it('otra persona, otras piezas con el mismo total, otro retiro o un cierre sin desglose: no', () => {
+    expect(esMiCierre(hecho, 'u2', conteo)).toBe(false)
+    expect(esMiCierre(hecho, 'u1', { ...conteo, piezas: { ...CONTADO, 10000: '6', 5000: '7' } })).toBe(false)
+    expect(esMiCierre(hecho, 'u1', { ...conteo, retiro: null })).toBe(false)
+    expect(esMiCierre({ ...hecho, contadoDesglose: null }, 'u1', conteo)).toBe(false)
   })
 })
 
 describe('errorAlCerrar', () => {
   it('reparte los errores de POST /cierres', () => {
-    expect(errorAlCerrar(error(409, 'DIA_CERRADO', 'Ese día ya está cerrado.'))).toEqual({ tipo: 'diaCerrado' })
     expect(errorAlCerrar(error(409, 'CIFRAS_CAMBIARON', 'Entraron movimientos.'))).toEqual({ tipo: 'cifras', mensaje: 'Entraron movimientos.' })
     expect(errorAlCerrar(error(422, 'RETIRO_MAYOR_QUE_CONTADO', 'El retiro…'))).toEqual({ tipo: 'campos', errores: { retiro: 'El retiro…' } })
-    expect(errorAlCerrar(error(400, 'VALIDACION', 'Hay datos inválidos.', [{ campo: 'contadoCentavos', codigo: 'min', mensaje: 'Mínimo 0.' }]))).toEqual({ tipo: 'campos', errores: { contado: 'Mínimo 0.' } })
+    expect(errorAlCerrar(error(422, 'RETIRO_SIN_RECIBE', 'Escribe…'))).toEqual({ tipo: 'campos', errores: { recibe: 'Escribe…' } })
+    expect(errorAlCerrar(error(400, 'VALIDACION', 'Hay datos inválidos.', [{ campo: 'observaciones', codigo: 'max', mensaje: 'Máximo 300.' }]))).toEqual({ tipo: 'campos', errores: { observaciones: 'Máximo 300.' } })
     expect(errorAlCerrar(error(409, 'CIERRE_FUERA_DE_ORDEN', 'Los cierres van en orden.'))).toEqual({ tipo: 'refrescar', mensaje: 'Los cierres van en orden.' })
+    expect(errorAlCerrar(error(403, 'SOLO_DIA_DE_HOY', 'Solo hoy.'))).toEqual({ tipo: 'refrescar', mensaje: 'Solo hoy.' })
     expect(errorAlCerrar(error(500, 'ERROR', 'Falló.'))).toEqual({ tipo: 'general', mensaje: 'Falló.' })
     expect(errorAlCerrar(new Error('x'))).toEqual({ tipo: 'general', mensaje: 'Algo salió mal. Reintenta.' })
   })
-})
-
-describe('cifrasQueCambiaron (D-11)', () => {
-  it('marca las filas que cambiaron', () => {
-    const despues = { ...abierto, efectivoCobradoCentavos: 715000, ticketsEfectivo: 10, esperadoCentavos: 903980 }
-    expect(cifrasQueCambiaron(abierto, despues)).toEqual(['efectivo', 'esperado'])
-    expect(cifrasQueCambiaron(abierto, abierto)).toEqual([])
-  })
-  it('spec 019: un reembolso aprobado mientras se cuenta marca su fila', () => {
-    const despues = { ...abierto, reembolsosEfectivoCentavos: 120000, esperadoCentavos: 753980 }
-    expect(cifrasQueCambiaron(abierto, despues)).toEqual(['reembolsos', 'esperado'])
-  })
-  it('en el primer cierre (esperado nulo en la API) también marca el esperado que se ve', () => {
-    const despues = { ...primero, efectivoCobradoCentavos: 715000 }
-    expect(cifrasQueCambiaron(primero, despues, 100000)).toEqual(['efectivo', 'esperado'])
+  it('la API de antes de la spec 053 rechaza el desglose: se dice, sin mandarlo de otra forma', () => {
+    expect(errorAlCerrar(error(400, 'VALIDACION', 'Hay datos inválidos.', [{ campo: 'contadoDesglose', codigo: 'whitelistValidation', mensaje: 'x' }]))).toEqual({ tipo: 'general', mensaje: MSG_API_SIN_DESGLOSE })
   })
 })
 

@@ -1,12 +1,16 @@
 import type { components } from '../../api/tipos'
 import { ErrorDeApi } from '../../api/errores'
 import { formatoFecha, formatoFechaConDia, formatoMoneda } from '../../lib/formato'
+import { cara, enLista, filasDe, mismasPiezas, piezasDe, piezasEscritas, sumaDe, TODAS, type Captura, type Denominacion } from './denominaciones'
 
 // Spec 011 (diseño 010-012/spec/02): lógica pura del panel Cierre del día, sin DOM. Las fórmulas son las de `core/cierre.ts` de la
 // API (D-1) y solo sirven de vista previa: la cifra que vale es la que devuelve la API.
 
 export type CierreDia = components['schemas']['CierreDiaDto']
-export type ReembolsoDelDia = components['schemas']['ReembolsoDelDiaDto']
+export type CierreHecho = NonNullable<CierreDia['cierre']>
+export type CuerpoCierre = components['schemas']['CerrarDiaDto']
+/** Al cajero la API no le dice quién aprobó ni de quién era (spec 053). */
+export type ReembolsoDelDia = components['schemas']['ReembolsoDelCorteDto']
 export type Movimiento = components['schemas']['MovimientoPosteriorDto']
 
 export const LARGO_OBSERVACIONES = 300
@@ -24,10 +28,13 @@ export function esperadoDe(d: CierreDia, saldoCapturado: number | null): number 
 }
 
 /**
- * D-1: saldo a continuar = esperado − retiro (parte del esperado, no de lo contado). Un retiro vacío vale 0. Recibe también lo contado
- * a propósito: la prueba fija con contado ≠ esperado que no entra en la fórmula (la vieja de R-2 era contado − retiro).
+ * Spec 053 (D5): mañana arranca con lo que de verdad queda, contado − retiro. Es la vista previa de un cierre con desglose; el saldo de uno ya
+ * hecho (también los de antes, que parten del esperado) se lee de la API y no se recalcula.
  */
-export const saldoAContinuarDe = (c: { esperado: number; contado: number | null; retiro: number | null }) => c.esperado - (c.retiro ?? 0)
+export const saldoAContinuarDe = (c: { contado: number; retiro: number }) => c.contado - c.retiro
+
+/** D8: la moneda más chica es de 50¢; una diferencia menor no se puede contar, así que se ve pero no pide observaciones. */
+export const pideObservaciones = (contado: number, esperado: number) => Math.abs(contado - esperado) >= 50
 
 export type Diferencia = { tipo: 'vacia' } | { tipo: 'cuadra' } | { tipo: 'faltan' | 'sobran'; texto: string }
 
@@ -69,7 +76,7 @@ const textoDeDias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'} sin cerra
 /** Sublínea del saldo inicial según su origen (UX-D8). `cerrado` usa la forma corta del frame 08. */
 export function origenDelSaldo(d: CierreDia, cerrado = false): string | null {
   const s = d.saldoInicial
-  if (d.requiereSaldoInicial) return 'Se captura arriba.'
+  if (d.requiereSaldoInicial) return 'Se captura al contar.'
   if (!s) return null
   if (s.origen === 'captura') return 'Capturado en el primer cierre.'
   if (s.diasSinCerrar.length) return `Arrastrado: último cierre más ${textoDeDias(s.diasSinCerrar.length)}.`
@@ -102,78 +109,152 @@ export const soloPagosEnLinea = (movimientos: readonly Pick<Movimiento, 'metodo'
 
 export const NOTA_SOLO_EN_LINEA = 'El cierre no cambia. Un pago en línea no toca el efectivo, así que no hace falta ajustar el saldo.'
 
-export type CampoCierre = 'saldoInicial' | 'contado' | 'retiro' | 'observaciones'
+/** El retiro para corte, mientras se captura. */
+export interface RetiroEscrito { nombre: string; piezas: Captura }
+/** Todo lo que se escribe al contar la caja. */
+export interface Conteo {
+  /** Solo en el primer cierre. */
+  inicial: number | null
+  piezas: Captura
+  /** `null`: no se abrió. */
+  retiro: RetiroEscrito | null
+  observaciones: string
+}
+
+export const rutaDelCorte = (dia: string) => `/corte?dia=${dia}`
+export const rutaDeContar = (dia: string) => `/corte/contar?dia=${dia}`
+
+/** El `state` con el que se regresa a `/corte` después de contar. */
+export interface TrasContar {
+  dia: string
+  /** Lo contado aquí, si el día lo cerró otro conteo; `null` si se cerró con este. */
+  sinGuardar: number | null
+}
+
+/** Lo que se guarda en la pestaña mientras se cuenta. */
+export interface ConteoGuardado extends Conteo { hora: string }
+
+export const LARGO_RECIBE = 80
+export const sinContar = (c: Captura): Denominacion[] => TODAS.filter((d) => c[d] === '')
+/** Las denominaciones de las que se quiere sacar más de lo contado. */
+export const retiroDeMas = (c: Conteo): Denominacion[] => TODAS.filter((d) => Number(c.retiro?.piezas[d] || 0) > Number(c.piezas[d] || 0))
+
+/** Las cifras de lo escrito. Un retiro abierto sin piezas es no retirar. */
+export function cuentaDe(c: Conteo) {
+  const contado = sumaDe(piezasEscritas(c.piezas))
+  const retiro = c.retiro ? sumaDe(piezasEscritas(c.retiro.piezas)) : 0
+  return { contado, retiro, saldo: saldoAContinuarDe({ contado, retiro }) }
+}
+
+export type CampoCierre = 'saldoInicial' | 'contado' | 'retiro' | 'recibe' | 'observaciones'
 export type ErroresCierre = Partial<Record<CampoCierre, string>>
 
-export const MSG_RETIRO = 'No puede ser mayor que lo contado.'
 export const MSG_OBSERVACIONES = 'Escribe observaciones: el efectivo contado no coincide con el esperado.'
 
-/** Validación al pulsar "Revisar cierre" (Q5: observaciones obligatorias si la diferencia no es 0). */
-export function validarCierre(v: {
-  requiereSaldoInicial: boolean
-  saldoInicial: number | null
-  contado: number | null
-  retiro: number | null
-  observaciones: string
-  esperado: number | null
-}): ErroresCierre {
-  const e: ErroresCierre = {}
-  if (v.requiereSaldoInicial && v.saldoInicial === null) e.saldoInicial = 'Escribe el saldo inicial de la caja.'
-  if (v.contado === null) e.contado = 'Escribe lo contado.'
-  if (v.retiro !== null && v.contado !== null && v.retiro > v.contado) e.retiro = MSG_RETIRO
-  if (v.contado !== null && v.esperado !== null && v.contado !== v.esperado && !v.observaciones.trim()) e.observaciones = MSG_OBSERVACIONES
-  return e
+export const ID_CAMPO = { saldoInicial: 'cierre-saldo-inicial', recibe: 'retiro-recibe', observaciones: 'cierre-observaciones' } as const
+export const idContado = (d: Denominacion) => `contado-${d}`
+export const idRetiro = (d: Denominacion) => `retiro-${d}`
+
+/** Qué falta al pulsar «Revisar cierre», todo junto, y el campo al que va el foco (el primero de la pantalla). `foco` nulo: se puede revisar. */
+export function validarConteo(c: Conteo, d: { requiereSaldoInicial: boolean; esperado: number | null }): { errores: ErroresCierre; foco: string | null } {
+  const errores: ErroresCierre = {}
+  const focos: string[] = []
+  const falta = sinContar(c.piezas)
+  const { contado, retiro } = cuentaDe(c)
+  if (d.requiereSaldoInicial && c.inicial === null) {
+    errores.saldoInicial = 'Escribe el saldo inicial de la caja.'
+    focos.push(ID_CAMPO.saldoInicial)
+  }
+  if (falta[0]) {
+    errores.contado = textoSinContar(falta)
+    focos.push(idContado(falta[0]))
+  }
+  if (c.retiro) {
+    const deMas = retiroDeMas(c)[0]
+    const nombre = c.retiro.nombre.trim()
+    // Su texto, «Solo hay N», ya está en el renglón.
+    if (deMas) focos.push(idRetiro(deMas))
+    if (nombre && retiro === 0) {
+      errores.retiro = 'Escribe cuántas piezas salen o quita el retiro.'
+      const primera = TODAS.find((x) => Number(c.piezas[x]) > 0)
+      focos.push(primera ? idRetiro(primera) : ID_CAMPO.recibe)
+    }
+    if (!nombre && retiro > 0) {
+      errores.recibe = 'Escribe el nombre de quien lo recibe.'
+      focos.push(ID_CAMPO.recibe)
+    }
+  }
+  if (!falta.length && d.esperado !== null && pideObservaciones(contado, d.esperado) && !c.observaciones.trim()) {
+    errores.observaciones = MSG_OBSERVACIONES
+    focos.push(ID_CAMPO.observaciones)
+  }
+  return { errores, foco: focos[0] ?? null }
+}
+
+/** «Faltan por contar: $5, $2 y 50¢.», o que no se ha contado nada. */
+export function textoSinContar(falta: readonly Denominacion[]): string {
+  if (falta.length === TODAS.length) return 'Cuenta los billetes y las monedas de la caja.'
+  return `${falta.length === 1 ? 'Falta' : 'Faltan'} por contar: ${enLista(falta.map(cara))}.`
+}
+
+/** Lo que se manda a `POST /cierres`: los totales salen de las piezas, así que siempre coinciden con ellas. */
+export function cuerpoDelCierre(c: Conteo, d: { fecha: string; requiereSaldoInicial: boolean; esperado: number }): CuerpoCierre {
+  const { contado, retiro } = cuentaDe(c)
+  const observaciones = c.observaciones.trim()
+  return {
+    fecha: d.fecha, esperadoCentavos: d.esperado, contadoCentavos: contado, retiroBancoCentavos: retiro, contadoDesglose: filasDe(piezasEscritas(c.piezas)),
+    ...(c.retiro && retiro > 0 ? { retiroDesglose: filasDe(piezasEscritas(c.retiro.piezas)), retiroRecibe: c.retiro.nombre.trim() } : {}),
+    ...(observaciones ? { observaciones } : {}),
+    ...(d.requiereSaldoInicial ? { saldoInicialCentavos: c.inicial ?? 0 } : {}),
+  }
+}
+
+/**
+ * ¿El día quedó cerrado con este conteo y por esta persona? Entonces se perdió la respuesta, no el cierre. Compara también las piezas: la misma
+ * persona pudo cerrar en otro equipo con otro conteo.
+ */
+export function esMiCierre(hecho: CierreHecho, usuarioId: string, c: Conteo): boolean {
+  const { retiro } = cuentaDe(c)
+  return hecho.cerradoPor.id === usuarioId && !!hecho.contadoDesglose
+    && mismasPiezas(piezasDe(hecho.contadoDesglose), piezasEscritas(c.piezas))
+    && hecho.retiroBancoCentavos === retiro
+    && (retiro === 0 || mismasPiezas(piezasDe(hecho.retiroDesglose), piezasEscritas(c.retiro!.piezas)))
 }
 
 const CAMPO_DEL_CODIGO: Record<string, CampoCierre> = {
-  RETIRO_MAYOR_QUE_CONTADO: 'retiro', OBSERVACIONES_REQUERIDAS: 'observaciones', SALDO_INICIAL_REQUERIDO: 'saldoInicial',
+  RETIRO_MAYOR_QUE_CONTADO: 'retiro', RETIRO_SIN_MONTO: 'retiro', RETIRO_SIN_RECIBE: 'recibe', OBSERVACIONES_REQUERIDAS: 'observaciones', SALDO_INICIAL_REQUERIDO: 'saldoInicial',
 }
-const CAMPO_DE_LA_API: Record<string, CampoCierre> = {
-  saldoInicialCentavos: 'saldoInicial', contadoCentavos: 'contado', retiroBancoCentavos: 'retiro', observaciones: 'observaciones',
-}
+const CAMPO_DE_LA_API: Record<string, CampoCierre> = { saldoInicialCentavos: 'saldoInicial', retiroRecibe: 'recibe', observaciones: 'observaciones' }
+
+/** La API anterior a la spec 053 no conoce el desglose y rechaza el cierre entero (400). */
+export const MSG_API_SIN_DESGLOSE = 'El sistema se está actualizando y todavía no puede guardar los billetes y las monedas. Reintenta en unos minutos.'
 
 export type ErrorAlCerrar =
-  | { tipo: 'diaCerrado' }
   | { tipo: 'cifras'; mensaje: string }
   | { tipo: 'campos'; errores: ErroresCierre }
   | { tipo: 'refrescar'; mensaje: string }
   | { tipo: 'general'; mensaje: string }
 
 /**
- * Dónde va un error de `POST /cierres` (spec/02, Confirmación): `DIA_CERRADO` cierra el diálogo y deja la vista del día cerrado;
- * `CIFRAS_CAMBIARON` (D-11) cierra y refresca el flujo; los 422 de campo van al campo; fuera de orden, fecha futura y ajuste
- * pendiente se quedan en el diálogo y refrescan.
+ * Dónde va un error de `POST /cierres` (spec/02, Confirmación): `CIFRAS_CAMBIARON` (D-11) regresa a la captura con las cifras nuevas; los
+ * 422 de campo van al campo; fuera de orden, fecha futura y ajuste pendiente se quedan en el diálogo y refrescan. `DIA_CERRADO` no llega aquí:
+ * se relee el día y se resuelve con `esMiCierre`.
  */
 export function errorAlCerrar(e: unknown): ErrorAlCerrar {
   if (!(e instanceof ErrorDeApi)) return { tipo: 'general', mensaje: 'Algo salió mal. Reintenta.' }
   const codigo = e.error.codigo
-  if (codigo === 'DIA_CERRADO') return { tipo: 'diaCerrado' }
   if (codigo === 'CIFRAS_CAMBIARON') return { tipo: 'cifras', mensaje: e.message }
   const porCodigo = CAMPO_DEL_CODIGO[codigo]
   if (porCodigo) return { tipo: 'campos', errores: { [porCodigo]: e.message } }
+  if (e.error.campos?.some((c) => c.campo === 'contadoDesglose' && c.codigo === 'whitelistValidation')) return { tipo: 'general', mensaje: MSG_API_SIN_DESGLOSE }
   const errores: ErroresCierre = {}
   for (const c of e.error.campos ?? []) {
     const campo = CAMPO_DE_LA_API[c.campo]
     if (campo && !errores[campo]) errores[campo] = c.mensaje
   }
   if (Object.keys(errores).length) return { tipo: 'campos', errores }
-  if (['CIERRE_FUERA_DE_ORDEN', 'FECHA_FUTURA', 'AJUSTE_PENDIENTE', 'SIN_PERMISO', 'SALDO_INICIAL_NO_APLICA'].includes(codigo)) return { tipo: 'refrescar', mensaje: e.message }
+  if (['CIERRE_FUERA_DE_ORDEN', 'FECHA_FUTURA', 'AJUSTE_PENDIENTE', 'SIN_PERMISO', 'SALDO_INICIAL_NO_APLICA', 'SOLO_DIA_DE_HOY'].includes(codigo)) return { tipo: 'refrescar', mensaje: e.message }
   return { tipo: 'general', mensaje: e.message }
-}
-
-export type CifraDelFlujo = 'saldoInicial' | 'efectivo' | 'gastos' | 'reembolsos' | 'esperado'
-
-/** Tras un 409 `CIFRAS_CAMBIARON`, qué filas del flujo cambiaron entre lo que se revisó y lo que hay ahora (se resaltan). */
-export function cifrasQueCambiaron(antes: CierreDia, despues: CierreDia, saldoCapturado: number | null = null): CifraDelFlujo[] {
-  const par: [CifraDelFlujo, number | null | undefined, number | null | undefined][] = [
-    ['saldoInicial', antes.saldoInicial?.centavos, despues.saldoInicial?.centavos],
-    ['efectivo', antes.efectivoCobradoCentavos, despues.efectivoCobradoCentavos],
-    ['gastos', antes.gastosEfectivoCentavos, despues.gastosEfectivoCentavos],
-    ['reembolsos', antes.reembolsosEfectivoCentavos, despues.reembolsosEfectivoCentavos],
-    // En el primer cierre la API da el esperado nulo (D-14): se compara el que se ve.
-    ['esperado', esperadoDe(antes, saldoCapturado), esperadoDe(despues, saldoCapturado)],
-  ]
-  return par.filter(([, a, b]) => a !== b).map(([c]) => c)
 }
 
 /**
