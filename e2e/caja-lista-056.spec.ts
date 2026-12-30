@@ -217,6 +217,40 @@ test('sin resultados se quitan los filtros; sin titulares, el texto es por rol',
   await expect(pie(page)).toHaveText('1 a 25 de 248')
   await expect(estado(page, 'Todos')).toBeFocused()
 })
+
+test('de una lista vacía a otro filtro dice que está cargando, no «Ningún titular»', async ({ page }) => {
+  await entrar(page, 'caja.norte', (a) => { a.titularesDeLista = a.titularesDeLista.filter((t) => !t.tagsSuspendidos) })
+  await estado(page, /^Suspendidos/).click()
+  await expect(pie(page)).toHaveText('Ningún titular con estos filtros.')
+  let soltar = () => {}
+  const espera = new Promise<void>((r) => { soltar = r })
+  await page.route(/\/api\/v1\/titulares\?/, async (r) => { await espera; await r.fallback() })
+  await estado(page, /^Morosos/).click()
+  await expect(lista(page).getByText('Ningún titular')).toHaveCount(0)
+  await expect(lista(page)).toHaveAttribute('aria-busy', 'true')
+  soltar()
+  await expect(nombres(page).first()).toBeVisible()
+})
+
+for (const [width, height] of [[1366, 768], [1180, 820]] as const) {
+  test(`con Tab, el pie fijo no tapa a ninguno de los 25 (${width}×${height})`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await entrar(page)
+    await expect(nombres(page)).toHaveCount(25)
+    await lista(page).getByRole('columnheader', { name: 'Estado de pago' }).getByRole('button').focus()
+    const tapados: string[] = []
+    for (let i = 0; i < 25; i++) {
+      await page.keyboard.press('Tab')
+      await expect(nombres(page).nth(i)).toBeFocused()
+      const [abajo, techo] = await page.evaluate(() => [
+        document.activeElement!.getBoundingClientRect().bottom,
+        document.querySelector('[aria-label="Páginas de titulares"]')!.parentElement!.getBoundingClientRect().top,
+      ])
+      if (abajo! > techo!) tapados.push(`${i + 1}: ${abajo} > ${techo}`)
+    }
+    expect(tapados).toEqual([])
+  })
+}
 for (const [usuario, extra] of [['caja.norte', false], ['admin.demo', true]] as const) {
   test(`privada sin titulares (${usuario})`, async ({ page }) => {
     await entrar(page, usuario, (a) => { a.titularesDeLista = [] })

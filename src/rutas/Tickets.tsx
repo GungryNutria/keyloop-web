@@ -17,6 +17,7 @@ import { Panel } from '../componentes/Panel'
 import { ListaDeTarjetas, TarjetaDeLista } from '../componentes/Tarjetas'
 import { useBajoSm } from '../lib/medidas'
 import { formatoFechaHora, formatoMoneda } from '../lib/formato'
+import { esDia } from './solicitudes/historial'
 import { cobradoEnLinea, etiquetaDeMetodo } from '../lib/metodoPago'
 import { exigir, type SesionVista } from '../sesion/sesion'
 
@@ -43,10 +44,10 @@ const NOTA_LISTA = 'Cada ticket cuenta lo que entró ese día. Lo que venía de 
 export function Tickets({ sesion }: { sesion: SesionVista }) {
   const esAdmin = sesion.usuario.rol === 'administrador'
   const [privada, setPrivada] = useState<'activa' | 'todas'>('activa')
-  // `?fecha=` (spec 056): «Ver los de hoy», desde Inicio. Escrita a mano y sin forma de fecha, es como no ponerla.
+  // `?fecha=` (spec 056): «Ver los de hoy», desde Inicio. Un día que no existe es como no ponerla.
   const [params, setParams] = useSearchParams()
   const fecha = params.get('fecha') ?? ''
-  const dia = /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : ''
+  const dia = esDia(fecha) ? fecha : ''
   const setDia = (d: string) => setParams(d ? { fecha: d } : {}, { replace: true, flushSync: true })
   const consulta = useQuery({
     queryKey: ['tickets', privada, dia, sesion.privadaActiva?.id],

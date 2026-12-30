@@ -321,6 +321,11 @@ test('E3: Mis tickets por método, con «Sin cobro», y los de hoy en Reportes',
   await expect(page).toHaveURL('/reportes/tickets?fecha=2026-12-28')
   await page.getByLabel('Fecha').fill('')
   await expect(page).toHaveURL('/reportes/tickets')
+  // Un día que no existe es como no ponerlo.
+  pedidas.length = 0
+  await page.goto('/reportes/tickets?fecha=2026-99-99')
+  await expect.poll(() => pedidas.filter((p) => p.startsWith('/tickets'))).toEqual(['/tickets?privada=activa'])
+  await expect(page.getByLabel('Fecha')).toHaveValue('')
 })
 
 test('E3: Mi ritmo, contra sí mismo: 9 días con actividad, hoy y su promedio', async ({ page }) => {

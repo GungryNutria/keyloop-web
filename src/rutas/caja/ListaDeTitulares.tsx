@@ -69,7 +69,8 @@ function Tabla({ d, f, vieja, onOrdenar }: { d: PaginaDeTitulares; f: Filtros; v
         {d.items.map((t) => (
           <TableRow key={t.id} onClick={(e) => abrir(e, t.id)}>
             <TableCell>
-              <Box component={Link} to={`/titular/${t.id}`} sx={{ color: colores.ink, fontWeight: 600, fontSize: 15, textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}>{t.nombre}</Box>
+              {/* El alto del pie fijo más el margen de `main`: con Tab, el enlace no queda debajo. */}
+              <Box component={Link} to={`/titular/${t.id}`} sx={{ scrollMarginBottom: '76px', color: colores.ink, fontWeight: 600, fontSize: 15, textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}>{t.nombre}</Box>
               {tipoVisible(t) && <Box component="span" sx={{ ...GRIS, ml: 2 }}>{tipoVisible(t)}</Box>}
             </TableCell>
             <TableCell sx={MONO}>{t.unidad ?? '—'}</TableCell>
@@ -184,7 +185,7 @@ export function ListaDeTitulares({ sesion }: { sesion: SesionVista }) {
         </TextField>
       </Box>
       {lista.isError ? <Box sx={{ p: 4 }}><ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} /></Box>
-        : !d ? <Cargando filas={8} />
+        : !d || (vieja && total === 0) ? <Cargando filas={8} />
         : total === 0 ? (
           <Box sx={{ p: 4 }}>
             <Typography role="status" sx={{ mb: 2 }}>Ningún titular con estos filtros.</Typography>
