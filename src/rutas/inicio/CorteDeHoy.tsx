@@ -4,13 +4,14 @@ import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { formatoHora, formatoMoneda } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
 import { pagoEnLinea } from '../../tema/tokens'
-import { diferenciaDe, type CierreDia } from '../corte/cierre'
+import { conSigno } from '../corte/AnuladosSinAutorizacion'
+import { diferenciaDe, estaAjustado, type CierreDia } from '../corte/cierre'
 import { useCorteDeHoy } from '../corte/datos'
 import { MONO } from '../corte/Etiquetas'
 import { Ir, Tarjeta } from './piezas'
 import { notaDelSaldo } from './textos'
 
-function Renglon({ signo, etiqueta, nota, valor, fuerte }: { signo?: '+' | '−' | '='; etiqueta: string; nota?: string; valor: string; fuerte?: boolean }) {
+function Renglon({ signo, etiqueta, nota, valor, fuerte }: { signo?: '+' | '−' | '±' | '='; etiqueta: string; nota?: string; valor: string; fuerte?: boolean }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 1, py: 1, alignItems: 'start', ...(fuerte ? { borderTop: 1, borderColor: 'hairline', mt: 1, pt: 2 } : {}) }}>
       <Box component="dt" sx={{ display: 'grid', gridTemplateColumns: '16px minmax(0, 1fr)', columnGap: 1, fontWeight: fuerte ? 700 : 400 }}>
@@ -32,17 +33,21 @@ function Marca({ d, zona }: { d: CierreDia; zona: string | undefined }) {
   )
 }
 
-function Cuenta({ d }: { d: CierreDia }) {
+function Cuenta({ d, cajero }: { d: CierreDia; cajero: boolean }) {
   const c = d.cierre
   if (c) {
+    // Como en Corte (spec 053, D5 y D6): el ajuste no se le dice al cajero, y sin él, o en un cierre sin desglose, contado − retiro no da el saldo.
+    const ajustado = estaAjustado(c)
+    const cuadra = !!c.contadoDesglose && !(cajero && ajustado)
     const diferencia = diferenciaDe(c.contadoCentavos, d.esperadoCentavos)
     return (
       <Box component="dl" sx={{ m: 0 }}>
         <Renglon etiqueta="Esperado en caja" valor={formatoMoneda(d.esperadoCentavos ?? 0)} />
         <Renglon etiqueta="Contado" valor={formatoMoneda(c.contadoCentavos)} />
         <Renglon etiqueta="Diferencia" valor={'texto' in diferencia ? diferencia.texto : 'Cuadra'} />
-        <Renglon signo="−" etiqueta="Retiro para corte" valor={formatoMoneda(c.retiroBancoCentavos)} />
-        <Renglon signo="=" etiqueta="Saldo a continuar" valor={formatoMoneda(c.saldoAContinuarCentavos)} fuerte />
+        <Renglon signo={cuadra ? '−' : undefined} etiqueta="Retiro para corte" valor={formatoMoneda(c.retiroBancoCentavos)} />
+        {ajustado && !cajero && <Renglon signo={cuadra ? '±' : undefined} etiqueta="Ajuste de saldo" valor={conSigno(c.ajusteSaldoCentavos ?? 0)} />}
+        <Renglon signo={cuadra ? '=' : undefined} etiqueta="Saldo a continuar" valor={formatoMoneda(c.saldoAContinuarCentavos)} fuerte />
       </Box>
     )
   }
@@ -70,7 +75,7 @@ export function CorteDeHoy({ sesion, zona }: { sesion: SesionVista; zona: string
           <Typography>
             Esta privada todavía no tiene su primer cierre. {rol === 'administrador' ? 'Hazlo tú: hay que capturar con cuánto efectivo arrancó la caja.' : 'Lo hace un administrador.'}
           </Typography>
-        ) : <Cuenta d={d} />}
+        ) : <Cuenta d={d} cajero={rol === 'cajero'} />}
       <Box sx={{ pt: 3 }}>
         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>Es de toda la caja{rol === 'cajero' ? ', no solo lo tuyo' : ''}.</Typography>
         <Ir a="/corte">Abrir corte de caja</Ir>
