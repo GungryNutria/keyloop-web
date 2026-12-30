@@ -313,12 +313,12 @@ export function Confirmacion() {
           </Box>
         )}
         {esAdmin && anulable && !anulaYCobra && (
-          <AnularTicket key={t.id} t={t} onAnulado={() => { enfocarAnulado.current = true }} onAbierto={setAnulando}>{enLinea && <AvisoAnulacionEnLinea totalCentavos={t.totalCentavos} />}</AnularTicket>
+          <AnularTicket key={t.id} t={t} onAnulado={() => { enfocarAnulado.current = true }} onAbierto={setAnulando}>{enLinea && <AvisoAnulacionEnLinea />}</AnularTicket>
         )}
         {!esAdmin && anulable && !anulando && !anulaYCobra && (
           <Button variant="outlined" onClick={() => setAnulando(true)}>Solicitar anulación</Button>
         )}
-        {(!esAdmin || porAutorizar) && enLinea && t.estado === 'vigente' && <AvisoAnulacionEnLinea totalCentavos={t.totalCentavos} />}
+        {(!esAdmin || porAutorizar) && enLinea && t.estado === 'vigente' && <AvisoAnulacionEnLinea />}
         {!esAdmin && anulable && anulando && <SolicitarAnulacion t={t} onCerrar={() => setAnulando(false)} />}
         {/* Spec 052 (01, 02 y 10): vigente y en plazo, para los tres roles; con una anulación pendiente se ve, pero no hace nada. */}
         {t.estado === 'vigente' && !fueraDePlazo && !anulando && idTitular && !loHaceOtro(t, rol) && (

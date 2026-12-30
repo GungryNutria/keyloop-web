@@ -1,11 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import createClient, { type Middleware } from 'openapi-fetch'
 import { comoErrorDeApi, ErrorDeApi, errorDeRed, esErrorApi } from '../api/errores'
 import type { components, paths } from '../api/tipos'
 import { descargarArchivo } from '../lib/descarga'
 import { exigir } from '../sesion/sesion'
 import { AVISO_VIGENTE } from './aviso-privacidad/versiones'
-import { TERMINOS_VIGENTES } from './pagos/legal/terminos'
+import { TERMINOS_CONDICIONES_VIGENTES } from './terminos/versiones'
 
 // Cliente del portal del residente (spec 020). Va aparte del cliente del panel: su sesión es la cookie HttpOnly
 // `__Host-keyloop-residente` (la pone la API; el token nunca llega al JavaScript) y sus avisos de sesión tienen sus propios
@@ -19,9 +19,11 @@ export const SESION_VENCIDA = 'residente-sesion-vencida'
 export const ELEGIR_TITULAR = 'residente-elegir-titular'
 /** Spec 023 (R-4): la cuenta no ha aceptado la versión vigente del aviso de privacidad (409 `ACEPTAR_AVISO`). */
 export const ACEPTAR_AVISO = 'residente-aceptar-aviso'
+/** Spec 025 (T-5): la cuenta no ha aceptado la versión vigente de los términos y condiciones (409 `ACEPTAR_TERMINOS`). */
+export const ACEPTAR_TERMINOS = 'residente-aceptar-terminos'
 
 /** 409 de las compuertas de la API (`ResidenteGuard`) → evento que atiende `RaizResidente`. */
-const COMPUERTAS: Record<string, string> = { ELEGIR_TITULAR, ACEPTAR_AVISO }
+const COMPUERTAS: Record<string, string> = { ELEGIR_TITULAR, ACEPTAR_AVISO, ACEPTAR_TERMINOS }
 
 /** Las que comprueban una contraseña responden 401 si no es correcta; `/yo` lo atiende el guardián de rutas. Ninguna es "sesión vencida". */
 const SIN_AVISO_401 = /\/residente\/(acceso\/|sesion$|yo$|cuenta\/(eliminar|contrasena)$)/
@@ -62,7 +64,10 @@ export const claves = {
   perfil: ['residente', 'perfil'] as const,
   avisos: ['residente', 'avisos'] as const,
   pago: (id: string) => ['residente', 'pago', id] as const,
+  /** Todas las vistas previas del Pagar (para invalidarlas juntas). */
   aPagar: ['residente', 'a-pagar'] as const,
+  /** Spec 025: la vista previa con una selección de anualidad; `null` = la que decida el servidor (Q-3 B: la de una división pendiente). */
+  aPagarCon: (anual: readonly string[] | null) => ['residente', 'a-pagar', anual === null ? 'servidor' : [...anual].sort().join(',')] as const,
 }
 
 /** Quién entró. `null` = sin sesión (401: nunca entró, salió o venció). */
@@ -87,8 +92,11 @@ export function titularActivo(yo: Yo) {
   return yo.titulares.find((t) => t.id === yo.titularActivoId) ?? null
 }
 
-/** Los documentos que acepta quien crea su cuenta, con la versión que se le mostró (spec 023, R-2). Los términos de la 025 van aquí. */
-const documentosAceptados = () => ({ avisoPrivacidad: { version: AVISO_VIGENTE.version, sha256: AVISO_VIGENTE.sha256 } })
+/** Los documentos que acepta quien crea su cuenta, con la versión que se le mostró (aviso: spec 023, R-2; términos: spec 025, T-5). */
+const documentosAceptados = () => ({
+  avisoPrivacidad: { version: AVISO_VIGENTE.version, sha256: AVISO_VIGENTE.sha256 },
+  terminos: { version: TERMINOS_CONDICIONES_VIGENTES.version, sha256: TERMINOS_CONDICIONES_VIGENTES.sha256 },
+})
 
 export const acceso = {
   celular: (celular: string) => exigir(apiR.POST('/api/v1/residente/acceso/celular', { body: { celular } })),
@@ -99,6 +107,7 @@ export const acceso = {
     // Spec 021 (cambio del Chief, 2026-12-19): `aceptaAvisos` solo viaja si el residente marcó la casilla al activar (la API lo ignora
     // en recuperar). Con `forbidNonWhitelisted`, la API se despliega primero.
     // Spec 023 (R-2): al activar, la versión del aviso que se mostró; la pantalla no deja crear la cuenta sin marcar su casilla.
+    // Spec 025 (T-5): igual con los términos y condiciones (versión y hash; sin ellos, 400 VALIDACION y no se crea la cuenta).
     const activar = proposito === 'activar'
     const body: components['schemas']['CrearContrasenaDto'] = {
       celular, proposito, verificacion, contrasena,
@@ -124,6 +133,9 @@ export const acceso = {
   elegirTitular: (titularId: string) => exigir(apiR.PUT('/api/v1/residente/sesion/titular', { body: { titularId } })),
   /** Spec 023 (R-4): acepta la versión vigente del aviso; responde el `yo` con `avisoPrivacidad.aceptado = true`. */
   aceptarAviso: (aviso: components['schemas']['AvisoPrivacidadDto']) => exigir(apiR.POST('/api/v1/residente/aviso-privacidad', { body: aviso })),
+  /** Spec 025 (T-5): acepta la versión vigente de los términos y condiciones (idempotente); responde el `yo` con `terminos.aceptado`. */
+  aceptarTerminos: () =>
+    exigir(apiR.POST('/api/v1/residente/terminos', { body: { version: TERMINOS_CONDICIONES_VIGENTES.version, sha256: TERMINOS_CONDICIONES_VIGENTES.sha256 } })),
   eliminarCuenta: (contrasena: string) => exigir(apiR.POST('/api/v1/residente/cuenta/eliminar', { body: { contrasena } })),
 }
 
@@ -142,23 +154,34 @@ export const consultas = {
 }
 
 /**
- * Pago en línea (spec 020 F2). `crear`: el monto lo decide la API; solo viaja la versión de los términos y la política de reembolsos que
- * se mostró (T-2b: 409 `TERMINOS_DESACTUALIZADOS` si ya no es la vigente) y la `Idempotency-Key` del intento. `aPagar`: lo que
- * congelaría el POST ahora (la misma cuenta de la API).
+ * Pago en línea (spec 020 F2; spec 025: solo SPEI). `crear`: el monto lo decide la API; viaja la versión de los términos y condiciones
+ * del portal, los que liga la casilla del Pagar (409 `TERMINOS_DESACTUALIZADOS` si ya no es la vigente), la `Idempotency-Key` del intento y, desde la 025, `anual`: los TAGs con
+ * anualidad (sin `anual`, la API sigue la selección de una división pendiente, Q-3 B). `aPagar`: lo que congelaría el POST ahora con esa
+ * selección (`null`: la del servidor; `[]`: ninguna, `sinAnual`, porque `openapi-fetch` no manda un arreglo vacío). `cancelar` (Q2-A):
+ * la referencia abierta pasa a `expirado` con motivo `CANCELADO`.
  */
 export const pagos = {
-  aPagar: () => exigir(apiR.GET('/api/v1/residente/pagos/a-pagar')),
-  crear: (llave: string) =>
-    exigir(apiR.POST('/api/v1/residente/pagos', { params: { header: { 'Idempotency-Key': llave } }, body: { terminos: { version: TERMINOS_VIGENTES.version } } })),
+  aPagar: (anual: readonly string[] | null = null) =>
+    exigir(apiR.GET('/api/v1/residente/pagos/a-pagar', {
+      params: { query: anual === null ? {} : anual.length === 0 ? { sinAnual: true } : { anual: [...anual] } },
+    })),
+  crear: (llave: string, anual: readonly string[] | null = null) =>
+    exigir(apiR.POST('/api/v1/residente/pagos', {
+      params: { header: { 'Idempotency-Key': llave } },
+      body: { terminos: { version: TERMINOS_CONDICIONES_VIGENTES.version }, ...(anual === null ? {} : { anual: [...anual] }) },
+    })),
   ver: (id: string) => exigir(apiR.GET('/api/v1/residente/pagos/{id}', { params: { path: { id } } })),
+  cancelar: (id: string) => exigir(apiR.POST('/api/v1/residente/pagos/{id}/cancelar', { params: { path: { id } } })),
 }
 
 /**
  * Spec 020 F2 (T-2b): lo que se pagaría en línea ahora. `habilitado`: solo si la privada tiene el pago en línea (`pagosEnLinea` de
  * Inicio); si no, la API responde 422 y no vale la pena preguntar. Sus 422 (`NADA_QUE_PAGAR`, `TOPE_EXCEDIDO`) son respuestas, no fallas.
+ * Spec 025: `anual` es la selección de anualidad (`null`: la del servidor). Al cambiarla se conserva la anterior mientras llega la nueva
+ * (`isPlaceholderData`: «Calculando…»).
  */
-export function useAPagar(habilitado = true) {
-  return useQuery({ queryKey: claves.aPagar, queryFn: pagos.aPagar, enabled: habilitado })
+export function useAPagar(habilitado = true, anual: readonly string[] | null = null) {
+  return useQuery({ queryKey: claves.aPagarCon(anual), queryFn: () => pagos.aPagar(anual), enabled: habilitado, placeholderData: keepPreviousData })
 }
 
 /**
