@@ -11,8 +11,8 @@ import { porLeer } from './textos'
 export const ESPERA_MS = 700
 
 /**
- * Los avisos al equipo, en cualquier pantalla del panel (spec 056, E4; diseño 056, §5). No es un diálogo: no toma el foco ni bloquea lo de atrás, y los
- * atajos y Enter siguen siendo de la pantalla. Va con `key` por privada (y el Shell por persona): al cambiar, no queda nada del anterior.
+ * Los avisos al equipo, en cualquier pantalla del panel (spec 056, E4; diseño 056, §5). No es un diálogo: no toma el foco ni bloquea lo de atrás, y mientras el
+ * foco no esté aquí, los atajos y Enter siguen siendo de la pantalla. Va con `key` por privada (y el Shell por persona): al cambiar, no queda nada del anterior.
  */
 export function VentanaDeAvisos({ sesion }: { sesion: SesionVista }) {
   const mios = useMisAvisos(sesion, { sondea: true })
@@ -58,8 +58,8 @@ export function VentanaDeAvisos({ sesion }: { sesion: SesionVista }) {
       {actual && (
         // Debajo del menú de celular y de los diálogos (1200 y 1300). `useLugar` la acomoda y la muestra.
         <Box ref={caja} role="region" aria-label="Aviso al equipo" sx={{ position: 'fixed', zIndex: 1150, visibility: 'hidden' }}
-          // Con el foco aquí, Esc no es de la pantalla: en el cobro lo cancelaría.
-          onKeyDown={(e) => { if (e.key === 'Escape') e.stopPropagation() }}
+          // Con el foco aquí, Esc y Enter no son de la pantalla: en el cobro lo cancelarían o lo confirmarían.
+          onKeyDown={(e) => { if (e.key === 'Escape' || e.key === 'Enter') e.stopPropagation() }}
           onFocus={alEntrar} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) dentro.current = false }}>
           <Cuerpo
             titulo={actual.titulo} texto={actual.texto} autor={actual.autor} cuenta={total > 1 ? `${cerrados + 1} de ${total}` : null}
