@@ -1332,6 +1332,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/importaciones/{id}/no-coinciden.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ImportacionController_noCoinciden_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/importaciones/{id}/confirmar": {
         parameters: {
             query?: never;
@@ -1342,6 +1358,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ImportacionController_confirmar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/domicilios/catalogo.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DomiciliosController_catalogo_v1"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4342,6 +4374,15 @@ export interface components {
             fila: number;
             direccion: string;
             motivo: string;
+            nombre?: string;
+        };
+        DomiciliosResumenDto: {
+            coloniasNuevas: number;
+            callesNuevas: number;
+            callesActualizadas: number;
+            edificiosNuevos: number;
+            edificiosActualizados: number;
+            domiciliosNuevos: number;
         };
         TagImportadoDto: {
             numero: string;
@@ -4386,12 +4427,17 @@ export interface components {
             tagsInexistentesTotal: number;
         };
         ResumenImportacionDto: {
+            porHoja?: {
+                [key: string]: components["schemas"]["ConteosDto"];
+            };
             id: string;
             conteos: components["schemas"]["ConteosDto"];
             errores: components["schemas"]["ErrorFilaDto"][];
             advertencias: components["schemas"]["AdvertenciaFilaDto"][];
             unidadesNuevas: string[];
             noNormalizadas: components["schemas"]["NoNormalizadaDto"][];
+            noCoinciden?: number;
+            domicilios?: components["schemas"]["DomiciliosResumenDto"];
             tags: components["schemas"]["TagImportadoDto"][];
             titularesNuevos: number;
             titularesQueCambian?: components["schemas"]["TitularesQueCambianDto"];
@@ -8740,7 +8786,7 @@ export interface operations {
     ImportacionController_vistaPrevia_v1: {
         parameters: {
             query?: {
-                hoja?: "Calles" | "Titulares" | "Vehiculos" | "Tags" | "Historial";
+                hoja?: "Calles" | "Domicilios" | "Titulares" | "Vehiculos" | "Tags" | "Historial";
             };
             header?: never;
             path?: never;
@@ -8786,6 +8832,25 @@ export interface operations {
             };
         };
     };
+    ImportacionController_noCoinciden_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ImportacionController_confirmar_v1: {
         parameters: {
             query?: never;
@@ -8804,6 +8869,23 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ConfirmadaDto"];
                 };
+            };
+        };
+    };
+    DomiciliosController_catalogo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
