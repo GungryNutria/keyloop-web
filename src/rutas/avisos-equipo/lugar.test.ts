@@ -25,6 +25,12 @@ it('en celular va encima de la barra de acción', () => {
   expect(lugarPara({ ...celular, barra: caja(0, 660, 360, 740) })).toEqual({ derecha: 12, abajo: 92 })
 })
 
+it('no tapa los botones de un formulario: a su izquierda, o encima si es angosto', () => {
+  expect(lugarPara({ ...base, compacto: true, ventana: { ancho: 360, alto: 740 }, ancho: 336, alto: 128, botones: caja(33, 640, 327, 684) })).toEqual({ derecha: 12, abajo: 112 })
+  expect(lugarPara({ ...base, botones: caja(939, 675, 1238, 711) })).toEqual({ derecha: 439, abajo: 24 })
+  expect(lugarPara({ ...base, botones: caja(939, 400, 1238, 436) })).toEqual({ derecha: 24, abajo: 24 })
+})
+
 it('no tapa el campo donde se escribe', () => {
   expect(lugarPara({ ...base, campo: caja(900, 600, 1300, 640) })).toBeNull()
   expect(lugarPara({ ...base, campo: caja(256, 600, 900, 640) })).not.toBeNull()

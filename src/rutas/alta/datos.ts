@@ -1,6 +1,6 @@
 import type { components } from '../../api/tipos'
 import type { DatosFiscales } from '../facturacion/datos'
-import type { UnidadElegida } from './Unidad'
+import type { UnidadElegida } from '../domicilio/datos'
 
 export type CrearTitular = Omit<components['schemas']['CrearTitularDto'], 'vehiculos' | 'tags'>
 export type TagNuevo = components['schemas']['TagNuevoDto']

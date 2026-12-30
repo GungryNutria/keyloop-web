@@ -73,7 +73,7 @@ describe('residente: tipo de residente obligatorio en el alta', () => {
     await siguiente(u)
     // Sin toEqual: el aviso de facturación de la API simulada puede sumarse a los alerts.
     expect(errores()).toContain('Elige el tipo de residente.')
-    expect(errores()).toContain('Elige la unidad o crea una.')
+    expect(errores()).toContain('Falta elegir el domicilio.')
     expect(campo('Tipo de residente').getAttribute('aria-invalid')).toBe('true')
     await waitFor(() => expect(document.activeElement).toBe(campo('Tipo de residente')))
     await u.click(campo('Tipo de residente'))
@@ -82,7 +82,7 @@ describe('residente: tipo de residente obligatorio en el alta', () => {
     expect(campo('Tipo de residente').textContent).toBe('Inquilino')
     await siguiente(u)
     expect(errores()).not.toContain('Elige el tipo de residente.')
-    expect(errores()).toContain('Elige la unidad o crea una.')
+    expect(errores()).toContain('Falta elegir el domicilio.')
     expect(screen.getByRole('status').textContent).toContain('Paso 1')
   })
 })
