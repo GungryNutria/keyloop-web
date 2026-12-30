@@ -56,6 +56,8 @@ export function AgregarGasto({ registrar, onCerrar, onAgregado }: { registrar: R
   const [autorizo, setAutorizo] = useState('')
   const [errores, setErrores] = useState<ErroresGasto>({})
   const [alerta, setAlerta] = useState<Alerta>(null)
+  // `isPending` llega un instante después: el segundo clic de un doble clic se le adelanta.
+  const enviando = useRef(false)
   const cerrar = () => { if (!registrar.isPending) onCerrar() }
 
   const editar = (campo: CampoGasto) => {
@@ -71,14 +73,16 @@ export function AgregarGasto({ registrar, onCerrar, onAgregado }: { registrar: R
 
   const enviar = (ev: FormEvent) => {
     ev.preventDefault()
-    if (registrar.isPending) return
+    if (enviando.current) return
     const e = validarGasto({ monto, concepto })
     if (Object.keys(e).length) return marcar(e)
     setErrores({})
     setAlerta(null)
+    enviando.current = true
     registrar.mutate(
       { montoCentavos: monto!, concepto: concepto.trim(), ...(autorizo.trim() ? { autorizo: autorizo.trim() } : {}) },
       {
+        onSettled: () => { enviando.current = false },
         onSuccess: (g) => {
           avisar(`Gasto ${g.folio} agregado · ${formatoMoneda(g.montoCentavos)}.`)
           onAgregado(g)

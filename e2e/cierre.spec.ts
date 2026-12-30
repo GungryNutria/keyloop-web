@@ -145,7 +145,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await expect(gastos(page).getByRole('button', { name: 'Agregar gasto' })).toHaveCount(0)
     await expect(gastos(page).getByRole('link')).toHaveCount(0)
     // La lista de gastos sigue en vivo; el snapshot del cierre no cambia.
-    await expect(page.getByText('Total del día $1,680.00 · 2 gastos')).toBeVisible()
+    await expect(gastos(page)).toContainText('Total · 2 gastos · Los cancelados no cuentan$1,680.00')
     await expect(panel(page)).toContainText('Gastos en efectivo$2,325.50')
     await captura(page, '08-corte-cerrado-1366')
     await sinViolacionesGraves(page)

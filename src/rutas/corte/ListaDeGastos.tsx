@@ -183,7 +183,7 @@ function Tabla({ idTitulo, items, zona, deSupervision, resaltado, vacia, total, 
   return (
     <Box sx={{ border: 1, borderColor: 'hairline', borderRadius: 1, overflow: 'hidden' }}>
       <Table aria-labelledby={idTitulo} sx={{ '& .MuiTableCell-root': { px: 1.5 }, '& > :last-child > tr:last-of-type > .MuiTableCell-root': { borderBottom: 0 } }}>
-        <TableHead>
+        <TableHead sx={{ bgcolor: 'background.default' }}>
           <TableRow>
             <TableCell>Folio</TableCell>
             <TableCell>Hora</TableCell>
@@ -205,7 +205,7 @@ function Tabla({ idTitulo, items, zona, deSupervision, resaltado, vacia, total, 
                   {g.concepto}
                   {g.autorizo && <Box component="span" sx={{ display: 'block' }}>Autorizó: {g.autorizo}</Box>}
                 </TableCell>
-                {deSupervision && <TableCell sx={{ ...apagado, overflowWrap: 'anywhere' }}>{g.registradoPor.nombre}</TableCell>}
+                {deSupervision && <TableCell sx={{ ...apagado, maxWidth: 160, overflowWrap: 'break-word' }}>{g.registradoPor.nombre}</TableCell>}
                 <TableCell align="right" sx={{ ...MONO, ...apagado, ...tachado(g), whiteSpace: 'nowrap' }}>{formatoMoneda(g.montoCentavos)}</TableCell>
                 <TableCell align="right"><Estado g={g} onCancelar={onCancelar} /></TableCell>
               </TableRow>
