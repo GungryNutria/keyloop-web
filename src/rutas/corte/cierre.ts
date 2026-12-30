@@ -202,7 +202,44 @@ export function estaAjustado(c: CierreHecho): boolean {
 }
 
 /** Lo que se guarda en la pestaña mientras se cuenta. */
-export interface ConteoGuardado extends Conteo { hora: string }
+export interface ConteoGuardado extends Conteo {
+  hora: string
+  /** Falta en un conteo guardado por la web anterior: entonces no se sabe si el esperado cambió. */
+  visto?: CifrasVistas | null
+}
+
+/** De dónde salía el esperado que la persona vio al empezar a contar. */
+export interface CifrasVistas {
+  esperado: number | null
+  efectivo: number
+  gastos: number
+  cuantosGastos: number
+  cancelados: number
+  devoluciones: number
+  /** El último gasto que ella misma agregó con el conteo a medias. */
+  agregado?: { folio: number; centavos: number }
+}
+
+export const cifrasVistas = (d: CierreDia): CifrasVistas => ({
+  esperado: d.esperadoCentavos, efectivo: d.efectivoCobradoCentavos, gastos: d.gastosEfectivoCentavos,
+  cuantosGastos: d.gastosRegistrados, cancelados: d.gastosCancelados, devoluciones: d.reembolsosEfectivoCentavos,
+})
+
+/**
+ * Cuánto cambió el esperado desde que se empezó a contar; `null` si es el mismo o no se sabe. `gasto` es el folio solo cuando ese gasto explica
+ * todo el cambio: con un cobro, una devolución u otro gasto de por medio no se nombra ninguno.
+ */
+export function cambioDelEsperado(visto: CifrasVistas | null | undefined, d: CierreDia): { antes: number; ahora: number; gasto: number | null } | null {
+  const ahora = cifrasVistas(d)
+  if (!visto || visto.esperado === null || ahora.esperado === null || visto.esperado === ahora.esperado) return null
+  const g = visto.agregado
+  const soloEse = !!g && ahora.cuantosGastos === visto.cuantosGastos + 1 && ahora.gastos === visto.gastos + g.centavos && ahora.cancelados === visto.cancelados
+    && ahora.efectivo === visto.efectivo && ahora.devoluciones === visto.devoluciones && ahora.esperado === visto.esperado - g.centavos
+  return { antes: visto.esperado, ahora: ahora.esperado, gasto: soloEse ? g.folio : null }
+}
+
+/** Si desde `/corte` se puede ir a contar este día. */
+export const sePuedeContar = (d: CierreDia, admin: boolean) => d.estado === 'abierto' && !d.ajustePendiente && (!d.requiereSaldoInicial || admin)
 
 export const LARGO_RECIBE = 80
 export const sinContar = (c: Captura): Denominacion[] => TODAS.filter((d) => c[d] === '')

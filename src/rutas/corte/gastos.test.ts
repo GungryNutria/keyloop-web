@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import {
-  cancelable, cancelacionPendiente, errorAlRegistrar, gastosQueCuentan, lineaSecundaria, porFolioDescendente, resumenDeErrores, textoDeGastos, validarGasto,
+  cancelable, cancelacionPendiente, errorAlRegistrar, gastosQueCuentan, lineaDeTarjeta, porFolioDescendente, resumenDeErrores, textoDeGastos, validarGasto,
   type Gasto,
 } from './gastos'
 
@@ -31,11 +31,10 @@ describe('lista del día', () => {
     expect(textoDeGastos(1)).toBe('1 gasto')
     expect(textoDeGastos(2)).toBe('2 gastos')
   })
-  it('segunda línea: quién registró solo para supervisor y admin', () => {
-    expect(lineaSecundaria(gasto(14, { autorizo: 'Administración' }), false)).toBe('Autorizó: Administración')
-    expect(lineaSecundaria(gasto(14, { autorizo: 'Administración' }), true)).toBe('caja.norte · Autorizó: Administración')
-    expect(lineaSecundaria(gasto(15), true)).toBe('caja.norte')
-    expect(lineaSecundaria(gasto(15), false)).toBeNull()
+  it('línea de la tarjeta: quién registró solo para supervisor y admin', () => {
+    expect(lineaDeTarjeta(gasto(14, { autorizo: 'Administración' }), '09:12', false)).toBe('Folio 14 · 09:12 · Autorizó: Administración')
+    expect(lineaDeTarjeta(gasto(14, { autorizo: 'Administración' }), '09:12', true)).toBe('Folio 14 · 09:12 · caja.norte · Autorizó: Administración')
+    expect(lineaDeTarjeta(gasto(15), '12:05', false)).toBe('Folio 15 · 12:05')
   })
 })
 

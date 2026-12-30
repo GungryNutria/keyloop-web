@@ -3,10 +3,12 @@ import Button from '@mui/material/Button'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
+import TableFooter from '@mui/material/TableFooter'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Link as RouterLink } from 'react-router-dom'
 import { useAviso } from '../../componentes/Avisos'
 import { ErrorDeAccion } from '../../componentes/AccionDirecta'
 import { DialogoMotivo } from '../../componentes/DialogoMotivo'
@@ -18,19 +20,36 @@ import { formatoHora, formatoMoneda } from '../../lib/formato'
 import { useBajoSm } from '../../lib/medidas'
 import { cobranza } from '../../tema/tokens'
 import { mensajeDe } from '../configuracion/datos'
+import { AgregarGasto } from './AgregarGasto'
 import { useCancelarGastoDirecto } from './cancelarGasto'
-import { useGastos, useSolicitarCancelacion } from './datos'
-import { cancelable, cancelacionPendiente, gastosQueCuentan, LARGO_MOTIVO, lineaSecundaria, porFolioDescendente, textoDeGastos, type Gasto } from './gastos'
+import { useGastos, useRegistrarGasto, useSolicitarCancelacion } from './datos'
+import { AVISO, MONO } from './Etiquetas'
+import { cancelable, cancelacionPendiente, gastosQueCuentan, LARGO_MOTIVO, lineaDeTarjeta, porFolioDescendente, textoDeGastos, type Gasto } from './gastos'
 
 // Encabezado solo para lectores de pantalla (mismo patrón que Carga y el riel).
 const OCULTO = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const
-const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 
 /** UX-D14: "Cancelación pendiente" en el par `avisar`. */
 function Pendiente() {
   return (
     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', bgcolor: cobranza.avisar.bg, color: cobranza.avisar.ink }}>
       Cancelación pendiente
+    </Box>
+  )
+}
+
+/** El conteo que esa persona dejó a medias en este día. */
+export interface ConteoAMedias { hora: string; cambio: { antes: number; ahora: number } | null }
+
+/** Frames 12 y 13. Agregar un gasto nunca borra el conteo. */
+function AvisoDelConteo({ conteo: { hora, cambio }, agrega }: { conteo: ConteoAMedias; agrega: boolean }) {
+  if (!cambio) return <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>Tienes un conteo sin terminar de las {hora}.{agrega && ' No se pierde si agregas un gasto.'}</Typography>
+  return (
+    <Box role="note" sx={{ ...AVISO, mb: 3 }}>
+      <Typography sx={{ fontWeight: 700 }}>Tu conteo de las {hora} sigue guardado.</Typography>
+      <Typography>
+        El esperado cambió de <Box component="span" sx={MONO}>{formatoMoneda(cambio.antes)}</Box> a <Box component="span" sx={MONO}>{formatoMoneda(cambio.ahora)}</Box>. Si ya habías contado ese dinero, corrige tu conteo.
+      </Typography>
     </Box>
   )
 }
@@ -46,120 +65,179 @@ function Estado({ g, onCancelar }: { g: Gasto; onCancelar: (g: Gasto) => void })
 const tachado = (g: Gasto) => (g.estado === 'cancelado' ? { textDecoration: 'line-through' } : {})
 
 /**
- * Lista del día (frames 01, 02 y la columna de 06): tabla desde `sm`, tarjetas por debajo. `deSupervision` = supervisor o admin
- * (ve los de todos y quién los registró).
+ * «Gastos del día» (SCRUM-83, frames 08 a 13): arriba, «Agregar gasto» y «Contar la caja»; abajo, tabla desde `sm` y tarjetas en celular.
+ * `deSupervision` = supervisor o admin (ve los de todos y quién los registró).
  */
-export function ListaDeGastos({ dia, privadaId, zona, deSupervision, admin, resaltado }: {
+export function ListaDeGastos({ dia, esHoy, privadaId, zona, deSupervision, admin, agrega, contar, conteo, onAgregado }: {
   dia: string
+  esHoy: boolean
   privadaId: string | undefined
   zona: string
   deSupervision: boolean
   /** Spec 035: el administrador cancela directo; los demás lo piden. */
   admin: boolean
-  /** Id del gasto recién registrado, que se resalta un momento. */
-  resaltado: string | null
+  /** Solo en hoy sin cerrar: el alta toma la fecha y la hora del servidor (D-4, Q3). */
+  agrega: boolean
+  /** A dónde lleva «Contar la caja»; `null` si este día no se puede contar. */
+  contar: string | null
+  conteo: ConteoAMedias | null
+  onAgregado: (g: Gasto) => void
 }) {
   const consulta = useGastos(dia, privadaId)
+  const registrar = useRegistrarGasto()
   const movil = useBajoSm()
   const idTitulo = useId()
   const titulo = useRef<HTMLHeadingElement>(null)
-  const [aCancelar, setACancelar] = useState<Gasto | null>(null)
-  // Tras enviar, el foco va al encabezado de la lista; en un efecto, porque al cerrarse el diálogo lo devuelve al botón.
-  const enfocarTitulo = useRef(false)
+  const botonAgregar = useRef<HTMLButtonElement>(null)
+  const [agregando, setAgregando] = useState(false)
+  const [resaltado, setResaltado] = useState<string | null>(null)
   useEffect(() => {
-    if (enfocarTitulo.current && !aCancelar) {
-      enfocarTitulo.current = false
-      titulo.current?.focus()
-    }
-  }, [aCancelar])
+    if (!resaltado) return
+    const t = setTimeout(() => setResaltado(null), 3000)
+    return () => clearTimeout(t)
+  }, [resaltado])
+  const [aCancelar, setACancelar] = useState<Gasto | null>(null)
+  // En un efecto, porque al cerrarse el diálogo regresa el foco a su botón y esto va después: tras cancelar, al encabezado; al salir de la
+  // ventana, a «Agregar gasto», que ya no está si mientras tanto cerraron el día.
+  const enfocar = useRef<'titulo' | 'agregar' | null>(null)
+  useEffect(() => {
+    if (agregando || aCancelar || !enfocar.current) return
+    const destino = (enfocar.current === 'agregar' && botonAgregar.current) || titulo.current
+    enfocar.current = null
+    destino?.focus()
+  }, [aCancelar, agregando])
+  const cerrarVentana = () => { enfocar.current = 'agregar'; setAgregando(false) }
+  const trasCancelar = () => { enfocar.current = 'titulo'; setACancelar(null) }
 
   const items = porFolioDescendente(consulta.data?.items ?? [])
   const nombre = deSupervision ? 'Gastos del día' : 'Mis gastos de hoy'
+  const total = consulta.data && items.length > 0 ? formatoMoneda(consulta.data.totalCentavos) : null
+  const vacia = consulta.data && items.length === 0 ? (esHoy ? 'Todavía no hay gastos hoy.' : 'No hay gastos en este día.') : null
+  const etiquetaDelTotal = (
+    <>
+      <b>{deSupervision ? 'Total' : 'Total de tus gastos'}</b> · {textoDeGastos(gastosQueCuentan(items))}
+      {items.some((g) => g.estado === 'cancelado') && ' · Los cancelados no cuentan'}
+    </>
+  )
 
   return (
-    <Marco movil={movil} idTitulo={idTitulo}>
-      <Typography ref={titulo} id={idTitulo} tabIndex={-1} variant="h2" component="h2" sx={{ fontSize: 15, fontWeight: 700, mb: 3, outline: 'none' }}>
-        {nombre}{consulta.data ? ` (${items.length})` : ''}
-      </Typography>
+    <Panel aria-label={nombre}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap', mb: 3 }}>
+        <Typography ref={titulo} id={idTitulo} tabIndex={-1} variant="h2" component="h2" sx={{ fontSize: 15, fontWeight: 700, outline: 'none' }}>{nombre}</Typography>
+        {(agrega || contar) && (
+          <Box sx={{ display: 'flex', gap: 2, width: { xs: 1, sm: 'auto' }, '& > *': { minHeight: 44, flex: { xs: '1 1 0', sm: 'none' }, px: { xs: 1, sm: 4 }, whiteSpace: 'nowrap' } }}>
+            {agrega && (
+              <Button
+                ref={botonAgregar} variant="outlined" onClick={() => setAgregando(true)}
+                // Con Enter sostenido al guardar, el foco regresa aquí y la ventana se abriría otra vez.
+                onKeyDown={(e) => { if (e.repeat) e.preventDefault() }}
+              >
+                Agregar gasto
+              </Button>
+            )}
+            {contar && <Button component={RouterLink} to={contar} variant="contained">{conteo ? 'Seguir contando' : 'Contar la caja'}</Button>}
+          </Box>
+        )}
+      </Box>
+      {contar && conteo && <AvisoDelConteo conteo={conteo} agrega={agrega} />}
       {consulta.isPending && <Cargando filas={3} />}
       {consulta.isError && <ErrorConReintento error={consulta.error} onReintentar={() => void consulta.refetch()} />}
-      {consulta.data && items.length === 0 && (
-        <Typography variant="body2" color="text.secondary">{deSupervision ? 'No hay gastos en este día.' : 'Todavía no hay gastos hoy.'}</Typography>
-      )}
-      {consulta.data && items.length > 0 && (
+      {consulta.data && (movil ? (
         <>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2, flexWrap: 'wrap', mb: 2 }}>
-            <Typography>
-              <Box component="span" sx={{ fontWeight: 700 }}>Total del día <Box component="span" sx={MONO}>{formatoMoneda(consulta.data.totalCentavos)}</Box></Box>
-              {' · '}{textoDeGastos(gastosQueCuentan(items))}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">Los cancelados no cuentan.</Typography>
-          </Box>
-          {movil ? (
-            <ListaDeTarjetas etiqueta={nombre}>
-              {items.map((g) => <Tarjeta key={g.id} g={g} zona={zona} deSupervision={deSupervision} resaltado={g.id === resaltado} onCancelar={setACancelar} />)}
-            </ListaDeTarjetas>
-          ) : (
-            <Table aria-labelledby={idTitulo} sx={{ '& .MuiTableCell-root': { px: 1 } }}>
-              <TableHead>
-                <TableRow>
-                  <TableCell>Folio</TableCell>
-                  <TableCell>Hora</TableCell>
-                  <TableCell>Concepto</TableCell>
-                  <TableCell align="right">Monto</TableCell>
-                  <TableCell><Box component="span" sx={OCULTO}>Acciones</Box></TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {items.map((g) => {
-                  const segunda = lineaSecundaria(g, deSupervision)
-                  const apagado = g.estado === 'cancelado' ? { color: 'text.secondary' } : {}
-                  return (
-                    <TableRow key={g.id} sx={g.id === resaltado ? { bgcolor: 'action.selected' } : undefined}>
-                      <TableCell sx={{ ...MONO, ...apagado }}>{g.folio}</TableCell>
-                      <TableCell sx={{ ...MONO, ...apagado }}>{formatoHora(g.creadoEn, zona)}</TableCell>
-                      <TableCell sx={apagado}>
-                        {g.concepto}
-                        {segunda && <Typography variant="body2" color="text.secondary">{segunda}</Typography>}
-                      </TableCell>
-                      <TableCell align="right" sx={{ ...MONO, ...apagado, ...tachado(g), whiteSpace: 'nowrap' }}>{formatoMoneda(g.montoCentavos)}</TableCell>
-                      <TableCell align="right"><Estado g={g} onCancelar={setACancelar} /></TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+          {vacia && <Typography sx={{ color: 'text.secondary', textAlign: 'center', borderTop: 1, borderColor: 'hairline', py: 4 }}>{vacia}</Typography>}
+          {total && (
+            <>
+              <ListaDeTarjetas etiqueta={nombre}>
+                {items.map((g) => <Tarjeta key={g.id} g={g} zona={zona} deSupervision={deSupervision} resaltado={g.id === resaltado} onCancelar={setACancelar} />)}
+              </ListaDeTarjetas>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2, borderTop: 2, borderColor: 'text.primary', mt: 2, pt: 2 }}>
+                <Typography>{etiquetaDelTotal}</Typography>
+                <Box component="span" sx={{ ...MONO, fontWeight: 700, whiteSpace: 'nowrap' }}>{total}</Box>
+              </Box>
+            </>
           )}
         </>
-      )}
+      ) : (
+        <Tabla idTitulo={idTitulo} items={items} zona={zona} deSupervision={deSupervision} resaltado={resaltado} vacia={vacia} total={total} etiquetaDelTotal={etiquetaDelTotal} onCancelar={setACancelar} />
+      ))}
+      {agregando && <AgregarGasto registrar={registrar} onCerrar={cerrarVentana} onAgregado={(g) => { setResaltado(g.id); onAgregado(g); cerrarVentana() }} />}
       {aCancelar && (admin
-        ? <CancelarDirecto g={aCancelar} dia={dia} privadaId={privadaId} onCerrar={() => setACancelar(null)} onHecha={() => { enfocarTitulo.current = true; setACancelar(null) }} />
-        : <Cancelar g={aCancelar} onCerrar={() => setACancelar(null)} onEnviada={() => { enfocarTitulo.current = true; setACancelar(null) }} />)}
-    </Marco>
+        ? <CancelarDirecto g={aCancelar} dia={dia} privadaId={privadaId} onCerrar={() => setACancelar(null)} onHecha={trasCancelar} />
+        : <Cancelar g={aCancelar} onCerrar={() => setACancelar(null)} onEnviada={trasCancelar} />)}
+    </Panel>
   )
 }
 
-/** Desde `sm` la lista va en un Panel; por debajo, las tarjetas van sueltas (frame 02: sin tarjeta dentro de tarjeta). */
-function Marco({ movil, idTitulo, children }: { movil: boolean; idTitulo: string; children: ReactNode }) {
-  if (!movil) return <Panel>{children}</Panel>
-  return <Box component="section" aria-labelledby={idTitulo}>{children}</Box>
+function Tabla({ idTitulo, items, zona, deSupervision, resaltado, vacia, total, etiquetaDelTotal, onCancelar }: {
+  idTitulo: string
+  items: Gasto[]
+  zona: string
+  deSupervision: boolean
+  resaltado: string | null
+  vacia: string | null
+  total: string | null
+  etiquetaDelTotal: ReactNode
+  onCancelar: (g: Gasto) => void
+}) {
+  const antesDelMonto = deSupervision ? 4 : 3
+  return (
+    <Box sx={{ border: 1, borderColor: 'hairline', borderRadius: 1, overflow: 'hidden' }}>
+      <Table aria-labelledby={idTitulo} sx={{ '& .MuiTableCell-root': { px: 1.5 }, '& > :last-child > tr:last-of-type > .MuiTableCell-root': { borderBottom: 0 } }}>
+        <TableHead>
+          <TableRow>
+            <TableCell>Folio</TableCell>
+            <TableCell>Hora</TableCell>
+            <TableCell>Concepto</TableCell>
+            {deSupervision && <TableCell>Registró</TableCell>}
+            <TableCell align="right">Monto</TableCell>
+            <TableCell sx={{ position: 'relative' }}><Box component="span" sx={OCULTO}>Acciones</Box></TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {vacia && <TableRow><TableCell colSpan={antesDelMonto + 2} align="center" sx={{ color: 'text.secondary', py: 4 }}>{vacia}</TableCell></TableRow>}
+          {items.map((g) => {
+            const apagado = g.estado === 'cancelado' ? { color: 'text.secondary' } : {}
+            return (
+              <TableRow key={g.id} sx={g.id === resaltado ? { bgcolor: 'action.selected' } : undefined}>
+                <TableCell sx={{ ...MONO, ...apagado, fontWeight: 700 }}>{g.folio}</TableCell>
+                <TableCell sx={{ ...MONO, ...apagado }}>{formatoHora(g.creadoEn, zona)}</TableCell>
+                <TableCell sx={{ ...apagado, overflowWrap: 'anywhere' }}>
+                  {g.concepto}
+                  {g.autorizo && <Box component="span" sx={{ display: 'block' }}>Autorizó: {g.autorizo}</Box>}
+                </TableCell>
+                {deSupervision && <TableCell sx={{ ...apagado, overflowWrap: 'anywhere' }}>{g.registradoPor.nombre}</TableCell>}
+                <TableCell align="right" sx={{ ...MONO, ...apagado, ...tachado(g), whiteSpace: 'nowrap' }}>{formatoMoneda(g.montoCentavos)}</TableCell>
+                <TableCell align="right"><Estado g={g} onCancelar={onCancelar} /></TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+        {total && (
+          <TableFooter>
+            <TableRow sx={{ '& > .MuiTableCell-root': { borderTop: 2, borderTopColor: 'text.primary', color: 'text.primary', fontSize: 'inherit' } }}>
+              <TableCell colSpan={antesDelMonto}>{etiquetaDelTotal}</TableCell>
+              <TableCell align="right" sx={{ ...MONO, fontWeight: 700, whiteSpace: 'nowrap' }}>{total}</TableCell>
+              <TableCell />
+            </TableRow>
+          </TableFooter>
+        )}
+      </Table>
+    </Box>
+  )
 }
 
 function Tarjeta({ g, zona, deSupervision, resaltado, onCancelar }: { g: Gasto; zona: string; deSupervision: boolean; resaltado: boolean; onCancelar: (g: Gasto) => void }) {
-  const segunda = lineaSecundaria(g, deSupervision)
+  const apagado = g.estado === 'cancelado' ? { color: 'text.secondary' } : {}
   return (
-    <Box component="li" sx={{ bgcolor: resaltado ? 'action.selected' : 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5, p: 3 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
-        <Box component="span" sx={{ ...MONO, fontWeight: 700 }}>Gasto {g.folio}</Box>
-        <Box component="span" sx={{ ...MONO, ...tachado(g) }}>{formatoMoneda(g.montoCentavos)}</Box>
+    <Box component="li" sx={{ bgcolor: resaltado ? 'action.selected' : undefined, borderTop: 1, borderColor: 'hairline', pt: 2 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, fontWeight: 700, ...apagado }}>
+        <Box component="span" sx={{ overflowWrap: 'anywhere', minWidth: 0 }}>{g.concepto}</Box>
+        <Box component="span" sx={{ ...MONO, ...tachado(g), whiteSpace: 'nowrap' }}>{formatoMoneda(g.montoCentavos)}</Box>
       </Box>
-      <Typography sx={{ mt: 1 }}>{g.concepto}</Typography>
-      {segunda && <Typography variant="body2" color="text.secondary">{segunda}</Typography>}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-        <Typography variant="body2" color="text.secondary">{formatoHora(g.creadoEn, zona)}</Typography>
-        {g.estado === 'cancelado' && <EstadoAdministrativo estado="cancelado" />}
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', columnGap: 2, flexWrap: cancelacionPendiente(g) ? 'wrap' : 'nowrap', minHeight: 44 }}>
+        <Typography variant="body2" sx={{ overflowWrap: 'anywhere', minWidth: 0 }}>{lineaDeTarjeta(g, formatoHora(g.creadoEn, zona), deSupervision)}</Typography>
+        <Box sx={{ flexShrink: 0 }}><Estado g={g} onCancelar={onCancelar} /></Box>
       </Box>
-      {g.estado !== 'cancelado' && <Box sx={{ mt: 2 }}><Estado g={g} onCancelar={onCancelar} /></Box>}
     </Box>
   )
 }

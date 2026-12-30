@@ -114,7 +114,7 @@ test.describe('Spec 053: contar la caja y cerrar', () => {
   test('AC-1: 3 billetes de $200 y 50 monedas de $5 son $850.00, y lo que falta por contar se dice', async ({ page }) => {
     const api = await entrar(page, 'super.norte')
     await page.goto('/corte')
-    await panel(page).getByRole('link', { name: 'Contar y cerrar el día' }).click()
+    await page.getByRole('link', { name: 'Contar la caja' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Contar la caja · mar 29 dic 2026')
     await expect(page.getByRole('navigation', { name: 'Ruta' })).toHaveText('Corte de caja / Contar y cerrar')
     await expect(casilla(page, 100000)).toBeFocused()
@@ -292,8 +292,8 @@ test.describe('Spec 053: nunca se cierra dos veces ni se pierde el conteo', () =
     await expect(dialogo(page).getByRole('button', { name: 'Reintentar' })).toBeVisible()
     api.sinRed = null
     await page.goto('/corte')
-    await expect(panel(page)).toContainText(/Tienes un conteo sin terminar de las \d\d:\d\d\./)
-    await panel(page).getByRole('link', { name: 'Seguir contando' }).click()
+    await expect(page.getByRole('main')).toContainText(/Tienes un conteo sin terminar de las \d\d:\d\d\./)
+    await page.getByRole('link', { name: 'Seguir contando' }).click()
     await expect(casilla(page, 500)).toHaveValue('11')
     await expect(sale(page, 50000)).toHaveValue('10')
     await expect(page.getByLabel('Nombre de quien lo recibe')).toHaveValue(RECIBE)
@@ -323,10 +323,10 @@ test.describe('Spec 053: nunca se cierra dos veces ni se pierde el conteo', () =
     await contar(page, [2, 10])
     expect(await conteosGuardados(page)).toHaveLength(1)
     await page.goto('/corte')
-    await expect(panel(page).getByRole('link', { name: 'Seguir contando' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Seguir contando' })).toBeVisible()
     api.hoyPrivada = MANANA
     await page.goto(`/corte?dia=${HOY}`)
-    await expect(panel(page).getByRole('link', { name: 'Contar y cerrar el día' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Contar la caja' })).toBeVisible()
     expect(await conteosGuardados(page)).toEqual([])
 
     api.hoyPrivada = HOY
@@ -347,7 +347,7 @@ test.describe('Spec 053: el cajero (AC-6 y D9)', () => {
     await expect(page.getByRole('textbox', { name: 'Día', exact: true })).toHaveCount(0)
     await expect(panel(page)).toContainText('Esperado en caja$9,440.00')
     await expect(page.getByRole('heading', { name: 'Anulados y cobrados de nuevo sin autorización (1)' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy (2)' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy' })).toBeVisible()
     await expect(page.getByRole('heading', { name: /^Devoluciones del día/ })).toHaveCount(0)
     await expect(page.getByRole('main').getByRole('link', { name: /reporte/i })).toHaveCount(0)
     await sinViolacionesGraves(page)
@@ -788,7 +788,7 @@ test.describe('Spec 053: con la API anterior', () => {
     await page.goto('/corte/contar')
     await expect(page).toHaveURL('/corte')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gastos del día')
-    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy (2)' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy' })).toBeVisible()
     await expect(panel(page)).toHaveCount(0)
   })
 

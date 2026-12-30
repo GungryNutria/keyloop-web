@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, PERSONAS, type GastoFalso } from './api-falsa'
 import { quieto } from './quieto'
 
-// Spec 010 (AC-8, D-1, D-7, D-8): gastos en `/corte`. Diseño docs/diseno/010-012 (frames 01 a 05, spec/01-corte-gastos.md).
+// Spec 010 (AC-8, D-1, D-7, D-8): gastos en `/corte`. Desde SCRUM-83 es una tabla y el alta va en una ventana (corte-gastos-083.spec.ts).
 // Escenario ficticio F1 a lun 14 dic 2026 (zona America/Monterrey, UTC-6): caja.norte registró los gastos 13 (cancelado), 14 y 15;
 // super.norte, el 16. Con CAPTURAS_010=<carpeta> guarda las capturas.
 
@@ -50,8 +50,10 @@ async function captura(page: Page, nombre: string) {
   if (carpeta) await page.screenshot({ path: `${carpeta}/${nombre}.png`, fullPage: true })
 }
 
-const panelRegistrar = (page: Page) => page.getByRole('region', { name: 'Registrar gasto' })
+const ventana = (page: Page) => page.getByRole('dialog', { name: 'Agregar gasto' })
+const botonAgregar = (page: Page) => page.getByRole('button', { name: 'Agregar gasto' })
 const tabla = (page: Page) => page.getByRole('table')
+const total = (page: Page) => tabla(page).getByRole('row').last()
 const fila = (page: Page, folio: number) => tabla(page).getByRole('row').filter({ has: page.getByRole('cell', { name: String(folio), exact: true }) })
 const dialogo = (page: Page) => page.getByRole('dialog')
 const aviso = (page: Page, texto: string) => page.getByRole('status').filter({ hasText: texto })
@@ -80,10 +82,9 @@ test.describe('Spec 010: gastos del día en /corte', () => {
     await page.goto('/corte')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Corte de caja')
     await expect(page.getByText('Cierre de la caja de Demo Norte y gastos en efectivo de hoy, lun 14 dic 2026. El cierre cuenta los gastos de todos; en la lista solo ves los tuyos.')).toBeVisible()
-    await expect(panelRegistrar(page).getByLabel('Monto')).toBeFocused()
-    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy (3)' })).toBeVisible()
-    await expect(page.getByText('Total del día $825.50 · 2 gastos')).toBeVisible()
-    await expect(tabla(page).getByRole('row')).toHaveCount(4) // encabezado + 13, 14 y 15; el 16 es de super.norte (Q4)
+    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy' })).toBeVisible()
+    await expect(total(page)).toHaveText('Total de tus gastos · 2 gastos · Los cancelados no cuentan$825.50')
+    await expect(tabla(page).getByRole('row')).toHaveCount(5) // encabezado, 13, 14, 15 y total; el 16 es de super.norte (Q4)
     await expect(tabla(page).getByRole('row').nth(1)).toContainText('1512:05Material de limpieza$645.50')
     await expect(fila(page, 14)).toContainText('09:12')
     await expect(fila(page, 14)).toContainText('Autorizó: Administración')
@@ -94,39 +95,43 @@ test.describe('Spec 010: gastos del día en /corte', () => {
     await sinViolacionesGraves(page)
     expect(await anchoDelDocumento(page)).toBe(1366) // sin scroll horizontal (el encabezado oculto de Acciones mide 1px)
 
-    // Frame 03: validación en cliente, sin llamar a la API.
-    await panelRegistrar(page).getByRole('button', { name: /^Registrar gasto/ }).click()
-    await expect(panelRegistrar(page).getByRole('alert').first()).toHaveText('Revisa 2 campos marcados.')
-    await expect(panelRegistrar(page)).toContainText('Escribe el monto del gasto.')
-    await expect(panelRegistrar(page)).toContainText('Escribe el concepto.')
-    await expect(panelRegistrar(page).getByLabel('Monto')).toBeFocused()
-    await panelRegistrar(page).getByLabel('Monto').fill('0')
-    await panelRegistrar(page).getByLabel('Concepto').fill('Agua')
-    await panelRegistrar(page).getByRole('button', { name: /^Registrar gasto/ }).click()
-    await expect(panelRegistrar(page)).toContainText('El monto debe ser mayor que $0.00.')
+    // Validación en cliente, sin llamar a la API.
+    await botonAgregar(page).click()
+    await expect(ventana(page).getByLabel('Monto')).toBeFocused()
+    await ventana(page).getByRole('button', { name: 'Agregar gasto' }).click()
+    await expect(ventana(page).getByRole('alert').first()).toHaveText('Revisa 2 campos marcados.')
+    await expect(ventana(page)).toContainText('Escribe el monto del gasto.')
+    await expect(ventana(page)).toContainText('Escribe el concepto.')
+    await expect(ventana(page).getByLabel('Monto')).toBeFocused()
+    await ventana(page).getByLabel('Monto').fill('0')
+    await ventana(page).getByLabel('Concepto').fill('Agua')
+    await ventana(page).getByRole('button', { name: 'Agregar gasto' }).click()
+    await expect(ventana(page)).toContainText('El monto debe ser mayor que $0.00.')
     expect(api.altasGasto).toHaveLength(0)
 
-    await panelRegistrar(page).getByLabel('Monto').fill('250')
-    await panelRegistrar(page).getByLabel('Concepto').fill('Garrafones de agua')
-    await expect(panelRegistrar(page)).toContainText('18/120')
-    await panelRegistrar(page).getByLabel('Autorizó (opcional)').fill('Administración')
-    await panelRegistrar(page).getByLabel('Autorizó (opcional)').press('Enter')
-    await expect(aviso(page, 'Gasto 17 registrado · $250.00.')).toBeVisible()
+    await ventana(page).getByLabel('Monto').fill('250')
+    await ventana(page).getByLabel('Concepto').fill('Garrafones de agua')
+    await expect(ventana(page)).toContainText('18/120')
+    await ventana(page).getByLabel('Autorizó (opcional)').fill('Administración')
+    await ventana(page).getByLabel('Autorizó (opcional)').press('Enter')
+    await expect(aviso(page, 'Gasto 17 agregado · $250.00.')).toBeVisible()
     expect(api.altasGasto).toHaveLength(1)
     expect(api.altasGasto[0]!.cuerpo).toEqual({ montoCentavos: 25000, concepto: 'Garrafones de agua', autorizo: 'Administración' })
     expect(api.altasGasto[0]!.llave).toMatch(/^[0-9a-f-]{36}$/)
-    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy (4)' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy' })).toBeVisible()
     await expect(tabla(page).getByRole('row').nth(1)).toContainText('17')
-    await expect(page.getByText('Total del día $1,075.50 · 3 gastos')).toBeVisible()
-    await expect(panelRegistrar(page).getByLabel('Monto')).toBeFocused()
-    await expect(panelRegistrar(page).getByLabel('Monto')).toHaveValue('')
-    await expect(panelRegistrar(page).getByLabel('Concepto')).toHaveValue('')
+    await expect(total(page)).toHaveText('Total de tus gastos · 3 gastos · Los cancelados no cuentan$1,075.50')
+    await expect(ventana(page)).toHaveCount(0)
+    await expect(botonAgregar(page)).toBeFocused()
 
     // La llave se renueva después de un alta: el siguiente gasto no reutiliza la anterior.
-    await panelRegistrar(page).getByLabel('Monto').fill('10')
-    await panelRegistrar(page).getByLabel('Concepto').fill('Pilas')
-    await panelRegistrar(page).getByRole('button', { name: /^Registrar gasto/ }).click()
-    await expect(aviso(page, 'Gasto 18 registrado · $10.00.')).toBeVisible()
+    await botonAgregar(page).click()
+    await expect(ventana(page).getByLabel('Monto')).toHaveValue('')
+    await expect(ventana(page).getByLabel('Concepto')).toHaveValue('')
+    await ventana(page).getByLabel('Monto').fill('10')
+    await ventana(page).getByLabel('Concepto').fill('Pilas')
+    await ventana(page).getByRole('button', { name: 'Agregar gasto' }).click()
+    await expect(aviso(page, 'Gasto 18 agregado · $10.00.')).toBeVisible()
     expect(api.altasGasto[1]!.llave).not.toBe(api.altasGasto[0]!.llave)
   })
 
@@ -134,31 +139,31 @@ test.describe('Spec 010: gastos del día en /corte', () => {
     const api = await entrar(page, 'caja.norte')
     api.diaCerrado = true
     await page.goto('/corte')
-    await panelRegistrar(page).getByLabel('Monto').fill('120')
-    await panelRegistrar(page).getByLabel('Concepto').fill('Papel para el ticket')
-    await panelRegistrar(page).getByRole('button', { name: /^Registrar gasto/ }).click()
-    const alerta = panelRegistrar(page).getByRole('alert')
+    await botonAgregar(page).click()
+    await ventana(page).getByLabel('Monto').fill('120')
+    await ventana(page).getByLabel('Concepto').fill('Papel para el ticket')
+    await ventana(page).getByRole('button', { name: 'Agregar gasto' }).click()
+    const alerta = ventana(page).getByRole('alert')
     await expect(alerta).toContainText('La caja de hoy ya está cerrada: el gasto no se registró.')
     await expect(alerta).toContainText('Avisa al supervisor. Los datos siguen en el formulario.')
     await expect(alerta).toBeFocused()
-    await expect(panelRegistrar(page).getByLabel('Monto')).toHaveValue('$120.00')
-    await expect(panelRegistrar(page).getByLabel('Concepto')).toHaveValue('Papel para el ticket')
-    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy (3)' })).toBeVisible()
+    await expect(ventana(page).getByLabel('Monto')).toHaveValue('$120.00')
+    await expect(ventana(page).getByLabel('Concepto')).toHaveValue('Papel para el ticket')
     await captura(page, '04-dia-cerrado')
     await sinViolacionesGraves(page)
     // RC-1: la llave va atada al cuerpo. Reenviar lo mismo reusa la llave (la API devolvería el mismo gasto)...
-    await panelRegistrar(page).getByRole('button', { name: /^Registrar gasto/ }).click()
+    await ventana(page).getByRole('button', { name: 'Agregar gasto' }).click()
     await expect.poll(() => api.altasGasto.length).toBe(2)
     expect(api.altasGasto[1]!.llave).toBe(api.altasGasto[0]!.llave)
     // ...y corregir el gasto estrena otra: con la misma llave, la API devolvería el anterior y el corregido no se registraría.
-    await panelRegistrar(page).getByLabel('Concepto').fill('Papel para el ticket térmico')
-    await expect(panelRegistrar(page).getByRole('alert')).toHaveCount(0)
+    await ventana(page).getByLabel('Concepto').fill('Papel para el ticket térmico')
+    await expect(ventana(page).getByRole('alert')).toHaveCount(0)
     api.diaCerrado = false
-    await panelRegistrar(page).getByRole('button', { name: /^Registrar gasto/ }).click()
-    await expect(aviso(page, 'Gasto 17 registrado · $120.00.')).toBeVisible()
+    await ventana(page).getByRole('button', { name: 'Agregar gasto' }).click()
+    await expect(aviso(page, 'Gasto 17 agregado · $120.00.')).toBeVisible()
     expect(api.altasGasto[2]!.cuerpo).toEqual({ montoCentavos: 12000, concepto: 'Papel para el ticket térmico' })
     expect(api.altasGasto[2]!.llave).not.toBe(api.altasGasto[0]!.llave)
-    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy (4)' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy' })).toBeVisible()
   })
 
   test('AC-8 y D-1: el cajero pide la cancelación (el gasto sigue registrado) y otra persona la aprueba en Solicitudes', async ({ page, browser }) => {
@@ -170,11 +175,11 @@ test.describe('Spec 010: gastos del día en /corte', () => {
     await sinViolacionesGraves(page)
     await dialogo(page).getByRole('button', { name: 'Volver' }).click()
     await pedirCancelacion(page, 15, 'Se capturó dos veces')
-    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy (3)' })).toBeFocused()
+    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy' })).toBeFocused()
     // Changed-Path Evidence de la SPEC: con la cancelación directa, el gasto quedaría cancelado y el total bajaría.
     expect(api.cancelacionesGasto).toEqual([{ id: 'g15', cuerpo: { motivo: 'Se capturó dos veces' } }])
     expect(deApi(api, 15).estado).toBe('registrado')
-    await expect(page.getByText('Total del día $825.50 · 2 gastos')).toBeVisible()
+    await expect(total(page)).toHaveText('Total de tus gastos · 2 gastos · Los cancelados no cuentan$825.50')
 
     // Otra persona (super.norte) la aprueba en su bandeja: otro navegador, con su propia sesión.
     const contexto = await browser.newContext({ locale: 'es-MX', timezoneId: 'America/Monterrey', viewport: { width: 1366, height: 768 }, baseURL: test.info().project.use.baseURL })
@@ -197,9 +202,9 @@ test.describe('Spec 010: gastos del día en /corte', () => {
     expect(api.aprobadas).toEqual(['sg-g15'])
 
     await otra.goto('/corte')
-    await expect(otra.getByRole('heading', { name: 'Gastos del día (4)' })).toBeVisible()
+    await expect(otra.getByRole('heading', { name: 'Gastos del día' })).toBeVisible()
     await expect(fila(otra, 15)).toContainText('CANCELADO')
-    await expect(otra.getByText('Total del día $1,680.00 · 2 gastos')).toBeVisible()
+    await expect(total(otra)).toHaveText('Total · 2 gastos · Los cancelados no cuentan$1,680.00')
     await contexto.close()
   })
 
@@ -209,9 +214,9 @@ test.describe('Spec 010: gastos del día en /corte', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Corte de caja')
     await expect(page.getByText('Cierre de la caja de Demo Norte y gastos en efectivo del día.')).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Día', exact: true })).toHaveValue(HOY)
-    await expect(page.getByRole('heading', { name: 'Gastos del día (4)' })).toBeVisible()
-    await expect(page.getByText('Total del día $2,325.50 · 3 gastos')).toBeVisible()
-    await expect(fila(page, 16)).toContainText('super.norte · Autorizó: Administración')
+    await expect(page.getByRole('heading', { name: 'Gastos del día' })).toBeVisible()
+    await expect(total(page)).toHaveText('Total · 3 gastos · Los cancelados no cuentan$2,325.50')
+    await expect(fila(page, 16)).toContainText('Autorizó: Administraciónsuper.norte')
     await expect(fila(page, 15)).toContainText('caja.norte')
     await captura(page, '06-supervisor-1366')
     await sinViolacionesGraves(page)
@@ -220,7 +225,7 @@ test.describe('Spec 010: gastos del día en /corte', () => {
     await pedirCancelacion(page, 16, 'Se pagó con otra caja')
     expect(api.cancelacionesGasto).toEqual([{ id: 'g16', cuerpo: { motivo: 'Se pagó con otra caja' } }])
     expect(deApi(api, 16).estado).toBe('registrado')
-    await expect(page.getByText('Total del día $2,325.50 · 3 gastos')).toBeVisible()
+    await expect(total(page)).toHaveText('Total · 3 gastos · Los cancelados no cuentan$2,325.50')
 
     // La solicitud es suya y el gasto también: la autoriza el administrador (dos personas, supervisor → admin).
     await page.goto('/solicitudes')
@@ -229,17 +234,17 @@ test.describe('Spec 010: gastos del día en /corte', () => {
     await expect(page.getByRole('button', { name: /^Aprobar/ })).toHaveCount(0)
   })
 
-  test('Supervisor con un día pasado: lista de ese día y sin formulario', async ({ page }) => {
+  test('Supervisor con un día pasado: lista de ese día, sin «Agregar gasto»', async ({ page }) => {
     const api = await entrar(page, 'super.norte')
     api.gastos.push(gasto(12, 5000, 'Cinta adhesiva', '16:00', 'caja.norte', { dia: '2026-12-13' }))
     await page.goto('/corte?dia=2026-12-13')
     await expect(page.getByRole('textbox', { name: 'Día', exact: true })).toHaveValue('2026-12-13')
-    await expect(page.getByRole('heading', { name: 'Gastos del día (1)' })).toBeVisible()
-    await expect(panelRegistrar(page)).toContainText('Los gastos se registran con la fecha y hora de hoy. Elige hoy para registrar uno.')
-    await expect(panelRegistrar(page).getByRole('textbox')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Gastos del día' })).toBeVisible()
+    await expect(tabla(page)).toContainText('Cinta adhesiva')
+    await expect(botonAgregar(page)).toHaveCount(0)
     await page.getByRole('textbox', { name: 'Día', exact: true }).fill(HOY)
     await expect(page).toHaveURL('/corte')
-    await expect(page.getByRole('heading', { name: 'Gastos del día (4)' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Gastos del día' })).toBeVisible()
   })
 
   test('A 360 px: tarjetas con folio y la cancelación de 44 px (frame 02)', async ({ page }) => {
@@ -248,15 +253,12 @@ test.describe('Spec 010: gastos del día en /corte', () => {
     await page.goto('/corte')
     const lista = page.getByRole('list', { name: 'Mis gastos de hoy' })
     await expect(lista.getByRole('listitem')).toHaveCount(3)
-    await expect(lista.getByRole('listitem').first()).toContainText('Gasto 15')
+    await expect(lista.getByRole('listitem').first()).toContainText('Folio 15 · 12:05')
     await expect(lista.getByRole('listitem').nth(2)).toContainText('CANCELADO')
     const boton = lista.getByRole('button', { name: 'Cancelar el gasto 15' })
     expect((await boton.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     expect(await anchoDelDocumento(page)).toBeLessThanOrEqual(360)
-    // Frame 02: las tarjetas van sueltas, sin el Panel alrededor (sin tarjeta dentro de tarjeta); la sección conserva su h2.
-    const seccion = page.getByRole('region', { name: 'Mis gastos de hoy (3)' })
-    await expect(seccion).toBeVisible()
-    expect(await seccion.evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe('0px')
+    await expect(page.getByRole('region', { name: 'Mis gastos de hoy' })).toContainText('Total de tus gastos · 2 gastos · Los cancelados no cuentan$825.50')
     await captura(page, '02-cajero-360')
     await sinViolacionesGraves(page)
   })

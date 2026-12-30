@@ -19,8 +19,8 @@ import { formatoFecha, formatoFechaConDia, formatoHora, formatoMoneda } from '..
 import { useAnchoMinimo } from '../../lib/medidas'
 import type { SesionVista } from '../../sesion/sesion'
 import {
-  cuentaDe, cuerpoDelCierre, errorAlCerrar, esAtrasado, esMiCierre, esperadoDe, ID_CAMPO, LARGO_OBSERVACIONES, pideObservaciones, retiroDeMas, rutaDeContar, rutaDelCorte, sinContar,
-  textoSinContar, validarConteo, type CampoCierre, type CierreDia, type Conteo, type ConteoGuardado, type ErroresCierre, type TrasContar,
+  cambioDelEsperado, cifrasVistas, cuentaDe, cuerpoDelCierre, errorAlCerrar, esAtrasado, esMiCierre, esperadoDe, ID_CAMPO, LARGO_OBSERVACIONES, pideObservaciones, retiroDeMas, rutaDeContar, rutaDelCorte, sinContar,
+  textoSinContar, validarConteo, type CampoCierre, type CierreDia, type CifrasVistas, type Conteo, type ConteoGuardado, type ErroresCierre, type TrasContar,
 } from './cierre'
 import { pesosORaya } from './correccion'
 import { AvisoDeEfectivoPosterior } from './AvisoDeEfectivoPosterior'
@@ -99,6 +99,8 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
   const [guardado] = useState(() => leerConteo<ConteoGuardado>(clave, d.hoy))
   const [hoyAlAbrir] = useState(d.hoy)
   const [conteo, setConteo] = useState<Conteo>(guardado ?? VACIO)
+  // Lo que decía el corte con la primera pieza. No se renueva al regresar: mientras el esperado sea otro, se sigue avisando.
+  const [visto, setVisto] = useState<CifrasVistas | null>(guardado?.visto ?? null)
   const [errores, setErrores] = useState<ErroresCierre>({})
   // D-11: con la confirmación abierta, lo que se ve y lo que se manda sale del día como estaba al pulsar «Revisar cierre»; un refresco lo
   // cambiaría sin aviso y el 409 `CIFRAS_CAMBIARON` nunca saltaría.
@@ -171,8 +173,8 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
     // Uno retomado y sin tocar se guarda otra vez si cambió el día: con el hoy de antes ya no vale.
     if (terminado.current || (conteo === guardado && d.hoy === hoyAlAbrir) || d.estado !== 'abierto') return
     if (conteo.inicial === null && !conteo.retiro && !conteo.observaciones && sinContar(conteo.piezas).length === TODAS.length) borrarConteo(clave)
-    else guardarConteo<ConteoGuardado>(clave, d.hoy, { ...conteo, hora: formatoHora(new Date(), zona) })
-  }, [clave, conteo, guardado, hoyAlAbrir, d.estado, d.hoy, zona])
+    else guardarConteo<ConteoGuardado>(clave, d.hoy, { ...conteo, visto, hora: formatoHora(new Date(), zona) })
+  }, [clave, conteo, visto, guardado, hoyAlAbrir, d.estado, d.hoy, zona])
 
   // Lo cerró alguien más mientras se contaba (o se abrió esta pantalla con el día ya cerrado).
   const alEncontrarCerrado = useEffectEvent(() => terminar(d))
@@ -180,6 +182,7 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
 
   const cambiar = (nuevo: Partial<Conteo>, ...campos: CampoCierre[]) => {
     setConteo((c) => ({ ...c, ...nuevo }))
+    if (!empezo) setVisto(cifrasVistas(d))
     if (campos.some((c) => errores[c])) setErrores((e) => ({ ...e, ...Object.fromEntries(campos.map((c) => [c, undefined])) }))
   }
 
@@ -201,6 +204,7 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
 
   const etiquetaDeObservaciones = obligatorias ? 'Observaciones (obligatorias: hay diferencia)'
     : hayDiferencia ? 'Observaciones (opcionales: la diferencia es de menos de 50 centavos)' : 'Observaciones (obligatorias si hay diferencia)'
+  const movido = cambio ? null : cambioDelEsperado(visto, d)
   const renglones = (
     <Box component="dl" sx={{ m: 0 }}>
       <Renglon etiqueta="Esperado en caja">{esperado === null ? '—' : formatoMoneda(esperado)}</Renglon>
@@ -222,6 +226,14 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
       {cambio && (
         <Box id={ID_CAMBIO} role="alert" tabIndex={-1} sx={{ ...AVISO, borderColor: 'error.main', mb: 3, outline: 'none' }}>
           <Typography sx={{ fontWeight: 700 }}>{cambio}</Typography>
+        </Box>
+      )}
+      {movido && (
+        <Box role="note" sx={{ ...AVISO, mb: 3 }}>
+          <Typography sx={{ fontWeight: 700 }}>El esperado cambió desde que empezaste a contar.</Typography>
+          <Typography>
+            Pasó de {formatoMoneda(movido.antes)} a {formatoMoneda(movido.ahora)}{movido.gasto !== null && ` por el gasto ${movido.gasto}`}. Tus casillas siguen como las dejaste. Si ese dinero ya estaba contado, corrige esas piezas.
+          </Typography>
         </Box>
       )}
       <AvisoDeEfectivoPosterior d={d} />

@@ -1,10 +1,9 @@
 import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
 import Link from '@mui/material/Link'
 import Typography from '@mui/material/Typography'
 import { Link as RouterLink } from 'react-router-dom'
 import { formatoFechaConDia, formatoMoneda } from '../../lib/formato'
-import { origenDelSaldo, rutaDeContar, textoDeDevoluciones, textoDeDiaSinCerrar, textoDeGastosDelCierre, textoDeTickets, type CierreDia } from './cierre'
+import { origenDelSaldo, textoDeDevoluciones, textoDeDiaSinCerrar, textoDeGastosDelCierre, textoDeTickets, type CierreDia } from './cierre'
 import { AVISO, MONO } from './Etiquetas'
 import { Flujo, type FilaDelFlujo } from './Flujo'
 
@@ -53,10 +52,10 @@ export function filasDelFlujo(d: CierreDia): FilaDelFlujo[] {
 }
 
 /**
- * `/corte` con el día abierto (spec 053, frames 01, 16, 19 y 20): el esperado en vivo y la puerta a contar. `horaDelConteo`: a qué hora se guardó
- * el que quedó a medias.
+ * `/corte` con el día abierto (spec 053, frames 01, 16, 19 y 20): el esperado en vivo. «Contar la caja» está arriba de los gastos
+ * (SCRUM-83).
  */
-export function DiaAbierto({ d, privada, admin, cajero, horaDelConteo }: { d: CierreDia; privada: string; admin: boolean; cajero: boolean; horaDelConteo: string | null }) {
+export function DiaAbierto({ d, privada, admin, cajero }: { d: CierreDia; privada: string; admin: boolean; cajero: boolean }) {
   const bloqueo = d.ajustePendiente
   return (
     <>
@@ -69,25 +68,12 @@ export function DiaAbierto({ d, privada, admin, cajero, horaDelConteo }: { d: Ci
       )}
       <Flujo filas={filasDelFlujo(d)} />
       {bloqueo && (
-        <Box role="note" id="bloqueo" sx={{ ...AVISO, mb: 3 }}>
+        <Box role="note" sx={AVISO}>
           <Typography sx={{ fontWeight: 700 }}>No se puede cerrar este día todavía.</Typography>
           <Typography>
             El ajuste de saldo del cierre del {formatoFechaConDia(bloqueo.cierreFecha)} espera la autorización de un administrador.
             {!cajero && <>{' '}<Link component={RouterLink} to="/solicitudes">Ver en Solicitudes</Link></>}
           </Typography>
-        </Box>
-      )}
-      {(!d.requiereSaldoInicial || admin) && (
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 3, flexWrap: 'wrap', borderTop: 1, borderColor: 'hairline', pt: 3 }}>
-          <Typography variant="body2" sx={{ color: 'text.secondary', flex: '1 1 200px' }}>
-            {horaDelConteo ? `Tienes un conteo sin terminar de las ${horaDelConteo}.` : 'Se cuentan los billetes y las monedas de la caja.'}
-          </Typography>
-          <Button
-            component={RouterLink} to={rutaDeContar(d.fecha)} variant="contained" disabled={!!bloqueo} aria-describedby={bloqueo ? 'bloqueo' : undefined}
-            sx={{ minHeight: 44, width: { xs: 1, sm: 'auto' } }}
-          >
-            {horaDelConteo ? 'Seguir contando' : 'Contar y cerrar el día'}
-          </Button>
         </Box>
       )}
     </>
