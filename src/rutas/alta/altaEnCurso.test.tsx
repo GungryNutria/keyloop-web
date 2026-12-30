@@ -5,7 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import { claveDeAlta, guardarAltaEnCurso, leerAltaEnCurso } from '../../lib/altaEnCurso'
 import { claveSesion } from '../../sesion/sesion'
-import { useAltaEnCurso } from './altaEnCurso'
+import { refDe, regresoAlAlta, useAltaEnCurso } from './altaEnCurso'
 import type { BorradorAlta } from './datos'
 
 // Entrada directa por URL (clave 'default'): no hereda el alta de otra carga directa y se queda con una clave propia. Datos ficticios.
@@ -40,4 +40,10 @@ describe('useAltaEnCurso', () => {
     montar({ pathname: '/alta', key: 'k7' })
     expect(screen.getByText('restaurado Rosa Ejemplo')).toBeTruthy()
   })
+})
+
+it('al historial va solo la referencia, y si es un pre-registro retomado; de otra cosa no se saca una', () => {
+  expect(regresoAlAlta('r1', borrador)).toEqual({ restaurar: 'r1' })
+  expect(regresoAlAlta('r1', { ...borrador, preRegistro: { id: 'pre-1', venceEn: '' } })).toEqual({ restaurar: 'r1', retomada: true })
+  expect([{ restaurar: 'r1' }, { ref: 'r1' }, null, {}, { ref: '' }, { qr: 'pre-1' }, { restaurar: borrador }].map(refDe)).toEqual(['r1', 'r1', null, null, null, null, null])
 })

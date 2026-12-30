@@ -3,7 +3,7 @@ import { useBlocker, type Blocker, type Location } from 'react-router-dom'
 
 /**
  * Salir de un pre-registro retomado (spec 051) pregunta y lo suelta. react-router solo consulta un `useBlocker`, el último: si dentro del alta se abre otra
- * pantalla con el suyo (firmar, las fotos), el del alta se quita (`ceder`) y ella pregunta por las dos cosas, una sola vez.
+ * pantalla con el suyo (firmar, las fotos, el cobro con su ticket en duda), el del alta se quita (`ceder`) y ella pregunta por las dos cosas, una sola vez.
  */
 export interface SalidaDelAlta {
   /** ¿Ir ahí es salir del alta? */

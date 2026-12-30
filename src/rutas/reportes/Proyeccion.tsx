@@ -112,8 +112,8 @@ export function Proyeccion({ sesion }: { sesion: SesionVista }) {
   return (
     <>
       <Typography variant="h1" component="h1">Proyección de ingresos · {dto && esTodas(dto) ? `Todas las privadas (${dto.privadas.length})` : todas ? 'Todas las privadas' : privada}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{subtitulo(dto)}</Typography>
-      {dto && dto.privadas.length > 0 && <Typography variant="body2" color="text.secondary">{lineaDeCorrida(dto)}</Typography>}
+      <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>{subtitulo(dto)}</Typography>
+      {dto && dto.privadas.length > 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{lineaDeCorrida(dto)}</Typography>}
 
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 3, mt: 3 }}>
         {admin && (
@@ -144,7 +144,7 @@ export function Proyeccion({ sesion }: { sesion: SesionVista }) {
         </Box>
       </Box>
       <Typography component="p" variant="body2" aria-live="polite" sx={{ mt: 1, fontWeight: 600 }}>{enCurso}</Typography>
-      <Typography variant="body2" color="text.secondary">Calcula el mes en curso y los dos siguientes con lo cobrado hasta hoy. Cada corrida se guarda en el histórico.</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary' }}>Calcula el mes en curso y los dos siguientes con lo cobrado hasta hoy. Cada corrida se guarda en el histórico.</Typography>
 
       {pdf.isError && (
         <Box role="alert" sx={{ mt: 3, p: 3, border: 1, borderColor: 'error.main', borderRadius: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 3 }}>

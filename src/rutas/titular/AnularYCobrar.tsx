@@ -8,6 +8,7 @@ import { textoDeLoQueSobra } from '../../lib/anulacion'
 import { formatoMoneda } from '../../lib/formato'
 import { cobranza } from '../../tema/tokens'
 import type { TicketDetalle } from './datos'
+import { usePorCobrar } from './porCobrar'
 import { reanudarDe } from './TicketAnulado'
 
 // Spec 052 (docs/diseno/052, frames 01 a 04): anular el ticket y cobrar el que lo sustituye en una sola operación, sin solicitud ni
@@ -49,14 +50,15 @@ export function AnularYCobrar({ t, idTitular, pendiente, abierto, onAbrir, onCer
 
 function FormAnularYCobrar({ t, idTitular, entrega, onCerrar }: { t: TicketDetalle; idTitular: string; entrega: boolean; onCerrar: () => void }) {
   const navegar = useNavigate()
+  const porCobrar = usePorCobrar()
   const [motivo, setMotivo] = useState('')
   const sobra = textoDeLoQueSobra(t.metodo)
   const accion = entrega ? 'Anular y entregar de nuevo' : 'Anular y cobrar de nuevo'
-  // No llama a la API: el ticket se anula al confirmar el cobro. Va en el historial, como `sustituye`: recargar lo conserva.
+  // No llama a la API: el ticket se anula al confirmar el cobro. El motivo se guarda aparte (`usePorCobrar`): recargar lo conserva.
   const seguir = () => {
     if (!motivo.trim()) return
     const reanudar = reanudarDe(t)
-    navegar(`/titular/${idTitular}/cobrar`, { state: { anula: t.id, motivo: motivo.trim(), ...(reanudar ? { reanudar } : {}) } })
+    navegar(`/titular/${idTitular}/cobrar`, { state: { ref: porCobrar({ anula: t.id, motivo: motivo.trim(), ...(reanudar ? { reanudar } : {}) }) } })
   }
   return (
     <Box component="section" aria-label={`${accion} el ticket ${t.folio}`} onKeyDown={(e) => { if (e.key === 'Escape') onCerrar() }}

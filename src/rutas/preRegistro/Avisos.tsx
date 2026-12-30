@@ -11,11 +11,11 @@ import { pieDeFormulario, TituloDeDialogo } from '../../componentes/TituloDeDial
 import { formatoFechaHora } from '../../lib/formato'
 import { claveSesion, type SesionVista } from '../../sesion/sesion'
 import { colores } from '../../tema/tokens'
+import { refDe } from '../alta/altaEnCurso'
 import { yaGuardadaEn } from '../alta/documentosDelAlta'
 import { leerAlta } from '../documentos/datos'
 import { TOCA } from '../documentos/piezas'
 import { soltar } from './datos'
-import { referenciaDe } from './enCurso'
 import { textoDePerdida, type Perdida } from './textos'
 
 /** Arriba del panel, en todos los pasos menos el Resumen (frame 15). */
@@ -56,7 +56,7 @@ interface Salida {
   id: string
   venceEn: string
   zona: string | undefined
-  /** Ya venció, ya se dio de alta o no se sabe si se registró: ni se pregunta ni se suelta, solo se borra lo guardado. */
+  /** Ya venció, ya se dio de alta o no se sabe si se registró (en el cobro lo pregunta `SalidaEnDuda`): ni se pregunta ni se suelta, solo se borra lo guardado. */
   callada: boolean
   onSalir: () => void
 }
@@ -66,15 +66,15 @@ interface Salida {
  * mismo código. Si no se pudo soltar, se sale igual: el mismo usuario la retoma directo y otra caja puede tomarla. `perdido`: ya no lo tiene esta caja; se sale
  * sin preguntar y se queda lo que capturó.
  */
-export function AlSalirSuelta({ referencia, libre, perdido, children, ...salida }: Salida & { referencia: string | null; libre: { readonly current: boolean }; perdido: boolean; children: ReactNode }) {
+export function AlSalirSuelta({ referencia, libre, perdido, children, ...salida }: Salida & { referencia: string; libre: { readonly current: boolean }; perdido: boolean; children: ReactNode }) {
   const clientes = useQueryClient()
-  const privada = () => clientes.getQueryData<SesionVista>(claveSesion)?.privadaActiva?.id
-  const [enPrivada] = useState(privada)
+  const deQuien = () => { const s = clientes.getQueryData<SesionVista | null>(claveSesion); return s ? `${s.usuario.id}.${s.privadaActiva?.id}` : null }
+  const [alAbrir] = useState(deQuien)
   const [cedida, setCedida] = useState(0)
   const ceder = useCallback(() => { setCedida((n) => n + 1); return () => setCedida((n) => n - 1) }, [])
-  // Al cambiar de privada ya se preguntó, y desde la otra no se puede soltar.
-  const detiene = (a: Location) => !libre.current && !perdido && !SIN_PREGUNTAR.includes(a.pathname) && privada() === enPrivada
-    && !(DEL_ALTA.includes(a.pathname) && referencia !== null && referenciaDe(a.state) === referencia)
+  // Al cambiar de privada ya se preguntó, y desde la otra no se puede soltar; con otra persona o sin sesión, tampoco.
+  const detiene = (a: Location) => !libre.current && !perdido && !SIN_PREGUNTAR.includes(a.pathname) && deQuien() === alAbrir
+    && !(DEL_ALTA.includes(a.pathname) && refDe(a.state) === referencia)
   const pregunta = (bloqueo: Blocker, pierde?: string) => <Pregunta {...salida} bloqueo={bloqueo} pierde={pierde} />
   return (
     <ContextoSalidaDelAlta value={{ detiene, yaSale: () => libre.current, ceder, pregunta }}>

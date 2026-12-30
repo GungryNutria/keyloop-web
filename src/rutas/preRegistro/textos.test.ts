@@ -48,7 +48,7 @@ describe('el borrador que abre el alta', () => {
   }
   it('abre en TAGs, con la ancla del pre-registro y sin nada de la caja', () => {
     const b = borradorDe(r, null)
-    expect(b).toMatchObject({ altaId: 'pre-1', preRegistro: { id: 'pre-1', venceEn: r.venceEn }, aTags: true, tipo: 'residente', tags: [], fiscales: null, vehiculos: [{ marcaModelo: '', placas: 'ABC1234' }] })
+    expect(b).toMatchObject({ altaId: 'pre-1', preRegistro: { id: 'pre-1', venceEn: r.venceEn }, paso: 'TAGs', tipo: 'residente', tags: [], fiscales: null, vehiculos: [{ marcaModelo: '', placas: 'ABC1234' }] })
     expect(b.d).toMatchObject({ nombre: 'María Ejemplo', correo: '', nota: '' })
   })
   it('si esta caja lo perdió y lo vuelve a tomar, siguen los TAGs, la nota y la factura; de otro pre-registro, no', () => {

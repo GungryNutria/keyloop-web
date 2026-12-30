@@ -547,6 +547,32 @@ test.describe('Viewport, zoom y altura (AC-UX-88)', () => {
   })
 })
 
+// SCRUM-72: con el celular acostado se desplaza lo que envuelve a `main` y la barra quedaba 24 px bajo el borde.
+test('SCRUM-72: a 740 x 360 el total, Confirmar y Cobrar se ven completos sin desplazarse, y siguen al borde al bajar', async ({ page }) => {
+  soloEn('chromium')
+  await arrancar(page)
+  await entrarComo(page, 'super.norte')
+  await page.setViewportSize({ width: 740, height: 360 })
+  const alBorde = async (barra: Locator, controles: Locator[]) => {
+    for (const bajar of [false, true]) {
+      if (bajar) await page.getByRole('main').evaluate((m) => m.parentElement!.scrollTo(0, 1e6))
+      const caja = (await barra.boundingBox())!
+      expect(Math.abs(caja.y + caja.height - 360)).toBeLessThanOrEqual(1)
+      for (const c of controles) await expect(c).toBeInViewport({ ratio: 1 })
+    }
+  }
+  await page.goto('/titular/maria/cobrar')
+  const cobro = barraDeAccion(page, 'Total y confirmar')
+  await expect(cobro.getByRole('status')).toContainText('$')
+  if (process.env.CAPTURAS_72) await page.screenshot({ path: `${process.env.CAPTURAS_72}/cobro-740.png` })
+  await alBorde(cobro, [cobro.getByRole('status'), cobro.getByRole('button', { name: 'Confirmar' })])
+  await page.goto('/titular/maria')
+  const cobrar = page.getByRole('button', { name: 'Cobrar' })
+  await expect(cobrar).toBeVisible()
+  if (process.env.CAPTURAS_72) await page.screenshot({ path: `${process.env.CAPTURAS_72}/ficha-740.png` })
+  await alBorde(page.getByRole('group').filter({ has: cobrar }).last(), [cobrar])
+})
+
 test.describe('Solo escritorio (AC-UX-89)', () => {
   test('móvil: aviso sin peticiones y "Solo escritorio" en el cajón; tableta: Configuración sí e Importación con aviso', async ({ page }) => {
     soloEn('movil', 'tableta')
@@ -623,6 +649,22 @@ test.describe('axe (AC-UX-90)', () => {
     await sinViolacionesGraves(page, 'Diálogo')
   })
 })
+
+// SCRUM-33: sin solicitudes, el contador del botón llevaba un «0» invisible que no estaba en su nombre accesible.
+for (const [pendientes, nombre, contador] of [[0, 'Abrir menú', ''], [1, 'Abrir menú, 1 solicitud por autorizar', '1'], [120, 'Abrir menú, 120 solicitudes por autorizar', '120']] as const) {
+  test(`SCRUM-33: supervisor con ${pendientes} por autorizar: el botón del menú dice «${nombre}» y axe no lo marca`, async ({ page }) => {
+    soloEn('movil')
+    const api = await arrancar(page)
+    api.solicitudesPendientes = pendientes
+    await entrarComo(page, 'super.norte')
+    await expect(menu(page)).toHaveAccessibleName(nombre)
+    await expect(menu(page)).toHaveText(contador)
+    await sinViolacionesGraves(page, 'Caja')
+    await page.goto('/corte')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await sinViolacionesGraves(page, 'Corte')
+  })
+}
 
 test.describe('Escritorio sin regresión (AC-UX-91)', () => {
   test('1024 x 768: riel fijo y cobro de dos columnas sin scroll horizontal', async ({ page }) => {

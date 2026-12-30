@@ -4,13 +4,13 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
 import type { components } from '../../api/tipos'
-import { leerAltaGuardada } from '../../lib/altaEnCurso'
+import { guardarDelHistorial, leerAltaGuardada } from '../../lib/altaEnCurso'
 import { exigir, useSesion } from '../../sesion/sesion'
-import { useClaveDeAlta } from '../alta/altaEnCurso'
+import { regresoAlAlta, useClaveDeAlta } from '../alta/altaEnCurso'
 import type { BorradorAlta } from '../alta/datos'
 import { leerAlta } from '../documentos/datos'
 import type { DocumentosAlta } from '../documentos/textos'
-import { dejarEnCurso } from './enCurso'
+import type { PorCobrar } from '../titular/porCobrar'
 import { borradorDe, type Creado, type Estado, type Retomado } from './textos'
 
 // Spec 051: lo que la caja habla con `/pre-registros`. El token del QR y el código de 6 dígitos viajan solo en cuerpos y viven solo en el estado de su
@@ -69,6 +69,9 @@ export function useAbrirRetomado() {
   const clave = useClaveDeAlta()
   return useCallback((r: Retomado) => {
     clientes.removeQueries({ queryKey: ['altaEnEspera', r.id] })
-    navegar('/alta', { state: dejarEnCurso(clave, borradorDe(r, leerAltaGuardada<BorradorAlta>(clave))) })
+    const ref = crypto.randomUUID()
+    const corregida = { ...borradorDe(r, leerAltaGuardada<BorradorAlta>(clave)), ref }
+    guardarDelHistorial<PorCobrar>(clave, { corregida }, ref)
+    navegar('/alta', { state: regresoAlAlta(ref, corregida) })
   }, [navegar, clientes, clave])
 }

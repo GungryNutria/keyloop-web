@@ -4,10 +4,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { AvisosProvider } from '../../componentes/Avisos'
-import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
+import { DatosSinGuardarProvider, useAntesDeSalir } from '../../componentes/DatosSinGuardar'
 import { atajoDe } from '../../lib/atajos'
 import { useAltoBajo, useBajoMd } from '../../lib/medidas'
 import { seccionesDe } from '../../sesion/navegacion'
+import { useSesionDeOtraPestana } from '../../sesion/otraPestana'
 import { claveSesion, salir, type SesionVista } from '../../sesion/sesion'
 import { DialogoAtajos } from './DialogoAtajos'
 import { DialogoContrasena } from './DialogoContrasena'
@@ -101,6 +102,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
     return () => void deLaPantalla.current.delete(id)
   }, [])
 
+  const antesDeSalir = useAntesDeSalir()
   const saliendo = useMutation({
     mutationFn: salir,
     onSettled: () => {
@@ -155,7 +157,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
     selectorAbierto,
     onAbrirSelector: () => setSelectorAbierto(true),
     onCerrarSelector: () => setSelectorAbierto(false),
-    onSalir: () => saliendo.mutate(),
+    onSalir: () => antesDeSalir(() => saliendo.mutate()),
     onCambiarContrasena: () => setContrasenaAbierta(true),
   }
   // La barra superior se desplaza con el contenido si la ventana mide menos de 500 px de alto (teléfono acostado).
@@ -227,8 +229,10 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
 }
 
 export function Shell({ sesion }: { sesion: SesionVista }) {
+  useSesionDeOtraPestana(sesion)
+  // Si en otra pestaña entró alguien más, nada de lo capturado aquí se queda a la vista.
   return (
-    <AvisosProvider>
+    <AvisosProvider key={sesion.usuario.id}>
       <DatosSinGuardarProvider>
         <ShellInterno sesion={sesion} />
       </DatosSinGuardarProvider>

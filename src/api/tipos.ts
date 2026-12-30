@@ -3788,11 +3788,16 @@ export interface components {
             /** @enum {string} */
             estado: "cancelado" | "registrado";
         };
+        PiezasAjusteSolicitudDto: {
+            denominacionCentavos: number;
+            cantidad: number;
+        };
         CierreAjusteSolicitudDto: {
             cierreId: string;
             cierreFecha: string;
             saldoCalculadoCentavos: number;
             ajusteCentavos: number;
+            ajusteDesglose?: components["schemas"]["PiezasAjusteSolicitudDto"][];
         };
         SuspensionSolicitudDto: {
             /** @enum {string} */
@@ -4342,7 +4347,7 @@ export interface components {
             desdeCierre: string | null;
             diasSinCerrar: components["schemas"]["DiaSinCerrarDto"][];
         };
-        ReembolsoDelDiaDto: {
+        ReembolsoDelCorteDto: {
             id: string;
             /** @enum {string} */
             tipo: "anulacion" | "sobrante" | "suspension";
@@ -4350,12 +4355,12 @@ export interface components {
             hora: string;
             concepto: string;
             titularNombre: string | null;
-            autorizoPor: components["schemas"]["PersonaDto"];
             /** @enum {string} */
             metodo: "efectivo" | "transferencia";
             montoCentavos: number;
             ticketFolios: number[];
             ticketFecha: string | null;
+            autorizoPor: components["schemas"]["PersonaDto"] | null;
         };
         TicketConSaldoDto: {
             folio: number;
@@ -4422,19 +4427,37 @@ export interface components {
             autorizoPor: components["schemas"]["PersonaDto"];
             en: string;
         };
+        PiezasDto: {
+            /** @enum {number} */
+            denominacionCentavos: 100000 | 50000 | 20000 | 10000 | 5000 | 2000 | 1000 | 500 | 200 | 100 | 50;
+            cantidad: number;
+        };
+        PiezasAjusteDto: {
+            /** @enum {number} */
+            denominacionCentavos: 100000 | 50000 | 20000 | 10000 | 5000 | 2000 | 1000 | 500 | 200 | 100 | 50;
+            cantidad: number;
+        };
         CierreDto: {
+            /** @description 0 si el cierre no tiene ajuste. Siempre nulo para el cajero, aunque el cierre tenga ajuste. */
+            ajusteSaldoCentavos: number | null;
+            /** @description Nulo si el cierre no tiene ajuste. Siempre nulo para el cajero, aunque el cierre tenga ajuste. */
+            ajuste: components["schemas"]["AjusteAplicadoDto"] | null;
+            /** @description Con signo; nulo si no hay ajuste o el cierre no tiene desglose. Siempre nulo para el cajero, aunque el cierre tenga ajuste. */
+            ajusteDesglose: components["schemas"]["PiezasAjusteDto"][] | null;
             id: string;
             fecha: string;
             contadoCentavos: number;
             diferenciaCentavos: number;
             retiroBancoCentavos: number;
             saldoCalculadoCentavos: number;
-            ajusteSaldoCentavos: number;
             saldoAContinuarCentavos: number;
             observaciones: string | null;
             cerradoPor: components["schemas"]["PersonaDto"];
             cerradoEn: string;
-            ajuste: components["schemas"]["AjusteAplicadoDto"] | null;
+            contadoDesglose: components["schemas"]["PiezasDto"][] | null;
+            retiroDesglose: components["schemas"]["PiezasDto"][] | null;
+            retiroRecibe: string | null;
+            saldoDesglose: components["schemas"]["PiezasDto"][] | null;
         };
         MovimientoPosteriorDto: {
             /** @enum {string} */
@@ -4448,12 +4471,20 @@ export interface components {
             efectoCentavos: number;
         };
         AjustePendienteDto: {
-            solicitudId: string;
-            cierreId: string;
+            /** @description No viene para el cajero. */
+            solicitudId?: string;
+            /** @description No viene para el cajero. */
+            cierreId?: string;
+            /** @description El cierre cuyo ajuste espera autorización (AAAA-MM-DD). Es lo único de esta sección que recibe el cajero. */
             cierreFecha: string;
-            ajusteCentavos: number;
+            /** @description El ajuste acumulado que quedaría al autorizarlo. No viene para el cajero. */
+            ajusteCentavos?: number;
+            /** @description El ajuste por billetes y monedas; solo si el cierre tiene desglose. No viene para el cajero. */
+            ajusteDesglose?: components["schemas"]["PiezasAjusteDto"][];
         };
         CierreDiaDto: {
+            /** @description Neto de efectivo (cobros − gastos − devoluciones) de los días posteriores al que se cierra, hasta hoy. Negativo si salió más de lo que entró; 0 si es hoy. Nulo si el día no se puede cerrar y siempre para el cajero. */
+            efectivoPosteriorCentavos: number | null;
             fecha: string;
             hoy: string;
             /** @enum {string} */
@@ -4463,7 +4494,7 @@ export interface components {
             efectivoCobradoCentavos: number;
             gastosEfectivoCentavos: number;
             reembolsosEfectivoCentavos: number;
-            reembolsos: components["schemas"]["ReembolsoDelDiaDto"][];
+            reembolsos: components["schemas"]["ReembolsoDelCorteDto"][];
             esperadoCentavos: number | null;
             ticketsEfectivo: number;
             ticketsConSaldo: components["schemas"]["TicketConSaldoDto"][];
@@ -4485,11 +4516,15 @@ export interface components {
             esperadoCentavos: number;
             contadoCentavos: number;
             retiroBancoCentavos: number;
+            contadoDesglose?: components["schemas"]["PiezasDto"][];
+            retiroDesglose?: components["schemas"]["PiezasDto"][];
+            retiroRecibe?: string;
             observaciones?: string;
             saldoInicialCentavos?: number;
         };
         AjusteCierreDto: {
             ajusteCentavos: number;
+            ajusteDesglose?: components["schemas"]["PiezasAjusteDto"][];
             motivo?: string;
         };
         FilaResultadoDto: {
@@ -4538,6 +4573,13 @@ export interface components {
             mtd: components["schemas"]["FormaDePagoPeriodoDto"];
             ytd: components["schemas"]["FormaDePagoPeriodoDto"];
         };
+        DesgloseEnCajaDto: {
+            contado: components["schemas"]["PiezasDto"][];
+            retiro: components["schemas"]["PiezasDto"][];
+            retiroRecibe: string | null;
+            ajuste: components["schemas"]["PiezasAjusteDto"][];
+            saldo: components["schemas"]["PiezasDto"][];
+        };
         EfectivoEnCajaDto: {
             cerradoPor: components["schemas"]["PersonaDto"];
             cerradoEn: string;
@@ -4554,6 +4596,7 @@ export interface components {
             diferenciaCentavos: number;
             movimientosPosteriores: number;
             efectoPosteriorCentavos: number;
+            desglose?: components["schemas"]["DesgloseEnCajaDto"];
         };
         HoraProductividadDto: {
             hora: number;
@@ -4618,6 +4661,21 @@ export interface components {
         GastosDelDiaDto: {
             items: components["schemas"]["GastoDelDiaDto"][];
             totalCentavos: number;
+        };
+        ReembolsoDelDiaDto: {
+            id: string;
+            /** @enum {string} */
+            tipo: "anulacion" | "sobrante" | "suspension";
+            en: string;
+            hora: string;
+            concepto: string;
+            titularNombre: string | null;
+            autorizoPor: components["schemas"]["PersonaDto"];
+            /** @enum {string} */
+            metodo: "efectivo" | "transferencia";
+            montoCentavos: number;
+            ticketFolios: number[];
+            ticketFecha: string | null;
         };
         PeriodoMesesDto: {
             desde: string;

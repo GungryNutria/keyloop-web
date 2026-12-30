@@ -63,7 +63,7 @@ function Conservado() {
         <LockIcon aria-hidden="true" sx={{ fontSize: 14 }} />
         Conservado
       </Box>
-      <Typography component="span" variant="body2" color="text.secondary">tiene cobros en InnovAccess: no cambia su pagado hasta</Typography>
+      <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>tiene cobros en InnovAccess: no cambia su pagado hasta</Typography>
     </Box>
   )
 }
@@ -134,7 +134,7 @@ function PanelUnidades({ unidades }: { unidades: string[] }) {
   return (
     <Panel titulo="Unidades">
       <Typography>{unidades.length === 0 ? 'No se crea ninguna unidad.' : `${unidades.length} ${unidades.length === 1 ? 'unidad nueva' : 'unidades nuevas'}: ${unidades.join(', ')}.`}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>La columna REVISIÓN del archivo, si la trae, se ignora.</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>La columna REVISIÓN del archivo, si la trae, se ignora.</Typography>
     </Panel>
   )
 }
@@ -164,7 +164,7 @@ function PanelTags({ resumen, soloDiferencias, onSoloDiferencias }: { resumen: R
           </tbody>
         </Box>
       </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Total por estado. Excel: {porEstado(resumen.diferenciasEstatus.totales.excel)}. InnovAccess: {totalesInnovAccess(resumen.diferenciasEstatus.totales.keyloop)}.</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>Total por estado. Excel: {porEstado(resumen.diferenciasEstatus.totales.excel)}. InnovAccess: {totalesInnovAccess(resumen.diferenciasEstatus.totales.keyloop)}.</Typography>
       <Typography sx={{ fontWeight: 700, mt: 1 }}>Se importa el estado calculado por InnovAccess. Las diferencias no bloquean la importación. SACAR y CANCELAR del Excel pasan a Cancelado.</Typography>
     </Panel>
   )
@@ -280,7 +280,7 @@ export function Importacion({ privada }: { privada: string }) {
 
   return (
     <>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Archivo: {archivo} · Vista previa: aún no se guardó nada.</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>Archivo: {archivo} · Vista previa: aún no se guardó nada.</Typography>
       {!soloHistorial && (
         <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', mb: 4 }}>
           <Conteo n={c.nuevas} texto="filas nuevas" />
@@ -310,7 +310,7 @@ export function Importacion({ privada }: { privada: string }) {
           {textoBotonImportar(modo, validas, c.conAdvertencia, soloHistorial)} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
         </Button>
       </Box>
-      {!puedeImportar && <Typography role="status" color="text.secondary" sx={{ textAlign: 'right', mt: 1 }}>{textoNadaQueImportar(h)}</Typography>}
+      {!puedeImportar && <Typography role="status" sx={{ color: 'text.secondary', textAlign: 'right', mt: 1 }}>{textoNadaQueImportar(h)}</Typography>}
 
       {confirmando && (
         <Dialog open onClose={() => setConfirmando(false)} maxWidth="xs" fullWidth aria-labelledby="importar-titulo">

@@ -2,11 +2,10 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import type { ReactNode } from 'react'
 import { formatoMoneda } from '../../lib/formato'
-import type { CifraDelFlujo } from './cierre'
 import { MONO } from './Etiquetas'
 
 export interface FilaDelFlujo {
-  clave: CifraDelFlujo
+  clave: 'saldoInicial' | 'efectivo' | 'gastos' | 'reembolsos' | 'esperado'
   operador?: '+' | '−' | '='
   concepto: string
   sub?: ReactNode
@@ -18,9 +17,9 @@ export interface FilaDelFlujo {
 
 /**
  * Flujo de efectivo del día abierto (frame 06): operador | concepto con su sublínea | monto. Los operadores son decorativos
- * (`aria-hidden`): el concepto ya dice si suma o resta. `resaltadas` marca las cifras que cambiaron tras un 409 `CIFRAS_CAMBIARON`.
+ * (`aria-hidden`): el concepto ya dice si suma o resta.
  */
-export function Flujo({ filas, resaltadas = [] }: { filas: FilaDelFlujo[]; resaltadas?: CifraDelFlujo[] }) {
+export function Flujo({ filas }: { filas: FilaDelFlujo[] }) {
   return (
     <Box role="group" aria-label="Efectivo esperado en caja" sx={{ display: 'grid', mb: 3 }}>
       {filas.map((f) => {
@@ -32,7 +31,6 @@ export function Flujo({ filas, resaltadas = [] }: { filas: FilaDelFlujo[]; resal
             sx={{
               display: 'grid', gridTemplateColumns: '24px minmax(0, 1fr) auto', columnGap: 1, py: 1.5, px: 0.5,
               ...(total ? { borderTop: 1, borderColor: 'hairline', mt: 1, pt: 2 } : {}),
-              ...(resaltadas.includes(f.clave) ? { bgcolor: 'action.selected' } : {}),
             }}
           >
             <Box component="span" aria-hidden="true" sx={{ color: 'text.secondary', textAlign: 'center' }}>{f.operador ?? ''}</Box>

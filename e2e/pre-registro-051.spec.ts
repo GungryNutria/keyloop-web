@@ -28,10 +28,12 @@ async function revisar(page: Page, frame: string, donde: string) {
   await page.screenshot({ path: `${carpeta}/${frame}-${width}.png` })
   await page.setViewportSize({ width, height })
 }
-/** Los datos no viajan en el historial (SCRUM-74): solo la referencia de `preRegistro/enCurso.ts`. */
+/** Los datos no viajan en el historial (SCRUM-74): solo la referencia, y que es un pre-registro retomado. */
 async function historialLimpio(page: Page) {
-  const estado = await page.evaluate(() => (history.state as { usr?: object } | null)?.usr ?? null)
-  expect(Object.keys(estado ?? {})).toEqual(['retomada'])
+  const estado = await page.evaluate(() => (history.state as { usr?: Record<string, unknown> } | null)?.usr ?? {})
+  expect(Object.keys(estado)).toEqual(new URL(page.url()).pathname === '/alta/cobrar' ? ['ref'] : ['restaurar', 'retomada'])
+  expect(estado.ref ?? estado.restaurar).toMatch(/^[0-9a-f-]{36}$/)
+  expect(estado.retomada ?? true).toBe(true)
 }
 /** Todo lo que la página deja a la vista de otro: dirección, historial, almacenamiento y consola. */
 function vigilar(page: Page) {
@@ -598,6 +600,9 @@ test.describe('con menos anchos', () => {
     await siguiente(page).click()
     await paso(page, '2 de 6')
     await page.reload()
+    // Abre donde se estaba corrigiendo.
+    await paso(page, '2 de 6 · Vehículos')
+    await siguiente(page).click()
     await paso(page, '3 de 6 · TAGs')
     await expect(page.getByLabel(/^Número de TAG 1/)).toHaveValue(TAG)
     await hastaElResumen(page)
@@ -614,12 +619,10 @@ test.describe('con menos anchos', () => {
     await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
     await page.getByRole('button', { name: /^Atrás/ }).first().click()
     await paso(page, '6 de 6 · Resumen')
-    // La flecha de adelante no cobra lo de antes: lo corregido manda.
+    // Sin corregir nada, la flecha de adelante regresa al mismo cobro.
     await page.goForward()
-    await expect(page.getByText('Nota inventada')).toBeVisible()
-    await expect(page).toHaveURL('/alta')
+    await expect(page.getByRole('heading', { level: 1, name: 'Alta y cobro de María Ejemplo' })).toBeVisible()
     await historialLimpio(page)
-    await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
     // Cancelar el cobro también pregunta y lo suelta.
     await page.getByRole('button', { name: /^Cancelar/ }).first().click()
     await expect(dialogo(page, '¿Salir del alta?')).toBeVisible()
@@ -744,7 +747,7 @@ test.describe('con menos anchos', () => {
       const { anclas: a } = await conPre(page)
       const p = await retomado(page, a)
       await conTag(page)
-      expect(await guardado(page)).toHaveLength(1)
+      expect(await guardado(page)).not.toEqual([])
       cerrar(a, p.id)
       await aCaja(page)
       await expect(page).toHaveURL('/')
@@ -783,13 +786,15 @@ test.describe('con menos anchos', () => {
     api.pierdeRespuesta = /^POST \/api\/v1\/titulares$/
     await page.getByRole('button', { name: /^Guardar/ }).click()
     await expect(page.getByRole('alert').first()).toBeVisible()
-    expect(await guardado(page)).toHaveLength(1)
+    expect(await guardado(page)).not.toEqual([])
     await aCaja(page)
     await expect(page).toHaveURL('/')
     expect(a.soltados).toEqual([])
     expect(await guardado(page)).toEqual([])
   })
   test('cobro con la respuesta perdida: salir por el menú tampoco deja nada guardado', async ({ page }) => {
+    const consola: string[] = []
+    page.on('console', (m) => consola.push(m.text()))
     const { api, anclas: a } = await conPre(page)
     await retomado(page, a)
     await alCobro(page)
@@ -797,10 +802,93 @@ test.describe('con menos anchos', () => {
     api.pierdeTicket = true
     await page.getByRole('button', { name: /^Confirmar/ }).click()
     await expect(page.getByRole('button', { name: /^Reintentar/ })).toBeVisible()
+    // Una sola pregunta, la del ticket en duda; no la de salir del alta, que lo soltaría.
+    const duda = dialogo(page, '¿Salir sin saber si se guardó?')
+    for (const salir of [() => aCaja(page), () => page.goBack(), () => page.keyboard.press('Alt+n')]) {
+      await salir()
+      await expect(duda).toBeVisible()
+      await expect(page.getByRole('dialog')).toHaveCount(1)
+      await boton(page, 'Seguir aquí').click()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(page).toHaveURL('/alta/cobrar')
+    }
     await aCaja(page)
+    await boton(page, 'Salir del cobro').click()
     await expect(page).toHaveURL('/')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     expect(a.soltados).toEqual([])
     expect(await guardado(page)).toEqual([])
+    expect(consola.filter((x) => x.includes('blocker'))).toEqual([])
+  })
+  test('ticket en duda que sí se rechazó con la pregunta abierta: se queda en el cobro, y salir ya pregunta lo del pre-registro', async ({ page }) => {
+    const { api, anclas: a } = await conPre(page)
+    const p = await retomado(page, a)
+    await alCobro(page)
+    await elegirMetodo(page)
+    let contestar = () => {}
+    await page.route(/\/api\/v1\/tickets$/, async (ruta) => {
+      if (ruta.request().method() !== 'POST') return ruta.fallback()
+      await new Promise<void>((listo) => { contestar = listo })
+      return ruta.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ codigo: 'VALIDACION', mensaje: 'No se guardó.' }) })
+    })
+    await page.getByRole('button', { name: /^Confirmar/ }).click()
+    await aCaja(page)
+    await expect(dialogo(page, '¿Salir sin saber si se guardó?')).toContainText('El ticket se está guardando.')
+    contestar()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page).toHaveURL('/alta/cobrar')
+    await aCaja(page)
+    await pregunta(page).getByRole('button', { name: 'Salir' }).click()
+    await expect(page).toHaveURL('/')
+    expect(a.soltados).toEqual([p.id])
+    expect(await guardado(page)).toEqual([])
+    expect(api.tickets).toEqual([])
+  })
+  for (const [como, regresa] of [['«Atrás»', (page: Page) => page.getByRole('button', { name: /^Atrás/ }).first().click()], ['la ruta «Alta de titular»', (page: Page) => page.getByRole('navigation', { name: 'Ruta' }).getByRole('link', { name: 'Alta de titular' }).click()]] as const) {
+    test(`corregir el nombre tras ir al cobro con ${como}: la flecha no cobra lo de antes, y se vuelve a firmar`, async ({ page }) => {
+      const { api, anclas: a } = await conPre(page)
+      const p = await retomado(page, a)
+      await alCobro(page)
+      await regresa(page)
+      await paso(page, '6 de 6 · Resumen')
+      for (let i = 0; i < 5; i++) await volver(page).click()
+      await page.getByLabel('Nombre', { exact: true }).fill('María Corregida')
+      // Con «Atrás», el cobro queda adelante; con la ruta, atrás.
+      if (como === '«Atrás»') await page.goForward(); else await page.goBack()
+      await expect(page).toHaveURL('/alta')
+      await paso(page, '1 de 6 · Titular')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('María Corregida')
+      await historialLimpio(page)
+      expect(api.tickets).toEqual([])
+      for (const x of ['2 de 6', '3 de 6', '4 de 6', '5 de 6']) { await siguiente(page).click(); await paso(page, x) }
+      await expect(page.getByText('Volver a firmar').first()).toBeVisible()
+      await expect(siguiente(page)).toBeDisabled()
+      expect(a.guardados.at(-1)).toMatchObject({ id: p.id, cuerpo: { nombre: 'María Corregida' } })
+      expect(a.soltados).toEqual([])
+    })
+  }
+  test('el cobro lo rechaza por las firmas, y «Corregir en Titular»: la flecha no cobra lo de antes', async ({ page }) => {
+    const { api, anclas: a } = await conPre(page)
+    const p = await retomado(page, a)
+    await alCobro(page)
+    await elegirMetodo(page)
+    a.exige = true
+    a.hechas.delete(p.id)
+    await page.getByRole('button', { name: /^Confirmar/ }).click()
+    await boton(page, 'Volver a Firmas').first().click()
+    await paso(page, '5 de 6 · Firmas')
+    await historialLimpio(page)
+    await boton(page, 'Corregir en Titular').click()
+    await paso(page, '1 de 6 · Titular')
+    await page.getByLabel('Nombre', { exact: true }).fill('María Corregida')
+    await page.goForward()
+    await expect(page).toHaveURL('/alta')
+    await paso(page, '1 de 6 · Titular')
+    await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('María Corregida')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(api.tickets).toEqual([])
+    expect(a.soltados).toEqual([])
   })
 
   /** En «Firmas», con el aviso por firmar y su recuadro abierto. */

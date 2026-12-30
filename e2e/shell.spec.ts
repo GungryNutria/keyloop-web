@@ -26,6 +26,8 @@ async function elegirConEnter(page: Page) {
 const riel = (page: Page) => page.getByRole('navigation', { name: 'Principal' })
 
 async function sinViolacionesGraves(page: Page) {
+  // Como responsivo.spec: sin transiciones a medias (menús y diálogos entran con un fundido y axe mide el color de ese instante).
+  await page.waitForTimeout(450)
   const r = await new AxeBuilder({ page }).analyze()
   const graves = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
   expect(graves, JSON.stringify(graves.map((v) => ({ id: v.id, nodos: v.nodes.map((n) => n.target) })))).toEqual([])

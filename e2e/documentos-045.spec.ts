@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { fichaDeMaria } from './api-falsa'
 import { doc, entrar, hoja, ILEGIBLE, inquilino, jpeg, MEDIDAS, PDF, renglon, revisar, SECCION, tomar } from './documentos-falsos'
+import { abrirAltaPorCobrar } from './alta-por-cobrar'
 import { elegirMetodo } from './metodo'
 
 // Spec 045, primera parte (docs/diseno/045): subir documentos. API simulada; las fotos se dibujan aquí y no son de nadie.
@@ -98,12 +99,9 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
 for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
   test(`05 · al terminar el alta, el ticket sigue con documentos (${ancho})`, async ({ page }) => {
     await page.setViewportSize({ width: ancho, height: alto })
-    await entrar(page, 'caja.norte', '/alta', (_, api) => { api.titulares.set('nuevo', { ...fichaDeMaria(), id: 'nuevo', nombre: 'Rosa Ficticia' }) })
-    await page.evaluate(() => {
-      const titular = { tipo: 'residente', nombre: 'Rosa Ficticia', celular: '5555500320', unidadId: 'u101' }
-      history.replaceState({ usr: { alta: { nombre: titular.nombre, titular, tags: [{ numero: '10000777' }] } }, key: 'prueba', idx: 0 }, '', '/alta/cobrar')
-    })
-    await page.reload()
+    // Desde Caja: /alta abierta por dirección cambia su propia entrada del historial al montarse y pisaba la que se arma aquí.
+    await entrar(page, 'caja.norte', '/', (_, api) => { api.titulares.set('nuevo', { ...fichaDeMaria(), id: 'nuevo', nombre: 'Rosa Ficticia' }) })
+    await abrirAltaPorCobrar(page, 'Rosa Ficticia', '10000777')
     await elegirMetodo(page)
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()
     await page.getByRole('button', { name: /^Confirmar/ }).click()

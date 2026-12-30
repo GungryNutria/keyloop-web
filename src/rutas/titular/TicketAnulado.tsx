@@ -4,8 +4,10 @@ import Link from '@mui/material/Link'
 import { Link as EnlaceRuta, useNavigate } from 'react-router-dom'
 import { enQue, formatoPlazo, textoDePedida } from '../../lib/anulacion'
 import { formatoFechaHora, formatoMoneda } from '../../lib/formato'
+import type { PorReanudar } from '../../lib/reanudar'
 import { cuentaConSaldo, saldoSinDevolver } from '../../lib/saldo'
 import type { TicketDetalle } from './datos'
+import { usePorCobrar } from './porCobrar'
 
 // Spec 043 y parte B de la 040: lo que el ticket dice de su anulación y del otro ticket (docs/diseno/043, frames 04, 07, 08 y 13 a 15).
 
@@ -25,15 +27,16 @@ export function TicketLigado({ t }: { t: NonNullable<TicketDetalle['sustituyeA']
 }
 
 /** Spec 036: si el ticket reactivó algo, al anularlo vuelve a quedar suspendido; cobrarlo de nuevo lo reactiva otra vez. */
-export function reanudarDe(t: TicketDetalle) {
+export function reanudarDe(t: TicketDetalle): PorReanudar | undefined {
   const motivo = `Se cobra de nuevo el ticket ${t.folio}`
   const tag = t.tags.find((x) => x.reanuda && x.tagId)
-  return tag ? { tagId: tag.tagId, motivo } : t.casa?.reanuda ? { casa: true, motivo } : undefined
+  return tag?.tagId ? { tagId: tag.tagId, motivo } : t.casa?.reanuda ? { casa: true, motivo } : undefined
 }
 
 /** Dentro de ANULADO: lo devuelto y si se puede cobrar de nuevo. No dice cuánto quedó: eso se ve al cobrar. */
 export function TrasAnular({ t, idTitular, deBaja, rol }: { t: TicketDetalle; idTitular: string; deBaja: boolean; rol: string | undefined }) {
   const navegar = useNavigate()
+  const porCobrar = usePorCobrar()
   const { devolucion: d, sustituidoPor, plazoCobrarDeNuevo: plazo } = t
   const enPlazo = seCobraDeNuevo(t) && !deBaja
   const sinCobro = entregaSinCobro(t)
@@ -51,7 +54,7 @@ export function TrasAnular({ t, idTitular, deBaja, rol }: { t: TicketDetalle; id
       {enPlazo && plazo?.hasta && <div>Se puede {otraVez} hasta el <strong>{formatoPlazo(plazo.hasta)}</strong>.</div>}
       {loHaceOtro && <div>Lo {sinCobro ? 'entrega' : 'cobra'} de nuevo un supervisor o un administrador.</div>}
       {enPlazo && !loHaceOtro && (
-        <Button variant="contained" onClick={() => navegar(`/titular/${idTitular}/cobrar`, { state: { sustituye: t.id, ...(reanudar ? { reanudar } : {}) } })}
+        <Button variant="contained" onClick={() => navegar(`/titular/${idTitular}/cobrar`, { state: { sustituye: t.id, ...(reanudar ? { ref: porCobrar({ reanudar }) } : {}) } })}
           sx={{ width: { xs: '100%', md: 'auto' }, minHeight: { xs: 44, md: 36 } }}>{sinCobro ? 'Entregar de nuevo' : 'Cobrar de nuevo'}</Button>
       )}
     </Box>
