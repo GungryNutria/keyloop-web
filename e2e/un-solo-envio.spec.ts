@@ -6,14 +6,13 @@ import { elegirMetodo } from './metodo'
 // Un doble clic o un doble Enter manda UN envío. Se cuentan los POST que salen y sus llaves, no solo los tickets: la API que frena el
 // segundo por otra regla esconde el fallo. API simulada y datos ficticios; hoy es 5 dic 2026.
 
-const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se hizo, se abre ese mismo y no se cobra dos veces.'
+const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se guardó, se abre; si no, se guarda ahora. No se cobra dos veces.'
 const NUEVO = '10000888'
 const confirmar = (page: Page) => page.getByRole('button', { name: /^Confirmar/ })
 const talon = (page: Page) => page.getByRole('region', { name: 'Vista previa del cobro' })
 const reintentar = (page: Page) => talon(page).getByRole('button', { name: /^Reintentar/ })
 const tarjeta = (page: Page, numero: string) => page.getByRole('group', { name: `TAG ${numero}`, exact: true })
 const metodo = (page: Page, nombre: string) => page.getByRole('group', { name: /^Método/ }).getByRole('button', { name: nombre, exact: true })
-const arriba = (page: Page) => page.getByRole('alert').filter({ has: page.getByRole('button', { name: 'Reintentar' }) })
 
 async function entrar(page: Page, preparar?: (api: ApiFalsa) => void) {
   const api = new ApiFalsa()
@@ -118,7 +117,27 @@ for (const [caso, { falla, arregla, boton }] of Object.entries(FALLOS)) {
   })
 }
 
-test('con un envío del que no se supo, cambiar algo conserva el aviso arriba, y su «Reintentar» abre ese mismo ticket', async ({ page }) => {
+/** Lo que se mandó no se puede cambiar: ni con el ratón, ni con el teclado, ni con los atajos. */
+async function nadaCambia(page: Page) {
+  const total = () => page.getByRole('main').getByText(/^(Total|A cobrar)$/).last().locator('..').innerText()
+  const antes = await total()
+  await expect(confirmar(page)).toHaveCount(0)
+  const locales = page.locator('main [inert]')
+  await expect(locales.getByText('Un ticket es de un solo titular.')).toBeVisible()
+  for (const campo of await locales.locator('button, input, [role=group][tabindex]').all()) {
+    await campo.evaluate((x: HTMLElement) => x.focus())
+    expect(await campo.evaluate((x) => x === document.activeElement)).toBe(false)
+  }
+  const mas = locales.locator('button[aria-label="Un porta tag más"]')
+  await mas.evaluate((x) => x.scrollIntoView({ block: 'center' }))
+  const porta = (await mas.boundingBox())!
+  await page.mouse.click(porta.x + porta.width / 2, porta.y + porta.height / 2)
+  for (const tecla of ['Alt+a', 'Alt+m', 'Alt+s', 'ArrowUp']) await page.keyboard.press(tecla)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await total()).toBe(antes)
+}
+
+test('con un envío del que no se supo no se cambia nada, y «Reintentar» abre ese mismo ticket', async ({ page }) => {
   const { api, envios } = await entrar(page)
   await COBROS.mensualidad!(page)
   await elegirMetodo(page)
@@ -129,23 +148,23 @@ test('con un envío del que no se supo, cambiar algo conserva el aviso arriba, y
   await confirmar(page).click()
   await expect(reintentar(page)).toBeEnabled()
   api.pierdeTicket = false
-  await metodo(page, 'Tarjeta').click()
-  await expect(arriba(page)).toContainText(SIN_SABER)
-  await expect(page.getByText(/Otra caja ya cobró/)).toHaveCount(0)
-  // También si la pantalla se rearma con lo que ahora se debe.
+  await nadaCambia(page)
+  // Al volver la red la pantalla no se rearma con lo que ahora se debe.
   await page.context().setOffline(true)
   await page.waitForTimeout(300)
   await page.context().setOffline(false)
-  await expect(tarjeta(page, '10000002')).toContainText('ene 2027')
-  await expect(arriba(page)).toContainText(SIN_SABER)
-  await arriba(page).getByRole('button', { name: 'Reintentar' }).evaluate((b: HTMLElement) => { b.click(); b.click() })
+  await page.waitForTimeout(500)
+  await expect(tarjeta(page, '10000002')).not.toContainText('ene 2027')
+  await expect(page.getByText(/Otra caja ya cobró/)).toHaveCount(0)
+  await expect(talon(page).getByRole('alert')).toContainText(SIN_SABER)
+  await dosClics(page, /^Reintentar/)
   await expect(page).toHaveURL(/\/ticket\/t1/)
   expect(envios).toHaveLength(2)
   expect(envios[1]).toBe(envios[0])
   expect(api.tickets).toHaveLength(1)
 })
 
-test('en el teléfono, abajo junto a Confirmar, el aviso conservado queda a la vista', async ({ page }) => {
+test('en el teléfono, el aviso y «Reintentar» quedan a la vista abajo', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   const { api } = await entrar(page)
   await COBROS.mensualidad!(page)
@@ -153,15 +172,24 @@ test('en el teléfono, abajo junto a Confirmar, el aviso conservado queda a la v
   await expect(confirmar(page)).toBeEnabled()
   api.redCaida = true
   await confirmar(page).click()
-  await expect(page.getByRole('button', { name: /^Reintentar/ })).toBeEnabled()
-  await metodo(page, 'Tarjeta').click()
-  await expect(confirmar(page)).toBeInViewport({ ratio: 1 })
-  await expect(arriba(page)).toBeInViewport({ ratio: 1 })
-  // Nada lo tapa: se puede tocar.
-  await arriba(page).getByRole('button', { name: 'Reintentar' }).click({ trial: true })
+  const barra = page.getByRole('group', { name: 'Total y confirmar' })
+  await expect(barra.getByRole('alert')).toHaveText(`${SIN_SABER} Mientras tanto no se puede cambiar nada.`)
+  await expect(barra.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  await expect(barra.getByRole('button', { name: 'Reintentar' })).toBeInViewport({ ratio: 1 })
+  // «Cancelar» solo está junto a «Reintentar», en un renglón debajo del total.
+  const cancelar = page.getByRole('main').getByRole('button', { name: 'Cancelar', exact: true })
+  await expect(cancelar).toHaveCount(1)
+  const [total, c, x] = await Promise.all([barra.getByRole('status'), cancelar, barra.getByRole('button', { name: 'Reintentar' })].map(async (l) => (await l.boundingBox())!))
+  expect(c!.y).toBeGreaterThanOrEqual(total!.y + total!.height)
+  expect(c!.y).toBe(x!.y)
+  expect([c!.height, x!.height]).toEqual([48, 48])
+  await nadaCambia(page)
+  await barra.getByRole('button', { name: 'Reintentar' }).click()
+  await expect(barra.getByRole('alert')).toHaveText(`${SIN_SABER} Mientras tanto no se puede cambiar nada. Sigue sin respuesta. Revisa la conexión y reintenta.`)
+  await barra.getByRole('button', { name: 'Reintentar' }).click({ trial: true })
 })
 
-test('el aviso de arriba se quita cuando la API contesta que ese envío no se hizo, no cuando contesta a otro', async ({ page }) => {
+test('la duda se quita cuando la API contesta que ese envío no se hizo; entonces se corrige y se cobra con otra llave', async ({ page }) => {
   const { api, envios } = await entrar(page)
   await COBROS.mensualidad!(page)
   await elegirMetodo(page)
@@ -170,16 +198,23 @@ test('el aviso de arriba se quita cuando la API contesta que ese envío no se hi
   await confirmar(page).click()
   await expect(reintentar(page)).toBeEnabled()
   api.redCaida = false
-  await metodo(page, 'Tarjeta').click()
-  await expect(confirmar(page)).toBeEnabled()
+  // Un 429 no dice si se guardó: sigue en duda.
+  await page.route('**/api/v1/tickets', (r) => r.fulfill({ status: 429, json: { codigo: 'DEMASIADAS', mensaje: 'Espera un momento.' } }), { times: 1 })
+  await reintentar(page).click()
+  await expect(talon(page).getByRole('alert')).toContainText(`${SIN_SABER} Mientras tanto no se puede cambiar nada. Espera un momento.`)
+  await nadaCambia(page)
   await FALLOS['la API lo rechaza']!.falla(page, api)
-  await confirmar(page).click()
+  await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })
+  await page.keyboard.press('Enter')
   await expect(talon(page).getByRole('alert')).toContainText('No se pudo.')
-  await expect(arriba(page)).toBeVisible()
-  await arriba(page).getByRole('button', { name: 'Reintentar' }).click()
-  await expect(arriba(page)).toHaveCount(0)
-  expect(envios).toHaveLength(3)
-  expect(envios[2]).toBe(envios[0])
-  expect(envios[1]).not.toBe(envios[0])
-  expect(api.tickets).toEqual([])
+  await expect(reintentar(page)).toHaveCount(0)
+  await expect(page.locator('main [inert]')).toHaveCount(0)
+  expect(new Set(envios).size).toBe(1)
+  await FALLOS['la API lo rechaza']!.arregla(page, api)
+  await metodo(page, 'Tarjeta').click()
+  await confirmar(page).click()
+  await expect(page).toHaveURL(/\/ticket\/t1/)
+  expect(envios).toHaveLength(4)
+  expect(envios[3]).not.toBe(envios[0])
+  expect(api.tickets).toHaveLength(1)
 })
