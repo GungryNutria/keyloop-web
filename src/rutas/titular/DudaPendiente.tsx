@@ -18,7 +18,8 @@ import { exigir } from '../../sesion/sesion'
 import { yaGuardadaEn } from '../alta/documentosDelAlta'
 import { VER_AL_TITULAR, YA_SE_GUARDO } from '../alta/reglasDocumentos'
 import { TOCA } from '../documentos/piezas'
-import { borrarDuda, estadoDelTicket, leerDuda, porQueSigue, sigueEnDuda, SIN_SABER, type Duda } from './duda'
+import type { TicketCreado } from './datos'
+import { abrirSiLoEsperan, borrarDuda, esperarTicket, estadoDelTicket, leerDuda, porQueSigue, sigueEnDuda, SIN_SABER, type Duda } from './duda'
 import { SalidaEnDuda } from './SalidaEnDuda'
 
 /**
@@ -39,13 +40,18 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
     if (llegada.alta) borrarAltaDe(clave, historial)
     borrarDelHistorial(clave, historial)
   }
+  const abrir = (t: TicketCreado) => navegar(`/ticket/${t.id}`, { replace: true, state: estadoDelTicket(t, llegada) })
+  // Lo que iba en camino al salir puede contestar aquí: es este mismo ticket, así que se abre.
+  const alLlegar = useRef(abrir)
+  useEffect(() => { alLlegar.current = abrir })
+  useEffect(() => esperarTicket(envio.clave, (t) => alLlegar.current(t)), [envio.clave])
   const reintento = useMutation({
     networkMode: 'always',
     mutationFn: () => exigir(api.POST('/api/v1/tickets', { body: { ...envio.borrador, totalEsperadoCentavos: envio.total }, headers: { 'Idempotency-Key': envio.clave } })),
     onSuccess: (t) => {
       olvidar(envio.clave)
       for (const queryKey of [['titular', titularId], ['busqueda'], ['unidad'], ['ticket', anulaTicketId ?? envio.borrador.sustituyeTicketId]]) void clientes.invalidateQueries({ queryKey })
-      alTerminar(() => navegar(`/ticket/${t.id}`, { replace: true, state: estadoDelTicket(t, llegada) }), `El ticket ${t.folio} se guardó`, { a: `/ticket/${t.id}`, texto: 'Abrir' })
+      if (!abrirSiLoEsperan(envio.clave, t)) alTerminar(() => abrir(t), `El ticket ${t.folio} se guardó`, { a: `/ticket/${t.id}`, texto: 'Abrir' })
     },
     onError: (e) => {
       candado.soltar()
@@ -74,7 +80,7 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
   const error = reintento.error instanceof ErrorDeApi ? reintento.error : null
   return (
     <Box sx={{ maxWidth: 640, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
-      {/* Si lo que iba en camino al salir contesta después, ya no hay duda guardada: del aviso se va a su ticket sin preguntar. */}
+      {/* Si lo que iba en camino al salir contesta después, ya no hay duda guardada: se abre su ticket sin preguntar. */}
       <SalidaEnDuda activa={enDuda} enviando={reintento.isPending} nombre={nombre} pasa={() => leerDuda(clave, de)?.envio.clave !== envio.clave}
         onSalir={() => { if (cancelando.current) olvidar() }} onSeguir={() => { cancelando.current = false }} />
       <Box>

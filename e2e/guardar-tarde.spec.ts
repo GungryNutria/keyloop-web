@@ -71,7 +71,7 @@ for (const ancho of [1366, 360]) test(`a ${ancho}, un cobro: sigue donde está, 
   expect(api.tickets).toHaveLength(1)
 })
 
-test('un cobro, y ya regresó a él: avisa sin moverla, y «Abrir» no pregunta', async ({ page }) => {
+test('un cobro, y ya regresó a él: es el mismo ticket, y se abre sin preguntar', async ({ page }) => {
   const api = await entrar(page)
   const envio = await cobrar(page)
   await aCaja(page)
@@ -80,9 +80,9 @@ test('un cobro, y ya regresó a él: avisa sin moverla, y «Abrir» no pregunta'
   await page.evaluate(() => history.back())
   await expect(page.getByRole('main').getByRole('button', { name: 'Reintentar', exact: true })).toBeFocused()
   envio.soltar()
-  await aviso(page, 'se guardó').getByRole('link', { name: 'Abrir' }).click()
   await expect(page).toHaveURL(/\/ticket\/t1$/)
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(aviso(page, 'se guardó')).toHaveCount(0)
   expect(api.tickets).toHaveLength(1)
 })
 
@@ -126,4 +126,51 @@ test('un alta sin TAG: no la saca de la otra alta que ya está por cobrar, ni le
   expect(api.altas).toHaveLength(1)
   await aviso(page, 'se guardó').getByRole('link', { name: 'Abrir' }).click()
   await expect(page).toHaveURL(/\/titular\/nuevo-1$/)
+})
+
+for (const [ancho, alto] of [[360, 740], [768, 1024], [740, 360]] as const) test(`a ${ancho}x${alto}, el aviso no tapa «Confirmar» de otro cobro`, async ({ page }) => {
+  await page.setViewportSize({ width: ancho, height: alto })
+  await entrar(page)
+  const envio = await cobrar(page)
+  await page.evaluate(() => history.back())
+  await salirDelCobro(page)
+  await page.evaluate(() => { history.pushState({ usr: null, key: 'otro', idx: 9 }, '', '/titular/proveedor/cobrar'); dispatchEvent(new PopStateEvent('popstate', { state: history.state })) })
+  const barra = page.getByRole('group', { name: 'Total y confirmar' })
+  await expect(barra).toBeVisible()
+  envio.soltar()
+  const el = aviso(page, 'se guardó')
+  await expect(el).toBeVisible()
+  await quieto(page)
+  const [a, b] = [(await el.boundingBox())!, (await barra.boundingBox())!]
+  expect(a.y + a.height).toBeLessThanOrEqual(b.y)
+  expect(a.y).toBeGreaterThanOrEqual(0)
+  if (process.env.CAPTURAS_76) await page.screenshot({ path: `${process.env.CAPTURAS_76}/aviso-sobre-barra-${ancho}.png` })
+})
+
+test('regresar al cobro de un alta y cancelarlo no borra la otra que ya se empezó', async ({ page }) => {
+  await entrar(page)
+  const cobrarAlta = async (nombre: string, tag: string) => {
+    await page.getByRole('main').getByRole('button', { name: /^Dar de alta/ }).click()
+    await page.getByRole('button', { name: 'Proveedor', exact: true }).click()
+    await page.getByLabel('Nombre', { exact: true }).fill(nombre)
+    await page.getByLabel('Teléfono').fill('5555550102')
+    await siguiente(page)
+    await siguiente(page)
+    await page.getByRole('button', { name: 'Agregar TAG' }).click()
+    await page.getByLabel(/^Número de TAG 1/).fill(tag)
+    await siguiente(page)
+    await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
+    await expect(page.getByRole('heading', { level: 1, name: new RegExp(nombre) })).toBeVisible()
+  }
+  await cobrarAlta('Transportes Uno', '10000771')
+  await aCaja(page)
+  await cobrarAlta('Transportes Dos', '10000772')
+  // Al cobro de la primera, con las flechas: alta Dos, Caja y el cobro de Uno.
+  await page.evaluate(() => history.go(-3))
+  await expect(page.getByRole('heading', { level: 1, name: /Transportes Uno/ })).toBeVisible()
+  await page.getByRole('main').getByRole('button', { name: /^Cancelar/ }).first().click()
+  await expect(page).toHaveURL('/')
+  const guardado = await page.evaluate(() => Object.entries(sessionStorage).filter(([k]) => k.startsWith('caja.altaEnCurso.')).map(([k, v]) => [/^caja\.altaEnCurso\.[^.]+\.[^.]+$/.test(k), v] as const))
+  expect(guardado.find(([alta]) => alta)?.[1]).toContain('Transportes Dos')
+  expect(guardado.map(([, v]) => v).join()).not.toContain('Transportes Uno')
 })
