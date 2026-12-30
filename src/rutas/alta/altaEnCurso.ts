@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { actualizarAltaEnCurso, borrarAltaEnCurso, borrarDelHistorial, claveDeAlta, guardarAltaEnCurso, leerAltaEnCurso, guardarDelHistorial, leerDelHistorial } from '../../lib/altaEnCurso'
+import { actualizarAltaEnCurso, borrarAltaDe, borrarDelHistorial, claveDeAlta, guardarAltaEnCurso, leerAltaEnCurso, guardarDelHistorial, leerDelHistorial } from '../../lib/altaEnCurso'
 import { useSesion } from '../../sesion/sesion'
 import type { PorCobrar } from '../titular/porCobrar'
 import type { BorradorAlta } from './datos'
@@ -51,7 +51,7 @@ export function useAltaEnCurso() {
     recordar: (borrador: BorradorAlta) => guardarAltaEnCurso(clave, key, borrador),
     /** Lo que se cambia al regresar del cobro: el cobro de antes se queda sin nada que cobrar, y las flechas del navegador regresan aquí. */
     corregir,
-    descartar: () => { borrarAltaEnCurso(clave); borrarDelHistorial(clave, restaurado?.ref) },
+    descartar: (suya = restaurado?.ref) => { borrarAltaDe(clave, suya); borrarDelHistorial(clave, suya) },
     /** Cambia lo guardado, si lo hay (p. ej. la ancla nueva de los documentos, spec 050). */
     actualizar,
   }

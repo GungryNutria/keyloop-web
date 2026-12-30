@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { borrarAjenas, borrarAltaEnCurso, claveDeAlta } from '../lib/altaEnCurso'
+import { borrarAjenas, borrarMenosDudas, claveDeAlta } from '../lib/altaEnCurso'
 import { claveSesion, pedirSesion, type SesionVista } from './sesion'
 
 const CANAL = 'caja.sesion'
@@ -27,7 +27,8 @@ export function useSesionDeOtraPestana(sesion: SesionVista) {
         return // sin red tampoco se puede confirmar nada
       }
       if (!montado || !ahora || claveDe(ahora) === clave) return
-      borrarAltaEnCurso()
+      borrarMenosDudas()
+      borrarAjenas(claveDe(ahora))
       clientes.removeQueries({ predicate: (q) => q.queryKey[0] !== claveSesion[0] })
       clientes.setQueryData(claveSesion, ahora)
       navegar('/', { replace: true })
