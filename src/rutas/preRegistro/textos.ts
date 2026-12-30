@@ -68,7 +68,7 @@ export const NO_SIRVE = 'Ese código no sirve. Revísalo con la persona. Si pasa
 export const esCodigoMalo = (e: unknown): boolean => con(e, 'CODIGO_NO_SIRVE') !== null
 
 /** Al confirmar o guardar un pre-registro vencido. */
-export const YA_VENCIO = 'Este pre-registro ya venció. No se guardó el alta y no se cobró nada. Hay que empezar otro.'
+export const YA_VENCIO = 'Este pre-registro ya venció. No se guardó el alta ni el ticket. Hay que empezar otro.'
 
 /** Por qué no se pudo, para decirlo bajo su título. */
 export function porQueNo(e: unknown): string {

@@ -58,7 +58,7 @@ describe('422 DOCUMENTOS_REQUERIDOS al dar de alta', () => {
     expect(faltanAlDarDeAlta(new Error('x'))).toBeNull()
   })
   it('en el cobro y en el alta sin TAG (frames 13 y 15)', () => {
-    expect(rechazoDelCobro({ documentos: ['ine'], firmas: [] })).toBe('No se guardó el alta y no se cobró nada: falta la INE. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlo.')
+    expect(rechazoDelCobro({ documentos: ['ine'], firmas: [] })).toBe('No se guardó el alta ni el ticket: falta la INE. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlo.')
     expect(rechazoSinTag({ documentos: ['ine'], firmas: [] })).toBe('Falta la INE. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlo.')
     expect(rechazoSinTag({ documentos: ['ine', 'comprobante_domicilio'], firmas: [] })).toBe('Faltan la INE y el comprobante. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlos.')
   })
@@ -67,7 +67,7 @@ describe('422 DOCUMENTOS_REQUERIDOS al dar de alta', () => {
     const una = conFirmas([], 'reglamento', 'otra')
     expect(una.firmas.map((f) => f.clase)).toEqual(['reglamento'])
     expect(pasoQueFalta(una)).toBe('Firmas')
-    expect(rechazoDelCobro(una)).toBe('No se guardó el alta y no se cobró nada: falta firmar el reglamento. Vuelve a Firmas.')
+    expect(rechazoDelCobro(una)).toBe('No se guardó el alta ni el ticket: falta firmar el reglamento. Vuelve a Firmas.')
     expect(rechazoSinTag(conFirmas([], 'aviso_privacidad', 'reglamento'))).toBe('Falta firmar el aviso de privacidad y el reglamento. Vuelve a Firmas.')
     const todo = conFirmas(['ine'], 'reglamento')
     expect(pasoQueFalta(todo)).toBe('Documentos')

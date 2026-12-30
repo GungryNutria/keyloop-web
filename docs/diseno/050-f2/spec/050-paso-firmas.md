@@ -85,7 +85,7 @@ El 503 al firmar deja al cajero en la pantalla de firma, con el trazo puesto. Al
 ## 8. Resumen, cobro y vencimiento
 - **Resumen (23)**: fila «Firmas» después de Documentos: «Aviso de privacidad · Reglamento».
 - **422 `DOCUMENTOS_REQUERIDOS` (24, 25)**, según `detalles`:
-  - Solo `firmas`: en el cobro, «No se guardó el alta y no se cobró nada: falta firmar el reglamento. Vuelve a Firmas.» con **Volver a Firmas**, que abre el paso 5. Sin TAG: «No se guardó el alta.» · «Falta firmar el aviso de privacidad y el reglamento. Vuelve a Firmas.»
+  - Solo `firmas`: en el cobro, «No se guardó el alta ni el ticket: falta firmar el reglamento. Vuelve a Firmas.» con **Volver a Firmas**, que abre el paso 5. Sin TAG: «No se guardó el alta.» · «Falta firmar el aviso de privacidad y el reglamento. Vuelve a Firmas.»
   - Si también hay `faltan`: gana el texto de documentos de hoy y **Volver a Documentos**; al llegar a Firmas se pide lo que falte.
 - **Venció la ancla (24 h)**: se estrena otra, como hoy. Al residente se le regresa a Documentos (también se borraron) y al llegar a Firmas ve 26. A proveedor y escolar sin adicionales se les deja en Firmas.
 - Tras el alta con firmas ya no se pasa por `/titular/:id/documentos`: no falta nada. La pantalla queda para la ficha.
