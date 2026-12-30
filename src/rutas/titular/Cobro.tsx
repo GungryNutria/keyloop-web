@@ -43,7 +43,7 @@ import { esSinTarifa, mensajeDe, useAccesoPadres, useCicloActual, useConfiguraci
 import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { yaGuardadaEn } from '../alta/documentosDelAlta'
-import { faltanAlDarDeAlta, rechazoDelCobro, VER_AL_TITULAR, YA_SE_GUARDO } from '../alta/reglasDocumentos'
+import { faltanAlDarDeAlta, pasoQueFalta, rechazoDelCobro, VER_AL_TITULAR, YA_SE_GUARDO } from '../alta/reglasDocumentos'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type TagConVehiculo } from '../alta/datos'
 import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
 import { CampoNumeroDeTag } from './CampoNumeroDeTag'
@@ -818,15 +818,18 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     if (hayAltaEnCurso(claveAlta) && (window.history.state as { idx?: number } | null)?.idx) navegar(-1)
     else navegar('/alta', { state: { restaurar } })
   } : null
-  // Spec 050 (frame 13): como «Atrás», pero el alta abre en «Documentos». No se guardó nada: el 422 llega antes de crear al titular.
-  const aDocumentos = atras && faltanAlDarDeAlta(errorConfirmar) ? () => {
-    actualizarAltaEnCurso<BorradorAlta>(claveAlta, { aDocumentos: true })
+  // Spec 050 (frame 13; F2, frame 24): como «Atrás», pero el alta abre en «Documentos» o en «Firmas». No se guardó nada: el 422 llega antes de crear al titular.
+  const faltan = atras ? faltanAlDarDeAlta(errorConfirmar) : null
+  const pasoFaltante = faltan && pasoQueFalta(faltan)
+  const aLoQueFalta = pasoFaltante ? () => {
+    const abre = { aDocumentos: pasoFaltante === 'Documentos', aFirmas: pasoFaltante === 'Firmas' }
+    actualizarAltaEnCurso<BorradorAlta>(claveAlta, abre)
     if (hayAltaEnCurso(claveAlta) && (window.history.state as { idx?: number } | null)?.idx) navegar(-1)
-    else navegar('/alta', { state: { restaurar: { ...restaurar, aDocumentos: true } } })
+    else navegar('/alta', { state: { restaurar: { ...restaurar, ...abre } } })
   } : null
   // Spec 050: la ancla ya se ligó a un alta guardada (p. ej. se fue la red al confirmar y se volvió a mandar). No se abre otra: se va a su ficha.
   const guardadaEn = enAlta ? yaGuardadaEn(errorConfirmar) : null
-  const accionDelError = aDocumentos ? { texto: 'Volver a Documentos', onClick: aDocumentos }
+  const accionDelError = aLoQueFalta ? { texto: `Volver a ${pasoFaltante}`, onClick: aLoQueFalta }
     : guardadaEn ? { texto: VER_AL_TITULAR, onClick: () => { borrarAltaEnCurso(claveAlta); navegar(`/titular/${guardadaEn}`, { replace: true }) } } : null
 
   // Enter confirma y Esc cancela, salvo que el foco esté en un campo o un botón que ya hace lo suyo.

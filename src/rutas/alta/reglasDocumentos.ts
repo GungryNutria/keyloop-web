@@ -1,11 +1,9 @@
 import { ErrorDeApi } from '../../api/errores'
+import { enLista, FIRMA, type ClaseFirma, type Pendiente } from '../firmas/textos'
 import { adicionalesDe, DOCUMENTO, nombreDelAdicional, ORDEN, type Clase, type Documento, type DocumentosAlta, type Requerido } from '../documentos/textos'
 
-// Spec 050 (F1), paso 4 «Documentos» del alta (docs/diseno/050/spec, secciones 3, 5, 7 y 8). Sin DOM.
+// Spec 050, pasos «Documentos» (F1, docs/diseno/050/spec, secciones 3, 5, 7 y 8) y «Firmas» (F2, docs/diseno/050-f2/spec) del alta. Sin DOM.
 
-
-/** «la INE, el comprobante y el contrato» */
-const enLista = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`)
 const nombres = (cs: readonly Clase[]) => enLista(cs.map((c) => DOCUMENTO[c].el))
 
 /** `vencio`: estaba subido y la API lo borró a las 24 horas; `sobra`: ya no se pide (dejó de ser inquilino), no pasa a la ficha. */
@@ -51,24 +49,40 @@ export function motivoDeBloqueo({ subiendo, caido, residente, faltan }: { subien
   return faltan.length > 0 ? `Para seguir, sube ${nombres(faltan)}.` : null
 }
 
-/** 503 de la API: no hay dónde guardar. Es de toda la privada, no de un renglón. */
-export const esAlmacenCaido = (e: unknown): boolean => e instanceof ErrorDeApi && e.error.codigo === 'ALMACEN_NO_DISPONIBLE'
+/** A quién se le piden firmas, como `firmaDocumentos` de keyloop-api. Solo para contar los pasos antes de leer la lista; después manda ella. */
+const FIRMAN: readonly string[] = ['residente', 'proveedor', 'escolar']
+export const firmaEnElAlta = (tipo: string): boolean => FIRMAN.includes(tipo)
 
-/** 422 `DOCUMENTOS_REQUERIDOS` al dar de alta: lo que falta (`detalles.faltan`); `null` si es otro error. */
-export function faltanAlDarDeAlta(e: unknown): Clase[] | null {
+const porFirmar = (cs: readonly { clase: ClaseFirma }[]) => `falta firmar ${enLista(cs.map((c) => FIRMA[c.clase].el))}.`
+/** Junto a Siguiente en «Firmas»; `null` si se puede seguir. */
+export const motivoSinFirmas = (caido: boolean, pendientes: readonly Pick<Pendiente, 'clase'>[]): string | null =>
+  (caido ? 'No se puede seguir: las firmas no se pueden guardar ahora.' : pendientes.length > 0 ? `Para seguir, ${porFirmar(pendientes)}` : null)
+
+/** Lo que faltó al dar de alta: por subir y por firmar. */
+export interface Faltantes { documentos: Clase[]; firmas: { clase: ClaseFirma }[] }
+
+/** 422 `DOCUMENTOS_REQUERIDOS` al dar de alta: `detalles.faltan` y `detalles.firmas`; `null` si es otro error. */
+export function faltanAlDarDeAlta(e: unknown): Faltantes | null {
   if (!(e instanceof ErrorDeApi) || e.error.codigo !== 'DOCUMENTOS_REQUERIDOS') return null
-  const f = e.error.detalles?.faltan
-  return Array.isArray(f) ? f.filter((c): c is Clase => typeof c === 'string' && c in DOCUMENTO) : []
+  const { faltan, firmas } = e.error.detalles ?? {}
+  return {
+    documentos: Array.isArray(faltan) ? faltan.filter((c): c is Clase => typeof c === 'string' && c in DOCUMENTO) : [],
+    firmas: Array.isArray(firmas) ? (firmas as ({ clase?: unknown } | null)[]).filter((f): f is { clase: ClaseFirma } => typeof f?.clase === 'string' && f.clase in FIRMA) : [],
+  }
 }
+/** A dónde se regresa: si también faltan documentos, ganan; al llegar a «Firmas» se pide lo suyo. */
+export const pasoQueFalta = (f: Faltantes): 'Documentos' | 'Firmas' => (f.documentos.length === 0 && f.firmas.length > 0 ? 'Firmas' : 'Documentos')
 
-const queFalta = (faltan: readonly Clase[]) => {
+const queFalta = (f: Faltantes) => {
+  if (pasoQueFalta(f) === 'Firmas') return `${porFirmar(f.firmas)} Vuelve a Firmas.`
+  const faltan = f.documentos
   const varios = faltan.length !== 1
   return `${varios ? 'faltan' : 'falta'} ${faltan.length ? nombres(faltan) : 'documentos'}. Lo subido se guarda 24 horas. Vuelve a Documentos para ${varios ? 'subirlos' : 'subirlo'}.`
 }
 /** En el cobro (frame 13). */
-export const rechazoDelCobro = (faltan: readonly Clase[]) => `No se guardó el alta y no se cobró nada: ${queFalta(faltan)}`
+export const rechazoDelCobro = (faltan: Faltantes) => `No se guardó el alta y no se cobró nada: ${queFalta(faltan)}`
 /** En el Resumen de un alta sin TAG (frame 15), bajo «No se guardó el alta.». */
-export const rechazoSinTag = (faltan: readonly Clase[]) => {
+export const rechazoSinTag = (faltan: Faltantes) => {
   const t = queFalta(faltan)
   return t.charAt(0).toUpperCase() + t.slice(1)
 }

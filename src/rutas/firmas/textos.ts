@@ -44,13 +44,32 @@ export const porSubir = (p: Pendiente): boolean => p.impreso?.vale === true
 /** Le falta un dato a la privada, así que ni se firma ni se imprime. */
 export const detenido = (p: Pendiente): boolean => p.faltanDatos.length > 0 && !porSubir(p)
 
-export function detalleDePendiente(p: Pendiente, firmas: Firma[], zona?: string): string {
+/** Lo impreso ya no vale: con la misma versión, lo que cambió fue el nombre o el domicilio (solo en un alta, spec 050). */
+export const porQueReimprimir = (p: Pendiente): string => (p.impreso?.version === p.version ? 'Cambiaron los datos impresos. Imprímelo otra vez.' : `Hay una versión nueva ${FIRMA[p.clase].del}. Imprímela otra vez.`)
+
+/** En el alta (spec 050, frames 15 y 26): ya lo había firmado y no cuenta. `vencio`: se firmó en la ancla que venció. Si ya se imprimió otra vez, solo falta subirlo. */
+export function otraVez(p: Pendiente, vencio: boolean): 'Volver a firmar' | 'Venció' | null {
+  if (porSubir(p)) return null
+  if (p.motivo === 'DATOS_CAMBIARON') return 'Volver a firmar'
+  return vencio && !p.volverAFirmar ? 'Venció' : null
+}
+const POR_QUE = {
+  'Volver a firmar': 'Cambió el nombre o la unidad después de firmar. Esa firma ya no sirve.',
+  Venció: 'Las firmas se guardan 24 horas y se borraron. Hay que firmar otra vez.',
+} as const
+
+export function detalleDePendiente(p: Pendiente, firmas: Firma[], zona?: string, vencio = false): string {
   if (porSubir(p)) return `Impreso el ${diaDe(p.impreso!.en, zona)}. Falta subir el firmado.`
+  const nota = otraVez(p, vencio)
+  if (nota) return POR_QUE[nota]
   if (p.faltanDatos.length > 0) return 'Todavía no se puede firmar.'
-  if (p.impreso) return `Hay una versión nueva ${FIRMA[p.clase].del}. Imprímela otra vez.`
+  if (p.impreso) return porQueReimprimir(p)
   const antes = p.volverAFirmar ? firmas.find((f) => f.titulo === p.titulo) : undefined
   return antes ? `Firmó la versión ${antes.version}. Hay una nueva.` : p.volverAFirmar ? 'Firmó una versión anterior. Hay una nueva.' : 'Por firmar'
 }
+
+/** «12:10» */
+export const horaDe = (iso: string, zona?: string): string => formatoFechaHora(iso, zona).split(', ')[1]!
 
 export function detalleDeFirma(f: Firma, enFicha: boolean, zona?: string): { fuerte: string; resto: string } {
   const cuando = enFicha ? diaDe(f.firmadoEn, zona) : formatoFechaHora(f.firmadoEn, zona)

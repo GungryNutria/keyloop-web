@@ -9,7 +9,7 @@ import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
 import { tema } from '../../tema/tema'
 import { Documentos } from '../documentos/Documentos'
 import type { ListaDeDocumentos } from '../documentos/textos'
-import { CADA_MS } from './EnCelular'
+import { CADA_MS } from './useSondeo'
 
 // Spec 045, frame 14: el QR en la caja. API simulada; persona y códigos inventados. Que el QR se pueda escanear se prueba en el e2e.
 type Clase = ListaDeDocumentos['firmas'][number]['clase']

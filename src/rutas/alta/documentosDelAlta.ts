@@ -4,17 +4,16 @@ import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
 import type { components } from '../../api/tipos'
 import { exigir } from '../../sesion/sesion'
+import { leerAlta } from '../documentos/datos'
 import type { DocumentosAlta } from '../documentos/textos'
 
-// Spec 050 (F1): la «ancla» del alta en keyloop-api. La web genera el `altaId`, lo guarda en el borrador del alta y lo manda en `documentosAlta`;
-// lo subido vive allá (24 horas) y aquí solo se lee: ni archivos ni nombres en el navegador.
+// Spec 050: la «ancla» del alta en keyloop-api. La web genera el `altaId`, lo guarda en el borrador del alta y lo manda en `documentosAlta`;
+// lo subido y lo firmado viven allá (24 horas) y aquí solo se lee: ni archivos ni nombres en el navegador.
 
 export type DatosDelAlta = components['schemas']['PrepararAltaDto']
 
 /** Sin almacén en la privada (D1): el alta sigue como antes, sin el paso. */
 const APAGADA: DocumentosAlta = { habilitado: false, venceEn: null, vencida: false, vencidos: [], acepta: [], requeridos: [], faltan: [], documentos: [], firmas: [], firmasPendientes: [], enlaceFirma: null }
-
-const leer = (altaId: string) => exigir(api.GET('/api/v1/altas-en-espera/{altaId}', { params: { path: { altaId } } }))
 
 /**
  * `PUT` crea la ancla o cambia sus datos (de ellos sale lo que se pide). Vencida (410), se lee: así llega `vencidos`. Solo `DOCUMENTOS_APAGADOS` quita
@@ -24,7 +23,7 @@ async function preparar(altaId: string, datos: DatosDelAlta): Promise<Documentos
   try {
     return await exigir(api.PUT('/api/v1/altas-en-espera/{altaId}', { params: { path: { altaId } }, body: datos }))
   } catch (e) {
-    if (e instanceof ErrorDeApi && e.estado === 410) return leer(altaId)
+    if (e instanceof ErrorDeApi && e.estado === 410) return leerAlta(altaId)
     if (e instanceof ErrorDeApi && e.error.codigo === 'DOCUMENTOS_APAGADOS') return APAGADA
     throw e
   }
@@ -49,7 +48,7 @@ export function useAlmacenDelAlta(altaId: string) {
     queryKey: ['altaEnEspera', 'almacen', altaId], staleTime: Infinity, retry: false,
     queryFn: async () => {
       try {
-        return (await leer(altaId)).habilitado
+        return (await leerAlta(altaId)).habilitado
       } catch (e) {
         if (e instanceof ErrorDeApi && e.error.codigo === 'DOCUMENTOS_APAGADOS') return false
         if (e instanceof ErrorDeApi && e.estado === 404) return true
@@ -61,8 +60,8 @@ export function useAlmacenDelAlta(altaId: string) {
 }
 
 /**
- * Lo subido en el alta y lo que falta. Se pide solo con `activo` (del paso «Documentos» en adelante). Cambiar los datos (tipo, tenencia, nombre o
- * unidad) los vuelve a mandar. `comprobar` lee lo que hay de verdad en la API: lo usa Siguiente, antes del Resumen.
+ * Lo subido y lo firmado en el alta, y lo que falta. Se pide solo con `activo` (del paso «Documentos» en adelante). Cambiar los datos (tipo, tenencia,
+ * nombre o unidad) los vuelve a mandar. `comprobar` lee lo que hay de verdad en la API: lo usa Siguiente en «Documentos» y en «Firmas».
  */
 export function useDocumentosDelAlta(altaId: string, datos: DatosDelAlta, activo: boolean) {
   const clientes = useQueryClient()
@@ -71,7 +70,7 @@ export function useDocumentosDelAlta(altaId: string, datos: DatosDelAlta, activo
   // Sin red también se intenta, y falla: en pausa parecería que no hay nada que subir.
   const q = useQuery({ queryKey: clave, enabled: activo, networkMode: 'always', queryFn: () => preparar(altaId, JSON.parse(firma) as DatosDelAlta) })
   const poner = useCallback((d: DocumentosAlta) => clientes.setQueryData(clave, d), [clientes, clave])
-  const comprobar = useCallback(() => clientes.fetchQuery({ queryKey: clave, networkMode: 'always', staleTime: 0, queryFn: () => leer(altaId) }), [clientes, clave, altaId])
+  const comprobar = useCallback(() => clientes.fetchQuery({ queryKey: clave, networkMode: 'always', staleTime: 0, queryFn: () => leerAlta(altaId) }), [clientes, clave, altaId])
   const releer = useCallback(() => void comprobar().catch(() => {}), [comprobar])
   return { q, poner, comprobar, releer }
 }

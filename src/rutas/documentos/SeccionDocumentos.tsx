@@ -44,7 +44,7 @@ export function SeccionDocumentos({ titularId, tipo, nombre, documentos: { q, vi
       {adicionales.map((x) => (
         <Renglon key={x.id} nombre={nombreDelAdicional(x)} idFoco={`documento-${x.id}`} titulo={nombreDelAdicional(x)} listo falta={false} enFicha detalle={`Subido el ${diaDe(x.subidoEn, zona)} · ${x.subidoPor.nombre}`} />
       ))}
-      <ListaDeFirmas key={`firmar-${titularId}`} titularId={titularId} tipo={tipo} nombre={nombre} d={suyo} rol={rol} zona={zona} activo={activo} enFicha onLista={poner} onReleer={releer} />
+      <ListaDeFirmas key={`firmar-${titularId}`} persona={{ titularId }} tipo={tipo} nombre={nombre} d={suyo} rol={rol} zona={zona} activo={activo} enFicha onLista={poner} onReleer={releer} />
     </Seccion>
   )
 }

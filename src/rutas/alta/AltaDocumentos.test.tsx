@@ -109,7 +109,8 @@ describe('residente: el paso 4 detiene el alta hasta tener sus documentos (AC-6)
   it('Siguiente bloqueado con el motivo; al subir INE y comprobante sigue, y el alta manda la ancla', async () => {
     montar({ ...RESIDENTE, aDocumentos: true })
     expect(await screen.findByRole('heading', { level: 2, name: 'Documentos de María Ejemplo' })).toBeTruthy()
-    expect(screen.getByText('Paso 4 de 5 · Documentos')).toBeTruthy()
+    // Esta API no pide firmas (es la de la F1): el paso «Firmas» se deja de contar al leer la lista.
+    expect(await screen.findByText('Paso 4 de 5 · Documentos')).toBeTruthy()
     // La ancla se prepara con lo capturado; nada de archivos en el navegador.
     await waitFor(() => expect(api.puts).toEqual([{ altaId: 'a1', cuerpo: { tipo: 'residente', tenencia: 'propietario', nombre: 'María Ejemplo', unidadId: RESIDENTE.unidad!.id } }]))
     expect((await screen.findByText('Faltan 2')).closest('[role=status]')!.textContent).toBe('Residente, propietario · Faltan 2')
@@ -294,7 +295,8 @@ describe('review de #174: lo que no quita el paso ni estrena ancla de más', () 
     api.ajenas = 2
     montar(RESIDENTE)
     expect(await screen.findByText('Los documentos no se pueden guardar ahora.')).toBeTruthy()
-    expect(screen.getByText('Paso 4 de 5 · Documentos')).toBeTruthy()
+    // Sin haber leído la lista no se sabe si se firma: el paso se cuenta.
+    expect(screen.getByText('Paso 4 de 6 · Documentos')).toBeTruthy()
     const ids = new Set(api.puts.map((x) => x.altaId))
     expect(ids.size).toBe(2)
     fireEvent.click(boton('Reintentar'))
