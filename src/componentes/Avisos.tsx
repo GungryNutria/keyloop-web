@@ -55,7 +55,7 @@ export function AvisosProvider({ children, privada }: { children: ReactNode; pri
           texto && (
             <span role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
               <CheckIcon fontSize="small" aria-hidden="true" />
-              {texto}
+              <span style={{ overflowWrap: 'anywhere' }}>{texto}</span>
             </span>
           )
         }

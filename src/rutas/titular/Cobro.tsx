@@ -721,7 +721,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       void clientes.invalidateQueries({ queryKey: ['busqueda'] })
       if (casa) void clientes.invalidateQueries({ queryKey: ['unidad'] })
       if (sustitucion) void clientes.invalidateQueries({ queryKey: ['ticket', sustitucion.ticketId] })
-      if (!abrirSiLoEsperan(envio.clave, t)) alTerminar(() => navegar(`/ticket/${t.id}`, { replace: true, state: estadoDelTicket(t, llegada()) }), `El ticket ${t.folio} se guardó`, { a: `/ticket/${t.id}`, texto: 'Abrir' })
+      if (!abrirSiLoEsperan(envio.clave, t)) alTerminar(() => navegar(`/ticket/${t.id}`, { replace: true, state: estadoDelTicket(t, llegada()) }), `El ticket ${t.folio} de ${nombre} se guardó`, { a: `/ticket/${t.id}`, texto: 'Abrir' })
     },
     // Si salió bien no se suelta: la pantalla ya va al ticket y otro clic no debe mandar nada.
     onSettled: (_, e) => { if (e) candado.soltar() },

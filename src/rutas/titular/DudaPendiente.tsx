@@ -52,7 +52,7 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
     onSuccess: (t) => {
       olvidar(envio.clave)
       for (const queryKey of [['titular', titularId], ['busqueda'], ['unidad'], ['ticket', anulaTicketId ?? envio.borrador.sustituyeTicketId]]) void clientes.invalidateQueries({ queryKey })
-      if (!abrirSiLoEsperan(envio.clave, t)) alTerminar(() => abrir(t), `El ticket ${t.folio} se guardó`, { a: `/ticket/${t.id}`, texto: 'Abrir' })
+      if (!abrirSiLoEsperan(envio.clave, t)) alTerminar(() => abrir(t), `El ticket ${t.folio} de ${nombre} se guardó`, { a: `/ticket/${t.id}`, texto: 'Abrir' })
     },
     onError: (e) => {
       candado.soltar()

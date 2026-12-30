@@ -58,7 +58,7 @@ for (const ancho of [1366, 360]) test(`a ${ancho}, un cobro: sigue donde está, 
   await salirDelCobro(page)
   await expect(page).toHaveURL('/titular/maria')
   envio.soltar()
-  await expect(aviso(page, 'se guardó')).toContainText(/El ticket \d+ se guardó/)
+  await expect(aviso(page, 'se guardó')).toContainText(/^El ticket \d+ de María Ejemplo se guardó/)
   await expect(page).toHaveURL('/titular/maria')
   expect(await duda(page)).toBe(0)
   const caja = (await aviso(page, 'se guardó').boundingBox())!
@@ -173,4 +173,22 @@ test('regresar al cobro de un alta y cancelarlo no borra la otra que ya se empez
   const guardado = await page.evaluate(() => Object.entries(sessionStorage).filter(([k]) => k.startsWith('caja.altaEnCurso.')).map(([k, v]) => [/^caja\.altaEnCurso\.[^.]+\.[^.]+$/.test(k), v] as const))
   expect(guardado.find(([alta]) => alta)?.[1]).toContain('Transportes Dos')
   expect(guardado.map(([, v]) => v).join()).not.toContain('Transportes Uno')
+})
+
+test('a 360, el aviso con un nombre largo se lee completo y no se sale', async ({ page }) => {
+  const nombre = 'María Fernanda de los Ángeles Ejemplo Villavicencio y Domínguez-Etcheverría'
+  await page.setViewportSize({ width: 360, height: 740 })
+  const api = await entrar(page)
+  api.nombreDeCobro = nombre
+  const envio = await cobrar(page)
+  await page.evaluate(() => history.back())
+  await salirDelCobro(page)
+  envio.soltar()
+  const el = aviso(page, 'se guardó')
+  await expect(el).toContainText(`El ticket 101 de ${nombre} se guardó`)
+  await quieto(page)
+  const [c, abrir] = [(await el.boundingBox())!, (await el.getByRole('link', { name: 'Abrir' }).boundingBox())!]
+  expect([c.x >= 0, c.x + c.width <= 360, abrir.x + abrir.width <= c.x + c.width, abrir.height >= 44]).toEqual([true, true, true, true])
+  expect(await el.evaluate((x) => Array.from(x.querySelectorAll('*')).filter((h) => h.scrollWidth > h.clientWidth + 1 && getComputedStyle(h).display !== 'inline').length)).toBe(0)
+  if (process.env.CAPTURAS_76) await page.screenshot({ path: `${process.env.CAPTURAS_76}/aviso-nombre-largo-360.png` })
 })
