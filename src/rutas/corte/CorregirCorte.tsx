@@ -32,7 +32,7 @@ const ID_MOTIVO = 'corrige-motivo'
 const ID_QUITAR = 'corrige-quitar'
 const COLUMNAS = { display: 'grid', gridTemplateColumns: '64px 40px 80px 80px', columnGap: 2, alignItems: 'center' } as const
 const idDe = (d: Denominacion) => `corrige-${d}`
-/** El segundo clic de un doble clic en «Ver cómo queda» cae en «Guardar corrección», que sale en el mismo lugar. */
+/** Al cambiar de paso, los botones salen en el mismo lugar: el segundo de un doble clic en «Ver cómo queda» cae en «Guardar corrección», y en «Cambiar», en «Volver». */
 const SEGUNDO_CLIC_MS = 600
 const ahora = () => performance.now()
 
@@ -77,12 +77,13 @@ export function CorregirCorte({ d, privadaId, onCerrar }: { d: CierreDia; privad
   }, [revisada, cambiaron])
 
   const cerrar = () => {
-    if (enviando) return
+    if (enviando || ahora() - reciente.current < SEGUNDO_CLIC_MS) return
     // Pudo quedar guardada: que el corte diga lo que hay.
     if (enDuda) void refrescar()
     onCerrar()
   }
   const capturar = (e: Errores = {}) => {
+    reciente.current = ahora()
     flushSync(() => { setRevisada(null); setCambiaron(false); setErrores(e) })
     document.getElementById(e.motivo ? ID_MOTIVO : idDe(TODAS.find((x) => mueve[x]) ?? TODAS[0]!))?.focus()
   }

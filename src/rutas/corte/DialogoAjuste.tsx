@@ -76,7 +76,8 @@ export function DialogoAjuste({ d: vivo, privadaId, admin, onCerrar }: { d: Cier
 
   const fila = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, py: 1, borderBottom: 1, borderColor: 'hairline' } as const
   return (
-    <Dialog open onClose={cerrar} maxWidth="sm" fullWidth fullScreen={completo} aria-labelledby="ajuste-titulo">
+    // Un clic afuera no cierra: ahí cae el segundo de un doble clic en el botón que lo abre, y se perdería lo escrito.
+    <Dialog open onClose={(_, razon) => { if (razon !== 'backdropClick') cerrar() }} maxWidth="sm" fullWidth fullScreen={completo} aria-labelledby="ajuste-titulo">
       <TituloDeDialogo id="ajuste-titulo" onCerrar={cerrar}>
         {admin ? 'Meter o quitar dinero hoy' : 'Pedir ajuste de saldo'} · cierre del {fecha}
       </TituloDeDialogo>

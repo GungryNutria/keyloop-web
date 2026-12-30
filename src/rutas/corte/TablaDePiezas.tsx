@@ -38,9 +38,11 @@ export function TablaDePiezas({ nombre, contado, retiro, ajuste, correccion = nu
     if (correccion) cambio('Corrección', correccion)
   }
   if ((retiro || ajuste || correccion) && !sinQueda) columnas.push({ titulo: 'Queda', celda: (d) => String(queda[d]), total: formatoMoneda(sumaDe(queda)) })
+  // Con ajuste y corrección son seis columnas: donde no caben se juntan y, más angosto, se quitan los totales de en medio, que ya están en las cifras del cierre.
+  const angosta = ajuste && correccion ? { '@container (max-width: 579px)': { '& th, & td': { px: 0.5 } }, '@container (max-width: 519px)': { '& .de-en-medio': { display: 'none' } } } : {}
   return (
-    <Box>
-      <Box component="table" aria-label={nombre} sx={{ ...TABLA, '& th, & td': { ...TABLA['& th, & td'], px: { xs: 0.5, sm: 1 }, py: 0.75 } }}>
+    <Box sx={{ containerType: 'inline-size' }}>
+      <Box component="table" aria-label={nombre} sx={{ ...TABLA, '& th, & td': { ...TABLA['& th, & td'], px: { xs: 0.5, sm: 1 }, py: 0.75 }, ...angosta }}>
         <thead>
           <tr>
             <Box component="th" scope="col" sx={{ textAlign: 'left' }}>Pieza</Box>
@@ -57,7 +59,7 @@ export function TablaDePiezas({ nombre, contado, retiro, ajuste, correccion = nu
           <Box component="tr" sx={TOTAL}>
             <th scope="row">Total</th>
             {columnas.map((c) => (
-              <Box component="td" key={c.titulo} sx={NUM}><Box component="span" sx={{ display: { xs: c.sinTotalEnCelular ? 'none' : 'inline', sm: 'inline' } }}>{c.total}</Box></Box>
+              <Box component="td" key={c.titulo} sx={NUM}><Box component="span" className={c.sinTotalEnCelular ? 'de-en-medio' : undefined} sx={{ display: { xs: c.sinTotalEnCelular ? 'none' : 'inline', sm: 'inline' } }}>{c.total}</Box></Box>
             ))}
           </Box>
         </tbody>
