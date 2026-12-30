@@ -9,8 +9,8 @@ const buscador = (page: Page) => page.getByRole('combobox', { name: 'Buscar' })
 async function abrirAlta(page: Page) {
   await page.getByRole('heading', { name: 'Caja', level: 1 }).click()
   await page.keyboard.press('Alt+KeyN')
-  // 5 pasos con almacén de documentos (spec 050), 4 sin él.
-  await expect(page.getByText(/^Paso 1 de [45] · Titular$/)).toBeVisible()
+  // Con almacén de documentos (spec 050), 6 pasos, o 5 si la API no pide firmas; 4 sin él.
+  await expect(page.getByText(/^Paso 1 de [456] · Titular$/)).toBeVisible()
 }
 
 async function crearUnidadNueva(page: Page, interior: string) {
