@@ -1,6 +1,7 @@
 import Typography from '@mui/material/Typography'
 import type { components } from '../../api/tipos'
 import { formatoMoneda } from '../../lib/formato'
+import { pesosORaya } from '../corte/correccion'
 import { useCierreDia } from '../corte/datos'
 import { calcularPiezas, piezasDe, textoDePiezas } from '../corte/denominaciones'
 
@@ -27,7 +28,7 @@ export function AjusteQueSePide({ a, piezas, privadaId, siNoSeSabe }: {
   const actual = piezasDe(cierre.ajusteDesglose)
   return (
     <>
-      <Typography>Saldo a continuar {formatoMoneda(cierre.saldoAContinuarCentavos)} → {formatoMoneda(a.saldoCalculadoCentavos + a.ajusteCentavos)}</Typography>
+      <Typography>Saldo a continuar {pesosORaya(cierre.saldoAContinuarCentavos)} → {formatoMoneda(a.saldoCalculadoCentavos + (a.correccionCentavos ?? 0) + a.ajusteCentavos)}</Typography>
       <Typography>Cambia: {textoDePiezas(calcularPiezas((d) => total[d] - actual[d])) || 'nada'}.</Typography>
     </>
   )

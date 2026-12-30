@@ -54,9 +54,9 @@ function titulo(s: Solicitud, total?: number, conSugerido = false): string {
   }
 }
 
-/** Spec 011: "Saldo calculado $X → $Y", con Y = saldo calculado + ajuste total. Con desglose (spec 053), solo en cuánto quedaría: la solicitud no trae el saldo actual, que puede llevar otro ajuste. */
+/** Spec 011: "Saldo calculado $X → $Y", con Y = saldo calculado + correcciones (spec 057) + ajuste total. Con desglose (spec 053), solo en cuánto quedaría: la solicitud no trae el saldo actual, que puede llevar otro ajuste. */
 const saldosDelAjuste = (a: NonNullable<Solicitud['cierreAjuste']>) => {
-  const quedaria = formatoMoneda(a.saldoCalculadoCentavos + a.ajusteCentavos)
+  const quedaria = formatoMoneda(a.saldoCalculadoCentavos + (a.correccionCentavos ?? 0) + a.ajusteCentavos)
   return a.ajusteDesglose ? `Saldo a continuar: quedaría en ${quedaria}` : `Saldo calculado ${formatoMoneda(a.saldoCalculadoCentavos)} → ${quedaria}`
 }
 

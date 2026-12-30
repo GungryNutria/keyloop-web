@@ -94,7 +94,7 @@ export const CAJA_CERRADA = 'La caja de hoy ya está cerrada. Podrás devolver m
 const mensaje = (e: unknown): string => (e instanceof ErrorDeApi ? e.error.campos?.map((c) => c.mensaje).join(' ') || e.message : 'Algo salió mal. Reintenta.')
 
 /** «2026-12-29», en la zona de la privada. */
-const diaEn = (d: Date, zona: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: zona }).format(d)
+export const diaEn = (d: Date, zona: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: zona }).format(d)
 /** Mañana solo se podrá si el plazo sigue: con uno que termina hoy no se promete. `que`: lo que termina. */
 function cajaCerrada(hasta: string | null | undefined, que: string, ahora: Date, zona: string): string {
   if (!hasta) return CAJA_CERRADA

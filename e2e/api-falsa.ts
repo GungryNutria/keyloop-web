@@ -235,6 +235,11 @@ export interface CierreFalso {
   cerradoPor: PersonaRef
   cerradoEn: string
   ajuste: { motivo: string; solicitadoPor: PersonaRef; autorizoPor: PersonaRef; en: string } | null
+  /** Spec 057, de la más nueva a la más vieja. */
+  correcciones?: { id: string; montoCentavos: number; desglose: PiezasFalsas; motivo: string; corrigio: PersonaRef; en: string }[]
+  /** Lo que las correcciones del corte anterior, hechas ya cerrado este, le cambiaron a `saldoInicial.centavos`. */
+  inicialCorregido?: { montoCentavos: number; cierreFecha: string }
+  version?: number
 }
 
 /** D-12: un movimiento posterior al cierre, como `MovimientoPosteriorDto`. */
@@ -515,6 +520,11 @@ export class ApiFalsa {
   apiSinDesglose = false
   /** Cuerpos de POST /cierres y de POST /cierres/:id/ajuste, en orden. */
   cierresRecibidos: Record<string, unknown>[] = []
+  /** Spec 057: la API anterior, que no conoce las correcciones. */
+  apiSin057 = false
+  correccionesRecibidas: { id: string; llave: string | undefined; cuerpo: Record<string, unknown> }[] = []
+  vistasPedidas: { id: string; cuerpo: Record<string, unknown> }[] = []
+  private llavesDeCorreccion = new Map<string, string>()
   ajustesRecibidos: { id: string; cuerpo: Record<string, unknown> }[] = []
 
   /**
@@ -1660,11 +1670,28 @@ export class ApiFalsa {
     return { centavos: registrados.reduce((t, g) => t + g.montoCentavos, 0), registrados: registrados.length, cancelados: del.length - registrados.length }
   }
 
+  private corregidoDe(c: CierreFalso) {
+    return (c.correcciones ?? []).reduce((t, x) => t + x.montoCentavos, 0)
+  }
+
+  /** Spec 057: las piezas con signo de todas las correcciones. */
+  private piezasCorregidas(c: CierreFalso): PiezasFalsas {
+    const todas = (c.correcciones ?? []).flatMap((x) => x.desglose)
+    return [...new Set(todas.map((x) => x.denominacionCentavos))].map((d) => ({ denominacionCentavos: d, cantidad: todas.filter((x) => x.denominacionCentavos === d).reduce((t, x) => t + x.cantidad, 0) })).filter((x) => x.cantidad)
+  }
+
+  /** Lo que quedó en la caja: contado − retiro + ajuste + correcciones. */
+  private saldoPorPiezas(c: CierreFalso, ajuste = c.ajusteDesglose): PiezasFalsas {
+    const corregidas = this.piezasCorregidas(c)
+    const caras = [...new Set([c.contadoDesglose, ajuste, corregidas].flatMap((xs) => (xs ?? []).map((x) => x.denominacionCentavos)))].sort((a, b) => b - a)
+    return caras.map((d) => ({ denominacionCentavos: d, cantidad: piezasPor(d, c.contadoDesglose) - piezasPor(d, c.retiroDesglose) + piezasPor(d, ajuste) + piezasPor(d, corregidas) })).filter((x) => x.cantidad)
+  }
+
   private cifrasDe(c: CierreFalso) {
     const esperado = c.saldoInicial.centavos + c.efectivoCobradoCentavos - c.gastosEfectivoCentavos - (c.reembolsosEfectivoCentavos ?? 0)
     // Spec 053 (D5): la fórmula depende de cómo se cerró.
     const saldoCalculado = (c.contadoDesglose ? c.contadoCentavos : esperado) - c.retiroBancoCentavos
-    return { esperado, diferencia: c.contadoCentavos - esperado, saldoCalculado, saldoAContinuar: saldoCalculado + c.ajusteSaldoCentavos }
+    return { esperado, diferencia: c.contadoCentavos - esperado, saldoCalculado, correccion: this.corregidoDe(c), saldoAContinuar: saldoCalculado + c.ajusteSaldoCentavos + this.corregidoDe(c) }
   }
 
   /** D-2: saldo a continuar del cierre más el neto de cada día sin cerrar con movimientos entre ese cierre y `dia`. */
@@ -1703,19 +1730,31 @@ export class ApiFalsa {
       const movimientos = this.movimientos[dia] ?? []
       const efecto = movimientos.reduce((t, m) => t + m.efectoCentavos, 0)
       const cajero = this.persona!.rol === 'cajero'
-      const saldoDesglose = c.contadoDesglose?.concat(c.ajusteDesglose?.filter((x) => !c.contadoDesglose!.some((y) => y.denominacionCentavos === x.denominacionCentavos)) ?? [])
-        .map((x) => ({ ...x, cantidad: piezasPor(x.denominacionCentavos, c.contadoDesglose) - piezasPor(x.denominacionCentavos, c.retiroDesglose) + piezasPor(x.denominacionCentavos, c.ajusteDesglose) })).filter((x) => x.cantidad !== 0) ?? null
+      const saldoDesglose = c.contadoDesglose ? this.saldoPorPiezas(c) : null
+      // Spec 057: al cajero no le llega nada con lo que se deduzca la corrección; ve lo que se cerró, y sin saldo si se corrigió el suyo.
+      const corregido = !!c.correcciones?.length
+      const tapado = cajero && corregido
+      const deAntes = c.inicialCorregido?.montoCentavos ?? 0
+      const visto = cajero ? deAntes : 0
+      const siguienteCorte = orden[orden.indexOf(c) + 1]
+      const porQueNo = !c.contadoDesglose ? 'sin_desglose' : siguienteCorte && !siguienteCorte.contadoDesglose ? 'siguiente_sin_desglose' : this.ajustePendiente?.cierreId === c.id ? 'ajuste_pendiente' : null
+      const de057 = this.apiSin057 ? {} : {
+        saldoInicialCorregido: c.inicialCorregido ? { cierreFecha: c.inicialCorregido.cierreFecha, ...(cajero ? {} : { montoCentavos: deAntes }) } : null,
+        ...(cajero ? {} : { original: corregido || c.inicialCorregido ? { saldoInicialCentavos: c.saldoInicial.centavos - deAntes, diferenciaCentavos: k.diferencia + deAntes, saldoAContinuarCentavos: k.saldoAContinuar - k.correccion } : null }),
+        ...(this.persona!.rol === 'administrador' ? { corregible: { puede: !porQueNo, motivo: porQueNo } } : {}),
+      }
+      const cierre057 = this.apiSin057 ? {} : { corregido, ...(cajero ? {} : { version: c.version ?? 1, correccionCentavos: k.correccion, correccionDesglose: this.piezasCorregidas(c), correcciones: c.correcciones ?? [] }) }
       return {
-        ...base, estado: 'cerrado', requiereSaldoInicial: false, saldoInicial: c.saldoInicial, efectivoCobradoCentavos: c.efectivoCobradoCentavos,
-        gastosEfectivoCentavos: c.gastosEfectivoCentavos, reembolsosEfectivoCentavos: c.reembolsosEfectivoCentavos ?? 0, reembolsos: this.reembolsosDe(dia).reembolsos, ticketsConSaldo: this.ticketsConSaldo, dineroRetenido: this.persona!.rol === 'cajero' ? [] : this.dineroRetenido, anuladosSinAutorizacion: this.anuladosSinAutorizacion, esperadoCentavos: k.esperado, ticketsEfectivo: c.ticketsEfectivo, gastosRegistrados: c.gastosRegistrados,
+        ...base, ...de057, estado: 'cerrado', requiereSaldoInicial: false, saldoInicial: { ...c.saldoInicial, centavos: c.saldoInicial.centavos - visto }, efectivoCobradoCentavos: c.efectivoCobradoCentavos,
+        gastosEfectivoCentavos: c.gastosEfectivoCentavos, reembolsosEfectivoCentavos: c.reembolsosEfectivoCentavos ?? 0, reembolsos: this.reembolsosDe(dia).reembolsos, ticketsConSaldo: this.ticketsConSaldo, dineroRetenido: this.persona!.rol === 'cajero' ? [] : this.dineroRetenido, anuladosSinAutorizacion: this.anuladosSinAutorizacion, esperadoCentavos: k.esperado - visto, ticketsEfectivo: c.ticketsEfectivo, gastosRegistrados: c.gastosRegistrados,
         gastosCancelados: c.gastosCancelados,
         cierre: {
-          id: c.id, fecha: c.fecha, contadoCentavos: c.contadoCentavos, diferenciaCentavos: k.diferencia, retiroBancoCentavos: c.retiroBancoCentavos,
-          saldoCalculadoCentavos: k.saldoCalculado, ajusteSaldoCentavos: cajero ? null : c.ajusteSaldoCentavos, saldoAContinuarCentavos: k.saldoAContinuar,
+          ...cierre057, id: c.id, fecha: c.fecha, contadoCentavos: c.contadoCentavos, diferenciaCentavos: k.diferencia + visto, retiroBancoCentavos: c.retiroBancoCentavos,
+          saldoCalculadoCentavos: k.saldoCalculado, ajusteSaldoCentavos: cajero ? null : c.ajusteSaldoCentavos, saldoAContinuarCentavos: tapado ? null : k.saldoAContinuar,
           observaciones: c.observaciones, cerradoPor: c.cerradoPor, cerradoEn: c.cerradoEn, ajuste: cajero ? null : c.ajuste,
-          ...(this.apiSinDesglose ? {} : { contadoDesglose: c.contadoDesglose ?? null, retiroDesglose: c.retiroDesglose ?? null, retiroRecibe: c.retiroRecibe ?? null, ajusteDesglose: cajero ? null : c.ajusteDesglose ?? null, saldoDesglose }),
+          ...(this.apiSinDesglose ? {} : { contadoDesglose: c.contadoDesglose ?? null, retiroDesglose: c.retiroDesglose ?? null, retiroRecibe: c.retiroRecibe ?? null, ajusteDesglose: cajero ? null : c.ajusteDesglose ?? null, saldoDesglose: tapado ? null : saldoDesglose }),
         },
-        movimientosPosteriores: movimientos, efectoPosteriorCentavos: efecto, saldoConMovimientosCentavos: c.contadoDesglose ? k.saldoAContinuar : k.saldoCalculado + efecto,
+        movimientosPosteriores: movimientos, efectoPosteriorCentavos: efecto, saldoConMovimientosCentavos: tapado ? null : c.contadoDesglose ? k.saldoAContinuar : k.saldoCalculado + efecto,
         ...(this.apiSinDesglose ? {} : { efectivoPosteriorCentavos: null }), ajustePendiente: this.ajustePendiente?.cierreId === c.id ? this.pendienteDto() : null, esUltimoCierre: ultimo?.id === c.id,
       }
     }
@@ -1744,12 +1783,13 @@ export class ApiFalsa {
     return [{
       id: `sa-${c.id}`, tipo: 'cierre_ajuste', estado: 'pendiente', ticketId: null, ticketFolio: null, tagId: null, tagNumero: null, ticketEstado: null,
       montoCentavos: a.ajusteCentavos, motivo: a.motivo, descuento: null, gasto: null,
-      cierreAjuste: { cierreId: c.id, cierreFecha: c.fecha, saldoCalculadoCentavos: this.cifrasDe(c).saldoCalculado, ajusteCentavos: a.ajusteCentavos, ...(a.ajusteDesglose ? { ajusteDesglose: a.ajusteDesglose } : {}) },
+      cierreAjuste: { cierreId: c.id, cierreFecha: c.fecha, saldoCalculadoCentavos: this.cifrasDe(c).saldoCalculado, ajusteCentavos: a.ajusteCentavos, ...(this.apiSin057 ? {} : { correccionCentavos: this.corregidoDe(c) }), ...(a.ajusteDesglose ? { ajusteDesglose: a.ajusteDesglose } : {}) },
       solicitadaPor: a.por, regresos: [], autorizable: p.rol === 'administrador' && p.id !== a.por.id, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: a.en,
     }]
   }
 
   private aplicarAjuste(c: CierreFalso, ajusteCentavos: number, ajusteDesglose: PiezasFalsas | undefined, motivo: string, por: PersonaRef, autorizo: PersonaRef) {
+    c.version = (c.version ?? 1) + 1
     c.ajusteDesglose = ajusteDesglose
     c.ajusteSaldoCentavos = ajusteCentavos
     c.ajuste = { motivo, solicitadoPor: por, autorizoPor: autorizo, en: `${this.hoyPrivada}T23:50:00.000Z` }
@@ -1815,17 +1855,18 @@ export class ApiFalsa {
     }
     const ajuste = /^\/api\/v1\/cierres\/([^/]+)\/ajuste$/.exec(url.pathname)
     if (ajuste && metodo === 'POST') {
-      const b = req.postDataJSON() as { ajusteCentavos: number; ajusteDesglose?: PiezasFalsas; motivo?: string }
+      const b = req.postDataJSON() as { ajusteCentavos: number; ajusteDesglose?: PiezasFalsas; motivo?: string; versionVista?: number }
       this.ajustesRecibidos.push({ id: ajuste[1]!, cuerpo: b })
       if (p.rol === 'cajero') return sinPermiso()
       const c = this.cierres.find((x) => x.id === ajuste[1])
       if (!c) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
       if (!b.motivo?.trim()) return this.json(ruta, 422, { codigo: 'MOTIVO_REQUERIDO', mensaje: 'Escribe el motivo del ajuste de saldo.' })
       if (this.ordenados().at(-1)?.id !== c.id) return this.json(ruta, 409, { codigo: 'NO_ES_ULTIMO_CIERRE', mensaje: 'Solo se ajusta el último cierre.' })
+      if (b.versionVista !== undefined && b.versionVista !== (c.version ?? 1)) return this.json(ruta, 409, { codigo: 'CIFRAS_CAMBIARON', mensaje: 'Las cifras del corte cambiaron. Revísalas y vuelve a intentar.' })
       if (c.contadoDesglose) {
         if (!b.ajusteDesglose) return this.json(ruta, 422, { codigo: 'DESGLOSE_REQUERIDO', mensaje: 'Escribe el ajuste por billetes y monedas.' })
         if (sumaDePiezas(b.ajusteDesglose) !== b.ajusteCentavos) return this.json(ruta, 422, { codigo: 'DESGLOSE_NO_COINCIDE', mensaje: 'La suma de billetes y monedas no coincide con el total.' })
-        if (b.ajusteDesglose.some((x) => piezasPor(x.denominacionCentavos, c.contadoDesglose) - piezasPor(x.denominacionCentavos, c.retiroDesglose) + x.cantidad < 0)) {
+        if (this.saldoPorPiezas(c, b.ajusteDesglose).some((x) => x.cantidad < 0)) {
           return this.json(ruta, 422, { codigo: 'AJUSTE_MAYOR_QUE_SALDO', mensaje: 'El ajuste quita más billetes o monedas de los que quedaron en la caja.' })
         }
       } else if (b.ajusteDesglose) return this.json(ruta, 422, { codigo: 'DESGLOSE_NO_APLICA', mensaje: 'Este corte se cerró sin contar billetes y monedas: el ajuste va solo en pesos.' })
@@ -1835,12 +1876,14 @@ export class ApiFalsa {
         this.aplicarAjuste(c, b.ajusteCentavos, b.ajusteDesglose, b.motivo.trim(), yo, yo)
         this.resueltas.unshift(this.autoaprobada({
           id: `sa-${this.resueltas.length + 1}`, tipo: 'cierre_ajuste', montoCentavos: b.ajusteCentavos, motivo: b.motivo.trim(),
-          cierreAjuste: { cierreId: c.id, cierreFecha: c.fecha, saldoCalculadoCentavos: this.cifrasDe(c).saldoCalculado, ajusteCentavos: b.ajusteCentavos },
+          cierreAjuste: { cierreId: c.id, cierreFecha: c.fecha, saldoCalculadoCentavos: this.cifrasDe(c).saldoCalculado, ajusteCentavos: b.ajusteCentavos, correccionCentavos: this.corregidoDe(c) },
         }))
       }
       else this.ajustePendiente = { cierreId: c.id, ajusteCentavos: b.ajusteCentavos, ajusteDesglose: b.ajusteDesglose, motivo: b.motivo.trim(), por: yo, en: `${this.hoyPrivada}T23:40:00.000Z` }
       return this.json(ruta, 201, this.cierreDia(c.fecha))
     }
+    const corregir = /^\/api\/v1\/cierres\/([^/]+)\/correcciones(\/vista-previa)?$/.exec(url.pathname)
+    if (corregir && metodo === 'POST') return this.corregirApi(ruta, corregir[1]!, !!corregir[2], sinPermiso)
     const aprobar = /^\/api\/v1\/solicitudes\/sa-([^/]+)\/aprobar$/.exec(url.pathname)
     if (aprobar && metodo === 'POST') {
       const sol = this.solicitudesDeCierre(false)[0]
@@ -1853,6 +1896,60 @@ export class ApiFalsa {
       return this.json(ruta, 200, {})
     }
     return undefined
+  }
+
+  /** Spec 057: `POST /cierres/:id/correcciones` y su vista previa, con las reglas de keyloop-api (`core/cierre.ts`). */
+  private corregirApi(ruta: Route, id: string, previa: boolean, sinPermiso: () => Promise<void>): Promise<void> {
+    const falla = (estado: number, codigo: string, mensaje: string, detalles?: Record<string, unknown>) => this.json(ruta, estado, { codigo, mensaje, ...(detalles ? { detalles } : {}) })
+    const p = this.persona!
+    const b = ruta.request().postDataJSON() as { correccionCentavos: number; desglose: PiezasFalsas; motivo?: string; versionVista?: number; siguienteVista?: { cierreId: string; version: number } | null }
+    const llave = ruta.request().headers()['idempotency-key']
+    if (previa) this.vistasPedidas.push({ id, cuerpo: b })
+    else this.correccionesRecibidas.push({ id, llave, cuerpo: b })
+    if (p.rol !== 'administrador') return sinPermiso()
+    const orden = this.ordenados()
+    const c = orden.find((x) => x.id === id)
+    if (!c) return falla(404, 'NO_ENCONTRADO', 'No se encontró lo que buscas.')
+    if (!previa) {
+      if (!llave) return falla(400, 'VALIDACION', 'Falta la cabecera Idempotency-Key.')
+      const antes = this.llavesDeCorreccion.get(llave)
+      if (antes !== undefined) return antes === JSON.stringify([id, b]) ? this.json(ruta, 201, this.cierreDia(c.fecha)) : falla(400, 'VALIDACION', 'Esa llave ya se usó con otros datos.')
+    }
+    const s = orden[orden.indexOf(c) + 1] ?? null
+    if (!previa && !b.motivo?.trim()) return falla(422, 'MOTIVO_REQUERIDO', 'Escribe el motivo de la corrección.')
+    if (this.ajustePendiente?.cierreId === c.id) return falla(409, 'SOLICITUD_PENDIENTE', 'Este corte tiene un ajuste pendiente de autorizar.', { solicitudId: `sa-${c.id}` })
+    if (!c.contadoDesglose) return falla(422, 'CORTE_SIN_DESGLOSE', 'Este corte se hizo antes de contar por billetes y monedas.')
+    if (s && !s.contadoDesglose) return falla(422, 'SIGUIENTE_SIN_DESGLOSE', 'El corte siguiente se hizo antes de contar por billetes y monedas.')
+    const version = c.version ?? 1
+    const siguienteVista = s ? { cierreId: s.id, version: s.version ?? 1 } : null
+    if (!previa && (b.versionVista !== version || JSON.stringify(b.siguienteVista) !== JSON.stringify(siguienteVista))) return falla(409, 'CIFRAS_CAMBIARON', 'Las cifras del corte cambiaron. Revísalas y vuelve a intentar.')
+    const x = b.correccionCentavos
+    if (sumaDePiezas(b.desglose) !== x) return falla(422, 'DESGLOSE_NO_COINCIDE', 'La suma de billetes y monedas no coincide con el total.')
+    const hay = this.saldoPorPiezas(c)
+    const faltan = b.desglose.filter((y) => piezasPor(y.denominacionCentavos, hay) + y.cantidad < 0).map((y) => y.denominacionCentavos)
+    if (faltan.length) return falla(422, 'CORRECCION_MAYOR_QUE_SALDO', 'La corrección quita más billetes o monedas de los que quedaron en la caja.', { denominaciones: faltan })
+    const k = this.cifrasDe(c)
+    const maximoCentavos = Math.max(0, s ? this.cifrasDe(s).esperado : k.saldoAContinuar + this.efectivoPosterior(c.fecha))
+    if (-x > maximoCentavos) return falla(422, 'EFECTIVO_INSUFICIENTE', 'No hay tanto efectivo en la caja.', { maximoCentavos })
+    if (previa) {
+      const este = (mas: number) => ({ contadoCentavos: c.contadoCentavos, retiroBancoCentavos: c.retiroBancoCentavos, saldoAContinuarCentavos: k.saldoAContinuar + mas, saldoDesglose: hay.map((y) => ({ ...y, cantidad: y.cantidad + (mas ? piezasPor(y.denominacionCentavos, b.desglose) : 0) })) })
+      const deS = (mas: number) => { const ks = this.cifrasDe(s!); return { saldoInicialCentavos: s!.saldoInicial.centavos + mas, esperadoCentavos: ks.esperado + mas, contadoCentavos: s!.contadoCentavos, diferenciaCentavos: ks.diferencia - mas, saldoAContinuarCentavos: ks.saldoAContinuar } }
+      const hoy = !s && c.fecha < this.hoyPrivada ? this.cierreDia(this.hoyPrivada) : null
+      const deHoy = (mas: number) => ({ saldoInicialCentavos: hoy!.saldoInicial!.centavos + mas, esperadoCentavos: hoy!.esperadoCentavos! + mas })
+      return this.json(ruta, 200, {
+        version, siguienteVista, este: { antes: este(0), despues: este(x) },
+        siguiente: s ? { fecha: s.fecha, antes: deS(0), despues: deS(x) } : null, diaAbierto: hoy ? { fecha: this.hoyPrivada, antes: deHoy(0), despues: deHoy(x) } : null,
+      })
+    }
+    c.correcciones = [{ id: `k-${(c.correcciones?.length ?? 0) + 1}`, montoCentavos: x, desglose: b.desglose, motivo: b.motivo!.trim(), corrigio: { id: p.id, nombre: p.nombre }, en: `${this.hoyPrivada}T18:12:00.000Z` }, ...(c.correcciones ?? [])]
+    c.version = version + 1
+    if (s) {
+      s.saldoInicial = { ...s.saldoInicial, centavos: s.saldoInicial.centavos + x }
+      s.inicialCorregido = { cierreFecha: c.fecha, montoCentavos: (s.inicialCorregido?.montoCentavos ?? 0) + x }
+      s.version = (s.version ?? 1) + 1
+    }
+    this.llavesDeCorreccion.set(llave!, JSON.stringify([id, b]))
+    return this.json(ruta, 201, this.cierreDia(c.fecha))
   }
 
   /** Caja: configuración, propuesta y vista previa del cobro, tickets, solicitudes y unidad (lo que usa el responsivo). */

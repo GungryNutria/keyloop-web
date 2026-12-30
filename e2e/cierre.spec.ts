@@ -169,7 +169,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await sinViolacionesGraves(page)
     await dialogo(page).getByRole('button', { name: 'Pedir ajuste' }).click()
     await expect(aviso(page, 'Ajuste enviado a Solicitudes.')).toBeVisible()
-    expect(api.ajustesRecibidos).toEqual([{ id: `c-${HOY}`, cuerpo: { ajusteCentavos: 4550, motivo: 'Ticket 1287 anulado y gasto 15 cancelado después del cierre.' } }])
+    expect(api.ajustesRecibidos).toEqual([{ id: `c-${HOY}`, cuerpo: { ajusteCentavos: 4550, motivo: 'Ticket 1287 anulado y gasto 15 cancelado después del cierre.', versionVista: 1 } }])
     await expect(panel(page)).toContainText('Ajuste pendiente de autorizar')
     await expect(panel(page).getByRole('button', { name: 'Pedir ajuste de saldo' })).toHaveCount(0)
 
@@ -203,20 +203,20 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
   test('D-6: el administrador ajusta directo el último cierre; un cierre anterior no se ajusta', async ({ page }) => {
     const api = await entrar(page, 'admin.demo', conDiaCerrado)
     await page.goto('/corte')
-    await expect(panel(page).getByRole('note', { name: 'Movimientos después del cierre' })).toContainText('si así es, ajusta el saldo.')
-    await panel(page).getByRole('button', { name: 'Ajustar saldo' }).click()
-    await expect(dialogo(page).getByRole('heading', { name: 'Ajustar saldo · cierre del lun 14 dic 2026' })).toBeVisible()
+    await expect(panel(page).getByRole('note', { name: 'Movimientos después del cierre' })).toContainText('si así es, usa «Meter o quitar dinero hoy».')
+    await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
+    await expect(dialogo(page).getByRole('heading', { name: 'Meter o quitar dinero hoy · cierre del lun 14 dic 2026' })).toBeVisible()
     await expect(dialogo(page)).toContainText('El ajuste se aplica de inmediato y cambia el saldo inicial del día siguiente.')
     await dialogo(page).getByLabel('Saldo a continuar correcto').fill('2785.30')
     await dialogo(page).getByLabel('Motivo (obligatorio)').fill('Movimientos posteriores al cierre.')
     await dialogo(page).getByRole('button', { name: 'Aplicar ajuste' }).click()
     await expect(aviso(page, 'Saldo ajustado: $2,785.30.')).toBeVisible()
-    expect(api.ajustesRecibidos[0]!.cuerpo).toEqual({ ajusteCentavos: 4550, motivo: 'Movimientos posteriores al cierre.' })
+    expect(api.ajustesRecibidos[0]!.cuerpo).toEqual({ ajusteCentavos: 4550, motivo: 'Movimientos posteriores al cierre.', versionVista: 1 })
     await expect(panel(page)).toContainText('Saldo a continuar$2,785.30')
     await expect(panel(page)).toContainText('Autorizó admin.demo')
 
     // Con un ajuste previo, el diálogo lo muestra; volver a $0.00 de ajuste es un cambio válido.
-    await panel(page).getByRole('button', { name: 'Ajustar saldo' }).click()
+    await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
     await expect(dialogo(page)).toContainText('Saldo a continuar actual (con ajuste de +$45.50)$2,785.30')
     await dialogo(page).getByLabel('Saldo a continuar correcto').fill('2739.80')
     await expect(dialogo(page)).toContainText('Ajuste total: $0.00 sobre el saldo calculado.')
@@ -224,8 +224,9 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await dialogo(page).getByRole('button', { name: 'Volver' }).click()
 
     await page.goto('/corte?dia=2026-12-13')
-    await expect(panel(page)).toContainText('Solo se ajusta el último cierre.')
-    await expect(panel(page).getByRole('button', { name: 'Ajustar saldo' })).toHaveCount(0)
+    await expect(panel(page)).toContainText('Se mete o se saca ahora. Se anota en el último corte, lun 14 dic.')
+    await expect(panel(page).getByRole('link', { name: 'Ir al último corte' })).toBeVisible()
+    await expect(panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' })).toHaveCount(0)
   })
 
   test('D-2: arrastre con un día sin cerrar, desglosado; un día anterior al primer cierre no se cierra (frame 10)', async ({ page }) => {
