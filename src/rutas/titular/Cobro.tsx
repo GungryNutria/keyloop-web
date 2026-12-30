@@ -332,12 +332,12 @@ function BotonActualizar({ onActualizar, actualizando }: { onActualizar: () => v
   )
 }
 
-/** Con lo capturado guardado es la misma entrada del historial que la flecha del navegador; si caducó, va por la referencia. */
 /** Se perdió el pre-registro (spec 051): de lo guardado solo queda `corregida`, lo que se capturó en la caja, y ya no se cobra. */
 function dejarLoDeLaCaja(clave: string, ref: string | undefined, corregida: BorradorAlta) {
   if (leerAltaGuardada<BorradorAlta>(clave)?.ref === ref) actualizarAltaEnCurso<BorradorAlta>(clave, corregida)
   guardarDelHistorial<PorCobrar>(clave, { corregida }, ref)
 }
+/** Con lo capturado guardado es la misma entrada del historial que la flecha del navegador; si caducó, va por la referencia. */
 function irAlAlta(navegar: NavigateFunction, claveAlta: string, regreso: RegresoAlAlta) {
   if (hayAltaEnCurso(claveAlta) && (window.history.state as { idx?: number } | null)?.idx) void navegar(-1)
   else void navegar('/alta', { state: regreso })
