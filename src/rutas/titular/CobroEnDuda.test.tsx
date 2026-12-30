@@ -9,6 +9,7 @@ import { AvisosProvider } from '../../componentes/Avisos'
 import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
 import { tema } from '../../tema/tema'
 import { Cobro } from './Cobro'
+import { estadoDelCobro } from './porCobrar.pruebas'
 
 // Se perdió la respuesta de un ticket que sí se guardó: su TAG ya es de quien lo compró. Nada de lo que se revisa solo (al volver a la pestaña
 // o a la red) puede pedir otro TAG: la cajera cobraría dos veces. API simulada y datos ficticios.
@@ -71,7 +72,7 @@ function montar(state: object | null = null, ruta = '/titular/maria/cobrar') {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })}>
       <ThemeProvider theme={tema}><AvisosProvider><DatosSinGuardarProvider>
-        <MemoryRouter initialEntries={[{ pathname: ruta, state }]}>
+        <MemoryRouter initialEntries={[{ pathname: ruta, state: estadoDelCobro(state) }]}>
           <Routes><Route path="/titular/:id/cobrar" element={<Cobro />} /><Route path="/alta/cobrar" element={<Cobro />} /><Route path="/ticket/:id" element={<p>Ticket guardado</p>} /></Routes>
         </MemoryRouter>
       </DatosSinGuardarProvider></AvisosProvider></ThemeProvider>

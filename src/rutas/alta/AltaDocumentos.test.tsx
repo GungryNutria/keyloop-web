@@ -10,6 +10,7 @@ import { tema } from '../../tema/tema'
 import type { Documento, DocumentosAlta } from '../documentos/textos'
 import { Alta } from './Alta'
 import type { BorradorAlta } from './datos'
+import { estadoDelCobro } from '../titular/porCobrar.pruebas'
 
 // Spec 050 (F1), paso 4 «Documentos» del alta (AC-6), contra una ancla simulada con las reglas de keyloop-api. Personas y archivos inventados.
 type Requerido = DocumentosAlta['requeridos'][number]
@@ -91,7 +92,7 @@ function montar(borrador: BorradorAlta) {
   const clientes = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   clientes.setQueryData(claveSesion, { usuario: { id: 'u1', nombre: 'caja.norte', rol: 'cajero' }, privadaActiva: { id: 'p1', nombre: 'Demo Norte' } })
   const enrutador = createMemoryRouter([{ path: '/alta', element: <Alta /> }, { path: '/titular/:id', element: <p>Ficha abierta</p> }, { path: '/titular/:id/documentos', element: <p>Documentos de la ficha</p> }],
-    { initialEntries: [{ pathname: '/alta', state: { restaurar: borrador } }] })
+    { initialEntries: [{ pathname: '/alta', state: { restaurar: estadoDelCobro({ alta: { nombre: borrador.d.nombre, tags: [], borrador } }, 'u1', 'p1')!.ref } }] })
   render(<QueryClientProvider client={clientes}><ThemeProvider theme={tema}><RouterProvider router={enrutador} /></ThemeProvider></QueryClientProvider>)
 }
 const boton = (name: RegExp | string, donde: HTMLElement = document.body) => within(donde).getByRole('button', { name })

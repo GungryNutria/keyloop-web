@@ -12,6 +12,7 @@ import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { claveSolicitudes } from '../solicitudes/datos'
 import { DialogoReanudarPagado } from './DialogoReanudarPagado'
+import { usePorCobrar } from './porCobrar'
 
 /** El TAG o la casa de la solicitud (spec 019): su id, cómo se nombra y su pagado hasta. */
 export type ObjetivoSuspension = Objetivo & { id: string; pagadoHasta: string | null }
@@ -98,6 +99,7 @@ export function DialogoReanudar({ objetivo, suspendido, periodoEnCurso, titularI
   // El de cuando se abrió: si la ficha se relee, el diálogo no cambia solo.
   const [mesPagado] = useState(suspendido.pagadoAlReanudar ?? null)
   const navegar = useNavigate()
+  const porCobrar = usePorCobrar()
   const avisar = useAviso()
   const refrescar = useRefrescar()
   const reanudar = useMutation({
@@ -113,7 +115,7 @@ export function DialogoReanudar({ objetivo, suspendido, periodoEnCurso, titularI
   })
   const irACobrar = (motivo: string) => {
     const reanudarAlCobrar: PorReanudar = objetivo.tipo === 'tag' ? { tagId: objetivo.id, motivo } : { casa: true, motivo }
-    navegar(`/titular/${titularId ?? residenteId}/cobrar`, { state: { reanudar: reanudarAlCobrar } })
+    navegar(`/titular/${titularId ?? residenteId}/cobrar`, { state: { ref: porCobrar({ reanudar: reanudarAlCobrar }) } })
   }
   if (mesPagado) return <DialogoReanudarPagado objetivo={objetivo} mes={mesPagado} tags={tags} titularId={residenteId} onIrACobrar={irACobrar} onReanudada={onReanudada} onCerrar={onCerrar} />
   const t = textoReanudar(objetivo, { ...suspendido, pagadoHasta: objetivo.pagadoHasta, periodoEnCurso, escolar, directo: !titularId })
