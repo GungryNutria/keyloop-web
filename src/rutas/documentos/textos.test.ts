@@ -41,7 +41,7 @@ describe('por qué no se subió', () => {
 })
 
 describe('la lista', () => {
-  const doc = (clase: 'ine' | 'contrato_arrendamiento', x: object = {}) => ({ id: clase, clase, descripcion: null, origen: 'fotos' as const, paginas: 2, bytes: 1, subidoEn: '2026-12-27T17:28:00.000Z', subidoPor: { id: 'u', nombre: 'caja.norte' }, ...x })
+  const doc = (clase: 'ine' | 'contrato_arrendamiento', x: object = {}) => ({ id: clase, clase, descripcion: null, origen: 'fotos' as const, paginas: 2, bytes: 1, subidoEn: '2026-12-27T17:28:00.000Z', subidoPor: { id: 'u', nombre: 'caja.norte' }, enSuCelular: false, ...x })
   it('lo que se pide, y también lo que ya tiene aunque hoy no se le pida', () => {
     const d = { habilitado: true, acepta: [], requeridos: ['ine' as const, 'comprobante_domicilio' as const], faltan: ['comprobante_domicilio' as const], documentos: [doc('contrato_arrendamiento'), doc('ine')], firmas: [], firmasPendientes: [] }
     expect(renglones(d).map((r) => [r.clase, r.doc?.id ?? null, r.falta])).toEqual([['ine', 'ine', false], ['comprobante_domicilio', null, true], ['contrato_arrendamiento', 'contrato_arrendamiento', false]])

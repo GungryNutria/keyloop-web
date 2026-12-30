@@ -38,7 +38,7 @@ const lista = (a: Ancla): DocumentosAlta => {
   const requeridos: DocumentosAlta['requeridos'] = residente ? ['ine', 'comprobante_domicilio'] : []
   return {
     habilitado: true, venceEn: '2026-12-30T17:00:00.000Z', vencida: a.vencida, vencidos: a.vencida ? (residente ? ['ine', 'comprobante_domicilio'] : api.adicional ? ['adicional'] : []) : [], acepta: [...requeridos, 'adicional'], requeridos, faltan: a.vencida ? requeridos : [],
-    documentos: a.vencida ? [] : requeridos.map((clase) => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'pdf', paginas: null, bytes: 1, subidoEn: '2026-12-29T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' } })),
+    documentos: a.vencida ? [] : requeridos.map((clase) => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'pdf', paginas: null, bytes: 1, subidoEn: '2026-12-29T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, enSuCelular: false })),
     firmas: a.vencida || api.sinFirmas ? [] : CLASES.flatMap((clase) => a.hechas.filter((h) => delTipo(h, clase, a.datos) && mismos(h, a.datos)).map((h) => ({
       id: `f-${clase}`, documentoId: `df-${clase}`, clase, titulo: clase === 'reglamento' ? TITULO[a.datos.tipo]! : 'Aviso de privacidad', tipoPersona: a.datos.tipo as 'residente', version: 'v1', firmadoEn: '2026-12-29T17:34:00.000Z', medio: h.medio, paginas: 2, atendio: { id: 'u1', nombre: 'caja.norte' }, alCorriente: true,
     }))),
@@ -353,7 +353,7 @@ describe('el paso «Firmas», solo', () => {
     const nada = () => {}
     const d = lista(api.anclas.get('a1')!)
     render(<QueryClientProvider client={new QueryClient()}><ThemeProvider theme={tema}>
-      <PasoFirmas altaId="a1" tipo="proveedor" quien="Proveedor" nombre="Transportes Demo" atendio="caja.norte" rol="cajero" d={d} vencidas={[]} caido={caido} zona="America/Monterrey"
+      <PasoFirmas horas={24} altaId="a1" tipo="proveedor" quien="Proveedor" nombre="Transportes Demo" atendio="caja.norte" rol="cajero" d={d} vencidas={[]} caido={caido} zona="America/Monterrey"
         onLista={onLista} onReleer={nada} onReintentar={nada} onCaido={nada} onGuardado={nada} onCorregir={nada} />
     </ThemeProvider></QueryClientProvider>)
     return onLista

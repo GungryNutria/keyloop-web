@@ -10,7 +10,7 @@ export type Lista = ListaDeDocumentos
 export type Doc = Lista['documentos'][number]
 export type Firma = Lista['firmas'][number]
 export type Pendiente = Lista['firmasPendientes'][number]
-export const doc = (clase: Doc['clase'], x: Partial<Doc> = {}): Doc => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'fotos', paginas: 2, bytes: 100, subidoEn: '2026-12-05T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, ...x })
+export const doc = (clase: Doc['clase'], x: Partial<Doc> = {}): Doc => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'fotos', paginas: 2, bytes: 100, subidoEn: '2026-12-05T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, enSuCelular: false, ...x })
 export const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF')
 
 export interface Parte { campo: string; nombre: string | null; datos: Buffer }

@@ -740,6 +740,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pre-registros": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PreRegistrosController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pre-registros/retomar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PreRegistrosController_retomar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pre-registros/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PreRegistrosController_estado_v1"];
+        put: operations["PreRegistrosController_guardar_v1"];
+        post?: never;
+        delete: operations["PreRegistrosController_cancelar_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pre-registros/{id}/enlace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PreRegistrosController_renovar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pre-registros/{id}/toma": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["PreRegistrosController_soltar_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pre-registros/{id}/documentos/{documentoId}/archivo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PreRegistrosController_archivo_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/altas-en-espera/{altaId}/documentos": {
         parameters: {
             query?: never;
@@ -5305,6 +5401,7 @@ export interface components {
             bytes: number;
             subidoEn: string;
             subidoPor: components["schemas"]["PersonaDocumentoDto"];
+            enSuCelular: boolean;
         };
         DocumentosTitularDto: {
             habilitado: boolean;
@@ -5464,6 +5561,84 @@ export interface components {
             firmas: components["schemas"]["FirmaTitularDto"][];
             firmasPendientes: components["schemas"]["FirmaPendienteDto"][];
             enlaceFirma: components["schemas"]["EnlaceFirmaDto"] | null;
+        };
+        CrearPreRegistroDto: {
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar";
+            /** Format: uuid */
+            unidadId?: string;
+        };
+        UnidadPreRegistroDto: {
+            id: string;
+            clave: string;
+        };
+        PreRegistroCreadoDto: {
+            id: string;
+            token: string;
+            venceEn: string;
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar";
+            unidad: components["schemas"]["UnidadPreRegistroDto"] | null;
+            correoDisponible: boolean;
+        };
+        RetomarPreRegistroDto: {
+            codigo: string;
+            tomar?: boolean;
+        };
+        VehiculoPreRegistroDto: {
+            marcaModelo?: string;
+            placas?: string;
+        };
+        PreRegistroRetomadoDto: {
+            id: string;
+            venceEn: string;
+            terminadoEn: string;
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar";
+            unidad: components["schemas"]["UnidadPreRegistroDto"] | null;
+            nombre: string | null;
+            /** @enum {string|null} */
+            tenencia: "inquilino" | "propietario" | null;
+            celular: string | null;
+            correo: string | null;
+            razonSocial: string | null;
+            puesto: string | null;
+            alumno: string | null;
+            nivel: string | null;
+            escuela: string | null;
+            vehiculos: components["schemas"]["VehiculoPreRegistroDto"][];
+            documentos: components["schemas"]["DocumentosAltaDto"];
+        };
+        EstadoPreRegistroDto: {
+            id: string;
+            /** @enum {string} */
+            estado: "vencido" | "terminado" | "registrado" | "abierto" | "sin_abrir" | "tomado";
+            venceEn: string;
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar";
+            unidad: components["schemas"]["UnidadPreRegistroDto"] | null;
+            abiertoEn: string | null;
+            terminadoEn: string | null;
+            tomadoPor: components["schemas"]["NombrePersonaDto"] | null;
+            tomadoEn: string | null;
+            correoDisponible: boolean;
+        };
+        GuardarPreRegistroDto: {
+            vehiculos: components["schemas"]["VehiculoNuevoDto"][];
+            nombre: string;
+            celular: string;
+            correo?: string | null;
+            /** Format: uuid */
+            unidadId?: string | null;
+            tenencia?: string | null;
+            razonSocial?: string | null;
+            puesto?: string | null;
+            alumno?: string | null;
+            nivel?: string | null;
+            escuela?: string | null;
+        };
+        NombrePersonaDto: {
+            nombre: string;
         };
         DocumentoPorFirmarDto: {
             /** @enum {string} */
@@ -6834,6 +7009,177 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DocumentosAltaDto"];
                 };
+            };
+        };
+    };
+    PreRegistrosController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearPreRegistroDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreRegistroCreadoDto"];
+                };
+            };
+        };
+    };
+    PreRegistrosController_retomar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetomarPreRegistroDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreRegistroRetomadoDto"];
+                };
+            };
+        };
+    };
+    PreRegistrosController_estado_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoPreRegistroDto"];
+                };
+            };
+        };
+    };
+    PreRegistrosController_guardar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardarPreRegistroDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosAltaDto"];
+                };
+            };
+        };
+    };
+    PreRegistrosController_cancelar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PreRegistrosController_renovar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreRegistroCreadoDto"];
+                };
+            };
+        };
+    };
+    PreRegistrosController_soltar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PreRegistrosController_archivo_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                documentoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -68,7 +68,7 @@ export class AnclasFalsas {
         if (a.vencida) return r.fulfill(json(410, { codigo: 'ALTA_VENCIDA', mensaje: 'Esta alta venció.' }))
         const fotos = partes.filter((p) => p.campo === 'fotos').length
         const nuevo: Doc = { id: `00000000-0000-4000-8000-${String(++this.n).padStart(12, '0')}`, clase: campos.clase as Doc['clase'], descripcion: campos.descripcion ?? null, origen: fotos ? 'fotos' : 'pdf',
-          paginas: fotos || null, bytes: 100, subidoEn: '2026-12-29T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' } }
+          paginas: fotos || null, bytes: 100, subidoEn: '2026-12-29T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, enSuCelular: false }
         a.documentos = [...a.documentos.filter((d) => d.id !== campos.reemplaza && (nuevo.clase === 'adicional' || d.clase !== nuevo.clase)), nuevo]
         return r.fulfill(json(201, this.lista(altaId!)))
       }
