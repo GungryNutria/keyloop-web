@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import {
-  ajusteDe, cuentaDe, cuerpoDelCierre, diferenciaDe, errorAlCerrar, esMiCierre, esperadoDe, ID_CAMPO, idContado, idRetiro, MSG_API_SIN_DESGLOSE, MSG_OBSERVACIONES, origenDelSaldo,
-  pideObservaciones, retiroDeMas, soloPagosEnLinea, textoDeDiaSinCerrar, textoDeEfectivoPosterior, textoDeGastosDelCierre, textoDeMovimiento, textoDeTickets, textosDelCambioDeDia, textoSinContar,
+  ajusteDe, cambioDelEsperado, cifrasVistas, cuentaDe, cuerpoDelCierre, diferenciaDe, errorAlCerrar, esMiCierre, esperadoDe, ID_CAMPO, idContado, idRetiro, MSG_API_SIN_DESGLOSE, MSG_OBSERVACIONES, origenDelSaldo,
+  pideObservaciones, retiroDeMas, sePuedeContar, soloPagosEnLinea, textoDeDiaSinCerrar, textoDeEfectivoPosterior, textoDeGastosDelCierre, textoDeMovimiento, textoDeTickets, textosDelCambioDeDia, textoSinContar,
   validarConteo,
   type CierreDia, type CierreHecho, type Conteo,
 } from './cierre'
@@ -206,5 +206,45 @@ describe('avisos al contar (spec 053)', () => {
     expect(textosDelCambioDeDia({ ...t, enDuda: false }, '2026-12-28').titulo).toBe('Cambió el día mientras contabas.')
     expect(textosDelCambioDeDia({ ...t, enDuda: true }, '2026-12-29').titulo).toBe('El mar 29 dic 2026 ya quedó cerrado.')
     for (const ultimo of ['2026-12-28', '2026-12-30', null]) expect(textosDelCambioDeDia({ ...t, enDuda: true }, ultimo).titulo).toBe('No sabemos si el mar 29 dic 2026 quedó cerrado.')
+  })
+})
+
+describe('conteo a medias (SCRUM-83)', () => {
+  const visto = cifrasVistas(abierto)
+  const conGasto = { ...abierto, esperadoCentavos: 838980, gastosEfectivoCentavos: 267550, gastosRegistrados: 4 }
+  const agregado = { ...visto, agregado: { folio: 17, centavos: 35000 } }
+  it('no avisa si el esperado es el mismo o no se sabe cuál se vio', () => {
+    expect(cambioDelEsperado(visto, abierto, false)).toBeNull()
+    expect(cambioDelEsperado(undefined, conGasto, false)).toBeNull()
+    expect(cambioDelEsperado(cifrasVistas(primero), conGasto, false)).toBeNull()
+  })
+  it('nombra el gasto solo si él explica todo el cambio', () => {
+    expect(cambioDelEsperado(agregado, conGasto, false)).toEqual({ cifras: { antes: 873980, ahora: 838980 }, gasto: 17 })
+    // El gasto fue de otra persona: no se sabe cuál.
+    expect(cambioDelEsperado(visto, conGasto, false)).toEqual({ cifras: { antes: 873980, ahora: 838980 }, gasto: null })
+    // Además entró un cobro, salió una devolución, hubo otro gasto o se canceló uno.
+    for (const otro of [
+      { esperadoCentavos: 848980, efectivoCobradoCentavos: 695000 }, { esperadoCentavos: 828980, reembolsosEfectivoCentavos: 10000 },
+      { esperadoCentavos: 828980, gastosEfectivoCentavos: 277550, gastosRegistrados: 5 }, { gastosCancelados: 2 },
+      { efectivoCobradoCentavos: 695000, reembolsosEfectivoCentavos: 10000 },
+    ]) expect(cambioDelEsperado(agregado, { ...conGasto, ...otro }, false)?.gasto).toBeNull()
+  })
+  it('un cobro cambia el esperado sin nombrar nada', () => {
+    expect(cambioDelEsperado(visto, { ...abierto, esperadoCentavos: 883980, efectivoCobradoCentavos: 695000 }, false)).toEqual({ cifras: { antes: 873980, ahora: 883980 }, gasto: null })
+  })
+  it('al cajero, sin cifras si cambió el saldo inicial (spec 057); con ellas si solo hubo movimientos', () => {
+    const corregido = { ...abierto, esperadoCentavos: 823980, saldoInicial: { ...abierto.saldoInicial!, centavos: 371530 } }
+    expect(cambioDelEsperado(visto, corregido, true)).toEqual({ cifras: null, gasto: null })
+    // También si además entró un cobro.
+    expect(cambioDelEsperado(visto, { ...corregido, esperadoCentavos: 833980, efectivoCobradoCentavos: 695000 }, true)).toEqual({ cifras: null, gasto: null })
+    expect(cambioDelEsperado(visto, corregido, false)).toEqual({ cifras: { antes: 873980, ahora: 823980 }, gasto: null })
+    expect(cambioDelEsperado(agregado, conGasto, true)).toEqual({ cifras: { antes: 873980, ahora: 838980 }, gasto: 17 })
+  })
+  it('se puede contar un día abierto, sin ajuste pendiente y con saldo inicial', () => {
+    expect(sePuedeContar(abierto, false)).toBe(true)
+    expect(sePuedeContar(primero, false)).toBe(false)
+    expect(sePuedeContar(primero, true)).toBe(true)
+    expect(sePuedeContar({ ...abierto, ajustePendiente: { cierreFecha: '2026-12-13' } as CierreDia['ajustePendiente'] }, true)).toBe(false)
+    for (const estado of ['cerrado', 'fueraDeOrden'] as const) expect(sePuedeContar({ ...abierto, estado }, true)).toBe(false)
   })
 })
