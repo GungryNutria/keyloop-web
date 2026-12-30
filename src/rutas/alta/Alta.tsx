@@ -39,6 +39,7 @@ import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos
 import { CampoRelacion } from './CampoRelacion'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
 import { useAltaEnCurso } from './altaEnCurso'
+import { usePorCobrar } from '../titular/porCobrar'
 import { anclaAjena, useAlmacenDelAlta, useDocumentosDelAlta, yaGuardadaEn } from './documentosDelAlta'
 import { PasoDocumentos } from './PasoDocumentos'
 import { esAlmacenCaido, motivoDeBloqueo, rechazoSinTag, vanALaFicha, VER_AL_TITULAR, YA_SE_GUARDO } from './reglasDocumentos'
@@ -72,6 +73,8 @@ export function Alta() {
   const rol = sesion?.usuario.rol
   // Al volver del cobro (ruta, «Atrás», flecha del navegador o recarga), el alta regresa con lo capturado, en el Resumen.
   const { restaurado, recordar, descartar, actualizar } = useAltaEnCurso()
+  const porCobrar = usePorCobrar()
+  const [ref] = useState(() => restaurado?.ref ?? crypto.randomUUID())
   const cancelar = () => { descartar(); navegar('/') }
   // «Volver a Documentos» del cobro (422) regresa al paso 4; «Atrás», al Resumen.
   const [paso, setPaso] = useState<Paso>(restaurado ? (restaurado.aDocumentos ? 'Documentos' : 'Resumen') : 'Titular')
@@ -344,9 +347,9 @@ export function Alta() {
   const antesADocumentos = () => { if (!faltanAlResidente) return false; setPaso('Documentos'); return true }
   const aCobro = () => {
     if (antesADocumentos()) return
-    const borrador = { tipo, d, unidad, vehiculos, tags, fiscales, altaId }
+    const borrador = { tipo, d, unidad, vehiculos, tags, fiscales, altaId, ref }
     recordar(borrador)
-    navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador } } })
+    navegar('/alta/cobrar', { state: { ref: porCobrar({ alta: { ...alta(), borrador } }, ref) } })
   }
   // En un escolar el correo va al final (frame 16): la relación queda junto a los datos de la escuela.
   const correo = (
@@ -527,6 +530,7 @@ export function AgregarTag() {
   const navegar = useNavigate()
   const ficha = useFicha(id)
   const tarifa = useTarifa(ficha.data?.tipo === 'personal_especial')
+  const porCobrar = usePorCobrar()
   const [tags, setTags] = useState<TagConVehiculo[]>([TAG_VACIO])
   const [errores, setErrores] = useState<Errores>({})
   useEffect(() => enfocarPrimero(errores), [errores])
@@ -557,7 +561,7 @@ export function AgregarTag() {
     // El vehículo nuevo viaja en el borrador del ticket (`alta.vehiculos` + `vehiculoIndice`): se crea con el cobro.
     const { vehiculos, tags: tagsDelAlta } = tagsConVehiculos(llenos)
     const alta: AltaPayload = { nombre: ficha.data!.nombre, titularId: id, ...(vehiculos.length ? { vehiculos } : {}), tags: tagsDelAlta }
-    navegar(`/titular/${id}/cobrar`, { state: { alta } })
+    navegar(`/titular/${id}/cobrar`, { state: { ref: porCobrar({ alta }) } })
   }
 
   return (

@@ -8,6 +8,7 @@ import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
 import { atajoDe } from '../../lib/atajos'
 import { useAltoBajo, useBajoMd } from '../../lib/medidas'
 import { seccionesDe } from '../../sesion/navegacion'
+import { useSesionDeOtraPestana } from '../../sesion/otraPestana'
 import { claveSesion, salir, type SesionVista } from '../../sesion/sesion'
 import { DialogoAtajos } from './DialogoAtajos'
 import { DialogoContrasena } from './DialogoContrasena'
@@ -227,8 +228,10 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
 }
 
 export function Shell({ sesion }: { sesion: SesionVista }) {
+  useSesionDeOtraPestana(sesion)
+  // Si en otra pestaña entró alguien más, nada de lo capturado aquí se queda a la vista.
   return (
-    <AvisosProvider>
+    <AvisosProvider key={sesion.usuario.id}>
       <DatosSinGuardarProvider>
         <ShellInterno sesion={sesion} />
       </DatosSinGuardarProvider>

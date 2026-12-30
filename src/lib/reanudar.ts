@@ -11,10 +11,10 @@ type Adeudo = Reanuda['adeudoPrevio']
 
 export const LARGO_MOTIVO = 300
 
-/** Lo que el diálogo le pasa al cobro en el `state` de la navegación. Nada más se guarda: salir del cobro no cambia nada. */
+/** Lo que el diálogo le pasa al cobro (`usePorCobrar`; en el historial va solo la referencia). Salir del cobro no cambia nada. */
 export type PorReanudar = { tagId: string; motivo: string } | { casa: true; motivo: string }
 
-/** El `state` lo conserva el navegador al recargar. Si falta o no trae motivo no se reanuda: el cobro queda como el de «Cobrar». */
+/** Recargar lo conserva. Si falta o no trae motivo no se reanuda: el cobro queda como el de «Cobrar». */
 export function leerPorReanudar(x: unknown): PorReanudar | null {
   if (typeof x !== 'object' || x === null) return null
   const { tagId, casa, motivo } = x as Record<string, unknown>
