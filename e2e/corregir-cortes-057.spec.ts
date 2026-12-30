@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, PERSONAS, type CierreFalso } from './api-falsa'
+import { PERIODOS } from './periodos-054'
 import { quieto } from './quieto'
 import { reporteF1 } from './reporte-f1'
 
@@ -434,5 +435,26 @@ test.describe('Reportes', () => {
     await revisar(page, '19-dia-siguiente')
     await caja(page).getByRole('link', { name: 'Ver el corte' }).click()
     await expect(page).toHaveURL(/\/corte\?dia=/)
+  })
+
+  test('Mes: cuántos cortes corregidos y cómo eran; sin correcciones, como siempre (frame 20)', async ({ page }) => {
+    const mes = PERIODOS['A/mes/2026-12']!
+    let dto = mes
+    const cortes = page.getByRole('region', { name: 'Cortes de caja' })
+    dto = { ...mes, cortes: { ...mes.cortes, cortesCorregidos: 1, faltantesAlCerrarCentavos: 55000, sobrantesAlCerrarCentavos: mes.cortes.sobrantesCentavos } }
+    await entrar(page, 'super.norte')
+    await page.route(/\/api\/v1\/reportes\/mes(\?|$)/, (r) => r.fulfill({ json: dto }))
+    await page.goto('/reportes/mes')
+    await expect(cortes).toContainText('ya con las correcciones.')
+    await expect(cortes).toContainText('1 corte corregido. Al cerrar, los faltantes eran $550.00.')
+    await expect(cortes).toContainText('el retiro y las diferencias no cambian por esto.')
+    await revisar(page, '20-mes')
+    dto = { ...mes, cortes: { ...mes.cortes, cambioDesdeAntes: true, faltantesAlCerrarCentavos: 55000 } }
+    await page.reload()
+    await expect(cortes).toContainText('Cambió por una corrección de un corte anterior a este mes.')
+    dto = mes
+    await page.reload()
+    await expect(cortes).toContainText('Lo que se guardó al cerrar')
+    await expect(cortes).not.toContainText(/correc|corregid/i)
   })
 })
