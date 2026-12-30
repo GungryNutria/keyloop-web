@@ -35,7 +35,7 @@ export class RegistroFalso {
   /** Cuántos párrafos lleva cada texto. */
   largo = 14
   version = '2026-12-29'
-  /** Lo que se iba a imprimir cuando se leyó cada texto, por enlace de firma. */
+  /** Lo que se iba a imprimir en la última lectura atendida de cada texto, por enlace de firma. */
   leidos = new Map<string, string>()
   sigue: Partial<Record<Ruta, Sigue[]>> = {}
   pedidas: { ruta: Ruta; cuerpo: Record<string, unknown>; cabeceras: Record<string, string> }[] = []
@@ -72,6 +72,8 @@ export class RegistroFalso {
   private huella = () => this.version.replace(/\D/g, '').padEnd(64, 'a')
   private texto = (clase: ClaseFirma) => ({ clase, titulo: TITULO[clase], version: this.version, borrador: true, huella: this.huella(),
     texto: [`# ${TITULO[clase]}`, ...Array.from({ length: this.largo }, (_, i) => `## ${i + 1}. Parte de ejemplo\n\nEste es un texto de ejemplo; no trae ninguna regla. Se lee como una página normal, con letra grande, y baja con el dedo.`), 'Aquí termina el ejemplo.'].join('\n\n') })
+  /** Lo que hace la API al atender una lectura, aunque el celular ya no la espere. */
+  anotarLectura(enlace: string, clase: ClaseFirma) { this.leidos.set(`${enlace} ${clase}`, `${this.huella()} ${this.datos.nombre}`) }
   de = (ruta: Ruta) => this.pedidas.filter((p) => p.ruta === ruta)
 
   async instalar(page: Page) {
@@ -99,11 +101,14 @@ export class RegistroFalso {
       if (cuerpo.token !== this.enlacesFirma.at(-1) || !this.vivo) return mal(410, 'ENLACE_NO_VIGENTE')
       const clase = cuerpo.clase as ClaseFirma
       const llave = `${String(cuerpo.token)} ${clase}`
-      if (ruta === 'firma/texto') { this.leidos.set(llave, `${this.huella()} ${this.datos.nombre}`); return bien(this.texto(clase)) }
+      if (ruta === 'firma/texto') { this.anotarLectura(String(cuerpo.token), clase); return bien(this.texto(clase)) }
       if (this.vista().firmas.some((f) => f.clase === clase)) return mal(409, 'YA_FIRMADO')
       if (cuerpo.version !== this.version) return mal(409, 'DOCUMENTO_NO_VIGENTE', { version: this.version })
       // Con un enlace que no leyó este texto, o si desde entonces cambió el nombre.
       if (this.leidos.get(llave) !== `${String(cuerpo.huella)} ${this.datos.nombre}`) return mal(409, 'DATOS_CAMBIARON')
+      // Lo que se vio no es lo que se va a imprimir.
+      const visto = cuerpo.mostrado as { nombre: string; unidad: string | null } | undefined
+      if (visto && (visto.nombre !== this.datos.nombre || visto.unidad !== this.vista().unidad)) return mal(409, 'DATOS_CAMBIARON')
       this.firmadas = [...this.firmadas.filter((f) => f.clase !== clase), { clase, nombre: this.datos.nombre! }]
       return bien({ nombre: 'María E.', privada: 'Demo Norte', venceEn: VENCE, documentos: [] })
     }

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 import { hoja, PDF, renglon } from './documentos-falsos'
 import { RegistroFalso, TOKEN } from './registro-falso'
 
@@ -517,6 +517,88 @@ test.describe('en el celular', () => {
     await boton(page, 'Aceptar y firmar').click()
     await expect(page.getByText('El documento o tus datos cambiaron. Léelo y fírmalo otra vez.')).toBeVisible()
     expect(api.firmadas).toEqual([])
+  })
+
+  // La API anota el nombre de la última lectura que atiende. Una abandonada puede llegar al final: se manda lo que se vio y, si ya no es eso, no se guarda.
+  test.describe('una lectura abandonada llega tarde y cambian el nombre', () => {
+    /** Retiene la primera petición a esa ruta antes de que la API la atienda. */
+    async function retener(page: Page, ruta: RegExp, contestar?: Parameters<Route['fulfill']>[0]) {
+      let soltar!: () => void
+      const suelta = new Promise<void>((ok) => { soltar = ok })
+      let n = 0
+      await page.route(ruta, async (r) => {
+        if (++n > 1) return r.fallback()
+        await suelta
+        return contestar ? r.fulfill(contestar) : r.fallback()
+      })
+      return { soltar, llego: () => expect.poll(() => n).toBeGreaterThan(0) }
+    }
+    const cambiar = (api: RegistroFalso) => { api.datos = { ...api.datos, nombre: 'María Ejemplo Corregida' } }
+    /** Se vio el nombre de antes: no se guarda, y se lee y se firma otra vez con el de ahora. */
+    async function noSeGuarda(page: Page, api: RegistroFalso) {
+      await expect(page.getByText('Nombre completo: María Ejemplo', { exact: true })).toBeVisible()
+      await boton(page, 'Aceptar y firmar').click()
+      await expect(page.getByText('El documento o tus datos cambiaron. Léelo y fírmalo otra vez.')).toBeVisible()
+      expect(api.firmadas).toEqual([])
+      expect(api.de('firma/firmar')[0]!.cuerpo.mostrado).toEqual({ nombre: 'María Ejemplo', unidad: 'UNO-A-102' })
+      await page.getByRole('region', { name: /^Texto de/ }).evaluate((r) => { r.scrollTop = r.scrollHeight })
+      await boton(page, 'Firmar').click()
+      await expect(page.getByText('Nombre completo: María Ejemplo Corregida')).toBeVisible()
+      await rubrica(page)
+      await boton(page, 'Aceptar y firmar').click()
+      await expect(renglon(page, 'Aviso de privacidad')).toContainText('Firmado el')
+      expect(api.firmadas).toMatchObject([{ clase: 'aviso_privacidad', nombre: 'María Ejemplo Corregida' }])
+    }
+    for (const [caso, cancela] of [['al cerrar y reabrir', false], ['con 410, porque otro celular pidió su enlace', true]] as const) {
+      test(caso, async ({ page }) => {
+        const api = await abrir(page, (r) => { r.hasta('firmas') })
+        const vieja = await retener(page, /\/firma\/texto$/)
+        await boton(page, 'Leer y firmar el aviso de privacidad').click()
+        await vieja.llego()
+        await boton(page, 'Cerrar').click()
+        await expect(titulo(page, 'Tus firmas')).toBeVisible()
+        await hastaElRecuadro(page, 'el aviso de privacidad')
+        await rubrica(page)
+        cambiar(api)
+        if (cancela) api.enlacesFirma.push('del-otro-celular')
+        const antes = api.de('firma/texto').length
+        vieja.soltar()
+        // Con el 410, la abandonada vuelve a leer sola con un enlace nuevo.
+        await expect.poll(() => api.de('firma/texto').length).toBe(antes + (cancela ? 2 : 1))
+        await noSeGuarda(page, api)
+      })
+    }
+    test('sin respuesta y Reintentar', async ({ page }) => {
+      const api = await abrir(page, (r) => { r.hasta('firmas') })
+      api.sigue['firma/texto'] = ['sin red']
+      await boton(page, 'Leer y firmar el aviso de privacidad').click()
+      await boton(page, 'Reintentar').click()
+      await page.getByRole('region', { name: /^Texto de/ }).evaluate((r) => { r.scrollTop = r.scrollHeight })
+      await boton(page, 'Firmar').click()
+      await rubrica(page)
+      cambiar(api)
+      const [primera, segunda] = api.de('firma/texto')
+      expect(segunda!.cuerpo.token).toBe(primera!.cuerpo.token)
+      // La primera sí había salido, y la API la atiende hasta ahora.
+      api.anotarLectura(String(primera!.cuerpo.token), 'aviso_privacidad')
+      await noSeGuarda(page, api)
+    })
+    test('ya cerrado, un «falta algo» tardío no regresa otra pantalla', async ({ page }) => {
+      const api = await abrir(page, (r) => { r.hasta('firmas') })
+      await boton(page, 'Atrás').click()
+      await boton(page, 'Siguiente').click()
+      await expect(titulo(page, 'Tus firmas')).toBeVisible()
+      const tarde = await retener(page, /\/registro\/firma$/, { status: 409, contentType: 'application/json', body: JSON.stringify({ codigo: 'REGISTRO_INCOMPLETO', mensaje: 'De la API.' }) })
+      await boton(page, 'Leer y firmar el aviso de privacidad').click()
+      await tarde.llego()
+      await boton(page, 'Cerrar').click()
+      await expect(titulo(page, 'Tus firmas')).toBeVisible()
+      const antes = api.de('abrir').length
+      tarde.soltar()
+      await expect.poll(() => api.de('abrir').length).toBe(antes + 1)
+      await page.waitForTimeout(400)
+      await expect(titulo(page, 'Tus firmas')).toBeVisible()
+    })
   })
 
   // El enlace de firma dura 30 minutos: quien tarda más firma con uno que ya no sirve.

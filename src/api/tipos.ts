@@ -5608,6 +5608,10 @@ export interface components {
             /** @enum {string} */
             clase: "aviso_privacidad" | "reglamento";
         };
+        MostradoDto: {
+            nombre: string;
+            unidad?: string | null;
+        };
         FirmarEnCelularDto: {
             /** @enum {string} */
             clase: "aviso_privacidad" | "reglamento";
@@ -5616,6 +5620,7 @@ export interface components {
             leidoCompleto: boolean;
             trazo: components["schemas"]["TrazoDto"];
             token: string;
+            mostrado?: components["schemas"]["MostradoDto"];
         };
         EnlaceRegistroDto: {
             token: string;

@@ -39,6 +39,7 @@ export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado 
   const [error, setError] = useState<string | null>(null)
   const candado = useRef(crearCandado())
   const saliendo = useRef(false)
+  const abierto = useRef(true)
   /** El registro con que se leyó el texto que está en pantalla. De aquí salen el nombre y la unidad que se ven: `vista` puede cambiar después. */
   const [mostrado, setMostrado] = useState(vista)
   /** Falta comparar: un enlace nuevo ya pudo leer el texto, y firmar así guardaría algo que la persona no vio. */
@@ -54,9 +55,11 @@ export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado 
   }).catch(async (e: unknown) => {
     if (e instanceof RegistroNoVigente) { await falla(e, ''); return }
     // Si ya no hay nada que firmar, el paso se vuelve a pintar con lo de ahora.
-    if (hayQueReleer(e)) { try { await releerDeNuevo(); onCerrar(); return } catch { /* se dice abajo */ } }
+    if (hayQueReleer(e)) { try { await releerDeNuevo(); if (abierto.current) onCerrar(); return } catch { /* se dice abajo */ } }
     setSinTexto(e)
   }), [permiso, clase, falla, releerDeNuevo, onCerrar])
+  // Cerrado ya no regresa otra entrada del historial, aunque una respuesta llegue tarde.
+  useEffect(() => { abierto.current = true; return () => { abierto.current = false } }, [])
   const primera = useRef(true)
   useEffect(() => { if (primera.current) { primera.current = false; void pedirTexto() } }, [pedirTexto])
 
@@ -136,7 +139,11 @@ export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado 
       try { await comparar(texto) } catch (y) { if (await falla(y, '')) setError(NO_SE_SABE) } finally { setGuardando(false); candado.current.soltar() }
       return
     }
-    const cuerpo = { clase, version: texto.version, huella: texto.huella, leidoCompleto: leido, trazo: paraEnviar(dibujo.lineas, dibujo.hoja) }
+    // `mostrado`: lo que la persona vio. Una lectura abandonada puede llegar tarde a la API y cambiar el nombre que anotó; con esto, contesta 409 y no guarda.
+    const cuerpo = {
+      clase, version: texto.version, huella: texto.huella, leidoCompleto: leido, trazo: paraEnviar(dibujo.lineas, dibujo.hoja),
+      mostrado: { nombre: mostrado.datos.nombre ?? '', unidad: mostrado.unidad },
+    }
     try {
       await permiso((enlace) => firmar(enlace, cuerpo), { sinRepetir: true })
       // Guardada; falta leer cómo quedó el registro. Si eso falla, no se dice que no se guardó.

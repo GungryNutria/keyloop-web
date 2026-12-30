@@ -63,8 +63,8 @@ export function PaginaDeFirma({ codigo }: { codigo: string | null }) {
   else {
     const total = firmados.length + vista.documentos.length
     cuerpo = (
-      <UnDocumento key={`${vuelta}-${documento.clase}`} token={token} clase={documento.clase} titulo={documento.titulo} privada={vista.privada} aviso={estado.aviso}
-        para={`Para ${vista.nombre} · Documento ${firmados.length + 1} de ${total}`} onReabrir={reabrir} onVencido={(enDuda) => setEstado({ en: 'vencido', enDuda })}
+      <UnDocumento key={`${vuelta}-${documento.clase}`} token={token} clase={documento.clase} titulo={documento.titulo} privada={vista.privada} nombre={vista.nombre} aviso={estado.aviso}
+        para={`Documento ${firmados.length + 1} de ${total}`} onReabrir={reabrir} onVencido={(enDuda) => setEstado({ en: 'vencido', enDuda })}
         onFirmado={(v) => {
           setFirmados([...firmados, documento.clase])
           setVista(v)
@@ -76,8 +76,8 @@ export function PaginaDeFirma({ codigo }: { codigo: string | null }) {
   return <Marco titulo={vista?.privada ?? 'Firma de documentos'}>{cuerpo}</Marco>
 }
 
-function UnDocumento({ token, clase, titulo, privada, aviso, para, onReabrir, onVencido, onFirmado }: {
-  token: string; clase: Clase; titulo: string; privada: string; aviso: string | null; para: string
+function UnDocumento({ token, clase, titulo, privada, nombre, aviso, para, onReabrir, onVencido, onFirmado }: {
+  token: string; clase: Clase; titulo: string; privada: string; /** El abreviado: es el que se ve, y el que se manda al firmar. */ nombre: string; aviso: string | null; para: string
   onReabrir: (aviso: string | null, firmado?: Clase | null, enDuda?: boolean) => void; onVencido: (enDuda: boolean) => void; onFirmado: (v: Vista) => void
 }) {
   const [texto, setTexto] = useState<Texto | null>(null)
@@ -109,7 +109,7 @@ function UnDocumento({ token, clase, titulo, privada, aviso, para, onReabrir, on
     if (esMuyCorta(dibujo.lineas, dibujo.hoja)) { setError(MUY_CORTA); candado.current.soltar(); return }
     setGuardando(true)
     try {
-      onFirmado(await firmar(token, { clase, version: texto.version, huella: texto.huella, leidoCompleto: leido, trazo: paraEnviar(dibujo.lineas, dibujo.hoja) }))
+      onFirmado(await firmar(token, { clase, version: texto.version, huella: texto.huella, leidoCompleto: leido, trazo: paraEnviar(dibujo.lineas, dibujo.hoja), mostrado: { nombre } }))
     } catch (e) {
       const f = fallaDe(e)
       if (f.tipo === 'vencido') onVencido(enDuda.current)
@@ -135,7 +135,7 @@ function UnDocumento({ token, clase, titulo, privada, aviso, para, onReabrir, on
   }
   return fase === 'leer' ? (
     <Marco titulo={privada}>
-      <PantallaDeLectura texto={texto} encabezado={<Box sx={{ fontSize: 16, mb: 2 }}>{para}</Box>} aviso={avisoAlLeer} leido={leido} onFinal={alFinal} onFirmar={() => { setError(null); setAvisoAlLeer(null); setFase('firmar') }} nota={DATOS} />
+      <PantallaDeLectura texto={texto} encabezado={<Box sx={{ fontSize: 16, mb: 2 }}>Para {nombre} · {para}</Box>} aviso={avisoAlLeer} leido={leido} onFinal={alFinal} onFirmar={() => { setError(null); setAvisoAlLeer(null); setFase('firmar') }} nota={DATOS} />
     </Marco>
   ) : (
     <Marco titulo={`Firma del ${titulo.toLowerCase()}`} accion={<EnLaBarra apagado={guardando} onClick={() => setFase('leer')}>Volver a leer</EnLaBarra>}>
