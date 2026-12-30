@@ -4,6 +4,7 @@ import { abrirAltaPorCobrar } from './alta-por-cobrar'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { elegirMetodo } from './metodo'
 import { quieto } from './quieto'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // SCRUM-76: se pierde la respuesta de un cobro, la cajera sale (o recarga) y regresa. Solo puede reintentar ese mismo envío, con su llave y su cuerpo:
 // queda un ticket. API simulada y datos ficticios.
@@ -77,8 +78,7 @@ const CASOS: Record<string, Caso> = {
       await page.goto('/alta')
       await page.getByLabel('Nombre', { exact: true }).fill('Rosa Ficticia')
       await page.getByLabel('Teléfono').fill('5555550102')
-      await page.getByLabel('Unidad (obligatoria)').fill('uno')
-      await page.getByRole('option', { name: /UNO-A-102/ }).click()
+      await elegirDomicilio(page)
       await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
       await page.getByRole('option', { name: 'Propietario' }).click()
       await siguiente()

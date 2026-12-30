@@ -21,9 +21,10 @@ import { formatoFechaHora } from '../../lib/formato'
 import { useBajoSm } from '../../lib/medidas'
 import { useViva } from '../../lib/useViva'
 import { cobranza } from '../../tema/tokens'
-import { CrearUnidad, SelectorUnidad, type UnidadElegida } from '../alta/Unidad'
 import { useConfiguracion } from '../configuracion/datos'
 import { AvisoDeError, FALTA, IconoDeEstado, TOCA } from '../documentos/piezas'
+import type { UnidadElegida } from '../domicilio/datos'
+import { ElegirDomicilio, FALTA_DOMICILIO } from '../domicilio/ElegirDomicilio'
 import { Qr } from '../firmas/Qr'
 import { TIPO_TITULAR } from '../titular/datos'
 import { cancelar, crear, renovar, useEstado } from './datos'
@@ -85,7 +86,7 @@ export function PreRegistro({ tipo, unidad, onTipo, onUnidad, onModo }: {
       </Box>
       {creado ? <ElQr creado={creado} onRenovado={setCreado} onOtro={() => { setCreado(null); dejar(null) }} onRetomar={() => setRetomando(true)} />
         : qr ? <SinToken key={qr} id={qr} onRenovado={setCreado} onOtro={() => dejar(null)} onRetomar={() => setRetomando(true)} /> : (
-        <Box sx={{ display: 'grid', gridTemplateColumns: residente ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' } : 'minmax(0, 1fr)', gap: 4, alignItems: 'start' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4, alignItems: 'start' }}>
           <Panel>
             <Box component="form" noValidate onSubmit={(e) => void alCrear(e)} sx={{ display: 'grid', gap: 3 }}>
               <QuienLlena modo="residente" onModo={onModo} />
@@ -95,18 +96,17 @@ export function PreRegistro({ tipo, unidad, onTipo, onUnidad, onModo }: {
                   {TIPOS_PRE.map((t) => <ToggleButton key={t} value={t} sx={{ textTransform: 'none', height: { xs: 44, md: 36 }, px: 3 }}>{TIPO_TITULAR[t]}</ToggleButton>)}
                 </ToggleButtonGroup>
               </Box>
-              {residente && <SelectorUnidad elegida={unidad} onElegir={elegirUnidad} error={sinUnidad ? 'Elige la unidad o crea una.' : undefined} />}
+              {residente && <ElegirDomicilio id="alta-unidad" elegida={unidad} onElegir={elegirUnidad} error={sinUnidad ? FALTA_DOMICILIO : undefined} />}
               {error !== null && <AvisoDeError titulo="No se pudo crear el pre-registro.">{porQueNo(error)}</AvisoDeError>}
               <Box sx={{ display: 'flex', flexDirection: { xs: 'column-reverse', sm: 'row' }, justifyContent: 'space-between', gap: 3 }}>
                 <Button variant="text" onClick={() => setRetomando(true)} sx={TOCA}>Ya terminó: retomar con su código</Button>
-                <Box sx={{ display: 'flex', gap: 3, '& .MuiButton-root': { ...TOCA, flex: { xs: 1, sm: 'none' } } }}>
+                <Box data-sin-tapar sx={{ display: 'flex', gap: 3, '& .MuiButton-root': { ...TOCA, flex: { xs: 1, sm: 'none' } } }}>
                   <Button variant="outlined" onClick={() => navegar('/')}>Cancelar</Button>
                   <Button id="alta-siguiente" type="submit" variant="contained" disabled={creando}>{creando ? 'Creando…' : 'Crear QR'}</Button>
                 </Box>
               </Box>
             </Box>
           </Panel>
-          {residente && <CrearUnidad onCreada={elegirUnidad} />}
         </Box>
       )}
       {retomando && <Retomar onCerrar={() => setRetomando(false)} />}

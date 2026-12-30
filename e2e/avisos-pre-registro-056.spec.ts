@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { AvisosFalsos } from './avisos-056'
 import { PreRegistrosFalsos } from './pre-registros-falsos'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // Spec 056 (E4) con la 051: la ventana de avisos en el alta de 6 pasos y en el pre-registro, y su sondeo sin renovar la sesión (SCRUM-73).
 
@@ -34,8 +35,7 @@ test('el pre-registro pregunta cómo va con X-Sondeo; al abrirlo, no', async ({ 
   page.on('request', (r) => { if (r.method() === 'GET' && /\/pre-registros\/0{8}-/.test(r.url())) pedidas.push(r.headers()['x-sondeo'] === '1') })
   await page.getByRole('button', { name: /^Dar de alta/ }).click()
   await boton(page, 'Por el residente').click()
-  await page.getByLabel('Unidad (obligatoria)').fill('uno')
-  await page.getByRole('option', { name: /UNO-A-102/ }).click()
+  await elegirDomicilio(page)
   await boton(page, 'Crear QR').click()
   await expect(page.getByText('Todavía no lo abre.')).toBeVisible()
   await expect.poll(() => pedidas.length, { timeout: 20_000 }).toBeGreaterThanOrEqual(3)
@@ -63,8 +63,8 @@ for (const [width, height] of [[1366, 768], [768, 1024], [360, 740]] as const) {
     expect((await debajo(page)).filter((x) => /Siguiente|Atrás/.test(x))).toEqual([])
     if (process.env.CAPTURAS_056) await page.screenshot({ path: `${process.env.CAPTURAS_056}/20-aviso-en-el-alta-${width}.png` })
     await boton(page, 'Por el residente').click()
-    await page.getByLabel('Unidad (obligatoria)').fill('uno')
-    await page.getByRole('option', { name: /UNO-A-102/ }).click()
+    await elegirDomicilio(page)
+    expect((await debajo(page)).filter((x) => /Crear QR|Cancelar/.test(x))).toEqual([])
     await boton(page, 'Crear QR').click()
     await expect(page.getByRole('img', { name: /^QR/ })).toBeVisible()
     if (process.env.CAPTURAS_056) await page.screenshot({ path: `${process.env.CAPTURAS_056}/21-aviso-en-el-qr-${width}.png` })
