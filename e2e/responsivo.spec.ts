@@ -547,6 +547,32 @@ test.describe('Viewport, zoom y altura (AC-UX-88)', () => {
   })
 })
 
+// SCRUM-72: con el celular acostado se desplaza lo que envuelve a `main` y la barra quedaba 24 px bajo el borde.
+test('SCRUM-72: a 740 x 360 el total, Confirmar y Cobrar se ven completos sin desplazarse, y siguen al borde al bajar', async ({ page }) => {
+  soloEn('chromium')
+  await arrancar(page)
+  await entrarComo(page, 'super.norte')
+  await page.setViewportSize({ width: 740, height: 360 })
+  const alBorde = async (barra: Locator, controles: Locator[]) => {
+    for (const bajar of [false, true]) {
+      if (bajar) await page.getByRole('main').evaluate((m) => m.parentElement!.scrollTo(0, 1e6))
+      const caja = (await barra.boundingBox())!
+      expect(Math.abs(caja.y + caja.height - 360)).toBeLessThanOrEqual(1)
+      for (const c of controles) await expect(c).toBeInViewport({ ratio: 1 })
+    }
+  }
+  await page.goto('/titular/maria/cobrar')
+  const cobro = barraDeAccion(page, 'Total y confirmar')
+  await expect(cobro.getByRole('status')).toContainText('$')
+  if (process.env.CAPTURAS_72) await page.screenshot({ path: `${process.env.CAPTURAS_72}/cobro-740.png` })
+  await alBorde(cobro, [cobro.getByRole('status'), cobro.getByRole('button', { name: 'Confirmar' })])
+  await page.goto('/titular/maria')
+  const cobrar = page.getByRole('button', { name: 'Cobrar' })
+  await expect(cobrar).toBeVisible()
+  if (process.env.CAPTURAS_72) await page.screenshot({ path: `${process.env.CAPTURAS_72}/ficha-740.png` })
+  await alBorde(page.getByRole('group').filter({ has: cobrar }).last(), [cobrar])
+})
+
 test.describe('Solo escritorio (AC-UX-89)', () => {
   test('móvil: aviso sin peticiones y "Solo escritorio" en el cajón; tableta: Configuración sí e Importación con aviso', async ({ page }) => {
     soloEn('movil', 'tableta')
