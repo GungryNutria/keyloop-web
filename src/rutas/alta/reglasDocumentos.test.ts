@@ -4,7 +4,7 @@ import type { Documento, DocumentosAlta } from '../documentos/textos'
 import { ESPERA_SUBIDA, faltanAlDarDeAlta, motivoDeBloqueo, motivoSinFirmas, NO_SE_GUARDAN, pasoQueFalta, rechazoDelCobro, rechazoSinTag, renglonesDelAlta, vanALaFicha } from './reglasDocumentos'
 
 // Spec 050 (F1), paso 4 del alta: las reglas sin pantalla. Datos inventados.
-const doc = (clase: Documento['clase'], x: Partial<Documento> = {}): Documento => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'fotos', paginas: 2, bytes: 1, subidoEn: '2026-12-29T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, ...x })
+const doc = (clase: Documento['clase'], x: Partial<Documento> = {}): Documento => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'fotos', paginas: 2, bytes: 1, subidoEn: '2026-12-29T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, enSuCelular: false, ...x })
 const lista = (requeridos: DocumentosAlta['requeridos'], documentos: Documento[]): DocumentosAlta => ({
   habilitado: true, venceEn: '2026-12-30T17:00:00.000Z', vencida: false, vencidos: [], acepta: [...requeridos, 'adicional'], requeridos,
   faltan: requeridos.filter((c) => !documentos.some((d) => d.clase === c)), documentos, firmas: [], firmasPendientes: [], enlaceFirma: null,

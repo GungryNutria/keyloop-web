@@ -18,6 +18,7 @@ import { exigir } from '../../sesion/sesion'
 import { yaGuardadaEn } from '../alta/documentosDelAlta'
 import { VER_AL_TITULAR, YA_SE_GUARDO } from '../alta/reglasDocumentos'
 import { TOCA } from '../documentos/piezas'
+import { siVencio } from '../preRegistro/datos'
 import type { TicketCreado } from './datos'
 import { abrirSiLoEsperan, borrarDuda, esperarTicket, estadoDelTicket, leerDuda, porQueSigue, sigueEnDuda, SIN_SABER, type Duda } from './duda'
 import { SalidaEnDuda } from './SalidaEnDuda'
@@ -27,7 +28,7 @@ import { SalidaEnDuda } from './SalidaEnDuda'
  * cancela. `onResuelta`: la API contestó que no se hizo, y por qué; ya se puede cobrar.
  */
 export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda: Duda; clave: string; de: string; /** La referencia de lo que se cobra. */ historial: string | undefined; onResuelta: (e: ErrorDeApi) => void }) {
-  const { envio, nombre, llegada } = duda
+  const { envio, nombre, llegada, preRegistro } = duda
   const { titularId, anulaTicketId } = envio.borrador
   const navegar = useNavigate()
   const clientes = useQueryClient()
@@ -35,11 +36,11 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
   const cancelando = useRef(false)
   const alTerminar = useAlTerminar()
   const [guardadaEn, setGuardadaEn] = useState<string | null>(null)
-  const olvidar = (llave?: string) => {
-    borrarDuda(clave, de, llave)
+  const borrarCaptura = () => {
     if (llegada.alta) borrarAltaDe(clave, historial)
     borrarDelHistorial(clave, historial)
   }
+  const olvidar = (llave?: string) => { borrarDuda(clave, de, llave); borrarCaptura() }
   const abrir = (t: TicketCreado) => navegar(`/ticket/${t.id}`, { replace: true, state: estadoDelTicket(t, llegada) })
   // Lo que iba en camino al salir puede contestar aquí: es este mismo ticket, así que se abre.
   const alLlegar = useRef(abrir)
@@ -47,7 +48,7 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
   useEffect(() => esperarTicket(envio.clave, (t) => alLlegar.current(t)), [envio.clave])
   const reintento = useMutation({
     networkMode: 'always',
-    mutationFn: () => exigir(api.POST('/api/v1/tickets', { body: { ...envio.borrador, totalEsperadoCentavos: envio.total }, headers: { 'Idempotency-Key': envio.clave } })),
+    mutationFn: () => exigir(api.POST('/api/v1/tickets', { body: { ...envio.borrador, totalEsperadoCentavos: envio.total }, headers: { 'Idempotency-Key': envio.clave } })).catch(siVencio(preRegistro)),
     onSuccess: (t) => {
       olvidar(envio.clave)
       for (const queryKey of [['titular', titularId], ['busqueda'], ['unidad'], ['ticket', anulaTicketId ?? envio.borrador.sustituyeTicketId]]) void clientes.invalidateQueries({ queryKey })
@@ -82,7 +83,8 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
     <Box sx={{ maxWidth: 640, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
       {/* Si lo que iba en camino al salir contesta después, ya no hay duda guardada: se abre su ticket sin preguntar. */}
       <SalidaEnDuda activa={enDuda} enviando={reintento.isPending} nombre={nombre} pasa={() => leerDuda(clave, de)?.envio.clave !== envio.clave}
-        onSalir={() => { if (cancelando.current) olvidar() }} onSeguir={() => { cancelando.current = false }} />
+        // Como dentro del cobro: de un pre-registro (spec 051) solo queda la duda, y no se suelta, porque pudo quedar dado de alta.
+        onSalir={() => { if (cancelando.current) olvidar(); else if (preRegistro) borrarCaptura() }} onSeguir={() => { cancelando.current = false }} />
       <Box>
         <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, ...(titularId ? [{ etiqueta: nombre, a: `/titular/${titularId}` }] : []), { etiqueta: 'Cobro' }]} />
         <Typography variant="h1" component="h1" sx={{ overflowWrap: 'anywhere' }}>{llegada.alta ? `Alta y cobro de ${nombre}` : `Cobro de ${nombre}`}</Typography>

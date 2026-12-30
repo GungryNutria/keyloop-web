@@ -6,8 +6,8 @@ import { AvisoDeError } from './piezas'
 import { VerDocumento, type Vista } from './VerDocumento'
 
 /** Abrir un documento, subido o firmado. Cada apertura queda registrada en la API: dos clics seguidos son una. */
-export function useVisor(onFallo: () => void) {
-  const abrir = useAbrirDocumento()
+export function useVisor(onFallo: () => void, preRegistroId?: string) {
+  const abrir = useAbrirDocumento(preRegistroId)
   const [viendo, setViendo] = useState<{ vista: Vista; url: string; pdf: Blob } | null>(null)
   const [malo, setMalo] = useState<Vista | null>(null)
   const abriendo = useRef(crearCandado())
