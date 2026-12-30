@@ -233,12 +233,14 @@ test('en el cobro, si deja de caber con el foco dentro no se esconde: Enter lo c
 })
 
 // La regla: si el aviso se va con el foco dentro, por lo que sea, lo que se siga tecleando no llega al cobro; después, Enter sí confirma.
+/** Ya cambió de diseño y se escondió: lo que se teclee antes todavía va al aviso. */
+const achicar = async (page: Page, width: number, height: number) => { await page.setViewportSize({ width, height }); await expect(aviso(page)).toHaveCount(0) }
 const SE_VA: Record<string, (page: Page, f: AvisosFalsos) => Promise<unknown>> = {
   'se cerró con Enter': async (page) => { await entendido(page).focus(); await page.keyboard.press('Enter') },
   'lo retiran': async (page, f) => { f.avisos[0]!.retiradoEn = AHORA; await page.clock.fastForward(SONDEO + 100); await expect(aviso(page)).toHaveCount(0) },
-  'se achica a 900x768': (page) => page.setViewportSize({ width: 900, height: 768 }),
-  'se achica a 360x740': (page) => page.setViewportSize({ width: 360, height: 740 }),
-  'se achica y regresa': async (page) => { await page.setViewportSize({ width: 900, height: 768 }); await page.waitForTimeout(150); await page.setViewportSize({ width: 1920, height: 1080 }) },
+  'se achica a 900x768': (page) => achicar(page, 900, 768),
+  'se achica a 360x740': (page) => achicar(page, 360, 740),
+  'se achica y regresa': async (page) => { await achicar(page, 900, 768); await page.setViewportSize({ width: 1920, height: 1080 }) },
 }
 async function enElCobro(page: Page) {
   await page.setViewportSize({ width: 1920, height: 1080 })
