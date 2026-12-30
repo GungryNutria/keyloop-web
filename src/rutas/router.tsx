@@ -149,7 +149,7 @@ export const router = createBrowserRouter([
           { path: 'reportes/proyeccion', element: <Pantalla id="reportes" pantalla={(s) => <Reportes sesion={s} id="proyeccion"><Proyeccion sesion={s} /></Reportes>} /> },
           { path: 'reportes/tickets', element: <Pantalla id="reportes" pantalla={(s) => <Reportes sesion={s} id="tickets"><Tickets sesion={s} /></Reportes>} /> },
           { path: 'reportes/sin-telefono', element: <Pantalla id="reportes" pantalla={(s) => <Reportes sesion={s} id="sin-telefono"><SinTelefono sesion={s} /></Reportes>} /> },
-          { path: 'configuracion/:pestana?', element: <Pantalla id="configuracion" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La configuración"><Configuracion sesion={s} /></SoloEscritorio>} /> },
+          { path: 'configuracion/:pestana?', element: <Pantalla id="configuracion" pantalla={(s) => <Configuracion sesion={s} />} /> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
       },

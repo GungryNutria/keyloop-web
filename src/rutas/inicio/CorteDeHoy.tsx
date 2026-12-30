@@ -1,11 +1,13 @@
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
+import { Link } from 'react-router-dom'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { formatoHora, formatoMoneda } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
 import { pagoEnLinea } from '../../tema/tokens'
 import { conSigno } from '../corte/AnuladosSinAutorizacion'
-import { diferenciaDe, estaAjustado, type CierreDia } from '../corte/cierre'
+import { diferenciaDe, estaAjustado, FALTA_LA_CAJA, PEDIR_LA_CAJA, RUTA_DE_LA_CAJA, type CierreDia } from '../corte/cierre'
 import { avisosAlCajero, pesosORaya } from '../corte/correccion'
 import { useCorteDeHoy } from '../corte/datos'
 import { MONO } from '../corte/Etiquetas'
@@ -76,10 +78,13 @@ export function CorteDeHoy({ sesion, zona }: { sesion: SesionVista; zona: string
     <Tarjeta titulo="Corte de hoy" marca={d && !corte.isError && <Marca d={d} zona={zona} />}>
       {corte.isError ? <ErrorConReintento error={corte.error} onReintentar={() => void corte.refetch()} />
         : !d ? <Cargando filas={5} />
-        : d.requiereSaldoInicial ? (
-          <Typography>
-            Esta privada todavía no tiene su primer cierre. {rol === 'administrador' ? 'Hazlo tú: hay que capturar con cuánto efectivo arrancó la caja.' : 'Lo hace un administrador.'}
-          </Typography>
+        : !d.cajaConfigurada ? (
+          <>
+            <Typography sx={{ fontWeight: 700 }}>{FALTA_LA_CAJA}</Typography>
+            {rol === 'administrador'
+              ? <Button variant="contained" component={Link} to={RUTA_DE_LA_CAJA} sx={{ minHeight: 44, mt: 2 }}>Poner el dinero de la caja</Button>
+              : <Typography>{PEDIR_LA_CAJA}</Typography>}
+          </>
         ) : <Cuenta d={d} cajero={rol === 'cajero'} />}
       <Box sx={{ pt: 3 }}>
         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>Es de toda la caja{rol === 'cajero' ? ', no solo lo tuyo' : ''}.</Typography>

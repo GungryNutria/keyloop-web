@@ -7,6 +7,7 @@ import { SinPermiso } from '../../componentes/Estados'
 import { Ruta } from '../../componentes/Ruta'
 import { SoloEscritorio } from '../../componentes/SoloEscritorio'
 import type { SesionVista } from '../../sesion/sesion'
+import { Caja } from './Caja'
 import { Calles } from './Calles'
 import { Ciclos } from './Ciclos'
 import { Cobranza } from './Cobranza'
@@ -24,6 +25,8 @@ const PESTANAS = [
   { id: 'promos', etiqueta: 'Promos' },
   { id: 'ciclos', etiqueta: 'Ciclos' },
   { id: 'cobranza', etiqueta: 'Cobranza' },
+  // SCRUM-82: la única que se abre en celular.
+  { id: 'caja', etiqueta: 'Caja' },
   { id: 'logo', etiqueta: 'Logo' },
   { id: 'ticket', etiqueta: 'Ticket' },
   { id: 'calles', etiqueta: 'Calles' },
@@ -37,6 +40,7 @@ const SUBTITULO: Record<string, (privada: string, empresa: string) => string> = 
   promos: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
   ciclos: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
   cobranza: () => 'Todo lo de esta pantalla es de esta privada; no cambia las otras privadas.',
+  caja: (p) => `El dinero con el que empieza la caja de ${p}. No cambia las otras privadas.`,
   logo: () => 'El logo de la empresa lo usan todas las privadas que no tienen uno propio.',
   ticket: () => 'El espacio publicitario es de esta privada; no cambia las otras privadas.',
   calles: (p) => `Las calles son de ${p}; con ellas se arman las claves de las unidades.`,
@@ -55,7 +59,7 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
   const etiqueta = PESTANAS.find((p) => p.id === id)!.etiqueta
 
   return (
-    <>
+    <SoloEscritorio minimo={id === 'caja' ? 0 : 600} pantalla="La configuración">
       <Ruta tramos={[{ etiqueta: 'Configuración', a: '/configuracion' }, { etiqueta }]} />
       <Typography variant="h1" component="h1">Configuración · {etiqueta}</Typography>
       <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
@@ -71,6 +75,7 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
         {id === 'promos' && <Promos />}
         {id === 'ciclos' && <Ciclos />}
         {id === 'cobranza' && <Cobranza />}
+        {id === 'caja' && <Caja key={sesion.privadaActiva?.id} sesion={sesion} />}
         {id === 'logo' && <Logo sesion={sesion} />}
         {id === 'ticket' && <Ticket />}
         {id === 'calles' && <Calles />}
@@ -78,6 +83,6 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
         {id === 'privadas' && <Privadas />}
         {id === 'importar' && <SoloEscritorio minimo={1024} pantalla="La importación" encabezado={2}><Importacion privada={privada} /></SoloEscritorio>}
       </Box>
-    </>
+    </SoloEscritorio>
   )
 }

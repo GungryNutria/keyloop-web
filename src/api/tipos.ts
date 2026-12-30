@@ -292,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/configuracion/caja-inicial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ConfiguracionController_leerCajaInicial_v1"];
+        put: operations["ConfiguracionController_guardarCajaInicial_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/configuracion/logo": {
         parameters: {
             query?: never;
@@ -3035,6 +3051,27 @@ export interface components {
         CambiarAccesoPadresDto: {
             suspendido: boolean;
         };
+        CajaInicialDto: {
+            desglose: components["schemas"]["PiezasDto"][] | null;
+            /** @description Con cuánto empezó `fecha`: lo contado − lo que ya se había movido en efectivo. Puede ser negativo. */
+            saldoInicialCentavos: number | null;
+            /** @description Efectivo cobrado − gastos − devoluciones en efectivo desde el inicio de `fecha` hasta ahora. Con signo. */
+            netoCentavos: number;
+            /** @enum {string} */
+            estado: "sinConfigurar" | "configurada" | "enUso";
+            fecha: string;
+            montoCentavos: number | null;
+            version: number;
+            guardadoPor: components["schemas"]["AutorAccesoPadresDto"] | null;
+            guardadoEn: string | null;
+        };
+        GuardarCajaInicialDto: {
+            desglose: components["schemas"]["PiezasDto"][];
+            totalCentavos: number;
+            versionVista: number;
+            fechaVista: string;
+            netoVistoCentavos: number;
+        };
         CalleDto: {
             id: string;
             nombre: string;
@@ -4530,7 +4567,7 @@ export interface components {
         SaldoInicialDto: {
             centavos: number;
             /** @enum {string} */
-            origen: "captura" | "arrastre";
+            origen: "captura" | "arrastre" | "configuracion";
             desdeCierre: string | null;
             diasSinCerrar: components["schemas"]["DiaSinCerrarDto"][];
         };
@@ -4694,6 +4731,8 @@ export interface components {
             cierreFecha: string;
         };
         CierreDiaDto: {
+            /** @description La privada tiene al menos un corte o su caja inicial en Configuración. Si no, no se cierra ni sale efectivo (422 `CAJA_SIN_CONFIGURAR`). */
+            cajaConfigurada: boolean;
             /** @description Sin desglose, saldo calculado + efecto de los movimientos posteriores; con desglose, el saldo a continuar. Nulo si el día no está cerrado y, para el cajero, si el corte se corrigió. */
             saldoConMovimientosCentavos: number | null;
             /** @description Neto de efectivo (cobros − gastos − devoluciones) de los días posteriores al que se cierra, hasta hoy. Negativo si salió más de lo que entró; 0 si es hoy. Nulo si el día no se puede cerrar y siempre para el cajero. */
@@ -4706,7 +4745,6 @@ export interface components {
             hoy: string;
             /** @enum {string} */
             estado: "abierto" | "cerrado" | "fueraDeOrden";
-            requiereSaldoInicial: boolean;
             saldoInicial: components["schemas"]["SaldoInicialDto"] | null;
             efectivoCobradoCentavos: number;
             gastosEfectivoCentavos: number;
@@ -4733,11 +4771,10 @@ export interface components {
             esperadoCentavos: number;
             contadoCentavos: number;
             retiroBancoCentavos: number;
-            contadoDesglose?: components["schemas"]["PiezasDto"][];
+            contadoDesglose: components["schemas"]["PiezasDto"][];
             retiroDesglose?: components["schemas"]["PiezasDto"][];
             retiroRecibe?: string;
             observaciones?: string;
-            saldoInicialCentavos?: number;
         };
         AjusteCierreDto: {
             ajusteCentavos: number;
@@ -6778,6 +6815,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccesoPadresDto"];
+                };
+            };
+        };
+    };
+    ConfiguracionController_leerCajaInicial_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CajaInicialDto"];
+                };
+            };
+        };
+    };
+    ConfiguracionController_guardarCajaInicial_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardarCajaInicialDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CajaInicialDto"];
                 };
             };
         };

@@ -8,7 +8,6 @@ import { ErrorDeApi } from '../../api/errores'
 import { useAviso } from '../../componentes/Avisos'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
-import { CampoMonto } from '../../componentes/CampoMonto'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Panel } from '../../componentes/Panel'
 import { Ruta } from '../../componentes/Ruta'
@@ -19,25 +18,24 @@ import { formatoFecha, formatoFechaConDia, formatoHora, formatoMoneda } from '..
 import { useAnchoMinimo } from '../../lib/medidas'
 import type { SesionVista } from '../../sesion/sesion'
 import {
-  cambioDelEsperado, cifrasVistas, cuentaDe, cuerpoDelCierre, errorAlCerrar, ESPERADO_CAMBIO, esAtrasado, esMiCierre, esperadoDe, ID_CAMPO, LARGO_OBSERVACIONES, pideObservaciones, retiroDeMas, REVISA_TU_CONTEO, rutaDeContar, rutaDelCorte, sinContar,
-  textoSinContar, validarConteo, type CampoCierre, type CierreDia, type CifrasVistas, type Conteo, type ConteoGuardado, type ErroresCierre, type TrasContar,
+  cambioDelEsperado, cifrasVistas, cuentaDe, cuerpoDelCierre, errorAlCerrar, ESPERADO_CAMBIO, esAtrasado, esMiCierre, ID_CAMPO, LARGO_OBSERVACIONES, pideObservaciones, retiroDeMas, REVISA_TU_CONTEO, rutaDeContar, rutaDelCorte, sinContar,
+  validarConteo, type CampoCierre, type CierreDia, type CifrasVistas, type Conteo, type ConteoGuardado, type ErroresCierre, type TrasContar,
 } from './cierre'
 import { pesosORaya } from './correccion'
 import { AvisoDeEfectivoPosterior } from './AvisoDeEfectivoPosterior'
 import { ConContador } from './ConContador'
 import { ConfirmarCierre } from './ConfirmarCierre'
 import { sinCorteParaElCajero, useCerrarDia, yaEsOtroDia } from './datos'
-import { BILLETES, calcularCaptura, MONEDAS, piezasEscritas, SIN_CONTAR, TODAS } from './denominaciones'
+import { piezasEscritas, SIN_CONTAR, TODAS } from './denominaciones'
 import { AVISO, MONO, TEXTO_EN_CIFRA } from './Etiquetas'
-import { GrupoDePiezas } from './GrupoDePiezas'
+import { PiezasPorContar } from './PiezasPorContar'
 import { Diferencia, Renglon } from './Renglon'
 import { RetiroParaCorte } from './RetiroParaCorte'
 import { TecladoParaContar } from './TecladoParaContar'
 import { useCorteDe } from './useCorteDe'
 
-const VACIO: Conteo = { inicial: null, piezas: SIN_CONTAR, retiro: null, observaciones: '' }
+const VACIO: Conteo = { piezas: SIN_CONTAR, retiro: null, observaciones: '' }
 const ID_CAMBIO = 'cifras-nuevas'
-const CAMPO_DE_44 = { '& .MuiOutlinedInput-root': { minHeight: 44 } } as const
 
 /** `/corte/contar?dia=` (spec 053): se cuentan los billetes y las monedas, se anota el retiro si lo hay y se cierra el día. */
 export function ContarLaCaja({ sesion }: { sesion: SesionVista }) {
@@ -69,7 +67,7 @@ export function ContarLaCaja({ sesion }: { sesion: SesionVista }) {
   }
   // Con el día en la URL, a la medianoche quien supervisa sigue en el que estaba contando.
   if (!cajero && !params.get('dia')) return <Navigate to={rutaDeContar(dia)} replace />
-  if (d.estado === 'fueraDeOrden' || d.ajustePendiente || (d.requiereSaldoInicial && sesion.usuario.rol !== 'administrador')) return <Navigate to={rutaDelCorte(dia)} replace />
+  if (d.estado === 'fueraDeOrden' || d.ajustePendiente || !d.cajaConfigurada) return <Navigate to={rutaDelCorte(dia)} replace />
   return <Captura key={d.fecha} d={d} sesion={sesion} zona={config.data.zonaHoraria} refrescar={async () => (await cierre.refetch()).data} onEnCurso={(e) => { Object.assign(enCurso.current, e) }} />
 }
 
@@ -114,14 +112,14 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
   const dosColumnas = useAnchoMinimo(744)
   const conTeclado = useMediaQuery('(pointer: coarse)', { noSsr: true }) && dosColumnas
 
-  const { piezas, retiro, observaciones, inicial } = conteo
+  const { piezas, retiro, observaciones } = conteo
   const falta = sinContar(piezas)
   const listo = falta.length === 0
   const empezo = falta.length < TODAS.length
   const cuenta = cuentaDe(conteo)
   const alEmpezar = useEffectEvent(() => onEnCurso({ empezo }))
   useEffect(() => { alEmpezar() }, [empezo])
-  const esperado = esperadoDe(d, inicial)
+  const esperado = d.esperadoCentavos
   const deMas = retiroDeMas(conteo).length > 0
   const hayDiferencia = listo && esperado !== null && cuenta.contado !== esperado
   const obligatorias = hayDiferencia && pideObservaciones(cuenta.contado, esperado)
@@ -146,11 +144,11 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
 
   /** Entró un movimiento entre la vista y el clic: regresa a la captura, con todo lo escrito, y dice cuánto cambió. */
   const cifrasNuevas = async (err: unknown, mensaje: string) => {
-    const antes = revisando && esperadoDe(revisando, inicial)
+    const antes = revisando && revisando.esperadoCentavos
     setRevisando(null)
     const nuevo = await refrescar()
     const dicho = err instanceof ErrorDeApi ? err.error.detalles?.esperadoCentavos : undefined
-    const ahora = typeof dicho === 'number' ? dicho : nuevo ? esperadoDe(nuevo, inicial) : null
+    const ahora = typeof dicho === 'number' ? dicho : nuevo ? nuevo.esperadoCentavos : null
     // Al cajero, cifras solo si se sabe que no salen de un ajuste ni de una corrección.
     const movido = revisando && nuevo ? cambioDelEsperado(cifrasVistas(revisando), nuevo, cajero) : null
     if (cajero && !movido?.cifras) setCambio(movido ? `${ESPERADO_CAMBIO} ${REVISA_TU_CONTEO}` : mensaje)
@@ -167,7 +165,7 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
       if (r.tipo === 'cifras') void cifrasNuevas(err, r.mensaje)
       else if (r.tipo === 'campos') {
         setRevisando(null)
-        const campo = (['saldoInicial', 'recibe', 'observaciones'] as const).find((c) => r.errores[c])
+        const campo = (['recibe', 'observaciones'] as const).find((c) => r.errores[c])
         marcar(r.errores, campo && ID_CAMPO[campo])
       } else if (r.tipo === 'refrescar') void refrescar()
     },
@@ -176,7 +174,7 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
   useEffect(() => {
     // Uno retomado y sin tocar se guarda otra vez si cambió el día: con el hoy de antes ya no vale.
     if (terminado.current || (conteo === guardado && d.hoy === hoyAlAbrir) || d.estado !== 'abierto') return
-    if (conteo.inicial === null && !conteo.retiro && !conteo.observaciones && sinContar(conteo.piezas).length === TODAS.length) borrarConteo(clave)
+    if (!conteo.retiro && !conteo.observaciones && sinContar(conteo.piezas).length === TODAS.length) borrarConteo(clave)
     else guardarConteo<ConteoGuardado>(clave, d.hoy, { ...conteo, visto, hora: formatoHora(new Date(), zona) })
   }, [clave, conteo, visto, guardado, hoyAlAbrir, d.estado, d.hoy, zona])
 
@@ -191,17 +189,18 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
   }
 
   const revisar = () => {
-    const v = validarConteo(conteo, { requiereSaldoInicial: d.requiereSaldoInicial, esperado })
+    const v = validarConteo(conteo, { esperado })
     marcar(v.errores, v.foco)
     if (v.foco) return
     setCambio(null)
+    cerrar.olvidarRechazo()
     setRevisando(d)
   }
 
-  const esperadoRevisado = revisando ? esperadoDe(revisando, inicial) : null
+  const esperadoRevisado = revisando ? revisando.esperadoCentavos : null
   const confirmar = () => {
     if (!revisando || esperadoRevisado === null) return
-    cerrar.enviar(cuerpoDelCierre(conteo, { fecha: revisando.fecha, requiereSaldoInicial: revisando.requiereSaldoInicial, esperado: esperadoRevisado }))
+    cerrar.enviar(cuerpoDelCierre(conteo, { fecha: revisando.fecha, esperado: esperadoRevisado }))
   }
 
   if (d.estado === 'cerrado') return null
@@ -245,32 +244,12 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
       <AvisoDeEfectivoPosterior d={d} />
       <Box sx={{ display: 'grid', gridTemplateColumns: dosColumnas ? 'minmax(0, 1fr) 300px' : 'minmax(0, 1fr)', gap: 4, alignItems: 'start' }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
-          {d.requiereSaldoInicial && (
-            <Panel aria-label="Saldo inicial">
-              <CampoMonto
-                id={ID_CAMPO.saldoInicial} etiqueta="Saldo inicial (solo en el primer cierre)" placeholder="$0.00" valor={inicial} autoFocus sx={CAMPO_DE_44}
-                onCambio={(v) => cambiar({ inicial: v }, 'saldoInicial')} error={!!errores.saldoInicial}
-                helperText={errores.saldoInicial ?? 'En pesos, sin contar piezas: el efectivo que había en la caja al empezar este día.'}
-              />
-            </Panel>
-          )}
           <Panel aria-label="Billetes y monedas">
             <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>Escribe cuántas piezas hay de cada una. Cuenta todo antes de sacar un retiro.</Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))', columnGap: 6, rowGap: 4 }}>
-              {([['Billetes', BILLETES], ['Monedas', MONEDAS]] as const).map(([titulo, lista]) => (
-                <GrupoDePiezas
-                  key={titulo} titulo={titulo} lista={lista} piezas={piezas} idFaltan={errores.contado ? 'faltan' : undefined} conTeclado={conTeclado}
-                  enfocar={titulo === 'Billetes' && !d.requiereSaldoInicial}
-                  onCambio={(x, v) => cambiar({ piezas: { ...piezas, [x]: v } }, 'observaciones')}
-                />
-              ))}
-            </Box>
-            {!listo && (empezo || errores.contado) && (
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap', mt: 3, pt: 2, borderTop: 1, borderColor: 'hairline' }}>
-                <Typography id="faltan" role={errores.contado ? 'alert' : undefined} sx={{ flex: '1 1 200px', ...(errores.contado ? { color: 'error.main' } : {}) }}>{textoSinContar(falta)}</Typography>
-                {empezo && <Button variant="outlined" onClick={() => cambiar({ piezas: calcularCaptura((x) => piezas[x] || '0') }, 'contado')} sx={{ minHeight: 44 }}>Poner 0 en las vacías</Button>}
-              </Box>
-            )}
+            <PiezasPorContar
+              piezas={piezas} error={!!errores.contado} conTeclado={conTeclado}
+              onCambio={(p) => cambiar({ piezas: p }, 'observaciones')} onCeros={(p) => cambiar({ piezas: p }, 'contado')}
+            />
           </Panel>
           <RetiroParaCorte contado={piezas} retiro={retiro} onCambio={(r) => cambiar({ retiro: r }, 'retiro', 'recibe')} errores={errores} listo={listo} conTeclado={conTeclado} />
           <Panel aria-label="Observaciones">

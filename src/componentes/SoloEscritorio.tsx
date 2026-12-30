@@ -14,10 +14,11 @@ const DentroDeAviso = createContext(false)
 export function SoloEscritorio({ minimo, pantalla, children, encabezado = 1 }: { minimo: number; pantalla: string; children: ReactNode; encabezado?: 1 | 2 }) {
   const ancho = useAnchoMinimo(minimo)
   const dentro = useContext(DentroDeAviso)
-  const [visto, setVisto] = useState(ancho)
-  if (ancho && !visto) setVisto(true)
+  // Para qué ancho ya se vio: al pasar a otra pestaña que pide más, se decide otra vez.
+  const [visto, setVisto] = useState(ancho ? minimo : null)
+  if (ancho && visto !== minimo) setVisto(minimo)
 
-  if (!ancho && !visto) {
+  if (!ancho && visto !== minimo) {
     return (
       <Box role="region" aria-label="Solo escritorio" sx={{ maxWidth: 480, p: 5, bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5 }}>
         <Typography variant="h1" component={encabezado === 1 ? 'h1' : 'h2'} sx={{ mb: 2 }}>Esta pantalla es para escritorio</Typography>
