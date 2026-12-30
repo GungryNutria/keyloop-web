@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { elegirMetodo } from './metodo'
 import { reporteNormal } from './reporte-037'
+import { quieto } from './quieto'
 
 // Spec 043 y parte B de la 040 (docs/diseno/043): anular con devolución y cobrar de nuevo, con el ejemplo del diseño: el ticket 120 fue de
 // $540.00, se devolvieron $40.00 y quedaron $500.00. API simulada y datos ficticios. Con CAPTURAS_043=<carpeta> guarda cada pantalla.
@@ -48,6 +49,7 @@ async function entrar(page: Page, usuario: string, preparar?: (api: ApiFalsa) =>
 /** Sin violaciones graves de axe ni nada fuera de la pantalla, de lado. */
 async function revisar(page: Page, nombre: string) {
   await expect.poll(() => page.evaluate(() => Array.from(document.querySelectorAll('.MuiSnackbarContent-root'), (e) => getComputedStyle(e).opacity).every((o) => o === '1'))).toBe(true)
+  await quieto(page)
   const r = await new AxeBuilder({ page }).exclude('button[aria-controls="cajon-principal"]').analyze()
   const graves = r.violations.filter((v) => (v.impact === 'serious' || v.impact === 'critical') && !(v.id === 'scrollable-region-focusable' && v.nodes.every((n) => n.target.join() === 'main')))
   expect(graves.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join()).join(' | ')}`), nombre).toEqual([])
