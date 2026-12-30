@@ -88,7 +88,7 @@ function FormTicket({ textoGuardado }: { textoGuardado: string }) {
           onChange={(e) => { setSinImprimir(new RegExp(FUERA_DE_LATIN1).test(e.target.value)); setTexto(ajustar(e.target.value)); guardar.reset() }}
           slotProps={{ htmlInput: { 'aria-describedby': idContador, style: { textAlign: 'center' } } }}
         />
-        <Typography id={idContador} variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        <Typography id={idContador} variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>
           {usados === 0 ? 'Sin espacio publicitario: el ticket no lo imprime.' : `${usados} de ${RENGLONES} renglones`} · máximo {CARACTERES} caracteres por renglón
         </Typography>
         <Typography role="status" variant="body2" sx={{ mt: 0.5, minHeight: 20 }}>
@@ -103,7 +103,7 @@ function FormTicket({ textoGuardado }: { textoGuardado: string }) {
           <Button variant="contained" disabled={!cambia || guardar.isPending} onClick={() => guardar.mutate()}>Guardar</Button>
           <Button variant="outlined" disabled={!cambia || guardar.isPending} onClick={descartar}>Descartar</Button>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Los cambios aplican a los tickets que se impriman después. Solo cambian esta privada.</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>Los cambios aplican a los tickets que se impriman después. Solo cambian esta privada.</Typography>
       </Panel>
 
       <Panel titulo="Vista previa en vivo · rollo de 80 mm, monocromo">
@@ -127,8 +127,8 @@ function FormTicket({ textoGuardado }: { textoGuardado: string }) {
             <Button variant="outlined" sx={{ mt: 2 }} disabled={!vista.imprimible} onClick={imprimirPrueba}>Imprimir prueba</Button>
           </Box>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant="body2" color="text.secondary">Con la publicidad vacía, el recuadro desaparece y no deja hueco.</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>El contador impide pasar de {RENGLONES} renglones para que el recuadro quepa en el rollo.</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>Con la publicidad vacía, el recuadro desaparece y no deja hueco.</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>El contador impide pasar de {RENGLONES} renglones para que el recuadro quepa en el rollo.</Typography>
             <Typography role="status" variant="body2" sx={{ mt: 2 }}>{vista.estado === 'cargando' && vista.url ? 'Actualizando…' : ''}</Typography>
           </Box>
         </Box>

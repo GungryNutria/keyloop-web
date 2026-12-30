@@ -26,7 +26,7 @@ export function DialogoAtajos({ abierto, onCerrar }: { abierto: boolean; onCerra
         Atajos de teclado
       </DialogTitle>
       <DialogContent>
-        <Typography color="text.secondary" sx={{ mb: 4 }}>
+        <Typography sx={{ color: 'text.secondary', mb: 4 }}>
           Todo se puede hacer sin mouse. Cada atajo también aparece junto a su acción en pantalla.
         </Typography>
         <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 8 }}>
@@ -59,7 +59,7 @@ export function DialogoAtajos({ abierto, onCerrar }: { abierto: boolean; onCerra
             </Box>
           ))}
         </Box>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
           Los atajos de una letra (/ y ?) no actúan mientras se escribe en un campo. Esc cierra esta ventana.
         </Typography>
       </DialogContent>

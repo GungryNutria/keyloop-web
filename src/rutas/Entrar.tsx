@@ -71,7 +71,7 @@ export function Entrar() {
           <Typography variant="h1" component="h1" sx={{ mb: 2 }}>
             Entrar
           </Typography>
-          <Typography color="text.secondary" sx={{ mb: 5 }}>
+          <Typography sx={{ color: 'text.secondary', mb: 5 }}>
             Usa tu usuario de InnovAccess. Si tienes varias privadas, la eliges en el siguiente paso.
           </Typography>
 
@@ -102,7 +102,7 @@ export function Entrar() {
             <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
           </Button>
 
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 4 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mt: 4 }}>
             ¿Olvidaste tu contraseña? Pídela a tu administrador.
           </Typography>
         </Box>

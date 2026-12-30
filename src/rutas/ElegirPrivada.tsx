@@ -76,7 +76,7 @@ export function ElegirPrivada({ sesion }: { sesion: SesionVista }) {
         <Typography variant="h1" component="h1" sx={{ mb: 2 }}>
           Elegir privada
         </Typography>
-        <Typography color="text.secondary" sx={{ mb: 4 }}>
+        <Typography sx={{ color: 'text.secondary', mb: 4 }}>
           {empresa?.nombre} · entras como {usuario.nombre}. La última que usaste ya viene seleccionada.
         </Typography>
 
@@ -109,7 +109,7 @@ export function ElegirPrivada({ sesion }: { sesion: SesionVista }) {
               >
                 <Box>
                   <Typography>{p.nombre}</Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                     {p.id === ultima ? 'Última que usaste · ' : ''}
                     {ROL_ETIQUETA[usuario.rol]}
                   </Typography>
@@ -139,7 +139,7 @@ export function ElegirPrivada({ sesion }: { sesion: SesionVista }) {
         </Button>
       </Box>
 
-      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 520, mx: 'auto', mt: 5 }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary', maxWidth: 520, mx: 'auto', mt: 5 }}>
         Flechas o el número eligen. Enter entra. Esc regresa a Entrar.
       </Typography>
     </Box>
