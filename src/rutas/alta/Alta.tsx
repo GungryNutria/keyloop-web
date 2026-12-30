@@ -558,7 +558,7 @@ function FormularioDelAlta() {
                   </Box>
                 ))}
                 <Box><Button id="alta-agregar-vehiculo" autoFocus variant="outlined" disabled={lleno} aria-describedby={lleno ? 'alta-tope-vehiculos' : undefined} onClick={agregarVehiculo}>Agregar vehículo</Button></Box>
-                {lleno && <Typography id="alta-tope-vehiculos" color="text.secondary">{TOPE_VEHICULOS}</Typography>}
+                {lleno && <Typography id="alta-tope-vehiculos" sx={{ color: 'text.secondary' }}>{TOPE_VEHICULOS}</Typography>}
               </>
             )}
 
