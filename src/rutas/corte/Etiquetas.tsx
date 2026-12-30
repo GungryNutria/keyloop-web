@@ -1,9 +1,15 @@
 import Box from '@mui/material/Box'
-import { colores, cobranza } from '../../tema/tokens'
+import { cobranza, colores, fuentes } from '../../tema/tokens'
 
 // UX-D14: los estados del corte son texto en etiquetas rectangulares, nunca solo color.
 
 export const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
+
+/** Una palabra donde iría una cifra («Sin retiro»): en la letra de la interfaz. */
+export const TEXTO_EN_CIFRA = { fontFamily: fuentes.ui, color: 'text.secondary' } as const
+
+/** Marco de los avisos del corte. */
+export const AVISO = { border: 1, borderColor: 'text.primary', borderRadius: 1, px: 2, py: 1.5 } as const
 
 const base = { display: 'inline-flex', alignItems: 'center', minHeight: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap' } as const
 

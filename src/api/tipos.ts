@@ -3473,11 +3473,16 @@ export interface components {
             /** @enum {string} */
             estado: "cancelado" | "registrado";
         };
+        PiezasAjusteSolicitudDto: {
+            denominacionCentavos: number;
+            cantidad: number;
+        };
         CierreAjusteSolicitudDto: {
             cierreId: string;
             cierreFecha: string;
             saldoCalculadoCentavos: number;
             ajusteCentavos: number;
+            ajusteDesglose?: components["schemas"]["PiezasAjusteSolicitudDto"][];
         };
         SuspensionSolicitudDto: {
             /** @enum {string} */
@@ -4013,7 +4018,7 @@ export interface components {
             desdeCierre: string | null;
             diasSinCerrar: components["schemas"]["DiaSinCerrarDto"][];
         };
-        ReembolsoDelDiaDto: {
+        ReembolsoDelCorteDto: {
             id: string;
             /** @enum {string} */
             tipo: "anulacion" | "sobrante" | "suspension";
@@ -4021,12 +4026,12 @@ export interface components {
             hora: string;
             concepto: string;
             titularNombre: string | null;
-            autorizoPor: components["schemas"]["PersonaDto"];
             /** @enum {string} */
             metodo: "efectivo" | "transferencia";
             montoCentavos: number;
             ticketFolios: number[];
             ticketFecha: string | null;
+            autorizoPor: components["schemas"]["PersonaDto"] | null;
         };
         TicketConSaldoDto: {
             folio: number;
@@ -4093,6 +4098,16 @@ export interface components {
             autorizoPor: components["schemas"]["PersonaDto"];
             en: string;
         };
+        PiezasDto: {
+            /** @enum {number} */
+            denominacionCentavos: 100000 | 50000 | 20000 | 10000 | 5000 | 2000 | 1000 | 500 | 200 | 100 | 50;
+            cantidad: number;
+        };
+        PiezasAjusteDto: {
+            /** @enum {number} */
+            denominacionCentavos: 100000 | 50000 | 20000 | 10000 | 5000 | 2000 | 1000 | 500 | 200 | 100 | 50;
+            cantidad: number;
+        };
         CierreDto: {
             id: string;
             fecha: string;
@@ -4106,6 +4121,11 @@ export interface components {
             cerradoPor: components["schemas"]["PersonaDto"];
             cerradoEn: string;
             ajuste: components["schemas"]["AjusteAplicadoDto"] | null;
+            contadoDesglose: components["schemas"]["PiezasDto"][] | null;
+            retiroDesglose: components["schemas"]["PiezasDto"][] | null;
+            retiroRecibe: string | null;
+            ajusteDesglose: components["schemas"]["PiezasAjusteDto"][] | null;
+            saldoDesglose: components["schemas"]["PiezasDto"][] | null;
         };
         MovimientoPosteriorDto: {
             /** @enum {string} */
@@ -4123,6 +4143,7 @@ export interface components {
             cierreId: string;
             cierreFecha: string;
             ajusteCentavos: number;
+            ajusteDesglose?: components["schemas"]["PiezasAjusteDto"][];
         };
         CierreDiaDto: {
             fecha: string;
@@ -4134,7 +4155,7 @@ export interface components {
             efectivoCobradoCentavos: number;
             gastosEfectivoCentavos: number;
             reembolsosEfectivoCentavos: number;
-            reembolsos: components["schemas"]["ReembolsoDelDiaDto"][];
+            reembolsos: components["schemas"]["ReembolsoDelCorteDto"][];
             esperadoCentavos: number | null;
             ticketsEfectivo: number;
             ticketsConSaldo: components["schemas"]["TicketConSaldoDto"][];
@@ -4156,11 +4177,15 @@ export interface components {
             esperadoCentavos: number;
             contadoCentavos: number;
             retiroBancoCentavos: number;
+            contadoDesglose?: components["schemas"]["PiezasDto"][];
+            retiroDesglose?: components["schemas"]["PiezasDto"][];
+            retiroRecibe?: string;
             observaciones?: string;
             saldoInicialCentavos?: number;
         };
         AjusteCierreDto: {
             ajusteCentavos: number;
+            ajusteDesglose?: components["schemas"]["PiezasAjusteDto"][];
             motivo?: string;
         };
         FilaResultadoDto: {
@@ -4206,6 +4231,13 @@ export interface components {
             mtd: components["schemas"]["FormaDePagoPeriodoDto"];
             ytd: components["schemas"]["FormaDePagoPeriodoDto"];
         };
+        DesgloseEnCajaDto: {
+            contado: components["schemas"]["PiezasDto"][];
+            retiro: components["schemas"]["PiezasDto"][];
+            retiroRecibe: string | null;
+            ajuste: components["schemas"]["PiezasAjusteDto"][];
+            saldo: components["schemas"]["PiezasDto"][];
+        };
         EfectivoEnCajaDto: {
             cerradoPor: components["schemas"]["PersonaDto"];
             cerradoEn: string;
@@ -4222,6 +4254,7 @@ export interface components {
             diferenciaCentavos: number;
             movimientosPosteriores: number;
             efectoPosteriorCentavos: number;
+            desglose?: components["schemas"]["DesgloseEnCajaDto"];
         };
         HoraProductividadDto: {
             hora: number;
@@ -4693,6 +4726,21 @@ export interface components {
         };
         CargoServicioResultadoDto: {
             centavos: number;
+        };
+        ReembolsoDelDiaDto: {
+            id: string;
+            /** @enum {string} */
+            tipo: "anulacion" | "sobrante" | "suspension";
+            en: string;
+            hora: string;
+            concepto: string;
+            titularNombre: string | null;
+            autorizoPor: components["schemas"]["PersonaDto"];
+            /** @enum {string} */
+            metodo: "efectivo" | "transferencia";
+            montoCentavos: number;
+            ticketFolios: number[];
+            ticketFecha: string | null;
         };
         PeriodoMesesDto: {
             desde: string;

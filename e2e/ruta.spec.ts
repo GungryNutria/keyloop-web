@@ -30,7 +30,7 @@ const PANTALLAS: [string, string, string, string][] = [
   ['caja.norte', '/titular/maria/cobrar', 'Cobro', 'Caja / María Ejemplo / Cobro'],
   ['caja.norte', '/alta', 'Alta de titular', 'Caja / Alta de titular'],
   ['caja.norte', '/solicitudes', 'Solicitudes', 'Solicitudes'],
-  ['caja.norte', '/corte', 'Gastos del día', 'Corte de caja'],
+  ['caja.norte', '/corte', 'Corte de caja', 'Corte de caja'],
   ['super.norte', '/carga', 'Carga al panel', 'Carga al panel'],
   ['super.norte', '/inventario/agregar', 'Agregar TAGs', 'Inventario / Agregar TAGs'],
   ['caja.norte', '/reportes', 'Tickets de Demo Norte', 'Reportes / Tickets'],
