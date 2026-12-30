@@ -64,7 +64,11 @@ it('título, monto y detalle de cada tipo (decisión 9)', () => {
   expect(ver({ tipo: 'suspension', suspension, reembolso: { ...reembolso, metodo: 'transferencia' }, devolucionesEnLinea: [devolucion] })).toEqual(['Suspensión del TAG 00051120', '$1,000.00', 'Reembolso por transferencia y de lo pagado en línea'])
   expect(ver({ tipo: 'suspension', suspension: { ...suspension, objetivo: 'casa', unidadClave: 'SM-12' } })).toEqual(['Suspensión de la casa SM-12', '—', 'Sin reembolso'])
   expect(ver({ tipo: 'gasto_cancelacion', gasto: { id: 'g', folio: 79, montoCentavos: 8500, concepto: 'Agua', estado: 'cancelado' } })).toEqual(['Cancelación del gasto 79', '$85.00', null])
-  expect(ver({ tipo: 'cierre_ajuste', cierreAjuste: { cierreId: 'c', cierreFecha: '2026-12-20', saldoCalculadoCentavos: 150000, ajusteCentavos: -5000, correccionCentavos: 0 } })).toEqual(['Ajuste del saldo del cierre del 20 dic 2026', '−$50.00', null])
+  expect(ver({ tipo: 'cierre_ajuste', cierreAjuste: { cierreId: 'c', cierreFecha: '2026-12-20', saldoCalculadoCentavos: 150000, ajusteCentavos: -5000, correccionCentavos: 0, movimientoCentavos: null, movimientoDesglose: null } })).toEqual(['Ajuste acumulado · corte del 20 dic 2026', '−$50.00', null])
+  // Con el movimiento guardado, eso es lo que se dice, aunque el acumulado tenga otro signo.
+  for (const [movimientoCentavos, titulo, monto] of [[40000, 'Meter $400', '+$400.00'], [-200000, 'Quitar $2,000', '−$2,000.00'], [0, 'Cambiar billetes por el mismo total', '$0.00']] as const) {
+    expect(ver({ tipo: 'cierre_ajuste', cierreAjuste: { cierreId: 'c', cierreFecha: '2026-12-20', saldoCalculadoCentavos: 150000, ajusteCentavos: -110000, correccionCentavos: 0, movimientoCentavos, movimientoDesglose: null } })).toEqual([`${titulo} · corte del 20 dic 2026`, monto, null])
+  }
   expect(ver({ tipo: 'activacion_reposicion', tagNumero: '10000777' })).toEqual(['Activación del TAG repuesto 10000777', '—', null])
   expect(TIPOS.map((t) => t.etiqueta)).toEqual(['Descuentos', 'Anulaciones', 'Suspensiones', 'Cancelaciones de gasto', 'Ajustes del corte', 'Activaciones de TAG'])
 })
