@@ -38,6 +38,7 @@ import { actualizarAltaEnCurso, borrarAltaEnCurso, hayAltaEnCurso, leerAltaGuard
 import { useAnchoMinimo, useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { exigir, useSesion } from '../../sesion/sesion'
+import { SalidaEnDuda } from './SalidaEnDuda'
 import { AvisoSuspendido, tituloCasaSuspendida, tituloTagSuspendido } from './AvisoSuspendido'
 import { esSinTarifa, mensajeDe, useAccesoPadres, useCicloActual, useConfiguracion, useTarifa, type MetodoPago, type MetodosPromoCaja } from '../configuracion/datos'
 import { useAtajo } from '../shell/Shell'
@@ -659,6 +660,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     }
     return v
   }
+  const seGuardo = useRef(false) // solo se lee al navegar
   const confirmar = useMutation({
     // Sin red también se intenta (y falla): en pausa, TanStack lo mandaría solo al volver la red, aunque la cajera ya hubiera salido.
     networkMode: 'always',
@@ -667,6 +669,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       headers: { 'Idempotency-Key': clave },
     })),
     onSuccess: (t) => {
+      seGuardo.current = true
       if (enAlta) borrarAltaEnCurso(claveAlta)
       if (titularId) void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
       void clientes.invalidateQueries({ queryKey: ['busqueda'] })
@@ -709,6 +712,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Mientras tanto no se recalcula ni se rearma: el propio ticket habría cambiado lo que debe el titular.
   const enDuda = confirmar.isPending || reintento !== null
   useEffect(() => { onDuda(enDuda) }, [enDuda, onDuda])
+  // SCRUM-54: `dudoso` sigue aunque la cajera cambie algo, hasta que la API conteste a ese envío.
+  const sinRespuesta = enDuda || dudoso !== null
+  const cancelando = useRef(false)
 
   // Hasta que los números de los TAGs nuevos estén completos y libres no hay total (la consulta no sale y no se muestra el anterior).
   const hayQueCobrar = filas.length > 0 || nuevoTag || portaTag > 0 || portasAlta > 0 || Object.keys(reponiendo).length > 0 || mesesCuota > 0
@@ -773,7 +779,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   ].join('')
   // Con solo la cuota de la casa no se habla de "0 TAGs" (review F-6).
   const queLleva = [filas.length > 0 ? `${filas.length} ${filas.length === 1 ? 'TAG' : 'TAGs'}` : '', mesesCuota > 0 ? 'la cuota de la casa' : ''].filter(Boolean).join(' y ')
-  useDeclararSinGuardar(`${alta ? 'El alta en curso' : 'El cobro en curso'} se descarta: ${nombre}${queLleva ? `, ${queLleva}` : ''}${total !== undefined ? `, ${formatoMoneda(total)}` : ''} sin confirmar.${noSeRegistra}${aReanudar ? ` ${sigueSuspendido(aReanudar)}` : ''}`)
+  useDeclararSinGuardar(sinRespuesta ? `No sabemos si el ticket de ${nombre} se guardó. Si cambias, revisa sus tickets antes de volver a cobrar.` : `${alta ? 'El alta en curso' : 'El cobro en curso'} se descarta: ${nombre}${queLleva ? `, ${queLleva}` : ''}${total !== undefined ? `, ${formatoMoneda(total)}` : ''} sin confirmar.${noSeRegistra}${aReanudar ? ` ${sigueSuspendido(aReanudar)}` : ''}`)
 
   // Con un número vacío o inválido no se guarda: el foco va al primer campo pendiente y el mensaje dice qué falta (FX-4 paso 4).
   const intentarConfirmar = () => {
@@ -806,7 +812,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     }
   }
   const cancelar = () => {
-    if (enAlta) borrarAltaEnCurso(claveAlta)
+    // En duda se pregunta antes: el alta en curso se borra solo si de verdad sale.
+    cancelando.current = true
+    if (enAlta && !sinRespuesta) borrarAltaEnCurso(claveAlta)
     // Spec 052: el ticket sigue vigente; se vuelve a él.
     navegar(sustitucion?.anula ? `/ticket/${sustitucion.ticketId}` : titularId ? `/titular/${titularId}` : '/')
   }
@@ -963,6 +971,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const botonVolver = <Button id="volver-a-agregar" variant="outlined" onClick={volverAAgregar} sx={{ mt: 2, minHeight: { xs: 44, md: 36 }, ...FOCO_MOVIDO }}>Volver a agregar</Button>
   return (
     <>
+    <SalidaEnDuda activa={sinRespuesta} enviando={confirmar.isPending} nombre={nombre} pasa={() => seGuardo.current}
+      onSalir={() => { if (enAlta && cancelando.current) borrarAltaEnCurso(claveAlta) }} onSeguir={() => { cancelando.current = false }} />
     {dudoso && !reintento && !(confirmar.isPending && enviado) && (
       // Pegado arriba: en el teléfono la cajera está abajo, junto a Confirmar, y no lo vería.
       <Box role="alert" sx={{ position: 'sticky', top: 0, zIndex: 3, display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', border: 1, borderColor: 'error.main', borderRadius: 1.5, bgcolor: 'background.paper', p: 3, mb: 3 }}>
