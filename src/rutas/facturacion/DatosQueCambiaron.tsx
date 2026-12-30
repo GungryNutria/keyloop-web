@@ -65,9 +65,10 @@ export function DatosQueCambiaron({ versiones: { anteriores, vigentes }, catalog
       </Box>
       {error && <Typography role="alert" color="error">{error}</Typography>}
       <Box sx={{ display: 'grid', gap: 2, justifyItems: { xs: 'stretch', md: 'start' } }}>
-        <Button variant="contained" disabled={guardando} loading={guardando && pulsado === 'vigentes'} onClick={() => elegir('vigentes')} sx={BOTON}>La hice con los de ahora</Button>
-        <Button variant="outlined" disabled={guardando} loading={guardando && pulsado === 'anteriores'} onClick={() => elegir('anteriores')} sx={BOTON}>Ya salió con los de antes</Button>
-        <Button variant="text" disabled={guardando} onClick={onVolver} sx={BOTON}>Todavía no la hago</Button>
+        {/* Los dos pesan igual: keyloop no recomienda ninguno. */}
+        <Button variant="outlined" disabled={guardando} loading={guardando && pulsado === 'anteriores'} onClick={() => elegir('anteriores')} sx={BOTON}>La hice con los datos de antes</Button>
+        <Button variant="outlined" disabled={guardando} loading={guardando && pulsado === 'vigentes'} onClick={() => elegir('vigentes')} sx={BOTON}>La hice con los datos de ahora</Button>
+        <Button variant="text" disabled={guardando} onClick={onVolver} sx={BOTON}>Volver sin guardar</Button>
       </Box>
     </Box>
   )

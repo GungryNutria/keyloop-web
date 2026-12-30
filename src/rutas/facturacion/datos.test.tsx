@@ -51,6 +51,7 @@ describe('useGuardarDatosFiscales', () => {
   function abrir(guardados: object[]) {
     const clientes = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     clientes.setQueryData(['titular', 'maria'], { id: 'maria', datosFiscales: guardados })
+    clientes.setQueryData(['catalogo-fiscal'], { regimenes: [{ clave: '612', nombre: 'Prueba' }, { clave: '626', nombre: 'Confianza' }], usos: [{ clave: 'S01', nombre: 'Sin efectos' }] })
     for (const clave of [['facturas', { estado: 'por_atender' }, 1], ['ticket', 't1'], ['tarifas']]) clientes.setQueryData(clave, {})
     const cuerpos: unknown[] = []
     const guardo = vi.fn()
@@ -77,6 +78,13 @@ describe('useGuardarDatosFiscales', () => {
     await waitFor(() => expect(x.guardo).toHaveBeenCalledWith({ id: 'maria' }))
     expect(x.cuerpos).toEqual([{ ...NUEVOS, visto: DATOS }])
   })
+  it('el régimen y el uso que cambiaron se dicen con su nombre', async () => {
+    const x = abrir([{ id: 'v1', ...DATOS }])
+    x.contesta(() => json(409, { codigo: 'TITULAR_CAMBIO', mensaje: 'x', detalles: { campos: ['regimenFiscal', 'usoCfdi'], vigentes: { id: 'v2', ...DATOS, regimenFiscal: '626', usoCfdi: 'S01' } } }))
+    act(() => x.h.current.mutate(NUEVOS))
+    await waitFor(() => expect(x.h.current.error).toBeInstanceOf(ErrorDeApi))
+    expect((x.h.current.error as ErrorDeApi).error.campos!.map((c) => c.mensaje)).toEqual([expect.stringContaining('626 · Confianza'), expect.stringContaining('S01 · Sin efectos')])
+  })
   it('sin datos todavía, lo que se veía va nulo', async () => {
     const x = abrir([])
     x.contesta(() => json(200, {}))
@@ -92,6 +100,7 @@ describe('useGuardarDatosFiscales', () => {
     await waitFor(() => expect(x.h.current.error).toBeInstanceOf(ErrorDeApi))
     expect((x.h.current.error as ErrorDeApi).error.campos).toEqual([{ campo: 'rfc', codigo: 'cambio', mensaje: 'Otra persona lo cambió. Ahora dice: EEMA800101CD2. Revísalo y vuelve a guardar.' }])
     expect(x.guardo).not.toHaveBeenCalled()
+    expect([['titular', 'maria'], ['facturas', { estado: 'por_atender' }, 1], ['ticket', 't1']].map((c) => x.clientes.getQueryState(c)!.isInvalidated)).toEqual([true, true, true])
     x.contesta(() => json(200, {}))
     act(() => x.h.current.mutate(NUEVOS))
     await waitFor(() => expect(x.guardo).toHaveBeenCalled())

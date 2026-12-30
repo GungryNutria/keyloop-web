@@ -4,6 +4,7 @@ import { api } from '../../api/cliente'
 import type { components } from '../../api/tipos'
 import { ErrorDeApi } from '../../api/errores'
 import { exigir } from '../../sesion/sesion'
+import { textoDeClave } from './validar'
 
 // Spec 044. Todo lo que se habla con la API de facturación vive aquí. Si la API no tiene `GET /catalogos/fiscales`, la función está apagada: ni
 // se ofrece ni se manda nada, así que esta web se puede publicar antes que esa API.
@@ -69,10 +70,15 @@ type Vistos = NonNullable<components['schemas']['GuardarDatosFiscalesDto']['vist
 const CAMPOS = ['rfc', 'razonSocial', 'regimenFiscal', 'codigoPostal', 'usoCfdi', 'correo'] as const satisfies readonly CampoFiscal[]
 const comoVistos = (d: DatosFiscalesGuardados | null | undefined): Vistos => Object.fromEntries(CAMPOS.map((c) => [c, d?.[c] ?? null]))
 /** El 409 de quien guardó antes: cada campo que cambió dice cómo quedó, y lo escrito se conserva. */
-function conSuCampo(e: ErrorDeApi, vigentes: DatosFiscalesGuardados | null): ErrorDeApi {
+function conSuCampo(e: ErrorDeApi, vigentes: DatosFiscalesGuardados | null, catalogo: CatalogoFiscal | null | undefined): ErrorDeApi {
   const cambiados = e.error.detalles?.campos
   if (!vigentes || !Array.isArray(cambiados)) return e
-  const campos = CAMPOS.filter((c) => cambiados.includes(c)).map((campo) => ({ campo, codigo: 'cambio', mensaje: `Otra persona lo cambió. Ahora dice: ${vigentes[campo] || 'nada'}. Revísalo y vuelve a guardar.` }))
+  const valor = (c: CampoFiscal) => {
+    const v = vigentes[c] ?? ''
+    const lista = c === 'regimenFiscal' ? catalogo?.regimenes : c === 'usoCfdi' ? catalogo?.usos : undefined
+    return (v && lista ? textoDeClave(lista, v) : v) || 'nada'
+  }
+  const campos = CAMPOS.filter((c) => cambiados.includes(c)).map((campo) => ({ campo, codigo: 'cambio', mensaje: `Otra persona lo cambió. Ahora dice: ${valor(campo)}. Revísalo y vuelve a guardar.` }))
   return campos.length > 0 ? new ErrorDeApi(e.estado, { ...e.error, campos }) : e
 }
 
@@ -82,6 +88,8 @@ function conSuCampo(e: ErrorDeApi, vigentes: DatosFiscalesGuardados | null): Err
  */
 export function useGuardarDatosFiscales(titularId: string, alGuardar: (ficha: Ficha) => void) {
   const clientes = useQueryClient()
+  // Sus facturas pendientes usan siempre los vigentes, en la bandeja y en el ticket.
+  const refrescar = () => Promise.all([['titular', titularId], ['facturas'], ['ticket']].map((queryKey) => clientes.invalidateQueries({ queryKey })))
   const vistos = useRef<Vistos | undefined>(undefined)
   const m = useMutation({
     mutationFn: async (datos: DatosFiscales) => {
@@ -92,13 +100,13 @@ export function useGuardarDatosFiscales(titularId: string, alGuardar: (ficha: Fi
         const vigentes = (e.error.detalles?.vigentes ?? null) as DatosFiscalesGuardados | null
         // Ya se le dijo cuáles son: si vuelve a guardar, los vio.
         vistos.current = comoVistos(vigentes)
-        void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
-        throw conSuCampo(e, vigentes)
+        void refrescar()
+        throw conSuCampo(e, vigentes, clientes.getQueryData<CatalogoFiscal | null>(['catalogo-fiscal']))
       }
     },
-    // Se espera a leer lo nuevo: al cerrar el diálogo ya se ve lo guardado. Sus facturas pendientes usan siempre los vigentes, en la bandeja y en el ticket.
+    // Se espera a leer lo nuevo: al cerrar el diálogo ya se ve lo guardado.
     onSuccess: async (ficha) => {
-      await Promise.all([['titular', titularId], ['facturas'], ['ticket']].map((queryKey) => clientes.invalidateQueries({ queryKey })))
+      await refrescar()
       alGuardar(ficha)
     },
   })
