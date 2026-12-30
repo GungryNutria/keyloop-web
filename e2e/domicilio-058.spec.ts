@@ -432,3 +432,59 @@ test('otra casa «Sin edificio» en una calle con edificios: explica por qué pi
   await agregarYUsar(page).click()
   await expect(dialogo(page).getByText('Escribe el edificio o torre.')).toBeVisible()
 })
+
+// Al cerrarse, el diálogo regresa el foco a su campo, que abre su lista, y de ahí el foco salta al nivel que sigue: la primera no debe quedarse abierta.
+/** Las listas a la vista son exactamente estas, y siguen siéndolo cuando todo se asienta; con Esc no queda ninguna. */
+async function soloAbiertas(page: Page, niveles: string[]) {
+  await expect(dialogo(page)).toHaveCount(0)
+  await quieto(page)
+  await page.waitForTimeout(200)
+  expect(await page.getByRole('listbox').evaluateAll((l) => l.map((x) => x.getAttribute('aria-label')))).toEqual(niveles)
+  if (niveles.length) await expect(campo(page, niveles[0]!)).toBeFocused()
+}
+for (const [ancho, alto] of ANCHOS) {
+  test(`a ${ancho}: después de cada salida del diálogo solo queda abierta la lista que toca`, async ({ page }) => {
+    const api = await abrirAlta(page, conColonias(), ancho)
+    const usar = (n: string) => dialogo(page).getByRole('button', { name: n }).click()
+    // «Usar» en cada nivel.
+    await agregar(page, COLONIA, 'Prado Azules')
+    await usar('Usar Prado Azul')
+    await soloAbiertas(page, [CALLE])
+    await agregar(page, CALLE, 'Luceros')
+    await dialogo(page).getByLabel('Edificio o torre (opcional)').fill('Torre 3')
+    await dialogo(page).getByLabel(DEPTO).fill('9')
+    await usar('Usar Lucero')
+    await soloAbiertas(page, [EDIFICIO])
+    if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/usar-lucero-${ancho}.png` })
+    await agregar(page, EDIFICIO, 'Edificio 4')
+    await usar('Usar Torre 4')
+    await soloAbiertas(page, [DEPTO])
+    // «Volver», Esc y clic fuera regresan al mismo campo.
+    const salidas = [() => usar('Volver'), () => page.keyboard.press('Escape'), ...(ancho === 360 ? [] : [() => page.mouse.click(5, alto - 5)])]
+    for (const salir of salidas) {
+      await agregar(page, DEPTO, '305')
+      await salir()
+      await soloAbiertas(page, [DEPTO])
+      await page.keyboard.press('Escape')
+      await soloAbiertas(page, [])
+    }
+    // El 409, «Usar» una casa y «Agregar y usar» completan el domicilio: ninguna.
+    const cambiar = async () => { await page.getByRole('button', { name: 'Cambiar', exact: true }).click(); await expect(campo(page, DEPTO)).toBeFocused() }
+    await agregar(page, DEPTO, '305')
+    api.domicilios!.unidades.push({ id: 'de-otra', calleId: 'lucero', edificioId: 'lucero-4', interior: '305' })
+    await agregarYUsar(page).click()
+    await usar('Usar ese domicilio')
+    await soloAbiertas(page, [])
+    await expect(siguiente(page)).toBeFocused()
+    await cambiar()
+    await agregar(page, DEPTO, 'depto 204')
+    await usar('Usar 204')
+    await soloAbiertas(page, [])
+    await expect(siguiente(page)).toBeFocused()
+    await cambiar()
+    await agregar(page, DEPTO, '306')
+    await agregarYUsar(page).click()
+    await soloAbiertas(page, [])
+    await expect(siguiente(page)).toBeFocused()
+  })
+}
