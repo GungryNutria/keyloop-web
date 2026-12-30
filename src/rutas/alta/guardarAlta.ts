@@ -10,6 +10,7 @@ import { mensajeDe } from '../configuracion/datos'
 import { yaGuardadaEn } from './documentosDelAlta'
 import { siVencio } from '../preRegistro/datos'
 import { faltanAlDarDeAlta } from './reglasDocumentos'
+import { rechazoPorCelular } from '../titular/celularEnUso'
 import type { Ficha } from '../titular/datos'
 
 export type CuerpoAlta = components['schemas']['CrearTitularDto']
@@ -29,7 +30,7 @@ export const AVISO_ALTA = {
  * la suya (como en `useRegistrarGasto`): reenviar lo mismo no duplica y editar un dato estrena llave. Aquí se guardan todas, no solo la
  * última: quien edita y luego deja los datos como estaban vuelve a la llave del primer envío.
  */
-export function useGuardarAlta(alGuardar: (f: Ficha) => void, preRegistro?: string) {
+export function useGuardarAlta(alGuardar: (f: Ficha) => void, preRegistro?: string, alRechazar?: (e: unknown) => void) {
   const llaves = useRef(new Map<string, string>())
   // Los cuerpos enviados de los que no se sabe si se guardaron.
   const [dudas, setDudas] = useState<readonly string[]>([])
@@ -49,6 +50,7 @@ export function useGuardarAlta(alGuardar: (f: Ficha) => void, preRegistro?: stri
       if (e instanceof ErrorDeApi && noSeGuardo(e)) setDudas((d) => d.filter((x) => x !== texto))
       else if (e instanceof ErrorDeApi && (enDuda(e) || e.error.codigo === SOLICITUD_EN_CURSO)) setDudas((d) => (d.includes(texto) ? d : [...d, texto]))
       candado.soltar()
+      alRechazar?.(e)
     },
   })
   const error = guardar.error
@@ -64,8 +66,8 @@ export function useGuardarAlta(alGuardar: (f: Ficha) => void, preRegistro?: stri
     guardadaEn: yaGuardadaEn(error),
     /** Al regresar a subir lo que faltaba, el rechazo ya no aplica. */
     olvidarRechazo: () => { if (faltanAlDarDeAlta(guardar.error)) guardar.reset() },
-    /** El último rechazo de la API, con su mensaje; `null` si lo que pasó es que no se sabe. */
-    rechazo: enCurso || (error instanceof ErrorDeApi && enDuda(error)) ? null : mensajeDe(error),
+    /** El último rechazo de la API, con su mensaje; `null` si lo que pasó es que no se sabe o si lo dice el campo del teléfono (SCRUM-84). */
+    rechazo: enCurso || rechazoPorCelular(error) || (error instanceof ErrorDeApi && enDuda(error)) ? null : mensajeDe(error),
     /** Qué decir de lo que está en duda, según lo que se enviaría ahora. */
     aviso: (cuerpo: CuerpoAlta): string | null => {
       if (guardar.isPending || dudas.length === 0) return null

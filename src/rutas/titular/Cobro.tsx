@@ -66,6 +66,7 @@ import { DialogoDescuento } from './DialogoDescuento'
 import { NotaReanudar } from './NotaReanudar'
 import { AvisoPorAutorizar, porAutorizar, type PorAutorizar } from './AnulacionPorAutorizar'
 import { cobraComo, type TipoTitular } from './cambioDeTipo'
+import { rechazoPorCelular, TELEFONO_EN_USO } from './celularEnUso'
 import { filaDeFicha, puntoDePartida, textoDePortaTags, textoSinRearmar } from './cobrarDeNuevo'
 import { AvisoAnularYCobrar, AvisoDeSustituir, ComoSeDevuelve, CuentaDelSaldo, ErrorDeAnularYCobrar, SePuedeUsar, type Sustitucion } from './Sustituir'
 import { periodoDe, SelectorMeses, TOPE_MESES } from './SelectorMeses'
@@ -178,8 +179,7 @@ function Talon({ enDuda, porReintentar, vista, cargando, error, metodo, onConfir
   confirmando: boolean; onCancelar: () => void; errorConfirmar: ErrorDeApi | null
   /** Solo en el alta: regresa al alta con lo capturado. */
   onAtras: (() => void) | null
-  /** Spec 050: la API no dio de alta porque faltan documentos (422); regresa al alta, al paso «Documentos». */
-  /** Spec 050: lo que sigue tras ciertos rechazos del alta («Volver a Documentos», «Ver al titular»). */
+  /** Spec 050: lo que sigue tras ciertos rechazos del alta («Volver a Documentos», «Volver a Titular», «Ver al titular»). */
   accionDelError: { texto: string; onClick: () => void } | null
   /** Los números de los TAGs nuevos de un renglón, que no los trae. */
   numerosNuevos: (r: VistaPrevia['renglones'][number]) => string
@@ -227,6 +227,7 @@ function Talon({ enDuda, porReintentar, vista, cargando, error, metodo, onConfir
       <Box sx={{ p: 4 }} aria-busy={cargando}>
         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>Vista previa del cobro</Typography>
         {error && <Typography role={compacto ? undefined : 'alert'} color="error" sx={{ mb: 2 }}>{error}</Typography>}
+        {error && accionDelError && !errorConfirmar && !compacto && <Button variant="contained" fullWidth onClick={accionDelError.onClick} sx={{ mb: 3, minHeight: 44 }}>{accionDelError.texto}</Button>}
         {vista?.renglones.map((r, i) => (
           <Box key={i} sx={{ mb: 2 }}>
             {/* El importe nunca se parte (360 px): la descripción es la que pasa a otra línea, como en la Confirmación. */}
@@ -342,8 +343,13 @@ function irAlAlta(navegar: NavigateFunction, claveAlta: string, regreso: Regreso
   if (hayAltaEnCurso(claveAlta) && (window.history.state as { idx?: number } | null)?.idx) void navegar(-1)
   else void navegar('/alta', { state: regreso })
 }
-function irALoQueFalta(navegar: NavigateFunction, claveAlta: string, regreso: RegresoAlAlta, paso: ReturnType<typeof pasoQueFalta>) {
-  const abre = { aDocumentos: paso === 'Documentos', aFirmas: paso === 'Firmas' }
+/** El paso del alta en el que se corrige lo que rechazó la API: lo que falta (spec 050) o el teléfono, que es de otro (SCRUM-84). */
+const pasoQueSeCorrige = (e: unknown) => {
+  const faltan = faltanAlDarDeAlta(e)
+  return faltan ? pasoQueFalta(faltan) : rechazoPorCelular(e) ? 'Titular' as const : null
+}
+function irALoQueFalta(navegar: NavigateFunction, claveAlta: string, regreso: RegresoAlAlta, paso: NonNullable<ReturnType<typeof pasoQueSeCorrige>>) {
+  const abre = { aDocumentos: paso === 'Documentos', aFirmas: paso === 'Firmas', aTitular: paso === 'Titular' }
   actualizarAltaEnCurso<BorradorAlta>(claveAlta, abre)
   irAlAlta(navegar, claveAlta, { ...regreso, ...abre })
 }
@@ -819,7 +825,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   }
   // Al confirmar manda el mensaje de la API, que dice qué hacer («Recarga la página para cobrar»), y no el detalle del campo.
   // En VALIDACION es al revés: su mensaje es general.
-  const decir = (e: Error): ReactNode => alSustituir(e) ?? textoDeDocumentos(e, pre ? HORAS_PRE_REGISTRO : undefined) ?? (e instanceof ErrorDeApi && e.error.codigo === 'VALIDACION' ? mensajeDe(e) : null) ?? e.message
+  const decir = (e: Error): ReactNode => alSustituir(e) ?? (rechazoPorCelular(e) ? TELEFONO_EN_USO : null) ?? textoDeDocumentos(e, pre ? HORAS_PRE_REGISTRO : undefined) ?? (e instanceof ErrorDeApi && e.error.codigo === 'VALIDACION' ? mensajeDe(e) : null) ?? e.message
   // El Enter que abrió este cobro no lo confirma: puede venir sin nada que elegir.
   const vistaDesde = useRef(Infinity)
   const hayVista = vista !== undefined
@@ -874,9 +880,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // ticket se guardó no se ofrece: otro Confirmar llevaría otra Idempotency-Key y podría cobrar dos veces.
   const regreso: RegresoAlAlta = regresoAlAlta(ref, alta?.borrador)
   const atras = enAlta && alta?.borrador && !enDuda ? () => irAlAlta(navegar, claveAlta, regreso) : null
-  // Spec 050 (frame 13; F2, frame 24): como «Atrás», pero el alta abre en «Documentos» o en «Firmas». No se guardó nada: el 422 llega antes de crear al titular.
-  const faltan = atras ? faltanAlDarDeAlta(errorConfirmar) : null
-  const pasoFaltante = faltan && pasoQueFalta(faltan)
+  // Spec 050 (frame 13; F2, frame 24): como «Atrás», pero el alta abre en «Documentos», en «Firmas» o en «Titular». No se guardó nada: se rechaza antes de crear al titular.
+  const pasoFaltante = atras ? pasoQueSeCorrige(errorConfirmar) ?? pasoQueSeCorrige(errorDeVista) : null
   const aLoQueFalta = pasoFaltante ? () => irALoQueFalta(navegar, claveAlta, regreso, pasoFaltante) : null
   // Spec 050: la ancla ya se ligó a un alta guardada (p. ej. se fue la red al confirmar y se volvió a mandar). No se abre otra: se va a su ficha.
   const guardadaEn = enAlta ? yaGuardadaEn(errorConfirmar) : null
@@ -983,11 +988,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const arriba = !!errorConfirmar && NO_COINCIDE.has(errorConfirmar.error.codigo)
   const deLoEnviado = !!errorConfirmar && DE_LO_ENVIADO.has(errorConfirmar.error.codigo)
   // Si la vista previa ya dice lo mismo, no se repite.
-  const yaDicho = deLoEnviado && (!enviado || errorDeVista?.message === errorConfirmar.message)
+  const yaDicho = (deLoEnviado && (!enviado || errorDeVista?.message === errorConfirmar.message)) || (rechazoPorCelular(errorConfirmar) !== null && rechazoPorCelular(errorDeVista) !== null)
   const errorVisible = porActualizar ?? (errorConfirmar && (arriba || yaDicho) ? null : errorConfirmar)
   // Spec 052 (12): si la vista previa dice lo mismo que el rechazo del cobro, se dice una vez, en el recuadro de «No se anuló ni se cobró».
   const repiteAlAnular = !!sustitucion?.anula && errorDeVista instanceof ErrorDeApi && errorVisible?.error.codigo === errorDeVista.error.codigo
-  const textoDeVista = errorDeVista && !porActualizar && !repiteAlAnular ? (cuerpoDescuento ? avisoDeExceso(errorDeVista) : null) ?? alSustituir(errorDeVista) ?? mensajeDe(errorDeVista) : null
+  const textoDeVista = errorDeVista && !porActualizar && !repiteAlAnular ? (rechazoPorCelular(errorDeVista) ? TELEFONO_EN_USO : null) ?? (cuerpoDescuento ? avisoDeExceso(errorDeVista) : null) ?? alSustituir(errorDeVista) ?? mensajeDe(errorDeVista) : null
   const actualizar = porActualizar && onActualizar ? () => onActualizar(porActualizar) : null
   const quitar = (f: Fila, i: number) => {
     setFilas((fs) => fs.filter((_, k) => k !== i))
@@ -1450,7 +1455,7 @@ function SinDudas({ de, historial }: { de: string | null; historial: string | un
   const vencio = rechazo?.error.codigo === 'ALTA_VENCIDA'
   // Al salir de un pre-registro en duda se borró lo capturado: aquí ya no hay qué cobrar, y se retoma desde Caja.
   const sinCaptura = !!pre && !borrador
-  const paso = faltan && !sinCaptura && pasoQueFalta(faltan)
+  const paso = !sinCaptura && pasoQueSeCorrige(rechazo)
   const aCaja = () => {
     if (pre && !vencio) void soltar(pre).catch(() => {})
     navegar('/')
@@ -1460,7 +1465,7 @@ function SinDudas({ de, historial }: { de: string | null; historial: string | un
       {rechazo && (
         <Box sx={{ mb: 3 }}>
           <Typography role="alert" color="error" sx={{ fontWeight: 600 }}>
-            {faltan ? rechazoDelCobro(faltan, pre ? HORAS_PRE_REGISTRO : undefined) : vencio ? rechazo.message : `El ticket no se guardó. ${rechazo.error.codigo === 'VALIDACION' ? mensajeDe(rechazo) : rechazo.message}`}
+            {faltan ? rechazoDelCobro(faltan, pre ? HORAS_PRE_REGISTRO : undefined) : rechazoPorCelular(rechazo) ? `El ticket no se guardó. ${TELEFONO_EN_USO}` : vencio ? rechazo.message : `El ticket no se guardó. ${rechazo.error.codigo === 'VALIDACION' ? mensajeDe(rechazo) : rechazo.message}`}
             {sinCaptura && !vencio && ' Para seguir, retoma el pre-registro con su código.'}
           </Typography>
           {paso && <Button variant="outlined" onClick={() => irALoQueFalta(navegar, clave, regresoAlAlta(historial, borrador), paso)} sx={{ mt: 2, minHeight: 44 }}>Volver a {paso}</Button>}

@@ -43,8 +43,8 @@ export function AvisosProvider({ children, privada }: { children: ReactNode; pri
       {children}
       <Snackbar
         open={texto !== null}
-        // Con enlace hay que alcanzar a leerlo y tocarlo: un clic en otra parte no lo quita.
-        autoHideDuration={enlace ? 12_000 : 4000}
+        // Con enlace hay que alcanzar a leerlo y tocarlo: un clic en otra parte no lo quita. Uno largo también dura más.
+        autoHideDuration={enlace ? 12_000 : (texto?.length ?? 0) > 70 ? 8000 : 4000}
         onClose={(_, motivo) => { if (!enlace || motivo !== 'clickaway') setAviso(null) }}
         action={enlace && <Button component={Link} to={enlace.a} onClick={() => setAviso(null)} sx={{ minHeight: 44, color: 'inherit', textDecoration: 'underline' }}>{enlace.texto}</Button>}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}

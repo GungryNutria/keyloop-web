@@ -37,6 +37,7 @@ import { FacturacionDelAlta } from '../facturacion/FacturacionDelAlta'
 import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { camposDeEscolar, NIVELES, TENENCIAS, type CampoEscolar } from '../titular/campos'
 import { cobraComo } from '../titular/cambioDeTipo'
+import { AvisoEnUso, MSG_EN_USO, TELEFONO_EN_USO, useCelularEnUso, VerFichaDe } from '../titular/celularEnUso'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
 import { mensajeDe, useConfiguracion, useTarifa } from '../configuracion/datos'
 import { ayudaDeNumero, hayQueNoSirve, REPETIDO, TAG_QUE_NO_SIRVE, useDisponibilidad, useRevisarNumero } from '../titular/disponibilidad'
@@ -70,6 +71,8 @@ const SIN_DOCUMENTOS: readonly Paso[] = SIN_FIRMAS.filter((p) => p !== 'Document
 const CLASES_FIRMA = Object.keys(FIRMA) as ClaseFirma[]
 
 interface Errores { [campo: string]: string }
+/** Lleva el foco al teléfono; quién lo tiene lo dice `useCelularEnUso`. */
+const CELULAR_EN_USO: Errores = { 'alta-celular': MSG_EN_USO }
 const enfocarPrimero = (e: Errores) => {
   const primero = Object.keys(e)[0]
   if (primero) setTimeout(() => document.getElementById(primero)?.focus(), 0)
@@ -106,13 +109,15 @@ function FormularioDelAlta() {
   // Si resulta que no se ofrece, se llena en la caja.
   const modo: Modo = conPreRegistro.hay === false ? 'caja' : modoElegido
   // «Volver a Documentos» o «Volver a Firmas» del cobro (422) regresa a ese paso; «Atrás», al Resumen; lo que se estaba corrigiendo, a su paso.
-  const [paso, setPaso] = useState<Paso>(restaurado ? (restaurado.aDocumentos ? 'Documentos' : restaurado.aFirmas ? 'Firmas' : (restaurado.paso as Paso | undefined) ?? 'Resumen') : 'Titular')
+  const [paso, setPaso] = useState<Paso>(restaurado ? (restaurado.aTitular ? 'Titular' : restaurado.aDocumentos ? 'Documentos' : restaurado.aFirmas ? 'Firmas' : (restaurado.paso as Paso | undefined) ?? 'Resumen') : 'Titular')
   const [tipo, setTipo] = useState<Tipo>((restaurado?.tipo as Tipo | undefined) ?? 'residente')
   const [d, setD] = useState({ nombre: '', celular: '', correo: '', tenencia: '', razonSocial: '', puesto: '', escuela: '', alumno: '', nivel: '', dependenciaMotivo: '', nota: '', ...restaurado?.d })
   const [unidad, setUnidad] = useState<UnidadElegida | null>(restaurado?.unidad ?? null)
   const [vehiculos, setVehiculos] = useState<{ marcaModelo: string; placas: string }[]>(restaurado?.vehiculos ?? [])
   const [tags, setTags] = useState<{ numero: string; vehiculo: string }[]>(restaurado?.tags ?? [])
-  const [errores, setErrores] = useState<Errores>({})
+  // El que la API acaba de rechazar, en el cobro o al guardar.
+  const [celularDicho, setCelularDicho] = useState(restaurado?.aTitular ? restaurado.d.celular : undefined)
+  const [errores, setErrores] = useState<Errores>(restaurado?.aTitular ? CELULAR_EN_USO : {})
   // Spec 044: `null` mientras la API no tenga facturación; entonces no se ofrece.
   const { catalogo, fallo: falloFacturacion, reintentar: saberFacturacion } = useFacturacion(llevaFactura(tipo))
   const [fiscales, setFiscales] = useState<DatosFiscales | null>(restaurado?.fiscales ?? null)
@@ -156,6 +161,8 @@ function FormularioDelAlta() {
   const visita = useRef(0)
   useLayoutEffect(() => { visita.current += 1 }, [actual])
   const residente = tipo === 'residente'
+  // Lo que llenó la persona en su celular se revisa aquí, desde que se retoma: a ella no se le dice.
+  const { enUso, porSaber: celularPorSaber, revisar: revisarCelular, rechazo: rechazoDelCelular } = useCelularEnUso(d.celular, { dicho: celularDicho, activo: modo === 'caja' && (!!pre || actual === 'Titular') })
   // Salen impresos junto a la firma: el alta debe mandar los mismos que la ancla, en todos los tipos, o la API pide firmar otra vez (R-8).
   const nombre = d.nombre.trim()
   const unidadId = residente ? unidad?.id ?? null : null
@@ -280,7 +287,12 @@ function FormularioDelAlta() {
       () => navegar(si ? `/titular/${f.id}/documentos` : `/titular/${f.id}`, { replace: true, state: si ? { alta: 'sinTag' } : { sinTag: true } }),
       `El alta de ${f.nombre} se guardó`, { a: `/titular/${f.id}`, texto: 'Abrir' },
     ))
-  }, pre?.id)
+  }, pre?.id, (e) => {
+    if (!rechazoDelCelular(e)) return
+    setCelularDicho(d.celular)
+    setPaso('Titular')
+    setErrores(CELULAR_EN_USO)
+  })
   const enDuda = aviso(cuerpo())
   const avisoDeDuda = actual === 'Resumen' ? enDuda : null
   // Se regresó aquí desde un cobro del que no se supo si se guardó: el pre-registro no se suelta, pudo quedar dado de alta.
@@ -376,6 +388,12 @@ function FormularioDelAlta() {
       if (tipo === 'residente' && !d.tenencia) nuevos['alta-tenencia'] = 'Elige el tipo de residente.'
       if (tipo === 'personal_especial' && !d.dependenciaMotivo.trim()) nuevos['alta-dependencia'] = 'Falta la dependencia o el motivo.'
       if (tipo === 'residente' && !unidad) nuevos['alta-unidad'] = 'Elige la unidad o crea una.'
+      if (Object.keys(nuevos).length === 0) {
+        // Casi siempre ya se sabe; solo espera a la consulta que va en camino.
+        const ocupado = enUso ?? (celularPorSaber ? await revisarCelular() : null)
+        if (visita.current !== donde) return
+        if (ocupado) nuevos['alta-celular'] = MSG_EN_USO
+      }
       if (actual !== 'Titular' && Object.keys(nuevos).length > 0) { setPaso('Titular'); setErrores(nuevos); return }
     }
     if (actual === 'Vehículos') {
@@ -549,7 +567,7 @@ function FormularioDelAlta() {
                 </Box>}
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
                   <Campo etiqueta="Nombre" id="alta-nombre" autoFocus value={d.nombre} onChange={poner('nombre')} error={!!errores['alta-nombre']} helperText={errores['alta-nombre']} />
-                  <CampoTelefono id="alta-celular" valor={d.celular} onCambio={(celular) => setD({ ...d, celular })} error={errores['alta-celular']} />
+                  <CampoTelefono id="alta-celular" valor={d.celular} onCambio={(celular) => setD({ ...d, celular })} error={enUso ? <AvisoEnUso de={enUso} /> : errores['alta-celular'] === MSG_EN_USO ? undefined : errores['alta-celular']} />
                   {tipo !== 'escolar' && correo}
                   {tipo === 'residente' && (
                     <Campo etiqueta="Tipo de residente" id="alta-tenencia" select value={d.tenencia} onChange={poner('tenencia')} error={!!errores['alta-tenencia']} helperText={errores['alta-tenencia']}
@@ -618,6 +636,10 @@ function FormularioDelAlta() {
               </>
             )}
 
+            {/* Con un envío en duda no: si se guardó, el teléfono ya es de este mismo titular. */}
+            {pre && enUso && actual !== 'Titular' && !vencio && !perdida && yaGuardada === null && !guardando && enDuda === null && !cobroEnDuda && (
+              <AvisoDeError titulo={TELEFONO_EN_USO} accion={<Button variant="outlined" onClick={() => { setPaso('Titular'); setErrores(CELULAR_EN_USO) }} sx={TOCA}>Volver a Titular</Button>}><VerFichaDe de={enUso} /></AvisoDeError>
+            )}
             {vencio && (
               <AvisoDeError titulo="Este pre-registro ya venció." accion={<Button variant="outlined" onClick={salirSinSoltar} sx={TOCA}>Volver a Caja</Button>}>Pasaron 48 horas o se canceló. Hay que empezar otro.</AvisoDeError>
             )}
