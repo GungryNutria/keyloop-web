@@ -4,6 +4,10 @@ import { adicionalesDe, DOCUMENTO, nombreDelAdicional, ORDEN, type Clase, type D
 
 // Spec 050, pasos «Documentos» (F1, docs/diseno/050/spec, secciones 3, 5, 7 y 8) y «Firmas» (F2, docs/diseno/050-f2/spec) del alta. Sin DOM.
 
+/** Cuánto se guarda lo que no se termina: por caja y en un pre-registro (spec 051). */
+export const HORAS_ALTA = 24
+export const HORAS_PRE_REGISTRO = 48
+
 const nombres = (cs: readonly Clase[]) => enLista(cs.map((c) => DOCUMENTO[c].el))
 
 /** `vencio`: estaba subido y la API lo borró a las 24 horas; `sobra`: ya no se pide (dejó de ser inquilino), no pasa a la ficha. */
@@ -73,16 +77,16 @@ export function faltanAlDarDeAlta(e: unknown): Faltantes | null {
 /** A dónde se regresa: si también faltan documentos, ganan; al llegar a «Firmas» se pide lo suyo. */
 export const pasoQueFalta = (f: Faltantes): 'Documentos' | 'Firmas' => (f.documentos.length === 0 && f.firmas.length > 0 ? 'Firmas' : 'Documentos')
 
-const queFalta = (f: Faltantes) => {
+const queFalta = (f: Faltantes, horas: number) => {
   if (pasoQueFalta(f) === 'Firmas') return `${porFirmar(f.firmas)} Vuelve a Firmas.`
   const faltan = f.documentos
   const varios = faltan.length !== 1
-  return `${varios ? 'faltan' : 'falta'} ${faltan.length ? nombres(faltan) : 'documentos'}. Lo subido se guarda 24 horas. Vuelve a Documentos para ${varios ? 'subirlos' : 'subirlo'}.`
+  return `${varios ? 'faltan' : 'falta'} ${faltan.length ? nombres(faltan) : 'documentos'}. Lo subido se guarda ${horas} horas. Vuelve a Documentos para ${varios ? 'subirlos' : 'subirlo'}.`
 }
 /** En el cobro (frame 13). */
-export const rechazoDelCobro = (faltan: Faltantes) => `No se guardó el alta y no se cobró nada: ${queFalta(faltan)}`
+export const rechazoDelCobro = (faltan: Faltantes, horas = HORAS_ALTA) => `No se guardó el alta ni el ticket: ${queFalta(faltan, horas)}`
 /** En el Resumen de un alta sin TAG (frame 15), bajo «No se guardó el alta.». */
-export const rechazoSinTag = (faltan: Faltantes) => {
-  const t = queFalta(faltan)
+export const rechazoSinTag = (faltan: Faltantes, horas = HORAS_ALTA) => {
+  const t = queFalta(faltan, horas)
   return t.charAt(0).toUpperCase() + t.slice(1)
 }

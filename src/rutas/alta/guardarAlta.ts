@@ -8,6 +8,7 @@ import { crearCandado } from '../../lib/candado'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import { yaGuardadaEn } from './documentosDelAlta'
+import { siVencio } from '../preRegistro/datos'
 import { faltanAlDarDeAlta } from './reglasDocumentos'
 import type { Ficha } from '../titular/datos'
 
@@ -28,7 +29,7 @@ export const AVISO_ALTA = {
  * la suya (como en `useRegistrarGasto`): reenviar lo mismo no duplica y editar un dato estrena llave. Aquí se guardan todas, no solo la
  * última: quien edita y luego deja los datos como estaban vuelve a la llave del primer envío.
  */
-export function useGuardarAlta(alGuardar: (f: Ficha) => void) {
+export function useGuardarAlta(alGuardar: (f: Ficha) => void, preRegistro?: string) {
   const llaves = useRef(new Map<string, string>())
   // Los cuerpos enviados de los que no se sabe si se guardaron.
   const [dudas, setDudas] = useState<readonly string[]>([])
@@ -40,7 +41,7 @@ export function useGuardarAlta(alGuardar: (f: Ficha) => void) {
       const texto = JSON.stringify(cuerpo)
       const llave = llaves.current.get(texto) ?? crypto.randomUUID()
       llaves.current.set(texto, llave)
-      return exigir(api.POST('/api/v1/titulares', { params: { header: { 'Idempotency-Key': llave } }, body: cuerpo }))
+      return exigir(api.POST('/api/v1/titulares', { params: { header: { 'Idempotency-Key': llave } }, body: cuerpo })).catch(siVencio(preRegistro))
     },
     onSuccess: alGuardar,
     onError: (e, cuerpo) => {
@@ -54,6 +55,7 @@ export function useGuardarAlta(alGuardar: (f: Ficha) => void) {
   const enCurso = error instanceof ErrorDeApi && error.error.codigo === SOLICITUD_EN_CURSO
 
   return {
+    error,
     guardando: guardar.isPending,
     guardar: (cuerpo: CuerpoAlta) => { if (candado.tomar()) guardar.mutate(cuerpo) },
     /** Spec 050: 422 `DOCUMENTOS_REQUERIDOS`, con lo que falta; no se guardó nada. */
