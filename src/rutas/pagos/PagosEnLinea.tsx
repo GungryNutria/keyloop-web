@@ -20,7 +20,7 @@ import { estadoDelBarrido, FILTRO_INICIAL, FILTROS, textoDelPie, textoSinPagos, 
 function EstadoDeConciliacion({ barrido }: { barrido: Barrido }) {
   const e = estadoDelBarrido(barrido)
   if (!e) return null
-  if (!e.atrasado) return <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{e.texto}</Typography>
+  if (!e.atrasado) return <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>{e.texto}</Typography>
   return (
     <Box role="alert" sx={{ display: 'flex', gap: 1.5, border: 2, borderColor: 'error.main', borderRadius: 1.5, bgcolor: 'background.paper', px: 3, py: 2, mb: 2 }}>
       <ErrorIcon color="error" fontSize="small" aria-hidden="true" sx={{ mt: '2px' }} />
@@ -53,7 +53,7 @@ export function PagosEnLinea({ sesion }: { sesion: SesionVista }) {
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 3, flexWrap: 'wrap' }}>
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="h1" component="h1">Pagos en línea · {nombre}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5, mb: 2 }}>
             Pagos con tarjeta desde el portal del residente (Openpay). Revisa las alertas cada día durante el piloto.
           </Typography>
         </Box>
@@ -92,12 +92,12 @@ export function PagosEnLinea({ sesion }: { sesion: SesionVista }) {
       {lista.isPending && <Cargando />}
       {lista.isError && <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} />}
       {datos && (datos.items.length === 0 ? (
-        <Panel><Typography role="status" color="text.secondary">{textoSinPagos(filtros.filtro)}</Typography></Panel>
+        <Panel><Typography role="status" sx={{ color: 'text.secondary' }}>{textoSinPagos(filtros.filtro)}</Typography></Panel>
       ) : (
         <>
           <ListaDePagos pagos={datos.items} conPrivada={!filtros.privadaId} />
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3, flexWrap: 'wrap', mt: 2 }}>
-            <Typography role="status" variant="body2" color="text.secondary">{textoDelPie(filtros.filtro, datos.total, datos.alertasAbiertas)}</Typography>
+            <Typography role="status" variant="body2" sx={{ color: 'text.secondary' }}>{textoDelPie(filtros.filtro, datos.total, datos.alertasAbiertas)}</Typography>
             {paginas > 1 && (
               <Pagination aria-label="Páginas de pagos en línea" count={paginas} page={filtros.pagina} color="primary" onChange={(_, n) => setFiltros((f) => ({ ...f, pagina: n }))} />
             )}
