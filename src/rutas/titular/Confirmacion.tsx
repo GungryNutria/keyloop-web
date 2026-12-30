@@ -173,7 +173,7 @@ export function Confirmacion() {
           <Typography variant="body2" color="primary">{nuevo ? 'Ticket guardado' : 'Ticket'}</Typography>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 3 }}>
             <Typography variant="cifra" component="h1" sx={{ fontSize: 40 }}>Folio {t.folio}</Typography>
-            <Typography variant="body2" color="text.secondary">{formatoFechaHora(t.fecha)}</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>{formatoFechaHora(t.fecha)}</Typography>
           </Box>
           {t.entrega && <Typography sx={{ fontWeight: 700 }}>{t.entrega.leyenda}</Typography>}
           {t.sustituyeA && <Typography>Sustituye al <TicketLigado t={t.sustituyeA} /></Typography>}
@@ -202,7 +202,7 @@ export function Confirmacion() {
                     <Typography>
                       <span style={MONO}>{c.numero}</span> · {c.origen === 'nuevo' ? 'TAG nuevo · activo' : `activo · Reemplaza a ${c.reemplazaA?.numero ?? ''}`}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                       {/* Spec 008 (P-7): plástico sin cuota; el TAG nace con el estado de su casa (en Moroso: no entra en la carga). */}
                       {t.entrega ? 'Entra en la siguiente carga' : c.origen === 'nuevo' && state?.casa ? textoDeTagEnConfirmacion(null, state.casa.estadoNuevo, state.casa.pagadoHastaNuevo)
                         : [hasta, c.origen === 'nuevo' && destinoDeCarga(c.tagId)].filter(Boolean).join(' · ')}
@@ -213,7 +213,7 @@ export function Confirmacion() {
                       <Typography sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
                         <span style={MONO}>{c.reemplazaA.numero}</span> <EstadoAdministrativo estado="cancelado" /> · reposición
                       </Typography>
-                      <Typography variant="body2" color="text.secondary">Sale en la siguiente carga</Typography>
+                      <Typography variant="body2" sx={{ color: 'text.secondary' }}>Sale en la siguiente carga</Typography>
                     </Box>,
                   ] : []),
                 ]
@@ -237,20 +237,20 @@ export function Confirmacion() {
                 </Box>
                 {tag && !sinEfecto && (
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-                    <Typography variant="body2" color="text.secondary">Pagado hasta {formatoMes(tag.pagadoHastaNuevo)} · ahora</Typography>
+                    <Typography variant="body2" sx={{ color: 'text.secondary' }}>Pagado hasta {formatoMes(tag.pagadoHastaNuevo)} · ahora</Typography>
                     <EstadoCobranza estado={tag.estadoNuevo} suspension={tag.suspensionNueva} />
                   </Box>
                 )}
                 {r.tipo === 'cuota_unidad' && t.casa && !sinEfecto && (
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                       {/* Reactivada, el mes anterior es el recalculado: no se dice (spec 036, 11). */}
                       Casa: {casaReactivada ? 'pagado hasta' : `${t.casa.pagadoHastaAnterior ? `pagado hasta ${formatoMes(t.casa.pagadoHastaAnterior)}` : 'sin pagos'} →`} {t.casa.pagadoHastaNuevo ? formatoMes(t.casa.pagadoHastaNuevo) : '—'} · ahora
                     </Typography>
                     <EstadoCobranza estado={t.casa.estadoNuevo} suspension={t.casa.suspensionNueva} />
                   </Box>
                 )}
-                {r.tipo === 'nuevo_tag' && t.casa && !sinEfecto && <Typography variant="body2" color="text.secondary">Plástico · cubierto por la casa</Typography>}
+                {r.tipo === 'nuevo_tag' && t.casa && !sinEfecto && <Typography variant="body2" sx={{ color: 'text.secondary' }}>Plástico · cubierto por la casa</Typography>}
               </Box>
             )
           })}
@@ -272,7 +272,7 @@ export function Confirmacion() {
             <Typography variant="cifra" component="span">{formatoMoneda(t.totalCentavos)}</Typography>
           </Box>
           <ConSaldo t={t} />
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{sinCobro ? 'Entrega sin cobro' : cuentaConSaldo(t) ? (t.requiereFactura ? 'Con factura' : 'Sin factura') : `${etiquetaDeMetodo(t.metodo)} · ${t.requiereFactura ? 'con' : 'sin'} factura`}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>{sinCobro ? 'Entrega sin cobro' : cuentaConSaldo(t) ? (t.requiereFactura ? 'Con factura' : 'Sin factura') : `${etiquetaDeMetodo(t.metodo)} · ${t.requiereFactura ? 'con' : 'sin'} factura`}</Typography>
           {enLinea && <AutorEnLinea fecha={t.fecha} />}
           {t.factura && <FacturaDelTicket factura={t.factura} />}
           {/* Spec 008 (frame 18): después del total, cómo quedan los TAGs con la casa. */}
@@ -328,7 +328,7 @@ export function Confirmacion() {
           <Box role="alert" sx={{ border: 1, borderColor: 'error.main', borderRadius: 1.5, p: 3 }}>
             <Typography variant="subtitle2" color="error">Si la impresión falla</Typography>
             <Typography>No se pudo imprimir, pero el ticket {t.folio} sí quedó registrado.</Typography>
-            <Typography variant="body2" color="text.secondary">Pulsa {bajoMd ? 'Imprimir' : 'Reimprimir'}. Siguiente sigue disponible.</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>Pulsa {bajoMd ? 'Imprimir' : 'Reimprimir'}. Siguiente sigue disponible.</Typography>
           </Box>
         )}
         {falloPdf && <Typography role="alert" color="error">No se pudo descargar el PDF. Revisa la conexión y vuelve a intentarlo.</Typography>}
@@ -362,7 +362,7 @@ function Reactivado({ objetivo, desde, carga }: { objetivo: Objetivo; desde: str
   return (
     <Box>
       <Typography><span style={MONO}>{objetivo.tipo === 'tag' ? objetivo.numero : objetivo.clave}</span> · <strong>{objetivo.tipo === 'tag' ? 'Reactivado' : 'Reactivada'}</strong></Typography>
-      <Typography variant="body2" color="text.secondary">{estabaSuspendido(objetivo, desde, carga)}</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary' }}>{estabaSuspendido(objetivo, desde, carga)}</Typography>
     </Box>
   )
 }
@@ -392,7 +392,7 @@ export function TagsDeLaCasa({ casa, titularId, creados, reabierto = false }: { 
               {cambio && <><EstadoCobranza estado={casa.estadoActual} suspension={casa.suspensionActual} suspendido={reanudada ? { desde: null } : null} /><span aria-hidden="true">›</span></>}
               <EstadoCobranza estado={casa.estadoNuevo} suspension={casa.suspensionNueva} />
             </Box>
-            <Typography variant="body2" color="text.secondary">{textoDeTagEnConfirmacion(casa.estadoActual, casa.estadoNuevo, casa.pagadoHastaNuevo, { reanudada, reabierto })}</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>{textoDeTagEnConfirmacion(casa.estadoActual, casa.estadoNuevo, casa.pagadoHastaNuevo, { reanudada, reabierto })}</Typography>
           </Box>
         ))}
         {nuevos.map((c) => (
@@ -402,7 +402,7 @@ export function TagsDeLaCasa({ casa, titularId, creados, reabierto = false }: { 
               <Typography component="span">nuevo</Typography>
               <EstadoCobranza estado={casa.estadoNuevo} suspension={casa.suspensionNueva} />
             </Box>
-            <Typography variant="body2" color="text.secondary">{textoDeTagEnConfirmacion(null, casa.estadoNuevo, casa.pagadoHastaNuevo, { reabierto })}</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>{textoDeTagEnConfirmacion(null, casa.estadoNuevo, casa.pagadoHastaNuevo, { reabierto })}</Typography>
           </Box>
         ))}
       </Box>

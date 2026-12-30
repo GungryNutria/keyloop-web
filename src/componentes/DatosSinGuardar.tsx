@@ -7,14 +7,22 @@ import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode }
 interface Registro {
   frase: () => string | null
   declarar: (frase: string | null) => void
+  /** Si una pantalla la puso, pregunta y sigue solo si la persona acepta; si no, sigue de una vez. */
+  antesDeSalir: (seguir: () => void) => void
+  ponerPregunta: (preguntar: Pregunta | null) => void
 }
+type Pregunta = (seguir: () => void) => void
 
-const Contexto = createContext<Registro>({ frase: () => null, declarar: () => undefined })
+const Contexto = createContext<Registro>({ frase: () => null, declarar: () => undefined, antesDeSalir: (seguir) => seguir(), ponerPregunta: () => undefined })
 
 export function DatosSinGuardarProvider({ children }: { children: ReactNode }) {
   const actual = useRef<string | null>(null)
+  const pregunta = useRef<Pregunta | null>(null)
   const valor = useMemo<Registro>(
-    () => ({ frase: () => actual.current, declarar: (f) => void (actual.current = f) }),
+    () => ({
+      frase: () => actual.current, declarar: (f) => void (actual.current = f),
+      antesDeSalir: (seguir) => (pregunta.current ?? ((s) => s()))(seguir), ponerPregunta: (p) => void (pregunta.current = p),
+    }),
     [],
   )
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
@@ -30,4 +38,17 @@ export function useDeclararSinGuardar(frase: string | null) {
     declarar(frase)
     return () => declarar(null)
   }, [declarar, frase])
+}
+
+/** Para cerrar la sesión: con un ticket en duda pregunta antes (SCRUM-54); con lo demás sin guardar sale directo. */
+export const useAntesDeSalir = () => useContext(Contexto).antesDeSalir
+
+/** Para pantallas: mientras `activa`, cerrar la sesión pasa por `preguntar`, que debe ser estable. */
+export function usePreguntarAlSalir(activa: boolean, preguntar: Pregunta) {
+  const { ponerPregunta } = useContext(Contexto)
+  useEffect(() => {
+    if (!activa) return
+    ponerPregunta(preguntar)
+    return () => ponerPregunta(null)
+  }, [activa, ponerPregunta, preguntar])
 }

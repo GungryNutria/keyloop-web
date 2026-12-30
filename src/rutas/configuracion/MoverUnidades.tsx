@@ -95,7 +95,7 @@ export function MoverUnidades({ calle, calles, desdeEliminar, onCancelar, onMovi
           <Checkbox id={`${idCasilla}-casilla`} checked={darDeBaja} onChange={(e) => { setDarDeBaja(e.target.checked); limpiar() }}
             slotProps={{ input: { 'aria-describedby': idCasilla } }} />
           <Typography component="label" htmlFor={`${idCasilla}-casilla`} sx={{ cursor: 'pointer' }}>{`Eliminar la calle ${calle.nombre} después`}</Typography>
-          <Typography id={idCasilla} variant="body2" color="text.secondary" sx={{ gridColumn: 2, mt: -1 }}>Deja de aparecer aquí y al crear unidades.</Typography>
+          <Typography id={idCasilla} variant="body2" sx={{ color: 'text.secondary', gridColumn: 2, mt: -1 }}>Deja de aparecer aquí y al crear unidades.</Typography>
         </Box>
         {/* P6: sin colores de cobranza; es la consecuencia del cambio, como la advertencia de PanelConfirmar. */}
         <Box role="note" id={idAviso} sx={{ px: 3, py: 2, border: 1, borderColor: 'text.primary', borderRadius: 1 }}>

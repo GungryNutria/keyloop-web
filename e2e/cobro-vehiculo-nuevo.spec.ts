@@ -37,6 +37,7 @@ const sinFallasGraves = async (page: Page) => {
   await expect(talon(page).locator('[aria-busy="false"]')).toHaveCount(1)
   await elegirMetodo(page)
   await expect(confirmar(page)).toBeEnabled()
+  await page.waitForTimeout(450) // el botón cambia de color en 250 ms: a medias, axe mide un color que no se queda
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }
@@ -172,13 +173,19 @@ test('Marca queda bajo Número y Placas bajo Vehículo; sin espacio para dos col
   await abrirCobro(page)
   await agregarTag(page, 1, '10000888')
   await elegirVehiculo(page, 1, NUEVO_VEHICULO)
-  const caja = async (etiqueta: string) => (await tarjeta(page, 1).getByLabel(etiqueta, { exact: true }).boundingBox())!
+  // El recuadro que se ve, no el `input` de adentro: el del número deja lugar a la lupa.
+  const recuadro = (etiqueta: string) => tarjeta(page, 1).locator('.MuiInputBase-root').filter({ has: page.getByLabel(etiqueta, { exact: true }) })
+  const caja = async (etiqueta: string) => (await recuadro(etiqueta).boundingBox())!
+  const texto = async (etiqueta: string) => tarjeta(page, 1).getByLabel(etiqueta, { exact: true }).evaluate((e) => e.getBoundingClientRect().x + parseFloat(getComputedStyle(e).paddingLeft))
   const [numero, vehiculo, marca, placas] = [await caja(NUMERO), await caja('Vehículo (opcional)'), await caja('Marca y modelo'), await caja('Placas')]
   expect(Math.abs(marca.x - numero.x)).toBeLessThan(1)
   expect(Math.abs(marca.width - numero.width)).toBeLessThan(1)
   expect(Math.abs(placas.x - vehiculo.x)).toBeLessThan(1)
   expect(Math.abs(placas.width - vehiculo.width)).toBeLessThan(1)
   expect(placas.y).toBeCloseTo(marca.y, 0)
+  // Mismo alto y el texto empieza en la misma línea.
+  expect([numero.height, vehiculo.height, marca.height, placas.height]).toEqual([36, 36, 36, 36])
+  expect(Math.abs((await texto('Marca y modelo')) - (await texto(NUMERO)))).toBeLessThan(1)
   // 800 px (entre sm y md): Número y Vehículo van apilados, y Marca y Placas también.
   await page.setViewportSize({ width: 800, height: 900 })
   const [n2, v2, m2, p2] = [await caja(NUMERO), await caja('Vehículo (opcional)'), await caja('Marca y modelo'), await caja('Placas')]

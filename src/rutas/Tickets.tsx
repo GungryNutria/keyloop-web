@@ -126,7 +126,7 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
           ) : (
             <Panel>
               {consulta.data.items.length === 0 ? (
-                <Typography color="text.secondary">No hay tickets con estos filtros.</Typography>
+                <Typography sx={{ color: 'text.secondary' }}>No hay tickets con estos filtros.</Typography>
               ) : (
                 <Table aria-label="Tickets">
                   <TableHead>
@@ -160,7 +160,7 @@ export function Tickets({ sesion }: { sesion: SesionVista }) {
             </Panel>
           )}
           {!movil && totalesPorPrivada(4)}
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mt: 3 }}>
             {NOTA_LISTA} El supervisor y el cajero no ven el filtro de privada.
           </Typography>
         </>

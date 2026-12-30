@@ -141,7 +141,7 @@ export function Historico({ privada, privadaId, zona }: { privada: string; priva
       <Box sx={{ mt: 2 }}>
         {consulta.isPending && <Cargando />}
         {consulta.isError && <ErrorConReintento error={consulta.error} onReintentar={() => void consulta.refetch()} />}
-        {datos && corridas.length === 0 && <Typography color="text.secondary">Todavía no hay corridas en estos meses.</Typography>}
+        {datos && corridas.length === 0 && <Typography sx={{ color: 'text.secondary' }}>Todavía no hay corridas en estos meses.</Typography>}
         {corridas.length > 0 && (
           <>
             {movil ? <Tarjetas corridas={visibles} onPdf={descargar} /> : <Tabla corridas={visibles} onPdf={descargar} />}

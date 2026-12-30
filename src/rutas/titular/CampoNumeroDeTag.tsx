@@ -91,6 +91,8 @@ export function CampoNumeroDeTag({ etiqueta, id, valor, onNumero, excluir, error
       clearOnBlur={false}
       autoHighlight={false}
       forcePopupIcon={false}
+      // El Autocomplete agrega su propio relleno: el campo medía 42 px y no 36, y su texto no quedaba a la altura de los demás.
+      sx={{ '& .MuiOutlinedInput-root.MuiInputBase-sizeSmall': { py: 0, pl: 0, '& .MuiAutocomplete-input': { p: '6px 12px' } } }}
       // El tema deja los Paper planos: la lista necesita fondo, borde y sombra para no mezclarse con lo de abajo.
       slotProps={{ paper: { elevation: 8, sx: { bgcolor: 'background.paper', border: 1, borderColor: 'hairline' } } }}
       renderOption={({ key, ...props }, o) => (

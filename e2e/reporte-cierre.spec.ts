@@ -23,12 +23,11 @@ async function entrar(page: Page, usuario: string, api = new ApiFalsa()) {
   return api
 }
 
-async function sinViolacionesGraves(page: Page, excluir?: string) {
+async function sinViolacionesGraves(page: Page) {
   // Como responsivo.spec: sin transiciones a medias (el contador del botón de menú se anima al llegar la bandeja).
   await page.waitForLoadState('networkidle')
   await page.waitForTimeout(450)
-  const axe = new AxeBuilder({ page })
-  const r = await (excluir ? axe.exclude(excluir) : axe).analyze()
+  const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }
 
@@ -246,9 +245,7 @@ test.describe('Spec 012: reporte de cierre en /reportes/dia', () => {
     const resultados = page.getByRole('region', { name: 'Resultados, desplazable' })
     expect(await resultados.evaluate((r) => r.scrollWidth > r.clientWidth)).toBe(true)
     expect(await anchoDelDocumento(page)).toBeLessThanOrEqual(360)
-    // SCRUM-33 (hallazgo previo, fuera de esta pantalla): a < 600 px el botón "Abrir menú" del shell lleva el contador invisible
-    // "0" de la bandeja y axe marca label-content-name-mismatch (también en /corte con el supervisor). Se excluye solo ese nodo.
-    await sinViolacionesGraves(page, 'button[aria-controls="cajon-principal"]')
+    await sinViolacionesGraves(page)
     await captura(page, '16-reporte-360')
   })
 
