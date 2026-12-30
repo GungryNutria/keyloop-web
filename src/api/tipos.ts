@@ -4262,22 +4262,25 @@ export interface components {
             cantidad: number;
         };
         CierreDto: {
+            /** @description 0 si el cierre no tiene ajuste. Siempre nulo para el cajero, aunque el cierre tenga ajuste. */
+            ajusteSaldoCentavos: number | null;
+            /** @description Nulo si el cierre no tiene ajuste. Siempre nulo para el cajero, aunque el cierre tenga ajuste. */
+            ajuste: components["schemas"]["AjusteAplicadoDto"] | null;
+            /** @description Con signo; nulo si no hay ajuste o el cierre no tiene desglose. Siempre nulo para el cajero, aunque el cierre tenga ajuste. */
+            ajusteDesglose: components["schemas"]["PiezasAjusteDto"][] | null;
             id: string;
             fecha: string;
             contadoCentavos: number;
             diferenciaCentavos: number;
             retiroBancoCentavos: number;
             saldoCalculadoCentavos: number;
-            ajusteSaldoCentavos: number | null;
             saldoAContinuarCentavos: number;
             observaciones: string | null;
             cerradoPor: components["schemas"]["PersonaDto"];
             cerradoEn: string;
-            ajuste: components["schemas"]["AjusteAplicadoDto"] | null;
             contadoDesglose: components["schemas"]["PiezasDto"][] | null;
             retiroDesglose: components["schemas"]["PiezasDto"][] | null;
             retiroRecibe: string | null;
-            ajusteDesglose: components["schemas"]["PiezasAjusteDto"][] | null;
             saldoDesglose: components["schemas"]["PiezasDto"][] | null;
         };
         MovimientoPosteriorDto: {
@@ -4292,13 +4295,20 @@ export interface components {
             efectoCentavos: number;
         };
         AjustePendienteDto: {
+            /** @description No viene para el cajero. */
             solicitudId?: string;
+            /** @description No viene para el cajero. */
             cierreId?: string;
+            /** @description El cierre cuyo ajuste espera autorización (AAAA-MM-DD). Es lo único de esta sección que recibe el cajero. */
             cierreFecha: string;
+            /** @description El ajuste acumulado que quedaría al autorizarlo. No viene para el cajero. */
             ajusteCentavos?: number;
+            /** @description El ajuste por billetes y monedas; solo si el cierre tiene desglose. No viene para el cajero. */
             ajusteDesglose?: components["schemas"]["PiezasAjusteDto"][];
         };
         CierreDiaDto: {
+            /** @description Neto de efectivo (cobros − gastos − devoluciones) de los días posteriores al que se cierra, hasta hoy. Negativo si salió más de lo que entró; 0 si es hoy. Nulo si el día no se puede cerrar y siempre para el cajero. */
+            efectivoPosteriorCentavos: number | null;
             fecha: string;
             hoy: string;
             /** @enum {string} */
@@ -4320,7 +4330,6 @@ export interface components {
             movimientosPosteriores: components["schemas"]["MovimientoPosteriorDto"][];
             efectoPosteriorCentavos: number;
             saldoConMovimientosCentavos: number | null;
-            efectivoPosteriorCentavos: number | null;
             ajustePendiente: components["schemas"]["AjustePendienteDto"] | null;
             esUltimoCierre: boolean;
             ultimoCierreFecha: string | null;
