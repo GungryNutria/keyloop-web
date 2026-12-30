@@ -34,6 +34,18 @@ export const VERSIONES_TERMINOS: readonly VersionTerminos[] = [
       'Devoluciones en un máximo de 5 días hábiles.',
     ],
   },
+  {
+    version: '2026-12-29',
+    publicadoEl: '2026-12-29',
+    sha256: '4a77726db7ca5e47bece4befcba7f955d1aa217676452b31e6ca716c3e603b3c',
+    borrador: false,
+    resumen: [
+      'Pago en línea por SPEI, con referencia de 24 horas.',
+      'Cargo por servicio en línea de $6.00 por transferencia. En la caja no se cobra.',
+      'Anualidad en línea sin promociones: esas aplican solo en caja.',
+      'Si un pago no se puede aplicar, te lo devolvemos completo en un máximo de 10 días hábiles.',
+    ],
+  },
 ]
 
 export const TERMINOS_CONDICIONES_VIGENTES: VersionTerminos = VERSIONES_TERMINOS[VERSIONES_TERMINOS.length - 1]!

@@ -378,7 +378,7 @@ export function ResultadoSpei({ pago, d, tags, celular }: { pago: PagoEnLinea; d
               texto={`Te transferimos ${formatoMoneda(aDevolver)} a tu cuenta`}
               detalle={devuelta
                 ? [pago.reembolsadoEn ? fechaDeLinea(pago.reembolsadoEn) : null, pago.claveRastreo ? `clave de rastreo ${pago.claveRastreo}` : null].filter(Boolean).join(' · ')
-                : 'en un máximo de 5 días hábiles'}
+                : 'en un máximo de 10 días hábiles desde que nos das tu cuenta'}
             />
           </Box>
           {!devuelta && <Box component="p" sx={{ ...nota, m: 0 }}><strong>Cuídate:</strong> solo te pediremos tu CLABE. Nunca tu NIP, contraseñas ni códigos.</Box>}
