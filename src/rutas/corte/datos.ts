@@ -5,6 +5,7 @@ import { ErrorDeApi } from '../../api/errores'
 import type { components } from '../../api/tipos'
 import { useAccionDirecta } from '../../lib/accionDirecta'
 import { exigir } from '../../sesion/sesion'
+import { claveReportePeriodo } from '../reportes/periodo/datos'
 import type { CierreDia, CuerpoCierre } from './cierre'
 
 export type CuerpoGasto = components['schemas']['CrearGastoDto']
@@ -63,6 +64,8 @@ export function useSolicitarCancelacion() {
 // --- Spec 011: cierre de caja ---
 
 export type CuerpoAjuste = components['schemas']['AjusteCierreDto']
+export type CuerpoCorreccion = components['schemas']['CorreccionDto']
+export type VistaDeCorreccion = components['schemas']['VistaCorreccionDto']
 
 const claveDelDia = (dia: string, privadaId: string | undefined) => [...claveCierre, dia, privadaId] as const
 const pedirDia = (dia: string) => exigir(api.GET('/api/v1/cierres/dia', { params: { query: { fecha: dia } } }))
@@ -123,7 +126,7 @@ export function useAjustarCierre(privadaId: string | undefined) {
   const clientes = useQueryClient()
   const ocupado = useRef(false)
   const ajustar = useMutation({
-    mutationFn: ({ id, cuerpo }: { id: string; cuerpo: CuerpoAjuste }) =>
+    mutationFn: ({ id, cuerpo }: { id: string; fecha: string; cuerpo: CuerpoAjuste }) =>
       exigir(api.POST('/api/v1/cierres/{id}/ajuste', { params: { path: { id } }, body: cuerpo })),
     onSuccess: (d) => clientes.setQueryData(claveDelDia(d.fecha, privadaId), d),
     onSettled: () => {
@@ -133,15 +136,53 @@ export function useAjustarCierre(privadaId: string | undefined) {
   })
   return {
     enviando: ajustar.isPending,
-    /** Un segundo clic antes de que el botón se deshabilite no manda otro: `null`. */
-    enviar: async (datos: { id: string; cuerpo: CuerpoAjuste }) => {
+    /**
+     * Un segundo clic antes de que el botón se deshabilite no manda otro: `null`. `cambio`: alguien movió el corte después de verlo; no se guardó y trae
+     * el corte de ahora, para capturar otra vez.
+     */
+    enviar: async (datos: { id: string; fecha: string; cuerpo: CuerpoAjuste }): Promise<{ hecho: CierreDia } | { cambio: CierreDia } | null> => {
       if (ocupado.current) return null
       ocupado.current = true
       try {
-        return await ajustar.mutateAsync(datos)
+        return { hecho: await ajustar.mutateAsync(datos) }
+      } catch (e) {
+        if (codigoDe(e) !== 'CIFRAS_CAMBIARON') throw e
+        return { cambio: await clientes.fetchQuery({ queryKey: claveDelDia(datos.fecha, privadaId), queryFn: () => pedirDia(datos.fecha) }) }
       } finally {
         ocupado.current = false
       }
     },
+  }
+}
+
+/**
+ * Spec 057: corregir un corte cerrado. La llave va atada al cuerpo, que lleva las versiones que se vieron: reenviar lo mismo sin red reusa la llave y no
+ * corrige dos veces; con cifras nuevas (`CIFRAS_CAMBIARON`) es otra.
+ */
+export function useCorregirCierre(id: string, privadaId: string | undefined) {
+  const clientes = useQueryClient()
+  const llave = useRef<{ cuerpo: string; clave: string } | null>(null)
+  // Sin red se intenta y falla: en pausa, TanStack la mandaría sola más tarde, sin que nadie la vea.
+  const previa = useMutation({ networkMode: 'always', mutationFn: (cuerpo: CuerpoCorreccion) => exigir(api.POST('/api/v1/cierres/{id}/correcciones/vista-previa', { params: { path: { id } }, body: cuerpo })) })
+  const guardar = useMutation({
+    networkMode: 'always',
+    mutationFn: (cuerpo: components['schemas']['GuardarCorreccionDto']) => {
+      const texto = JSON.stringify(cuerpo)
+      if (llave.current?.cuerpo !== texto) llave.current = { cuerpo: texto, clave: crypto.randomUUID() }
+      return exigir(api.POST('/api/v1/cierres/{id}/correcciones', { params: { path: { id }, header: { 'Idempotency-Key': llave.current.clave } }, body: cuerpo }))
+    },
+    onSuccess: (d) => {
+      clientes.setQueryData(claveDelDia(d.fecha, privadaId), d)
+      void clientes.invalidateQueries({ queryKey: ['reporte-cierre'] })
+      void clientes.invalidateQueries({ queryKey: claveReportePeriodo })
+      void clientes.invalidateQueries({ queryKey: claveCierre })
+    },
+  })
+  return {
+    enviando: previa.isPending || guardar.isPending,
+    pedirPrevia: previa.mutateAsync,
+    guardar: guardar.mutateAsync,
+    /** El corte, el siguiente y el día abierto. Termina cuando ya llegaron. */
+    refrescar: () => clientes.invalidateQueries({ queryKey: claveCierre }),
   }
 }

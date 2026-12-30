@@ -183,21 +183,22 @@ export function textoDeEfectivoPosterior(d: Pick<CierreDia, 'efectivoPosteriorCe
       }
 }
 
-/** Lo que quedó al cerrar, antes de cualquier ajuste. */
-const quedaAlCerrar = (c: CierreHecho): Piezas => {
+/** Lo que quedaría sin ningún ajuste: lo contado, menos el retiro, más las correcciones (spec 057). */
+const quedaSinAjuste = (c: CierreHecho): Piezas => {
   const contado = piezasDe(c.contadoDesglose)
   const retiro = piezasDe(c.retiroDesglose)
-  return calcularPiezas((d) => contado[d] - retiro[d])
+  const correccion = piezasDe(c.correccionDesglose)
+  return calcularPiezas((d) => contado[d] - retiro[d] + correccion[d])
 }
 
 /**
  * ¿El cierre tiene un ajuste? Cuenta también el que cambió piezas sin mover el saldo. Al cajero la API no le manda nada del ajuste (spec 053, D6):
- * se nota en que lo que queda no es contado − retiro.
+ * se nota en que lo que queda no es contado − retiro. Si además se corrigió (spec 057), tampoco le manda lo que queda: ahí solo se sabe `corregido`.
  */
 export function estaAjustado(c: CierreHecho): boolean {
   if (c.ajuste || c.ajusteSaldoCentavos || c.ajusteDesglose?.length) return true
-  if (!c.contadoDesglose) return false
-  return c.saldoDesglose ? !mismasPiezas(piezasDe(c.saldoDesglose), quedaAlCerrar(c)) : c.saldoAContinuarCentavos !== c.contadoCentavos - c.retiroBancoCentavos
+  if (!c.contadoDesglose || c.saldoAContinuarCentavos === null) return false
+  return c.saldoDesglose ? !mismasPiezas(piezasDe(c.saldoDesglose), quedaSinAjuste(c)) : c.saldoAContinuarCentavos !== c.contadoCentavos - c.retiroBancoCentavos + (c.correccionCentavos ?? 0)
 }
 
 /** Lo que se guarda en la pestaña mientras se cuenta. */
@@ -331,7 +332,7 @@ export function errorAlCerrar(e: unknown): ErrorAlCerrar {
  * `ajustarSaldo`), no un incremento sobre un ajuste anterior. `sinCambio`: igual al saldo a continuar actual (la API daría
  * `AJUSTE_SIN_CAMBIO`); un ajuste total de 0 sí es un cambio si había uno previo.
  */
-export function ajusteDe(correcto: number | null, cierre: { saldoCalculadoCentavos: number; saldoAContinuarCentavos: number }) {
+export function ajusteDe(correcto: number | null, cierre: { saldoCalculadoCentavos: number; saldoAContinuarCentavos: number | null }) {
   if (correcto === null) return null
   return { ajusteCentavos: correcto - cierre.saldoCalculadoCentavos, sinCambio: correcto === cierre.saldoAContinuarCentavos }
 }

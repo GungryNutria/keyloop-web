@@ -51,7 +51,7 @@ function mes({ vacio = false } = {}): Reporte {
       totalesColumna: [s('cobradoCentavos'), -s('gastosCentavos')], granTotal: s('netoCentavos'),
     },
     formaDePago: { segmentos: [{ metodo: 'efectivo', centavos: s('efectivoCentavos'), porcentajeDecimas: null }, { metodo: 'tarjeta', centavos: s('tarjetaCentavos'), porcentajeDecimas: null }], granTotalCentavos: s('cobradoCentavos') },
-    tickets: s('tickets'), cortes: { diasCerrados: 0, diasSinCerrar: 0, retiroCentavos: null, faltantesCentavos: null, sobrantesCentavos: null, diasConCambios: 0, efectoPosteriorCentavos: 0 },
+    tickets: s('tickets'), cortes: { diasCerrados: 0, diasSinCerrar: 0, retiroCentavos: null, faltantesCentavos: null, sobrantesCentavos: null, diasConCambios: 0, efectoPosteriorCentavos: 0, cortesCorregidos: 0, faltantesAlCerrarCentavos: null, sobrantesAlCerrarCentavos: null, cambioDesdeAntes: false },
     filas,
   }
 }

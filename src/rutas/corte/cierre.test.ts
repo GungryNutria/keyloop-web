@@ -10,7 +10,7 @@ import { calcularCaptura, SIN_CONTAR, type Denominacion } from './denominaciones
 
 // Escenario de los frames 06 a 12 (diseño 010-012): Demo Norte, lun 14 dic 2026.
 const abierto: CierreDia = {
-  fecha: '2026-12-14', hoy: '2026-12-14', estado: 'abierto', requiereSaldoInicial: false,
+  fecha: '2026-12-14', hoy: '2026-12-14', estado: 'abierto', requiereSaldoInicial: false, saldoInicialCorregido: null,
   saldoInicial: { centavos: 421530, origen: 'arrastre', desdeCierre: '2026-12-13', diasSinCerrar: [] },
   efectivoCobradoCentavos: 685000, gastosEfectivoCentavos: 232550, reembolsosEfectivoCentavos: 0, reembolsos: [], esperadoCentavos: 873980, ticketsEfectivo: 9, gastosRegistrados: 3, gastosCancelados: 1,
   cierre: null, movimientosPosteriores: [], efectoPosteriorCentavos: 0, saldoConMovimientosCentavos: null, efectivoPosteriorCentavos: 0, ajustePendiente: null, esUltimoCierre: false,
@@ -32,7 +32,7 @@ describe('esperado y saldo (D-1, D-14)', () => {
     expect(esperadoDe({ ...primero, reembolsosEfectivoCentavos: 120000 }, 0)).toBe(332450)
   })
   it('sin saldo inicial fuera del primer cierre (día anterior al primero) no hay esperado', () => {
-    expect(esperadoDe({ ...primero, requiereSaldoInicial: false, estado: 'fueraDeOrden' }, 500)).toBeNull()
+    expect(esperadoDe({ ...primero, requiereSaldoInicial: false, saldoInicialCorregido: null, estado: 'fueraDeOrden' }, 500)).toBeNull()
   })
 })
 
@@ -76,7 +76,7 @@ const escrito = (x: Partial<Record<Denominacion, number>>, resto = '0') => calcu
 const CONTADO = escrito({ 100000: 2, 50000: 10, 20000: 6, 10000: 7, 5000: 5, 2000: 4, 1000: 8, 500: 11, 200: 8, 100: 7, 50: 4 })
 const RETIRO = { nombre: ' Laura Muestra ', piezas: escrito({ 100000: 2, 50000: 10, 20000: 2 }, '') }
 const conteo: Conteo = { inicial: null, piezas: CONTADO, retiro: RETIRO, observaciones: ' Faltan $50. ' }
-const dia = { requiereSaldoInicial: false, esperado: 944000 }
+const dia = { requiereSaldoInicial: false, saldoInicialCorregido: null, esperado: 944000 }
 
 describe('cuenta del conteo (spec 053)', () => {
   it('AC-1: 3 billetes de $200 y 50 monedas de $5 son $850.00', () => {

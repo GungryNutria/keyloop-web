@@ -1,6 +1,6 @@
-import type { components } from '../../../api/tipos'
 import { formatoFecha, formatoFechaConDia, formatoMes, formatoMoneda, formatoMonedaConSigno, formatoNumero } from '../../../lib/formato'
 import { sumarMeses } from '../../../lib/meses'
+import type { components } from '../../../api/tipos'
 import { mesLargo } from '../../corte/reporte/textos'
 
 // Spec 054 (diseño docs/diseno/reportes-mes-anio): textos de los reportes de Mes y Año, sin DOM. La API manda todas las cifras; aquí no se
@@ -56,11 +56,27 @@ export const diasCerrados = (n: number): string => `${dias(n)} ${n === 1 ? 'cerr
 /** «Con efectivo»: la API no cuenta un día que solo cobró con tarjeta, transferencia o en línea. */
 export const diasSinCerrar = (n: number): string => `${dias(n)} con efectivo sin cerrar`
 export const diasConCambios = (n: number): string => `${dias(n)} con cambios después del cierre`
-export const efectoDeLosCambios = (centavos: number): string =>
-  `: ${formatoMonedaConSigno(centavos).replace('-', '−')} en efectivo. El neto ya los incluye; el retiro y las diferencias siguen como se guardaron.`
-export const loGuardado = (c: Pick<CortesDePeriodo, 'diasCerrados'>): string => (c.diasCerrados === 0
-  ? 'Sin días cerrados: no hay retiros ni diferencias que mostrar.'
-  : `Lo que se guardó al cerrar ${c.diasCerrados === 1 ? 'un día' : dias(c.diasCerrados)}.`)
+export const efectoDeLosCambios = (centavos: number, corregido = false): string =>
+  `: ${formatoMonedaConSigno(centavos).replace('-', '−')} en efectivo. El neto ya los incluye; el retiro y las diferencias ${corregido ? 'no cambian por esto' : 'siguen como se guardaron'}.`
+type Correcciones = Pick<CortesDePeriodo, 'cortesCorregidos' | 'cambioDesdeAntes'>
+/** Spec 057: hay cifras que ya no son las de cuando se cerró. Con una API anterior, nunca. */
+export const conCorrecciones = (c: Correcciones): boolean => !!c.cortesCorregidos || !!c.cambioDesdeAntes
+export const loGuardado = (c: Pick<CortesDePeriodo, 'diasCerrados'> & Correcciones): string => {
+  if (c.diasCerrados === 0) return 'Sin días cerrados: no hay retiros ni diferencias que mostrar.'
+  const cuantos = c.diasCerrados === 1 ? 'un día' : dias(c.diasCerrados)
+  return conCorrecciones(c) ? `Retiros y diferencias de ${cuantos}, ya con las correcciones.` : `Lo que se guardó al cerrar ${cuantos}.`
+}
+/** «1 corte corregido.» y, si cambió por uno de antes del periodo, de dónde viene. */
+export const queSeCorrigio = (c: Correcciones, tipo: TipoDePeriodo): string => [
+  c.cortesCorregidos ? `${formatoNumero(c.cortesCorregidos)} ${c.cortesCorregidos === 1 ? 'corte corregido' : 'cortes corregidos'}.` : '',
+  c.cambioDesdeAntes ? `Cambió por una corrección de un corte anterior a este ${tipo === 'mes' ? 'mes' : 'año'}.` : '',
+].filter(Boolean).join(' ')
+/** «Al cerrar, los faltantes eran $550.00 y los sobrantes eran $20.00.»; solo lo que cambió. */
+export function comoEran(c: Pick<CortesDePeriodo, 'faltantesCentavos' | 'sobrantesCentavos' | 'faltantesAlCerrarCentavos' | 'sobrantesAlCerrarCentavos'>): string | null {
+  const partes = ([['los faltantes', c.faltantesAlCerrarCentavos, c.faltantesCentavos], ['los sobrantes', c.sobrantesAlCerrarCentavos, c.sobrantesCentavos]] as const)
+    .filter(([, antes, ahora]) => typeof antes === 'number' && antes !== ahora).map(([que, antes]) => `${que} eran ${monto(antes!)}`)
+  return partes.length ? `Al cerrar, ${partes.join(' y ')}.` : null
+}
 export const notaDeRetiros = (tipo: TipoDePeriodo): string => `Un retiro puede llevar efectivo de ${tipo === 'mes' ? 'meses' : 'años'} anteriores: no se resta del neto.`
 export const notaDeIva = (tipo: TipoDePeriodo): string => `IVA de los tickets vigentes con factura; puede no coincidir con lo que entró en el ${tipo === 'mes' ? 'mes' : 'año'}.`
 
