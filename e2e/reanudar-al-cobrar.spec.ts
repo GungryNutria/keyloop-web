@@ -8,7 +8,7 @@ import { quieto } from './quieto'
 // confirmar el ticket. API simulada y datos ficticios; hoy es 24 dic 2026. Con CAPTURAS_036=<carpeta> guarda cada pantalla a 1366 y 360 px.
 
 const MOTIVO = 'Regresó a la privada'
-const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se hizo, se abre ese mismo y no se cobra dos veces.'
+const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se guardó, se abre; si no, se guarda ahora. No se cobra dos veces.'
 const ANCHOS = [1366, 360] as const
 type Caso = 'tag' | 'adeudo' | 'casa' | 'escolar'
 

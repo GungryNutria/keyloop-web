@@ -6,10 +6,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
+import { useAlTerminar } from '../../componentes/Avisos'
 import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
 import { Ruta } from '../../componentes/Ruta'
 import { Tecla } from '../../componentes/Tecla'
-import { borrarAltaEnCurso, borrarDelHistorial } from '../../lib/altaEnCurso'
+import { borrarAltaDe, borrarDelHistorial } from '../../lib/altaEnCurso'
 import { crearCandado } from '../../lib/candado'
 import { formatoMoneda } from '../../lib/formato'
 import { etiquetaDeMetodo } from '../../lib/metodoPago'
@@ -17,7 +18,7 @@ import { exigir } from '../../sesion/sesion'
 import { yaGuardadaEn } from '../alta/documentosDelAlta'
 import { VER_AL_TITULAR, YA_SE_GUARDO } from '../alta/reglasDocumentos'
 import { TOCA } from '../documentos/piezas'
-import { borrarDuda, esDudoso, estadoDelTicket, leerDuda, sigueEnDuda, SIN_SABER, type Duda } from './duda'
+import { borrarDuda, estadoDelTicket, leerDuda, porQueSigue, sigueEnDuda, SIN_SABER, type Duda } from './duda'
 import { SalidaEnDuda } from './SalidaEnDuda'
 
 /**
@@ -31,10 +32,11 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
   const clientes = useQueryClient()
   const [candado] = useState(crearCandado)
   const cancelando = useRef(false)
+  const alTerminar = useAlTerminar()
   const [guardadaEn, setGuardadaEn] = useState<string | null>(null)
   const olvidar = (llave?: string) => {
     borrarDuda(clave, de, llave)
-    if (llegada.alta) borrarAltaEnCurso(clave)
+    if (llegada.alta) borrarAltaDe(clave, historial)
     borrarDelHistorial(clave, historial)
   }
   const reintento = useMutation({
@@ -43,7 +45,7 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
     onSuccess: (t) => {
       olvidar(envio.clave)
       for (const queryKey of [['titular', titularId], ['busqueda'], ['unidad'], ['ticket', anulaTicketId ?? envio.borrador.sustituyeTicketId]]) void clientes.invalidateQueries({ queryKey })
-      navegar(`/ticket/${t.id}`, { replace: true, state: estadoDelTicket(t, llegada) })
+      alTerminar(() => navegar(`/ticket/${t.id}`, { replace: true, state: estadoDelTicket(t, llegada) }), `El ticket ${t.folio} se guardó`, { a: `/ticket/${t.id}`, texto: 'Abrir' })
     },
     onError: (e) => {
       candado.soltar()
@@ -72,7 +74,7 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
   const error = reintento.error instanceof ErrorDeApi ? reintento.error : null
   return (
     <Box sx={{ maxWidth: 640, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
-      {/* Si lo que iba en camino al salir contesta después, ya no hay duda guardada y se abre su ticket sin preguntar. */}
+      {/* Si lo que iba en camino al salir contesta después, ya no hay duda guardada: del aviso se va a su ticket sin preguntar. */}
       <SalidaEnDuda activa={enDuda} enviando={reintento.isPending} nombre={nombre} pasa={() => leerDuda(clave, de)?.envio.clave !== envio.clave}
         onSalir={() => { if (cancelando.current) olvidar() }} onSeguir={() => { cancelando.current = false }} />
       <Box>
@@ -82,7 +84,7 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
       <Box sx={{ border: 1, borderColor: 'error.main', borderRadius: 1.5, bgcolor: 'background.paper', p: 4, display: 'grid', gap: 3 }}>
         <Box role="alert">{enDuda ? SIN_SABER : YA_SE_GUARDO}</Box>
         {enDuda && <Box sx={{ color: 'text.secondary' }}>Total {formatoMoneda(envio.total)} · {etiquetaDeMetodo(envio.borrador.metodo)}</Box>}
-        <Box role="status" sx={{ '&:empty': { display: 'none' } }}>{reintento.isPending ? 'Guardando el ticket…' : error && enDuda ? (esDudoso(error) ? 'Sigue sin respuesta. Revisa la conexión y reintenta.' : error.message) : ''}</Box>
+        <Box role="status" sx={{ '&:empty': { display: 'none' } }}>{reintento.isPending ? 'Guardando el ticket…' : error && enDuda ? porQueSigue(error) : ''}</Box>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, '& .MuiButton-root': TOCA }}>
           {enDuda ? (
             <>

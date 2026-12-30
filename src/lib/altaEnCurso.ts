@@ -89,6 +89,18 @@ export function borrarAltaEnCurso(clave?: string) {
   borrarSi((k) => !clave || k === clave)
 }
 
+/** Si lo guardado es de esa alta: quien contesta tarde no borra otra que se empezó después. */
+export function borrarAltaDe(clave: string, ref: string | undefined) {
+  const suya = leer<{ ref?: string }>(clave)?.borrador.ref
+  if (!suya || !ref || suya === ref) borrarAltaEnCurso(clave)
+}
+
+const DUDA = '.duda.'
+/** SCRUM-76: el envío de un cobro del que no se supo si se guardó (`rutas/titular/duda.ts`). */
+export const claveDeDuda = (clave: string, de: string) => `${clave}${DUDA}${de}`
+/** Al vencer la sesión: si vuelve a entrar la misma persona, lo que quedó en duda sigue; con otra lo tira `borrarAjenas`. */
+export const borrarMenosDudas = () => borrarSi((k) => !k.includes(DUDA))
+
 const deReferencia = (clave: string, ref: string) => `${clave}.${ref}`
 
 /** Guarda lo que lleva una navegación y da la referencia que va en el `state`. Con `ref`, reemplaza lo que esa referencia tenía. */
@@ -102,5 +114,5 @@ export const leerDelHistorial = <T>(clave: string, ref: unknown): T | null => (t
 
 export const borrarDelHistorial = (clave: string, ref: unknown) => { if (typeof ref === 'string') borrarAltaEnCurso(deReferencia(clave, ref)) }
 
-/** Lo que no es de quien está en la caja, en su privada. */
-export const borrarAjenas = (clave: string) => borrarSi((k) => k !== clave && !k.startsWith(`${clave}.`))
+/** Lo que no es de quien está en la caja, en su privada. Mientras no la elige (la clave termina en punto), sus dudas esperan: al elegir se quedan las de esa. */
+export const borrarAjenas = (clave: string) => borrarSi((k) => k !== clave && !k.startsWith(`${clave}.`) && !(clave.endsWith('.') && k.startsWith(clave) && k.includes(DUDA)))
