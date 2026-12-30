@@ -232,6 +232,32 @@ test('en el cobro, si deja de caber con el foco dentro no se esconde: Enter lo c
   expect(api.cobrado).toBeFalsy()
 })
 
+test('en el cobro, si el siguiente no cabe y el foco sigue en «Entendido», también se puede cerrar', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const { api, f } = await entrar(page, 'caja.norte', (x) => {
+    x.publicar('Corto', 'a', { inicio: '2026-12-29T21:00:00.000Z' })
+    x.publicar('Largo', CON_MUCHOS_RENGLONES, { inicio: '2026-12-29T22:00:00.000Z' })
+  })
+  await page.goto('/titular/maria/cobrar')
+  await cobroListo(page)
+  await elegirMetodo(page)
+  await expect(aviso(page)).toContainText('Corto')
+  await leer(page)
+  await entendido(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(aviso(page)).toContainText('Largo')
+  await expect(entendido(page)).toBeFocused()
+  // Lo que ya venía en camino no lo cierra; leído, sí.
+  await page.keyboard.press('Enter')
+  await expect(aviso(page)).toContainText('Largo')
+  await leer(page)
+  await page.keyboard.press('Enter')
+  await expect(aviso(page)).toHaveCount(0)
+  expect(enviados(f)).toHaveLength(2)
+  await expect(page).toHaveURL('/titular/maria/cobrar')
+  expect(api.cobrado).toBeFalsy()
+})
+
 // La regla: si el aviso se va con el foco dentro, por lo que sea, lo que se siga tecleando no llega al cobro; después, Enter sí confirma.
 /** Ya cambió de diseño y se escondió: lo que se teclee antes todavía va al aviso. */
 const achicar = async (page: Page, width: number, height: number) => { await page.setViewportSize({ width, height }); await expect(aviso(page)).toHaveCount(0) }
