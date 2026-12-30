@@ -1014,3 +1014,168 @@ test.describe('con menos anchos', () => {
     })
   }
 })
+
+// Lo que contesta la API cuando la cajera ya está en otra cosa no navega, no avanza y no toca lo que se está capturando.
+test.describe('una respuesta tardía no mueve la pantalla', () => {
+  /** Detiene la siguiente petición hasta `soltar`. */
+  async function retener(page: Page, ruta: RegExp, metodo: string) {
+    let soltar!: () => void
+    const suelta = new Promise<void>((ok) => { soltar = ok })
+    const e = { n: 0, soltar: async () => { const llego = page.waitForResponse((r) => ruta.test(r.url()) && r.request().method() === metodo); soltar(); await llego; await page.waitForTimeout(300) } }
+    await page.route(ruta, async (r) => {
+      if (r.request().method() !== metodo) return r.fallback()
+      if (++e.n === 1) await suelta
+      return r.fallback()
+    })
+    return e
+  }
+  const nombre = (page: Page) => page.getByLabel('Nombre', { exact: true })
+
+  test('mientras guarda lo corregido no se puede volver', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    await retomado(page, a)
+    const put = await retener(page, /pre-registros\/[^/]+$/, 'PUT')
+    await siguiente(page).click()
+    await expect.poll(() => put.n).toBe(1)
+    await expect(volver(page)).toBeDisabled()
+    await put.soltar()
+    await paso(page, '4 de 6 · Documentos')
+    await expect(volver(page)).toBeEnabled()
+  })
+
+  test('si vuelve mientras se comprueban los documentos, se queda donde está', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    await retomado(page, a)
+    await siguiente(page).click()
+    await paso(page, '4 de 6 · Documentos')
+    await expect(siguiente(page)).toBeEnabled()
+    const get = await retener(page, /altas-en-espera\/[^/]+$/, 'GET')
+    await siguiente(page).click()
+    await expect.poll(() => get.n).toBe(1)
+    await volver(page).click()
+    await paso(page, '3 de 6 · TAGs')
+    await get.soltar()
+    await paso(page, '3 de 6 · TAGs')
+  })
+
+  test('si vuelve mientras se revisa el TAG, tampoco avanza', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    await retomado(page, a)
+    await conTag(page)
+    await expect(siguiente(page)).toBeEnabled()
+    await page.waitForLoadState('networkidle')
+    const get = await retener(page, /disponibilidad/, 'GET')
+    await siguiente(page).click()
+    await expect.poll(() => get.n).toBe(1)
+    await volver(page).click()
+    await paso(page, '2 de 6 · Vehículos')
+    await get.soltar()
+    await paso(page, '2 de 6 · Vehículos')
+  })
+
+  test('«Crear QR» que contesta tarde no quita el cobro de otra alta', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    a.exige = false
+    await elegirResidente(page)
+    await elegirUnidad(page)
+    const post = await retener(page, /pre-registros$/, 'POST')
+    await boton(page, 'Crear QR').click()
+    await expect.poll(() => post.n).toBe(1)
+    await boton(page, 'Cancelar').click()
+    await page.getByRole('button', { name: /^Dar de alta/ }).click()
+    await boton(page, 'Visita programada').click()
+    await nombre(page).fill('Visita Demo')
+    await page.getByLabel(/^Teléfono/).first().fill('5555550199')
+    await siguiente(page).click()
+    await paso(page, '2 de')
+    await siguiente(page).click()
+    await paso(page, '3 de')
+    await conTag(page)
+    await siguiente(page).click()
+    await paso(page, '4 de')
+    await siguiente(page).click()
+    await page.getByRole('button', { name: /^(Cobrar el alta|Ir a la entrega)/ }).click()
+    await expect(page).toHaveURL('/alta/cobrar')
+    await post.soltar()
+    await expect(page).toHaveURL('/alta/cobrar')
+    await expect(page.getByRole('img', { name: /^QR/ })).toHaveCount(0)
+  })
+
+  test('retomar que contesta tarde no quita el alta que ya se empezó', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    a.terminar('residente')
+    // Un diálogo abierto apaga los atajos: se sale con la flecha del navegador, a un alta que ya estaba en el historial.
+    await page.keyboard.press('Alt+n')
+    await expect(nombre(page)).toBeVisible()
+    await page.getByRole('link', { name: 'Caja' }).last().click()
+    await expect(page).toHaveURL('/')
+    const post = await retener(page, /pre-registros\/retomar$/, 'POST')
+    await retomar(page)
+    await expect.poll(() => post.n).toBe(1)
+    await page.goBack()
+    await nombre(page).fill('Capturando Otra')
+    await post.soltar()
+    await paso(page, '1 de')
+    await expect(nombre(page)).toHaveValue('Capturando Otra')
+  })
+
+  test('cancelar que contesta tarde no regresa a Caja', async ({ page }) => {
+    await conPre(page)
+    await elegirResidente(page)
+    await elegirUnidad(page)
+    await boton(page, 'Crear QR').click()
+    await expect(page.getByText('Todavía no lo abre.')).toBeVisible()
+    const quitar = await retener(page, /pre-registros\/[^/]+$/, 'DELETE')
+    await boton(page, 'Cancelar pre-registro').click()
+    await boton(page, 'Sí, cancelar').click()
+    await expect.poll(() => quitar.n).toBe(1)
+    await page.goBack()
+    await expect(page).toHaveURL('/')
+    await page.keyboard.press('Alt+t')
+    await expect(page).toHaveURL(/\/corte/)
+    await quitar.soltar()
+    await expect(page.getByText('Pre-registro cancelado')).toBeVisible()
+    await expect(page).toHaveURL(/\/corte/)
+  })
+})
+
+test.describe('al recargar con un QR, si no se sabe si hay pre-registro', () => {
+  async function conQr(page: Page) {
+    const x = await conPre(page)
+    await elegirResidente(page)
+    await elegirUnidad(page)
+    await boton(page, 'Crear QR').click()
+    await expect(page.getByText('Todavía no lo abre.')).toBeVisible()
+    return x
+  }
+  test('se dice y se reintenta: nunca un alta vacía', async ({ page }) => {
+    await conQr(page)
+    let falla = true
+    await page.route(/pre-registros\/disponible$/, (r) => (falla ? r.fulfill({ status: 502, contentType: 'text/html', body: 'x' }) : r.fallback()))
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1, name: 'Alta de titular' })).toBeVisible()
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.getByLabel('Nombre', { exact: true })).toHaveCount(0)
+    await expect(page.getByText(/^Paso /)).toHaveCount(0)
+    await revisar(page, '06d-recargado-sin-respuesta', 'main .MuiPaper-root')
+    falla = false
+    await boton(page, 'Reintentar').click()
+    await expect(page.getByRole('heading', { name: 'El QR ya no está a la vista' })).toBeVisible()
+  })
+  test('si ya no se ofrece, queda el alta por caja y sí avanza', async ({ page }) => {
+    const { anclas: a } = await conQr(page)
+    a.sinRutas = true
+    await page.reload()
+    await paso(page, '1 de 6 · Titular')
+    await boton(page, 'Proveedor').click()
+    await page.getByLabel('Nombre', { exact: true }).fill('Otra Persona')
+    await page.getByLabel(/^Teléfono/).first().fill('5555550199')
+    await siguiente(page).click()
+    await paso(page, '2 de 6')
+    await siguiente(page).click()
+    await paso(page, '3 de 6')
+    await siguiente(page).click()
+    await paso(page, '4 de 6 · Documentos')
+    await expect(siguiente(page)).toBeEnabled()
+  })
+})

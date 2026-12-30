@@ -5,7 +5,7 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
@@ -97,7 +97,9 @@ function FormularioDelAlta() {
   const cancelar = () => { if (!pre) descartar(); navegar('/') }
   const conPreRegistro = useConPreRegistro()
   const { state: estadoDeLaRuta } = useLocation() as { state: unknown }
-  const [modo, setModo] = useState<Modo>(() => (qrDe(estadoDeLaRuta) ? 'residente' : 'caja'))
+  const [modoElegido, setModo] = useState<Modo>(() => (qrDe(estadoDeLaRuta) ? 'residente' : 'caja'))
+  // Si resulta que no se ofrece, se llena en la caja.
+  const modo: Modo = conPreRegistro.hay === false ? 'caja' : modoElegido
   // «Volver a Documentos» o «Volver a Firmas» del cobro (422) regresa a ese paso; «Atrás», al Resumen; lo que se estaba corrigiendo, a su paso.
   const [paso, setPaso] = useState<Paso>(restaurado ? (restaurado.aDocumentos ? 'Documentos' : restaurado.aFirmas ? 'Firmas' : (restaurado.paso as Paso | undefined) ?? 'Resumen') : 'Titular')
   const [tipo, setTipo] = useState<Tipo>((restaurado?.tipo as Tipo | undefined) ?? 'residente')
@@ -145,6 +147,9 @@ function FormularioDelAlta() {
   const pasos = apagados ? SIN_DOCUMENTOS : firma ? PASOS : SIN_FIRMAS
   const actual: Paso = pasos.includes(paso) ? paso : 'Resumen'
   const numero = pasos.indexOf(actual) + 1
+  // Cambia cada vez que se llega a un paso. Después de un `await`, si ya es otra, la respuesta llegó tarde y no se avanza.
+  const visita = useRef(0)
+  useLayoutEffect(() => { visita.current += 1 }, [actual])
   const residente = tipo === 'residente'
   // Salen impresos junto a la firma: el alta debe mandar los mismos que la ancla, en todos los tipos, o la API pide firmar otra vez (R-8).
   const nombre = d.nombre.trim()
@@ -318,17 +323,19 @@ function FormularioDelAlta() {
   async function seguirDeLaAncla() {
     const sigue = pasos[numero] ?? 'Resumen'
     if (bloqueo || esperando) return
+    const donde = visita.current
     let l
     try {
       l = await documentos.comprobar()
     } catch (e) {
+      if (visita.current !== donde) return
       if (yaGuardadaEn(e) !== null) return
       // A quien no es residente los documentos no lo detienen: sin poder leer (red, 5xx) sigue, como dice el aviso. Las firmas sí.
       if (actual === 'Documentos' && !residente) { setPaso(sigue); return }
       if (esAlmacenCaido(e)) setSinAlmacen(true)
       return
     }
-    if (l.vencida) return
+    if (l.vencida || visita.current !== donde) return
     if (residente && l.habilitado && l.faltan.length > 0) { setPaso('Documentos'); return }
     if (actual === 'Firmas' && l.habilitado && l.firmasPendientes.length > 0) return
     setPaso(sigue)
@@ -339,6 +346,7 @@ function FormularioDelAlta() {
     if (detenido || (pre && yaGuardada !== null)) return
     // Enter no sube, no firma ni avanza en Documentos y en Firmas: ahí Siguiente se toca.
     if (actual === 'Documentos' || actual === 'Firmas') return
+    const donde = visita.current
     const nuevos: Errores = {}
     // Lo que llenó la persona también se revisa antes de guardarlo: si algo no sirve, se corrige en Titular.
     if (actual === 'Titular' || pre) {
@@ -377,12 +385,13 @@ function FormularioDelAlta() {
           const n = t.numero.trim()
           if (!n) continue
           const x = await revisar(n)
+          if (visita.current !== donde) return
           if (x && !x.disponible) nuevos[`alta-tag-${i}`] = x.mensaje ?? 'Este TAG no se puede vender.'
         }
       }
     }
     setErrores(nuevos)
-    if (Object.keys(nuevos).length === 0 && (await guardarPre())) setPaso(pasos[numero] ?? 'Resumen')
+    if (Object.keys(nuevos).length === 0 && (await guardarPre()) && visita.current === donde) setPaso(pasos[numero] ?? 'Resumen')
   }
 
   // Resumen (FX-9 paso 6): los datos vacíos que la ficha marcará como "Falta dato" ya se ven así, sin Completar.
@@ -471,12 +480,24 @@ function FormularioDelAlta() {
       ) : (
         <Button variant="contained" disabled={guardando || (documentos.q.isPending && !apagados) || yaGuardada !== null || detenido} onClick={() => { if (!antesALoQueFalta()) guardar(cuerpo()) }} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       )}
-      <Button variant="outlined" onClick={() => (numero === 1 ? cancelar() : setPaso(pasos[numero - 2]!))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{numero === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
+      <Button variant="outlined" disabled={guardandoPre} onClick={() => (numero === 1 ? cancelar() : setPaso(pasos[numero - 2]!))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{numero === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
     </Box>
     </>
   )
 
-  if (modo === 'residente' && conPreRegistro) return <PreRegistro tipo={seLlenaEnCelular(tipo) ? tipo : 'residente'} unidad={unidad} onTipo={elegirTipo} onUnidad={elegirUnidad} onModo={setModo} />
+  // Al recargar con un QR todavía no se sabe si se ofrece: un alta vacía aquí no pasaría de Documentos.
+  if (modo === 'residente' && !conPreRegistro.hay) {
+    return (
+      <Box sx={{ maxWidth: 1000 }}>
+        <Box sx={{ mb: 3 }}>
+          <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: 'Alta de titular' }]} />
+          <Typography variant="h1" component="h1">Alta de titular</Typography>
+        </Box>
+        {conPreRegistro.error ? <ErrorConReintento error={conPreRegistro.error} onReintentar={conPreRegistro.reintentar} /> : <Cargando />}
+      </Box>
+    )
+  }
+  if (modo === 'residente') return <PreRegistro tipo={seLlenaEnCelular(tipo) ? tipo : 'residente'} unidad={unidad} onTipo={elegirTipo} onUnidad={elegirUnidad} onModo={setModo} />
   const pantalla = (
     <>
     <Box sx={{ maxWidth: 1000 }}>
@@ -503,7 +524,7 @@ function FormularioDelAlta() {
 
             {actual === 'Titular' && (
               <>
-                {conPreRegistro && !pre && <QuienLlena modo="caja" onModo={elegirModo} />}
+                {conPreRegistro.hay && !pre && <QuienLlena modo="caja" onModo={elegirModo} />}
                 {/* El tipo de un pre-registro no se cambia: la API no lo acepta, y de él dependen los documentos y las firmas. */}
                 {pre ? <Box><Typography variant="subtitle2">Tipo de titular</Typography><div>{TIPO_TITULAR[tipo]}</div><Typography variant="body2" sx={{ color: 'text.secondary' }}>No se puede cambiar. Si está mal, hay que empezar otro.</Typography></Box> : <Box>
                   <Typography variant="subtitle2" id="alta-tipo" sx={{ mb: 1 }}>Tipo de titular</Typography>

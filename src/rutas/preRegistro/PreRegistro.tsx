@@ -19,6 +19,7 @@ import { sinRespuesta } from '../../lib/accionDirecta'
 import { crearCandado } from '../../lib/candado'
 import { formatoFechaHora } from '../../lib/formato'
 import { useBajoSm } from '../../lib/medidas'
+import { useViva } from '../../lib/useViva'
 import { cobranza } from '../../tema/tokens'
 import { CrearUnidad, SelectorUnidad, type UnidadElegida } from '../alta/Unidad'
 import { useConfiguracion } from '../configuracion/datos'
@@ -62,6 +63,7 @@ export function PreRegistro({ tipo, unidad, onTipo, onUnidad, onModo }: {
   const [creando, setCreando] = useState(false)
   const [candado] = useState(crearCandado)
   const [retomando, setRetomando] = useState(false)
+  const viva = useViva()
   const residente = tipo === 'residente'
 
   const alCrear = async (e: FormEvent) => {
@@ -70,7 +72,7 @@ export function PreRegistro({ tipo, unidad, onTipo, onUnidad, onModo }: {
     if (!candado.tomar()) return
     setError(null)
     setCreando(true)
-    try { const c = await crear({ tipo, ...(residente ? { unidadId: unidad!.id } : {}) }); setCreado(c); dejar(c.id) } catch (x) { setError(x) } finally { setCreando(false); candado.soltar() }
+    try { const c = await crear({ tipo, ...(residente ? { unidadId: unidad!.id } : {}) }); if (viva()) { setCreado(c); dejar(c.id) } } catch (x) { setError(x) } finally { setCreando(false); candado.soltar() }
   }
   const elegirUnidad = (u: UnidadElegida | null) => { setSinUnidad(false); setError(null); onUnidad(u) }
 
@@ -136,6 +138,7 @@ function ElQr({ creado, onRenovado, onOtro, onRetomar }: AlQr & { creado: EnPant
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [candado] = useState(crearCandado)
+  const viva = useViva()
   // Se perdió la respuesta de «QR nuevo»: pudo crearse, y entonces el de aquí ya no sirve. No se enseña hasta tener otro.
   const [qrEnDuda, setQrEnDuda] = useState(false)
   const [noVigente, setNoVigente] = useState(false)
@@ -161,7 +164,19 @@ function ElQr({ creado, onRenovado, onOtro, onRetomar }: AlQr & { creado: EnPant
     setError(null)
     setOcupado(true)
     try {
-      if (confirmando === 'nuevo') { onRenovado(await renovar(creado.id)); setVuelta((n) => n + 1); setQrEnDuda(false); setNoVigente(false); setConfirmando(null) } else { await cancelar(creado.id); avisar('Pre-registro cancelado'); navegar('/') }
+      if (confirmando === 'nuevo') {
+        const c = await renovar(creado.id)
+        if (!viva()) return
+        onRenovado(c)
+        setVuelta((n) => n + 1)
+        setQrEnDuda(false)
+        setNoVigente(false)
+        setConfirmando(null)
+      } else {
+        await cancelar(creado.id)
+        avisar('Pre-registro cancelado')
+        if (viva()) navegar('/')
+      }
     } catch (e) {
       setError(e)
       if (confirmando === 'nuevo' && e instanceof ErrorDeApi && sinRespuesta(e)) setQrEnDuda(true)

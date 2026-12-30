@@ -33,9 +33,10 @@ export const guardar = (id: string, body: CuerpoGuardar): Promise<DocumentosAlta
 
 /**
  * ¿Se ofrece? Con una API sin estas rutas, no; y sin almacén en la privada, tampoco. Un id que no es un id distingue las dos cosas sin tocar ningún dato: donde
- * la ruta existe es 400, y donde no, 404 (con un id de verdad serían dos 404 iguales). Mientras no se sepa, no se ofrece.
+ * la ruta existe es 400, y donde no, 404 (con un id de verdad serían dos 404 iguales). `hay` en `null`: todavía no se sabe, o falló (`error`); mientras,
+ * no se ofrece.
  */
-export function useConPreRegistro(): boolean {
+export function useConPreRegistro(): { hay: boolean | null; error: unknown; reintentar: () => void } {
   const privada = useSesion().data?.privadaActiva?.id ?? ''
   const q = useQuery({
     queryKey: ['preRegistro', 'disponible', privada], enabled: privada !== '', staleTime: Infinity, gcTime: Infinity, retry: false,
@@ -51,7 +52,7 @@ export function useConPreRegistro(): boolean {
       })
     },
   })
-  return q.data === true
+  return { hay: q.data ?? null, error: q.isFetching ? null : q.error, reintentar: () => void q.refetch() }
 }
 const estadoDe = (e: unknown): number => { if (e instanceof ErrorDeApi) return e.estado; throw e }
 

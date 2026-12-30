@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Campo } from '../../componentes/Campo'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { crearCandado } from '../../lib/candado'
+import { useViva } from '../../lib/useViva'
 import { cobranza, fuentes } from '../../tema/tokens'
 import { useConfiguracion } from '../configuracion/datos'
 import { AvisoDeError, TOCA } from '../documentos/piezas'
@@ -15,7 +16,7 @@ import { desdeCuando, esCodigoMalo, esperaDe, NO_SIRVE, porQueNo, soloDigitos, t
 
 /** En Caja, junto a «Dar de alta». Con una API sin pre-registro no aparece. */
 export function BotonRetomar() {
-  const hay = useConPreRegistro()
+  const { hay } = useConPreRegistro()
   const [abierto, setAbierto] = useState(false)
   if (!hay) return null
   return (
@@ -37,6 +38,7 @@ export function Retomar({ onCerrar }: { onCerrar: () => void }) {
   const [error, setError] = useState<unknown>(null)
   const [enviando, setEnviando] = useState(false)
   const [candado] = useState(crearCandado)
+  const viva = useViva()
   // Los segundos que faltan para volver a intentar, contados aquí: el reloj de la caja puede estar mal.
   const [faltan, setFaltan] = useState(0)
   const esperando = faltan > 0
@@ -56,6 +58,8 @@ export function Retomar({ onCerrar }: { onCerrar: () => void }) {
     setEnviando(true)
     try {
       const r = await retomar(codigo, tomar)
+      // Ya se fue: no se le quita lo que hace. Queda tomado aquí y se retoma directo; soltarlo podría quitárselo si ya lo volvió a retomar.
+      if (!viva()) return
       onCerrar()
       abrir(r)
     } catch (x) {

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, type NavigateOptions } from 'react-router-dom'
 import { ErrorDeApi } from '../api/errores'
 import { Espera, Esperando, Final, Marco, Problema } from '../firma-publica/piezas'
 import { crearCandado } from '../lib/candado'
+import { useViva } from '../lib/useViva'
 import { abrir, RegistroNoVigente, type ClaseFirma, type Paso, type Vista } from './api'
 import { borrarEnlace, guardarEnlace, type Enlace } from './enlace'
 import { crearPermisoDeFirma } from './firma'
@@ -22,12 +23,10 @@ type Estado = { en: 'abriendo' } | { en: 'sin enlace' } | { en: 'no vigente' } |
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** Con otro enlace en la misma pestaña, esta página se quita y llega la de otra persona: una respuesta tardía ya no guarda, no borra ni navega. */
-function useViva() {
-  const montada = useRef(true)
-  useLayoutEffect(() => { montada.current = true; return () => { montada.current = false } }, [])
+function useNavegarViva() {
+  const viva = useViva()
   const mover = useNavigate()
-  const viva = useCallback(() => montada.current, [])
-  const navegar = useCallback(async (a: string | -1, o?: NavigateOptions) => { if (montada.current) await (a === -1 ? mover(-1) : mover(a, o)) }, [mover])
+  const navegar = useCallback(async (a: string | -1, o?: NavigateOptions) => { if (viva()) await (a === -1 ? mover(-1) : mover(a, o)) }, [mover, viva])
   return { viva, navegar }
 }
 
@@ -39,7 +38,7 @@ export function PaginaDeRegistro({ enlace }: { enlace: Enlace }) {
   // Lo escrito sin guardar; `null`, lo mismo que tiene la API.
   const [datos, setDatos] = useState<Datos | null>(null)
   const [vehiculos, setVehiculos] = useState<VehiculoEscrito[] | null>(null)
-  const { viva, navegar } = useViva()
+  const { viva, navegar } = useNavegarViva()
   const sitio = useLocation()
   const lugar = (sitio.state ?? {}) as Lugar
   const inicial = useRef(lugar)
