@@ -1636,6 +1636,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reportes/mes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportesController_mes_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reportes/mes/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportesController_mesPdf_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reportes/anio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportesController_anio_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reportes/anio/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportesController_anioPdf_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/proyecciones": {
         parameters: {
             query?: never;
@@ -4448,6 +4512,48 @@ export interface components {
             ingresosDelDia: components["schemas"]["IngresosDelDiaDto"];
             gastoDiario: components["schemas"]["GastoDiarioDto"];
             ajustes: components["schemas"]["AjusteReporteDto"][];
+        };
+        FilaPeriodoDto: {
+            clave: string;
+            efectivoCentavos: number;
+            tarjetaCentavos: number;
+            transferenciaCentavos: number;
+            enLineaCentavos: number;
+            cobradoCentavos: number;
+            gastosCentavos: number;
+            devolucionesCentavos: number;
+            netoCentavos: number;
+            tickets: number;
+            cortes: number;
+            diasSinCerrar: number;
+        };
+        CortesPeriodoDto: {
+            diasCerrados: number;
+            diasSinCerrar: number;
+            retiroCentavos: number | null;
+            faltantesCentavos: number | null;
+            sobrantesCentavos: number | null;
+            diasConCambios: number;
+            efectoPosteriorCentavos: number;
+        };
+        ReportePeriodoDto: {
+            /** @enum {string} */
+            tipo: "mes" | "anio";
+            periodo: string;
+            desde: string;
+            hasta: string;
+            hoy: string;
+            enCurso: boolean;
+            privada: components["schemas"]["PersonaDto"];
+            empresa: string;
+            zonaHoraria: string;
+            datosDesde: string | null;
+            metodos: ("tarjeta" | "efectivo" | "transferencia" | "en_linea")[];
+            resultados: components["schemas"]["TablaResultadosDto"];
+            formaDePago: components["schemas"]["FormaDePagoPeriodoDto"];
+            tickets: number;
+            cortes: components["schemas"]["CortesPeriodoDto"];
+            filas: components["schemas"]["FilaPeriodoDto"][];
         };
         CorrerProyeccionDto: {
             /** @enum {string} */
@@ -8027,6 +8133,86 @@ export interface operations {
         parameters: {
             query?: {
                 fecha?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportesController_mes_v1: {
+        parameters: {
+            query?: {
+                mes?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportePeriodoDto"];
+                };
+            };
+        };
+    };
+    ReportesController_mesPdf_v1: {
+        parameters: {
+            query?: {
+                mes?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportesController_anio_v1: {
+        parameters: {
+            query?: {
+                anio?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportePeriodoDto"];
+                };
+            };
+        };
+    };
+    ReportesController_anioPdf_v1: {
+        parameters: {
+            query?: {
+                anio?: string;
             };
             header?: never;
             path?: never;
