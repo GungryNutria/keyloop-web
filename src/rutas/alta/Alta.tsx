@@ -292,7 +292,7 @@ export function Alta() {
   // Resumen (FX-9 paso 6): los datos vacíos que la ficha marcará como "Falta dato" ya se ven así, sin Completar.
   const fila = (etiqueta: string, valor: string, vacio: { marcar: boolean; texto: string }) => (
     <Box key={etiqueta} sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
-      <Typography component="dt" color="text.secondary">{etiqueta}</Typography>
+      <Typography component="dt" sx={{ color: 'text.secondary' }}>{etiqueta}</Typography>
       <Box component="dd" sx={{ m: 0 }}>{valor || <VacioDeDato marcar={vacio.marcar} texto={vacio.texto} />}</Box>
     </Box>
   )
@@ -311,13 +311,13 @@ export function Alta() {
       {fiscales && fila('Datos de facturación', fiscales.rfc, { marcar: true, texto: '' })}
       {d.nota.trim() && (
         <Box sx={{ display: 'flex', gap: 1.5 }}>
-          <Typography component="dt" color="text.secondary">Nota</Typography>
+          <Typography component="dt" sx={{ color: 'text.secondary' }}>Nota</Typography>
           <Box component="dd" sx={{ m: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{d.nota.trim()}</Box>
         </Box>
       )}
       {vehiculosLlenos.map((v, i) => (
         <Box key={i} sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Typography component="dt" color="text.secondary">Vehículo {i + 1}</Typography>
+          <Typography component="dt" sx={{ color: 'text.secondary' }}>Vehículo {i + 1}</Typography>
           <Box component="dd" sx={{ m: 0, display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
             {v.marcaModelo.trim() ? v.marcaModelo.trim() : <>Marca: <VacioDeDato marcar texto="" /></>}
             <span aria-hidden="true">·</span>
@@ -327,12 +327,12 @@ export function Alta() {
       ))}
       {van.length > 0 && (
         <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-          <Typography component="dt" color="text.secondary">Documentos</Typography>
+          <Typography component="dt" sx={{ color: 'text.secondary' }}>Documentos</Typography>
           <Box component="dd" sx={{ m: 0, overflowWrap: 'anywhere' }}>{van.join(' · ')}</Box>
         </Box>
       )}
       <Box sx={{ display: 'flex', gap: 1.5 }}>
-        <Typography component="dt" color="text.secondary">TAGs</Typography>
+        <Typography component="dt" sx={{ color: 'text.secondary' }}>TAGs</Typography>
         <Box component="dd" sx={{ m: 0 }}>{tagsLlenos.length ? tagsLlenos.map((t) => t.numero).join(', ') : 'Sin TAG'}</Box>
       </Box>
     </Box>
@@ -355,7 +355,7 @@ export function Alta() {
   // En móvil y tableta, Atrás y Siguiente van en la barra fija de abajo (UX-D7); `form` liga Siguiente a su formulario.
   const botones = (
     <>
-    {noSirve && <Typography id="tag-no-sirve" color="text.secondary" sx={{ mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{TAG_QUE_NO_SIRVE}</Typography>}
+    {noSirve && <Typography id="tag-no-sirve" sx={{ color: 'text.secondary', mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{TAG_QUE_NO_SIRVE}</Typography>}
     {bloqueo && <Typography id="docs-bloqueo" role="status" sx={{ ...FALTA, mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{bloqueo}</Typography>}
     <Box sx={bajoMd ? { display: 'flex', flexDirection: 'row-reverse', gap: 3 } : { display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
       {actual !== 'Resumen' ? (
@@ -439,7 +439,7 @@ export function Alta() {
 
             {actual === 'Vehículos' && (
               <>
-                <Typography color="text.secondary">Opcional: marca o placas de cada vehículo. Se pueden ligar a un TAG en el siguiente paso.</Typography>
+                <Typography sx={{ color: 'text.secondary' }}>Opcional: marca o placas de cada vehículo. Se pueden ligar a un TAG en el siguiente paso.</Typography>
                 {vehiculos.map((v, i) => (
                   <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr auto' }, gap: 3, alignItems: 'start' }}>
                     <Campo etiqueta={`Marca y modelo del vehículo ${i + 1} (opcional)`} id={`alta-veh-${i}`} value={v.marcaModelo} onChange={(e) => setVehiculos(vehiculos.map((x, k) => (k === i ? { ...x, marcaModelo: e.target.value } : x)))}
@@ -454,7 +454,7 @@ export function Alta() {
 
             {actual === 'TAGs' && (
               <>
-                <Typography color="text.secondary">Opcional: uno o varios números de 8 dígitos y, si quieres, el vehículo de cada uno. Sin TAG el titular se guarda sin cobro.</Typography>
+                <Typography sx={{ color: 'text.secondary' }}>Opcional: uno o varios números de 8 dígitos y, si quieres, el vehículo de cada uno. Sin TAG el titular se guarda sin cobro.</Typography>
                 {tags.map((t, i) => (
                   <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr auto' }, gap: 3, alignItems: 'start' }}>
                     <CampoNumeroDeTag etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`alta-tag-${i}`} valor={t.numero} excluir={tags.filter((_, k) => k !== i).map((x) => x.numero)}
@@ -468,7 +468,7 @@ export function Alta() {
                   </Box>
                 ))}
                 <Box><Button id="alta-agregar-tag" autoFocus variant="outlined" onClick={agregarTag}>Agregar TAG</Button></Box>
-                <Typography variant="body2" color="text.secondary">Con errores, Enter no avanza: el foco va al primer campo con error y lo ya capturado se conserva.</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>Con errores, Enter no avanza: el foco va al primer campo con error y lo ya capturado se conserva.</Typography>
               </>
             )}
 
@@ -488,7 +488,7 @@ export function Alta() {
               <>
                 <Typography>{d.nombre.trim()} · {TIPO_TITULAR[tipo]}{unidad ? ` · ${unidad.clave}` : ''}</Typography>
                 {resumen()}
-                <Typography color="text.secondary">
+                <Typography sx={{ color: 'text.secondary' }}>
                   {tagsLlenos.length === 0
                     ? 'Sin TAG: se guarda sin cobro. Después se le agrega uno desde su ficha.'
                     : !entrega
@@ -568,7 +568,7 @@ export function AgregarTag() {
             <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: ficha.data.nombre, a: `/titular/${id}` }, { etiqueta: 'Agregar TAG' }]} />
             <Typography variant="h1" component="h1">Agregar TAG a {ficha.data.nombre}</Typography>
           </Box>
-          <Typography color="text.secondary">Los TAGs nuevos y sus vehículos nuevos se dan de alta junto con {entrega ? 'su entrega; si no se registra' : 'su cobro; si no se confirma'}, no se guarda nada.</Typography>
+          <Typography sx={{ color: 'text.secondary' }}>Los TAGs nuevos y sus vehículos nuevos se dan de alta junto con {entrega ? 'su entrega; si no se registra' : 'su cobro; si no se confirma'}, no se guarda nada.</Typography>
           {tags.map((t, i) => (
             <Box key={i} role="group" aria-labelledby={`agregar-grupo-${i}`} sx={{ display: 'grid', gap: 3, borderTop: 1, borderColor: 'hairline', pt: 3 }}>
               <Typography id={`agregar-grupo-${i}`} component="h3" sx={{ m: 0, fontSize: 13, fontWeight: 700 }}>TAG {i + 1}</Typography>
@@ -584,7 +584,7 @@ export function AgregarTag() {
             </Box>
           ))}
           <Box><Button variant="text" onClick={() => setTags([...tags, TAG_VACIO])}>+ Agregar otro TAG</Button></Box>
-          {noSirve && <Typography id="tag-no-sirve" color="text.secondary" sx={{ textAlign: 'right' }}>{TAG_QUE_NO_SIRVE}</Typography>}
+          {noSirve && <Typography id="tag-no-sirve" sx={{ color: 'text.secondary', textAlign: 'right' }}>{TAG_QUE_NO_SIRVE}</Typography>}
           <Box sx={{ display: 'flex', gap: 3, justifyContent: 'flex-end' }}>
             <Button variant="outlined" onClick={() => navegar(`/titular/${id}`)} sx={{ gap: 2 }}>Cancelar <Tecla>Esc</Tecla></Button>
             <Button type="submit" variant="contained" disabled={noSirve} aria-describedby={noSirve ? 'tag-no-sirve' : undefined} sx={{ gap: 2 }}>{entrega ? 'Ir a la entrega' : 'Cobrar'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>

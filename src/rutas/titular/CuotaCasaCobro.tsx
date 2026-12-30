@@ -131,7 +131,7 @@ export function CuotaCasaCobro({ id, casa, meses, hoy, despues, importe, exigeCu
 
       <Box sx={{ borderTop: 1, borderColor: 'hairline', mt: 2, pt: 2 }}>
         <Typography id={idCubiertos} component="h3" sx={{ fontSize: 14, fontWeight: 700 }}>TAGs cubiertos ({casa.tagsCubiertos.length})</Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
           {casa.tagsCubiertos.length > 0 ? 'Se pagan con la cuota de la casa; no llevan meses propios.' : 'Ningún TAG cubierto todavía. El TAG nuevo de este ticket será el primero.'}
         </Typography>
         {casa.tagsCubiertos.length > 0 && (

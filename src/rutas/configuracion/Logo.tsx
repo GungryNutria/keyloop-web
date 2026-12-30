@@ -88,7 +88,7 @@ export function Logo({ sesion }: { sesion: SesionVista }) {
         <input ref={entrada} type="file" accept={TIPOS.join(',')} hidden aria-label="Archivo del logo" onChange={(e) => { void elegido(e.target.files?.[0]); e.target.value = '' }} />
         <Panel titulo={`Logo de la empresa (${empresa})`}>
           <Button variant="outlined" disabled={ocupado} onClick={() => abrir('empresa')}>Subir o reemplazar el de la empresa</Button>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>
             PNG con fondo transparente (recomendado), JPEG o WebP. Hasta 2000 × 2000 px y 1 MB; de cuadrado a 4:1.
           </Typography>
         </Panel>
@@ -97,7 +97,7 @@ export function Logo({ sesion }: { sesion: SesionVista }) {
             <Button variant="outlined" disabled={ocupado} onClick={() => abrir('privada')}>Subir logo propio</Button>
             <Button variant="outlined" color="error" disabled={ocupado} onClick={() => setQuitando(true)}>Quitar el de la privada</Button>
           </Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>
             Quitar el de la privada pide confirmación y vuelve al logo de la empresa. Sin ningún logo, se muestra el nombre de la privada.
           </Typography>
         </Panel>

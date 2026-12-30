@@ -62,7 +62,7 @@ export function TagDeInventario() {
               <MarcaDeInventario estado={t.estado} />
             </Box>
             <Typography sx={{ mt: 0.5 }}>{situacion(t)}</Typography>
-            {t.estado === 'en_uso' && <Typography color="text.secondary">Para bloquearlo, primero cancélalo en la ficha de la persona.</Typography>}
+            {t.estado === 'en_uso' && <Typography sx={{ color: 'text.secondary' }}>Para bloquearlo, primero cancélalo en la ficha de la persona.</Typography>}
           </Box>
           {t.acciones.length > 0 && (
             <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2, flexShrink: 0, '& .MuiButton-root': { minHeight: { xs: 44, md: 36 } } }}>
