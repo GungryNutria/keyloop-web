@@ -3,8 +3,9 @@ import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useRef } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useBlocker, type BlockerFunction } from 'react-router-dom'
+import { usePreguntarAlSalir } from '../../componentes/DatosSinGuardar'
 import { pieDeFormulario, TituloDeDialogo } from '../../componentes/TituloDeDialogo'
 import { claveSesion, type SesionVista } from '../../sesion/sesion'
 import { TOCA } from '../documentos/piezas'
@@ -28,6 +29,10 @@ export function SalidaEnDuda({ activa, enviando, nombre, pasa, onSalir, onSeguir
   useEffect(() => { deCual.current = clientes.getQueryData<SesionVista | null>(claveSesion)?.privadaActiva?.id }, [clientes])
   const detener: BlockerFunction = () => activa && !pasa() && privada() === deCual.current
   const bloqueo = useBlocker(detener)
+  // «Salir» del menú: se pregunta antes de cerrar la sesión, no al cambiar de pantalla, cuando ya no habría vuelta atrás.
+  const [cerrarSesion, setCerrarSesion] = useState<(() => void) | null>(null)
+  usePreguntarAlSalir(activa, useCallback((seguir: () => void) => setCerrarSesion(() => seguir), []))
+  if (!activa && cerrarSesion) setCerrarSesion(null)
   useEffect(() => {
     if (!activa) return
     const alSalir = (e: BeforeUnloadEvent) => e.preventDefault()
@@ -35,10 +40,18 @@ export function SalidaEnDuda({ activa, enviando, nombre, pasa, onSalir, onSeguir
     return () => window.removeEventListener('beforeunload', alSalir)
   }, [activa])
   // La API contestó que no se guardó con la pregunta abierta: ya no hay duda y se queda en el cobro, con ese error a la vista.
-  useEffect(() => { if (!activa && bloqueo.state === 'blocked') bloqueo.reset() }, [activa, bloqueo])
+  useEffect(() => {
+    if (activa || bloqueo.state !== 'blocked') return
+    onSeguir()
+    bloqueo.reset()
+  }, [activa, bloqueo, onSeguir])
 
-  if (!activa || bloqueo.state !== 'blocked') return null
-  const quedarse = () => { onSeguir(); bloqueo.reset() }
+  if (!activa || (bloqueo.state !== 'blocked' && !cerrarSesion)) return null
+  const quedarse = () => { onSeguir(); setCerrarSesion(null); bloqueo.reset?.() }
+  const salir = () => {
+    onSalir()
+    if (cerrarSesion) { setCerrarSesion(null); cerrarSesion() } else bloqueo.proceed?.()
+  }
   return (
     <Dialog open aria-labelledby={id} onClose={quedarse}>
       <TituloDeDialogo id={id} onCerrar={quedarse}>¿Salir sin saber si se guardó?</TituloDeDialogo>
@@ -47,7 +60,7 @@ export function SalidaEnDuda({ activa, enviando, nombre, pasa, onSalir, onSeguir
         {` Si sales, revisa los tickets de ${nombre} antes de volver a cobrar.`}
       </DialogContent>
       <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA }}>
-        <Button variant="outlined" color="error" onClick={() => { onSalir(); bloqueo.proceed() }}>Salir del cobro</Button>
+        <Button variant="outlined" color="error" onClick={salir}>Salir del cobro</Button>
         <Button variant="contained" autoFocus onClick={quedarse}>Seguir aquí</Button>
       </DialogActions>
     </Dialog>
