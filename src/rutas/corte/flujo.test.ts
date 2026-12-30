@@ -4,7 +4,7 @@ import type { CierreDia } from './cierre'
 
 // Review W4 (spec 019, UX-7) y spec 043: "− Devoluciones en efectivo" siempre en el flujo de /corte, también en $0.00, y solo el efectivo resta.
 const dia: CierreDia = {
-  fecha: '2026-12-14', hoy: '2026-12-14', estado: 'abierto', requiereSaldoInicial: false,
+  fecha: '2026-12-14', hoy: '2026-12-14', estado: 'abierto', requiereSaldoInicial: false, saldoInicialCorregido: null,
   saldoInicial: { centavos: 421530, origen: 'arrastre', desdeCierre: '2026-12-13', diasSinCerrar: [] },
   efectivoCobradoCentavos: 685000, gastosEfectivoCentavos: 232550, reembolsosEfectivoCentavos: 0, reembolsos: [], esperadoCentavos: 873980,
   ticketsEfectivo: 9, gastosRegistrados: 3, gastosCancelados: 1, cierre: null, movimientosPosteriores: [], efectoPosteriorCentavos: 0,

@@ -488,7 +488,7 @@ test.describe('Spec 053: ajuste por piezas y su solicitud', () => {
     await expect(dialogo(page)).toContainText('Saldo a continuarCuando se autorice$2,040.00')
     await sinViolacionesGraves(page)
     await pedir('6')
-    expect(api.ajustesRecibidos[0]!.cuerpo).toEqual({ ajusteCentavos: 5000, ajusteDesglose: filas([0, 0, 0, 0, 1]), motivo: MOTIVO })
+    expect(api.ajustesRecibidos[0]!.cuerpo).toEqual({ ajusteCentavos: 5000, ajusteDesglose: filas([0, 0, 0, 0, 1]), motivo: MOTIVO, versionVista: 1 })
 
     const contexto = await browser.newContext({ locale: 'es-MX', timezoneId: 'America/Monterrey', viewport: { width: 1366, height: 768 }, baseURL: test.info().project.use.baseURL })
     const otra = await contexto.newPage()
@@ -505,12 +505,12 @@ test.describe('Spec 053: ajuste por piezas y su solicitud', () => {
     }
     await autorizar(['Saldo a continuar $1,990.00 → $2,040.00', 'Cambia: +1 billete de $50.'])
     await page.goto('/corte')
-    await expect(panel(page)).toContainText(`Ajuste de saldoMotivo: ${MOTIVO} · Autorizó admin.demo+$50.00`)
+    await expect(panel(page)).toContainText(`Ajuste de saldoMotivo: ${MOTIVO} · Autorizó admin.demo · Se hizo el mar 29 dic 2026.+$50.00`)
     await expect(panel(page)).toContainText('Saldo a continuarContado − retiro ± ajuste$2,040.00')
 
     // El segundo sustituye al primero: a la API va el total (+2) y a quien autoriza se le dice lo que cambia (+1).
     await pedir('7')
-    expect(api.ajustesRecibidos[1]!.cuerpo).toEqual({ ajusteCentavos: 10000, ajusteDesglose: filas([0, 0, 0, 0, 2]), motivo: MOTIVO })
+    expect(api.ajustesRecibidos[1]!.cuerpo).toEqual({ ajusteCentavos: 10000, ajusteDesglose: filas([0, 0, 0, 0, 2]), motivo: MOTIVO, versionVista: 2 })
     await autorizar(['ajuste total +$100.00', 'Saldo a continuar $2,040.00 → $2,090.00', 'Cambia: +1 billete de $50.'])
     await contexto.close()
   })
@@ -578,9 +578,9 @@ test.describe('Spec 053: movimientos después de un cierre con desglose', () => 
     api.movimientos[HOY] = [{ tipo: 'ticket_anulado', folio: 120, metodo: 'efectivo', en: '2026-12-30T04:10:00.000Z', hora: '22:10', montoCentavos: 30000, efectoCentavos: -30000 }]
     await entrar(page, 'admin.demo', api)
     await page.goto('/corte')
-    await expect(panel(page).getByRole('note')).toContainText('El saldo a continuar sale de lo que se contó: ajústalo solo si este dinero entró o salió de la caja después de contar.')
+    await expect(panel(page).getByRole('note')).toContainText('El saldo a continuar sale de lo que se contó: usa «Meter o quitar dinero hoy» solo si este dinero entró o salió de la caja después de contar.')
     await expect(panel(page)).not.toContainText('$1,690.00')
-    await panel(page).getByRole('button', { name: 'Ajustar saldo' }).click()
+    await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
     await expect(dialogo(page)).toContainText('Saldo a continuar actual$1,990.00')
     await expect(dialogo(page)).not.toContainText(/movimientos posteriores|1,690/)
   })
@@ -695,7 +695,7 @@ test.describe('Spec 053: un solo envío y topes', () => {
     api.cierres.push(cierreDeHoy())
     await entrar(page, 'admin.demo', api)
     await page.goto('/corte')
-    await panel(page).getByRole('button', { name: 'Ajustar saldo' }).click()
+    await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
     await page.locator('#ajuste-5000').fill('6')
     await page.getByLabel('Motivo (obligatorio)').fill(MOTIVO)
     await tresClics(page, 'Aplicar ajuste')
@@ -706,7 +706,7 @@ test.describe('Spec 053: un solo envío y topes', () => {
   test('doble clic al ajustar en pesos un cierre de antes', async ({ page }) => {
     const api = await entrar(page, 'admin.demo')
     await page.goto(`/corte?dia=${AYER}`)
-    await panel(page).getByRole('button', { name: 'Ajustar saldo' }).click()
+    await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
     await page.getByLabel('Saldo a continuar correcto').fill('1200')
     await page.getByLabel('Motivo (obligatorio)').fill(MOTIVO)
     await tresClics(page, 'Aplicar ajuste')
@@ -739,7 +739,7 @@ test.describe('Spec 053: un solo envío y topes', () => {
     api.cierres.push(cierreDeHoy())
     await entrar(page, 'admin.demo', api)
     await page.goto('/corte')
-    await panel(page).getByRole('button', { name: 'Ajustar saldo' }).click()
+    await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
     await page.locator('#ajuste-100000').fill('')
     await dialogo(page).getByRole('button', { name: 'Aplicar ajuste' }).click()
     const error = dialogo(page).getByRole('group', { name: 'Billetes' }).getByRole('alert')

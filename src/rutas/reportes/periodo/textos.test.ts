@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { conMasCobro, corteDelDia, diasSinCerrar, efectoDeLosCambios, loGuardado, monto, montoORaya, PERIODO, rango, separarFilas, sinMovimiento, type FilaDePeriodo } from './textos'
+import { comoEran, conMasCobro, corteDelDia, diasSinCerrar, efectoDeLosCambios, loGuardado, monto, montoORaya, PERIODO, rango, separarFilas, sinMovimiento, type FilaDePeriodo, queSeCorrigio } from './textos'
 
 const HOY = '2026-12-14'
 const fila = (clave: string, x: Partial<FilaDePeriodo> = {}): FilaDePeriodo => ({
@@ -30,7 +30,16 @@ describe('textos', () => {
     expect(efectoDeLosCambios(4550)).toMatch(/^: \+\$45\.50 en efectivo\./)
   })
   it('lo guardado al cerrar', () => {
-    expect([0, 1, 10].map((diasCerrados) => loGuardado({ diasCerrados }))).toEqual(['Sin días cerrados: no hay retiros ni diferencias que mostrar.', 'Lo que se guardó al cerrar un día.', 'Lo que se guardó al cerrar 10 días.'])
+    expect([0, 1, 10].map((diasCerrados) => loGuardado({ diasCerrados, cortesCorregidos: 0, cambioDesdeAntes: false }))).toEqual(['Sin días cerrados: no hay retiros ni diferencias que mostrar.', 'Lo que se guardó al cerrar un día.', 'Lo que se guardó al cerrar 10 días.'])
+  })
+  it('spec 057: con cortes corregidos y con uno de antes del periodo salen las dos frases; de las cifras, solo las que cambiaron', () => {
+    const c = { cortesCorregidos: 3, cambioDesdeAntes: true }
+    expect(loGuardado({ diasCerrados: 10, ...c })).toBe('Retiros y diferencias de 10 días, ya con las correcciones.')
+    expect(queSeCorrigio(c, 'mes')).toBe('3 cortes corregidos. Cambió por una corrección de un corte anterior a este mes.')
+    expect(queSeCorrigio({ cortesCorregidos: 0, cambioDesdeAntes: true }, 'anio')).toBe('Cambió por una corrección de un corte anterior a este año.')
+    const eran = (faltantesAlCerrarCentavos: number | null, sobrantesAlCerrarCentavos: number | null) => comoEran({ faltantesCentavos: 5000, sobrantesCentavos: 2000, faltantesAlCerrarCentavos, sobrantesAlCerrarCentavos })
+    expect([eran(null, null), eran(5000, 0), eran(55000, 0)]).toEqual([null, 'Al cerrar, los sobrantes eran $0.00.', 'Al cerrar, los faltantes eran $550.00 y los sobrantes eran $0.00.'])
+    expect(efectoDeLosCambios(4550, true)).toContain('no cambian por esto.')
   })
   it('el rango de fechas, también el primer día del periodo', () => {
     expect(rango({ tipo: 'mes', desde: '2026-12-01', hasta: HOY })).toBe('1 al 14 dic 2026')

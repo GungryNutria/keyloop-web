@@ -4,7 +4,10 @@ import Typography from '@mui/material/Typography'
 import { useId } from 'react'
 import { Link as EnlaceRuta } from 'react-router-dom'
 import { Panel } from '../../../componentes/Panel'
-import { formatoDecimas, formatoMoneda, formatoMonedaConSigno } from '../../../lib/formato'
+import { formatoDecimas, formatoFechaConDia, formatoMoneda, formatoMonedaConSigno } from '../../../lib/formato'
+import { rutaDelCorte } from '../cierre'
+import { antesDeCorregir, comoQuedo } from '../correccion'
+import { AVISO } from '../Etiquetas'
 import { Desplazable, MONO, NUM, Nota, TABLA } from './piezas'
 import { notaDeProductividad, textoDiferencia, type Reporte } from './textos'
 
@@ -20,6 +23,27 @@ function Renglon({ op, etiqueta, valor, total }: { op: string; etiqueta: string;
         {etiqueta}
       </Box>
       <Box component="dd" sx={{ ...MONO, fontSize: 14, m: 0, ml: 'auto', textAlign: 'right' }}>{valor}</Box>
+    </Box>
+  )
+}
+
+/** Spec 057: el corte se corrigió, o cambió porque se corrigió el anterior; con las cifras de antes. */
+function Corregido({ caja, fecha }: { caja: Caja; fecha: string }) {
+  const { original: o, correcciones = 0, saldoInicialCorregido: s } = caja
+  if (!o || (!correcciones && !s)) return null
+  return (
+    <Box role="note" sx={{ ...AVISO, mt: 3 }}>
+      {correcciones > 0 && (
+        <Typography variant="body2">
+          <b>Corte corregido{correcciones > 1 ? ` ${correcciones} veces` : ''}.</b> {antesDeCorregir(!!caja.ajusteSaldoCentavos)}, el saldo a continuar era <Box component="span" sx={MONO}>{formatoMoneda(o.saldoAContinuarCentavos)}</Box>.
+        </Typography>
+      )}
+      {s && (
+        <Typography variant="body2">
+          <b>Cambió por la corrección del {formatoFechaConDia(s.cierreFecha)}.</b> Al cerrar, el saldo inicial era <Box component="span" sx={MONO}>{formatoMoneda(o.saldoInicialCentavos)}</Box> y {comoQuedo(o.diferenciaCentavos)}.
+        </Typography>
+      )}
+      <Link component={EnlaceRuta} to={rutaDelCorte(fecha)} sx={{ display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Ver el corte</Link>
     </Box>
   )
 }
@@ -49,9 +73,11 @@ function EfectivoEnCaja({ caja, fecha }: { caja: Caja | null; fecha: string }) {
         )}
         <Renglon op="−" etiqueta="Retiro para corte" valor={formatoMoneda(caja.retiroBancoCentavos)} />
         {caja.ajusteSaldoCentavos !== 0 && <Renglon op="±" etiqueta="Ajuste de saldo" valor={formatoMonedaConSigno(caja.ajusteSaldoCentavos)} />}
+        {!!caja.correcciones && <Renglon op="±" etiqueta="Correcciones" valor={formatoMonedaConSigno(caja.correccionesCentavos ?? 0)} />}
         <Renglon op="=" etiqueta="Saldo a continuar" valor={formatoMoneda(caja.saldoAContinuarCentavos)} total />
         <Renglon op="" etiqueta="Contado · diferencia" valor={`${formatoMoneda(caja.contadoCentavos)} · ${textoDiferencia(caja.diferenciaCentavos)}`} />
       </Box>
+      <Corregido caja={caja} fecha={fecha} />
       {caja.movimientosPosteriores > 0 && (
         <Typography variant="body2" sx={{ mt: 2 }}>
           <b>Movimientos posteriores al cierre:</b> {caja.movimientosPosteriores} · efecto en la caja <Box component="span" sx={MONO}>{formatoMonedaConSigno(caja.efectoPosteriorCentavos)}</Box>.
