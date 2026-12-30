@@ -3,16 +3,16 @@ import { fileURLToPath } from 'node:url'
 import type { Connect, Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 
-/** Spec 045: la página pública de firma es otro HTML. Aquí `/firma` la sirve como lo hace nginx en producción. */
-const paginaDeFirma = (): Plugin => {
-  const servir: Connect.NextHandleFunction = (req, _res, sigue) => { if (req.url && /^\/firma(\?|$)/.test(req.url)) req.url = '/firma.html'; sigue() }
-  return { name: 'pagina-de-firma', configureServer: (s) => { s.middlewares.use(servir) }, configurePreviewServer: (s) => { s.middlewares.use(servir) } }
+/** Las páginas públicas son otro HTML: la firma (spec 045) y el pre-registro (spec 051). Aquí se sirven sin `.html`, como lo hace nginx en producción. */
+const paginasPublicas = (): Plugin => {
+  const servir: Connect.NextHandleFunction = (req, _res, sigue) => { const x = /^\/(firma|registro)(\?|$)/.exec(req.url ?? ''); if (x) req.url = `/${x[1]}.html`; sigue() }
+  return { name: 'paginas-publicas', configureServer: (s) => { s.middlewares.use(servir) }, configurePreviewServer: (s) => { s.middlewares.use(servir) } }
 }
 const html = (n: string) => fileURLToPath(new URL(n, import.meta.url))
 
 export default defineConfig({
-  plugins: [react(), paginaDeFirma()],
-  build: { rollupOptions: { input: { index: html('./index.html'), firma: html('./firma.html') } } },
+  plugins: [react(), paginasPublicas()],
+  build: { rollupOptions: { input: { index: html('./index.html'), firma: html('./firma.html'), registro: html('./registro.html') } } },
   // Se cargan con `import()` (spec 044): sin esto, el servidor de desarrollo las descubre al usarlas y recarga la página.
   optimizeDeps: { include: ['qrcode-generator', 'jsqr', 'pdfjs-dist/legacy/build/pdf.mjs'] },
   server: {

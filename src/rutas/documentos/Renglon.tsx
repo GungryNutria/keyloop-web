@@ -19,15 +19,16 @@ export function Renglon({ nombre, idFoco, titulo, nota, listo, falta, enFicha, d
 }) {
   return (
     <Box role="group" aria-label={nombre} sx={{ borderTop: 1, borderColor: 'hairline', px: 4, py: 3, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }}>
-      <Box sx={{ display: 'flex', flexDirection: enFicha ? 'column' : { xs: 'column', sm: 'row' }, alignItems: enFicha ? 'stretch' : { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between', gap: enFicha ? 0 : 3, ...(enFicha ? { [TARJETA_ANCHA]: { flexDirection: 'row', alignItems: 'center', gap: 2 } } : {}) }}>
-        <Box sx={{ display: 'flex', gap: 2, minWidth: 0 }}>
+      <Box sx={{ display: 'flex', flexDirection: enFicha ? 'column' : { xs: 'column', sm: 'row' }, alignItems: enFicha ? 'stretch' : { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between', flexWrap: enFicha ? 'nowrap' : { sm: 'wrap' }, gap: enFicha ? 0 : 3, ...(enFicha ? { [TARJETA_ANCHA]: { flexDirection: 'row', alignItems: 'center', gap: 2 } } : {}) }}>
+        {/* Con letra muy grande las acciones bajan, en vez de partir las palabras. */}
+        <Box sx={{ display: 'flex', gap: 2, minWidth: 0, ...(enFicha ? {} : { flex: { sm: '1 1 10em' } }) }}>
           <IconoDeEstado listo={listo} />
           <Box sx={{ minWidth: 0 }}>
             <Box id={idFoco} tabIndex={-1} sx={{ outline: 'none', overflowWrap: 'anywhere' }}><strong>{titulo}</strong>{falta && <Box component="span" sx={FALTA}> · Falta</Box>}{nota && <Box component="span" sx={{ color: 'error.main', fontWeight: 600 }}> · {nota}</Box>}</Box>
             <Box sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>{detalle}</Box>
           </Box>
         </Box>
-        {acciones && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: enFicha ? 0 : 2, alignItems: 'center', flexShrink: 0, ...(enFicha ? { ml: 6, [TARJETA_ANCHA]: { ml: 0, flexWrap: 'nowrap' } } : { '& .MuiButton-root': { flex: { xs: 1, sm: 'none' }, whiteSpace: 'nowrap' } }) }}>{acciones}</Box>}
+        {acciones && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: enFicha ? 0 : 2, alignItems: 'center', flexShrink: 0, ...(enFicha ? { ml: 6, [TARJETA_ANCHA]: { ml: 0, flexWrap: 'nowrap' } } : { '& .MuiButton-root': { flex: { xs: 1, sm: 'none' }, minWidth: 'max-content', whiteSpace: 'nowrap' } }) }}>{acciones}</Box>}
       </Box>
       {children}
     </Box>

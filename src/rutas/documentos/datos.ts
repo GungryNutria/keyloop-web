@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useCallback, useMemo } from 'react'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
+import { armarFormulario, type Archivos } from '../../lib/enviarFormulario'
 import { subirFormulario } from '../../lib/subirFormulario'
 import { exigir } from '../../sesion/sesion'
 import { cuantosFaltan } from './textos'
@@ -50,17 +51,8 @@ export const faltanDocumentos = (clientes: QueryClient, titularId: string): Prom
     new Promise<boolean>((listo) => { setTimeout(() => listo(false), TOPE_MS) }),
   ])
 
-/** El archivo va con un nombre fijo: el original puede traer el de la persona. */
-export type Archivos = { pdf: Blob } | { fotos: Blob[] }
-export interface Seguimiento { onAvance?: (p: number) => void; senal?: AbortSignal }
-function subirA(ruta: string, campos: Record<string, string | undefined>, archivos: Archivos, x: Seguimiento): Promise<unknown> {
-  const f = new FormData()
-  // Los campos van antes que los archivos.
-  for (const [k, v] of Object.entries(campos)) if (v) f.append(k, v)
-  if ('pdf' in archivos) f.append('archivo', archivos.pdf, 'documento.pdf')
-  else archivos.fotos.forEach((b, i) => f.append('fotos', b, `foto-${i + 1}.jpg`))
-  return subirFormulario(ruta, f, x)
-}
+export interface Seguimiento { onAvance?: (p: number) => void; senal?: AbortSignal; /** Lo que se dice mientras se espera un lugar para subir (spec 051); `null` al seguir. */ onEspera?: (texto: string | null) => void }
+const subirA = (ruta: string, campos: Record<string, string | undefined>, archivos: Archivos, x: Seguimiento): Promise<unknown> => subirFormulario(ruta, armarFormulario(campos, archivos), x)
 /** `descripcion`: solo la del adicional (spec 050), obligatoria para esa clase. */
 export const subirDocumento = (titularId: string, clase: Clase, archivos: Archivos, reemplaza: string | undefined, x: Seguimiento, descripcion?: string) =>
   subirA(`/api/v1/titulares/${encodeURIComponent(titularId)}/documentos`, { clase, reemplaza, descripcion }, archivos, x) as Promise<ListaDeDocumentos>
