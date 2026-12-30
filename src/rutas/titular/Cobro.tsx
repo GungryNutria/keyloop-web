@@ -857,6 +857,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Un TAG nuevo de una casa es solo el plástico: ni lleva anualidad ni cuenta para saber si ya la tienen todos.
   const soloPlastico = (f: Fila) => !!casa && !!f.nuevo
   const pagan = filas.filter((f) => !soloPlastico(f))
+  const cuotaSinTags = !!casa && filas.every((f) => f.nuevo)
   const todasAnuales = pagan.length > 0 && pagan.every((f) => f.esquema === 'anual')
   const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((fs) => fs.map((f, k) => (k === i ? { ...f, ...cambio } : f)))
   // Cambiar los meses de un TAG: si estaba en anualidad vuelve a mensual; al llegar a 12 pasa a anualidad (spec 040) y guarda 11 para
@@ -1272,9 +1273,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             <Typography variant="body2" role="status" sx={{ color: 'text.secondary', flex: { md: 1 }, minWidth: 0 }}>{avisoPromos ?? ''}</Typography>
           </Box>}
         </Box>
-        {!bajoMd && !entrega && (
+        {!bajoMd && !entrega && (cuotaSinTags || filas.some((f) => f.anualidad)) && (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-            {casa && filas.every((f) => f.nuevo)
+            {cuotaSinTags
               ? '↑ ↓ cambian los meses de la cuota cuando la tarjeta tiene el foco.'
               : <>Alt A anualidad para todos los TAGs. {todasAnuales ? 'Activada.' : ''}</>}
           </Typography>
