@@ -104,7 +104,8 @@ export function AjustePorPiezas({ d: vivo, privadaId, admin, onCerrar }: { d: Ci
   )
 
   return (
-    <Dialog open onClose={cerrar} fullWidth fullScreen={completo} aria-labelledby="ajuste-titulo" slotProps={{ paper: { sx: completo ? undefined : { maxWidth: 780 } } }}>
+    // Un clic afuera no cierra: ahí cae el segundo de un doble clic en el botón que lo abre, y se perdería lo escrito.
+    <Dialog open onClose={(_, razon) => { if (razon !== 'backdropClick') cerrar() }} fullWidth fullScreen={completo} aria-labelledby="ajuste-titulo" slotProps={{ paper: { sx: completo ? undefined : { maxWidth: 780 } } }}>
       <TituloDeDialogo id="ajuste-titulo" onCerrar={cerrar}>{admin ? 'Meter o quitar dinero hoy' : 'Pedir ajuste de saldo'} · cierre del {formatoFechaConDia(c.fecha)}</TituloDeDialogo>
       <DialogContent>
         {visto.vez > 0 && <CifrasNuevas key={visto.vez} />}

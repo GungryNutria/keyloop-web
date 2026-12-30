@@ -122,6 +122,8 @@ export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
   const noGuardado = otroConteo && textosDeOtroConteo(otroConteo, c)
   const corregido = !!c.corregido
   const cambio = !cajero && d.saldoInicialCorregido ? d.saldoInicialCorregido : null
+  // Con la columna del ajuste o la de la corrección, la tabla de piezas no cabe en la mitad: va debajo de las cifras.
+  const conCambio = !cajero && (ajustado || corregido)
   const [abierto, setAbierto] = useState<'hoy' | 'corregir' | null>(null)
   const aviso = useRef<HTMLDivElement>(null)
   useEffect(() => { aviso.current?.focus() }, [])
@@ -144,7 +146,7 @@ export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
           <Link component={RouterLink} to={rutaDelCorte(cambio.cierreFecha)} sx={{ display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Ver esa corrección</Link>
         </Box>
       )}
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))', lg: 'minmax(0, 1fr)' }, columnGap: 8, rowGap: 4, alignItems: 'start', mb: 3 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: conCambio ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', lg: 'minmax(0, 1fr)' }, columnGap: 8, rowGap: 4, alignItems: 'start', mb: 3 }}>
         <Box component="dl" sx={{ m: 0, '& dd': { m: 0 } }}>
         {filasDe(d, c, cajero, zona).map((f) => (
           // dt y dd en un div por fila (lo único que admite un dl además de ellos); el operador va dentro del dt, decorativo.

@@ -439,6 +439,54 @@ test('ajuste en pesos: si otra persona ajusta con el diálogo abierto, se escrib
   expect(api.ajustesRecibidos).toHaveLength(1)
 })
 
+for (const ancho of [600, 1024, 1180, 1280, 1366]) {
+  test(`ajuste y corrección a ${ancho}: la tabla de piezas cabe con cifras grandes`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 820 })
+    const api = escenario()
+    api.cierres[1] = delMartes({
+      contadoCentavos: 15000000, contadoDesglose: piezas([[100000, 150]]), retiroBancoCentavos: 3000000, retiroDesglose: piezas([[100000, 30]]), ajusteSaldoCentavos: 1200000, ajusteDesglose: piezas([[100000, 12]]),
+      correcciones: [correccion('k2', 1200000, 100000)], version: 3,
+    })
+    await entrar(page, 'admin.demo', api)
+    await corte(page, MAR)
+    const tabla = panel(page).getByRole('table', { name: 'Billetes y monedas del cierre' })
+    await expect(tabla.getByRole('columnheader')).toHaveText(['Pieza', 'Contado', 'Retiro', 'Ajuste', 'Corrección', 'Queda'])
+    const [t, p] = [(await tabla.boundingBox())!, (await panel(page).boundingBox())!]
+    expect(t.x + t.width).toBeLessThanOrEqual(p.x + p.width - 8)
+    await revisar(page, '25-tabla-ancha')
+  })
+}
+
+test('a 390, doble toque en «Cambiar»: regresa a la captura y no se pierde nada', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await entrar(page, 'admin.demo')
+  await corte(page, LUN)
+  await hastaLaVista(page)
+  const c = (await boton(page, 'Cambiar').boundingBox())!
+  await page.mouse.dblclick(c.x + c.width / 2, c.y + c.height / 2, { delay: 40 })
+  await expect(boton(page, 'Ver cómo queda')).toBeVisible()
+  await expect(pieza(page, 50000)).toHaveValue('1')
+  await expect(page.getByLabel('Motivo (obligatorio)')).toHaveValue(MOTIVO)
+  // Pasado el doble toque, «Volver» sí cierra.
+  await page.waitForTimeout(650)
+  await boton(page, 'Volver').click()
+  await expect(dialogo(page)).toHaveCount(0)
+})
+
+test('a 1180, doble clic en «Meter o quitar dinero hoy»: el diálogo se queda abierto', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await entrar(page, 'admin.demo')
+  await corte(page, MAR)
+  const b = panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' })
+  await b.scrollIntoViewIfNeeded()
+  const c = (await b.boundingBox())!
+  await page.mouse.dblclick(c.x + c.width / 2, c.y + c.height / 2, { delay: 120 })
+  await page.waitForTimeout(400)
+  await expect(dialogo(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialogo(page)).toHaveCount(0)
+})
+
 test('se corrigió y se deshizo: el saldo es el de antes y las dos quedan (frame 12)', async ({ page }) => {
   const api = escenario()
   Object.assign(api.cierres[0]!, { correcciones: [correccion('k2', 50000, 50000, 'Era de otro día.'), MENOS_500], version: 3 })
