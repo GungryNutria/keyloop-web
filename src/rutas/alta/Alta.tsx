@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useAlTerminar } from '../../componentes/Avisos'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { CampoNota } from '../../componentes/CampoNota'
@@ -225,10 +226,14 @@ export function Alta() {
     return { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}) }
   }
   // Sin TAG la ficha lo avisa y deja el foco en Agregar TAG (FX-9, AC-UX-78).
+  const alTerminar = useAlTerminar()
   const { guardar, guardando, rechazo, faltan, olvidarRechazo, aviso, guardadaEn: guardadaAlGuardar } = useGuardarAlta((f) => {
-    descartar()
+    descartar(ref)
     // Spec 045: sin ticket, los documentos siguen al guardar. Mientras se averigua, el candado del alta sigue tomado.
-    void faltanDocumentos(clientes, f.id).then((si) => navegar(si ? `/titular/${f.id}/documentos` : `/titular/${f.id}`, { replace: true, state: si ? { alta: 'sinTag' } : { sinTag: true } }))
+    void faltanDocumentos(clientes, f.id).then((si) => alTerminar(
+      () => navegar(si ? `/titular/${f.id}/documentos` : `/titular/${f.id}`, { replace: true, state: si ? { alta: 'sinTag' } : { sinTag: true } }),
+      `El alta de ${f.nombre} se guardó`, { a: `/titular/${f.id}`, texto: 'Abrir' },
+    ))
   })
   const avisoDeDuda = actual === 'Resumen' ? aviso(cuerpo()) : null
   // Ya es de un alta guardada: lo dijo la ancla o el Guardar.

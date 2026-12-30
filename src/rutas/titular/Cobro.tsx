@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { Navigate, useLocation, useNavigate, useParams, type NavigateFunction } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
+import { useAlTerminar } from '../../componentes/Avisos'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { CampoMonto } from '../../componentes/CampoMonto'
@@ -34,11 +35,11 @@ import { crearCandado, type Candado } from '../../lib/candado'
 import { errorDeAnularYCobrar, errorDeSustituir, NO_SE_ANULO, textoDeAnularYConfirmar, type MetodoDevolucion } from '../../lib/anulacion'
 import { cuentaConSaldo, saldoSinDevolver, type CuentaConSaldo } from '../../lib/saldo'
 import { vigenciaDelCiclo } from '../../lib/cicloEscolar'
-import { actualizarAltaEnCurso, borrarAltaEnCurso, borrarDelHistorial, guardarDelHistorial, hayAltaEnCurso, leerAltaGuardada, leerDelHistorial } from '../../lib/altaEnCurso'
+import { actualizarAltaEnCurso, borrarAltaDe, borrarAltaEnCurso, borrarDelHistorial, guardarDelHistorial, hayAltaEnCurso, leerAltaGuardada, leerDelHistorial } from '../../lib/altaEnCurso'
 import { useAnchoMinimo, useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { exigir, useSesion } from '../../sesion/sesion'
-import { borrarDuda, deQuienEs, esDudoso, estadoDelTicket, guardarDuda, leerDuda, sigueEnDuda, SIN_SABER, type Duda, type Envio } from './duda'
+import { borrarDuda, deQuienEs, estadoDelTicket, guardarDuda, leerDuda, porQueSigue, sigueEnDuda, SIN_SABER, type Duda, type Envio } from './duda'
 import { DudaPendiente } from './DudaPendiente'
 import { SalidaEnDuda } from './SalidaEnDuda'
 import { AvisoSuspendido, tituloCasaSuspendida, tituloTagSuspendido } from './AvisoSuspendido'
@@ -159,8 +160,8 @@ const filasDe = (renglones: Propuesta['renglones'], reponer?: string): Fila[] =>
       return DEBEN.includes(r.estadoActual) ? fila : { ...fila, esquema: 'mensual', meses: 0 }
     })
 
-/** En duda; si la API contestó sin mirar el envío (p. ej. 429), también lo que dijo. */
-const enDudaPor = (e: ErrorDeApi | null) => `${SIN_SABER}${e && !esDudoso(e) ? ` ${e.message}` : ''}`
+/** En duda, dentro del cobro. `porQue`: ya se reintentó y sigue igual. */
+const enDudaPor = (porQue: string | null) => `${SIN_SABER} Mientras tanto no se puede cambiar nada.${porQue ? ` ${porQue}` : ''}`
 /** Spec 050: 422 `DOCUMENTOS_REQUERIDOS`, con lo que falta; `null` si es otro error. */
 const textoDeDocumentos = (e: Error) => { const f = faltanAlDarDeAlta(e); return f ? rechazoDelCobro(f) : yaGuardadaEn(e) !== null ? YA_SE_GUARDO : null }
 
@@ -168,8 +169,8 @@ const textoDeDocumentos = (e: Error) => { const f = faltanAlDarDeAlta(e); return
 function Talon({ enDuda, porReintentar, vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, onAtras, accionDelError, errorConfirmar, compacto, numerosNuevos, numerosReposicion, ayudaNumero, efectos, puedeIntentar, descuento, sinTotal, enCasa, vacio, onActualizar, actualizando, cuenta, folioAnulado, anula, ayuda, decir, registrar, conFactura, idAyuda }: {
   /** El ticket va en camino o no se supo si se guardó: nada se cambia. */
   enDuda: boolean
-  /** No se supo: solo queda «Reintentar» o «Cancelar». */
-  porReintentar: boolean
+  /** No se supo: solo queda «Reintentar» o «Cancelar». El texto del aviso. */
+  porReintentar: string | null
   vista: VistaPrevia | undefined; cargando: boolean; error: ReactNode; metodo: MetodoPago | null; onConfirmar: () => void
   confirmando: boolean; onCancelar: () => void; errorConfirmar: ErrorDeApi | null
   /** Solo en el alta: regresa al alta con lo capturado. */
@@ -277,7 +278,7 @@ function Talon({ enDuda, porReintentar, vista, cargando, error, metodo, onConfir
             <Box role="alert">
               <Typography variant="subtitle2" color="error">{anula && !porReintentar ? NO_SE_ANULO : 'Error'}</Typography>
               <Typography component="div">
-                {porReintentar ? enDudaPor(errorConfirmar) : errorConfirmar && decir(errorConfirmar)}
+                {porReintentar ?? (errorConfirmar && decir(errorConfirmar))}
               </Typography>
             </Box>
             {onActualizar && <BotonActualizar onActualizar={onActualizar} actualizando={actualizando} />}
@@ -286,7 +287,7 @@ function Talon({ enDuda, porReintentar, vista, cargando, error, metodo, onConfir
         )}
         {!compacto && (
           <>
-            <Button variant="contained" fullWidth aria-describedby={ayuda ? idAyuda : undefined} disabled={!porReintentar && (!!ayuda || (!vista && !puedeIntentar) || cargando || confirmando || !!error || !!onActualizar)} onClick={onConfirmar} sx={{ gap: 2, height: 40 }}>
+            <Button variant="contained" fullWidth aria-describedby={ayuda ? idAyuda : undefined} disabled={confirmando || (!porReintentar && (!!ayuda || (!vista && !puedeIntentar) || cargando || !!error || !!onActualizar))} onClick={onConfirmar} sx={{ gap: 2, height: 40 }}>
               {confirmando ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : porReintentar ? 'Reintentar' : anula ? textoDeAnularYConfirmar(cuenta) : cuenta?.porDevolver ? `Confirmar y devolver ${formatoMoneda(cuenta.porDevolver)}` : registrar ? REGISTRAR : 'Confirmar'}
               <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
             </Button>
@@ -368,6 +369,10 @@ interface EntradaCobro {
   dudoso: Envio | null
   /** Contestó la API o no se supo (`sinSaber`): solo la respuesta a ese mismo envío quita el aviso. */
   onDudoso: (envio: Envio, sinSaber: boolean) => void
+  /** Se manda un envío: lo que dijo el anterior ya no aplica. */
+  alMandar: () => void
+  /** De la pantalla y no de este formulario, que se puede rearmar con el envío en camino. */
+  alTerminar: ReturnType<typeof useAlTerminar>
   /** Spec 008: la casa del residente en una privada por casa (su cuota en lugar de las tarjetas de sus TAGs). */
   casa?: CasaDelCobro
   /** Spec 036: por qué se reanuda lo que trae `reanuda` (una fila o la casa); sin él no se reactiva nada. */
@@ -414,7 +419,7 @@ const OTRA_CAJA = 'Otra caja ya cobró esos meses. Revisa lo que queda por cobra
 const CAMBIO_DE_CASA = new Set(['MODALIDAD_CAMBIO', 'TAG_CUBIERTO_POR_CASA', 'CUOTA_CASA_NO_APLICA'])
 const MARCO ={ display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', bgcolor: 'action.hover' } as const
 
-function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, vigencia, porReleer, onPagadoCambio, avisado, onDuda, candado, dudoso, onDudoso, casa, motivoReanudar, sinAcceso, onActualizar, actualizando = false, pendientes = [], casaPendiente = false, sustitucion, reponiendoInicial, entrega = false, cobradosInicial, catalogo = null, onSaberFacturacion = null }: EntradaCobro) {
+function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, reponerInicial, tipo, ficha, hoy, vigencia, porReleer, onPagadoCambio, avisado, onDuda, candado, dudoso, onDudoso, alMandar, alTerminar, casa, motivoReanudar, sinAcceso, onActualizar, actualizando = false, pendientes = [], casaPendiente = false, sustitucion, reponiendoInicial, entrega = false, cobradosInicial, catalogo = null, onSaberFacturacion = null }: EntradaCobro) {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   // Spec 036: por debajo de 1280 px, el TAG que se reactiva lleva el vehículo y «Suspendido › Al corriente» (sin el mes) bajo el número.
@@ -686,6 +691,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     casa: vista?.casa ? { estadoNuevo: casaQuitada ? 'SUSPENDER' : vista.casa.estadoNuevo, pagadoHastaNuevo: vista.casa.pagadoHastaNuevo } : null,
     ...(alta?.titular ? { alta: entrega ? 'Entrega' as const : 'Cobro' as const } : {}),
   })
+  const [otraVez, setOtraVez] = useState(false)
   const confirmar = useMutation({
     // Sin red también se intenta (y falla): en pausa, TanStack lo mandaría solo al volver la red, aunque la cajera ya hubiera salido.
     networkMode: 'always',
@@ -695,14 +701,14 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     })),
     onSuccess: (t, envio) => {
       seGuardo.current = true
-      if (enAlta) borrarAltaEnCurso(claveAlta)
+      if (enAlta) borrarAltaDe(claveAlta, ref)
       borrarDelHistorial(claveAlta, ref)
       borrarDuda(claveAlta, deLaDuda, envio.clave)
       if (titularId) void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
       void clientes.invalidateQueries({ queryKey: ['busqueda'] })
       if (casa) void clientes.invalidateQueries({ queryKey: ['unidad'] })
       if (sustitucion) void clientes.invalidateQueries({ queryKey: ['ticket', sustitucion.ticketId] })
-      navegar(`/ticket/${t.id}`, { replace: true, state: estadoDelTicket(t, llegada()) })
+      alTerminar(() => navegar(`/ticket/${t.id}`, { replace: true, state: estadoDelTicket(t, llegada()) }), `El ticket ${t.folio} se guardó`, { a: `/ticket/${t.id}`, texto: 'Abrir' })
     },
     // Si salió bien no se suelta: la pantalla ya va al ticket y otro clic no debe mandar nada.
     onSettled: (_, e) => { if (e) candado.soltar() },
@@ -713,6 +719,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       const sigue = sigueEnDuda(e, dudoso?.clave === envio.clave)
       if (!sigue) borrarDuda(claveAlta, deLaDuda, envio.clave)
       onDudoso(envio, sigue)
+      setOtraVez(dudoso?.clave === envio.clave)
       if (yaNoCoincide(e) && !aReanudar) onPagadoCambio(e)
       // Otra caja se llevó el número, o lo bloquearon: el campo lo dice.
       if (esDeSusTags(e)) void clientes.invalidateQueries({ queryKey: [CLAVE_DISPONIBILIDAD] })
@@ -730,12 +737,14 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const enviado = confirmar.variables && JSON.stringify(confirmar.variables.borrador) === actual ? confirmar.variables : null
   // Sin respuesta no se sabe si el ticket se guardó: reintentar manda el mismo cuerpo con la misma llave, y la API devuelve el que ya hizo. Hasta que
   // conteste no se puede cambiar nada ni cobrar con otra llave (SCRUM-76).
-  const reintento = confirmar.isPending ? null : dudoso
+  // El segundo intento dice además por qué sigue igual.
+  const avisoDeDuda = dudoso && enDudaPor(errorConfirmar && otraVez ? porQueSigue(errorConfirmar) : null)
   const mandar = (envio: Envio) => {
     if (!candado.tomar()) return
     // Antes de mandarlo: si sale o recarga sin respuesta, al regresar se reintenta este mismo (SCRUM-76).
     guardarDuda(claveAlta, deLaDuda, { envio, nombre, llegada: llegada() })
     setEnCamino(envio)
+    alMandar()
     confirmar.mutate(envio)
   }
   // Mientras tanto no se recalcula ni se rearma: el propio ticket habría cambiado lo que debe el titular.
@@ -782,7 +791,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const registrar = deTag && !cuenta && !pideMetodo
   const pideForma = !!cuenta && cuenta.porDevolver > 0
   // Reintentar manda lo mismo que antes: no depende de lo que falte elegir ahora.
-  const ayudaMetodo = reintento ? null : ayudaFactura ? ayudaFactura : pideMetodo ? (metodo ? null : AYUDA_METODO) : pideForma && !formaDevolucion ? AYUDA_DEVOLVER : null
+  const ayudaMetodo = dudoso ? null : ayudaFactura ? ayudaFactura : pideMetodo ? (metodo ? null : AYUDA_METODO) : pideForma && !formaDevolucion ? AYUDA_DEVOLVER : null
   const alSustituir = (e: Error): ReactNode => {
     if (!sustitucion?.anula) return errorDeSustituir(e, sustitucion?.folio ?? null, sustitucion?.saldo ?? 0, sustitucion?.venceEn ?? null)
     const x = errorDeAnularYCobrar(e, { folio: sustitucion.folio, porDevolver: cuenta?.porDevolver ?? 0, pidio: sustitucion.anula.pidio })
@@ -808,7 +817,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const intentarConfirmar = () => {
     // Antes que el candado: lo toma `mandar`, y aquí todavía se puede salir sin enviar nada.
     if (porActualizar) { document.getElementById(ID_ACTUALIZAR)?.focus(); return }
-    if (enDuda) { if (reintento) mandar(reintento); return }
+    if (enDuda) { if (dudoso) mandar(dudoso); return }
     if (incompleto || faltaVehiculo) {
       setIntento(true)
       // El primer campo pendiente en el orden de las tarjetas: el número y, después, la marca del vehículo nuevo.
@@ -1008,12 +1017,12 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
           {bajoMd && (
             <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, alignSelf: 'flex-start' }}>
               {atras && <Button variant="text" onClick={atras} sx={{ whiteSpace: 'nowrap' }}>Atrás</Button>}
-              <Button variant="text" onClick={cancelar} sx={{ whiteSpace: 'nowrap' }}>Cancelar</Button>
+              {!dudoso && <Button variant="text" onClick={cancelar} sx={{ whiteSpace: 'nowrap' }}>Cancelar</Button>}
             </Box>
           )}
         </Box>
         {/* En duda no se cambia lo que se mandó. Se atenúa hasta que falla: al confirmar, un parpadeo no dice nada. */}
-        <Box inert={enDuda} sx={{ transition: 'opacity 150ms', ...(reintento ? { opacity: 0.55 } : {}) }}>
+        <Box inert={enDuda} sx={{ transition: 'opacity 150ms', ...(dudoso ? { opacity: 0.55 } : {}) }}>
         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
           {deTag ? 'El ticket deja el registro de quién recibió el TAG.' : entrega ? 'No paga mensualidad. Agrega lo que se le vende o entrega.' : 'Un ticket es de un solo titular.'}
           {sustitucion || entrega ? '' : enElTicket && aReanudar ? (aReanudar.tipo === 'casa' ? ' Trae la cuota de la casa que se va a reanudar.'
@@ -1299,12 +1308,12 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
 
       <Talon
         enDuda={enDuda}
-        porReintentar={reintento !== null}
+        porReintentar={avisoDeDuda}
         vista={vistaRenglones}
         sinTotal={!vista}
         ayudaNumero={ayudaNumero}
-        cargando={calculando && !reintento}
-        error={reintento ? null : textoDeVista}
+        cargando={calculando && !dudoso}
+        error={dudoso ? null : textoDeVista}
         metodo={pideMetodo ? metodo : null}
         cuenta={cuenta}
         folioAnulado={sustitucion?.folio ?? null}
@@ -1348,25 +1357,27 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     {bajoMd && (
       <BarraDeAccion aria-label="Total y confirmar">
         {/* También lo de la vista previa: deshabilita Confirmar y el talón queda lejos. Aquí es donde se anuncia. */}
-        {(textoDeVista || errorVisible || reintento) && (
+        {(textoDeVista || errorVisible || avisoDeDuda) && (
           <Typography role="alert" color="error" variant="body2" sx={{ mb: 2 }}>
-            {reintento ? enDudaPor(errorVisible) : textoDeVista ?? decir(errorVisible!)}
+            {avisoDeDuda ?? textoDeVista ?? decir(errorVisible!)}
           </Typography>
         )}
         {actualizar && <Box sx={{ mb: 2, mt: -2 }}><BotonActualizar onActualizar={actualizar} actualizando={actualizando} /></Box>}
         {accionDelError && <Box sx={{ mb: 2 }}><Button variant="outlined" onClick={accionDelError.onClick} sx={{ minHeight: 44, px: 4 }}>{accionDelError.texto}</Button></Box>}
         {ayudaNumero && <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>{ayudaNumero}</Typography>}
         {ayudaMetodo && <Typography id="cobro-ayuda" variant="body2" sx={{ mb: 1, fontWeight: 600 }}>{ayudaMetodo}</Typography>}
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
-          <Box sx={{ minWidth: 0 }}>
+        <Box sx={{ display: 'flex', flexWrap: dudoso ? 'wrap' : undefined, alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
+          <Box sx={{ minWidth: 0, ...(dudoso ? { flexBasis: '100%' } : {}) }}>
             <Typography variant="subtitle2" component="span" sx={{ display: 'block' }}>{alFinal(total, cuenta).etiqueta}</Typography>
             <Typography variant="cifra" component="span" role="status" aria-live="polite" aria-label={etiquetaDelTotal(total, !hayQueCobrar, cuenta)} sx={{ fontSize: 24, display: 'block' }}>
               {alFinal(total, cuenta).cifra}
             </Typography>
             {metodoYFactura && <Typography variant="body2" sx={{ color: 'text.secondary', '@media (max-height: 359.95px)': { display: 'none' } }}>{metodoYFactura}</Typography>}
           </Box>
-          <Button variant="contained" aria-describedby={ayudaMetodo ? idAyuda : undefined} disabled={!reintento && (!!ayudaMetodo || (!vista && !puedeIntentar) || calculando || confirmar.isPending || !!errorDeVista || !!actualizar)} onClick={intentarConfirmar} sx={{ minHeight: 48, minWidth: 140, flexShrink: 0 }}>
-            {confirmar.isPending ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : reintento ? 'Reintentar' : sustitucion?.anula ? textoDeAnularYConfirmar(cuenta, true) : pideForma ? 'Confirmar y devolver' : registrar ? REGISTRAR : 'Confirmar'}
+          {/* En duda no hay otra salida: van juntos, debajo del total. */}
+          {dudoso && <Button variant="outlined" onClick={cancelar} sx={{ minHeight: { xs: 48 }, flex: 1 }}>Cancelar</Button>}
+          <Button variant="contained" aria-describedby={ayudaMetodo ? idAyuda : undefined} disabled={confirmar.isPending || (!dudoso && (!!ayudaMetodo || (!vista && !puedeIntentar) || calculando || !!errorDeVista || !!actualizar))} onClick={intentarConfirmar} sx={{ minHeight: 48, minWidth: 140, flexShrink: 0, ...(dudoso ? { minHeight: { xs: 48 }, flex: 1 } : {}) }}>
+            {confirmar.isPending ? <CircularProgress size={18} color="inherit" aria-label="Guardando el ticket" /> : dudoso ? 'Reintentar' : sustitucion?.anula ? textoDeAnularYConfirmar(cuenta, true) : pideForma ? 'Confirmar y devolver' : registrar ? REGISTRAR : 'Confirmar'}
           </Button>
         </Box>
       </BarraDeAccion>
@@ -1407,14 +1418,15 @@ function SinDudas({ de, historial }: { de: string | null; historial: string | un
           {faltan && <Button variant="outlined" onClick={() => irADocumentos(navegar, clave, { restaurar: historial })} sx={{ mt: 2, minHeight: 44 }}>Volver a Documentos</Button>}
         </Box>
       )}
-      <CobroPorHacer />
+      <CobroPorHacer alMandar={() => setRechazo(null)} />
     </>
   )
 }
 
 // FX-8 y capturas 13 a 15: un ticket es de un solo titular; ya trae sus TAGs que deben con los meses propuestos.
 // También cobra el alta (REQ-54): llega del alta guiada o de "Agregar TAG". Lo que trae datos de una persona llega por referencia (`PorCobrar`).
-function CobroPorHacer() {
+function CobroPorHacer({ alMandar }: { alMandar: () => void }) {
+  const alTerminar = useAlTerminar()
   const { id } = useParams()
   const state = useLocation().state as EstadoDelCobro | null
   const clave = useClaveDeAlta()
@@ -1552,7 +1564,7 @@ function CobroPorHacer() {
     return (
       <>
         {avisos}
-        <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} pendientes={propuesto ? porAutorizar(propuesto) : []} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda} candado={candado} dudoso={dudoso} onDudoso={onDudoso} casa={casa} entrega={entrega} catalogo={catalogo} onSaberFacturacion={onSaberFacturacion} />
+        <FormCobro key={trae} titularId={alta.titularId} nombre={alta.nombre} filas={[...vencidas, ...nuevas]} avisos={[]} pendientes={propuesto ? porAutorizar(propuesto) : []} alta={alta} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda} candado={candado} dudoso={dudoso} onDudoso={onDudoso} alMandar={alMandar} alTerminar={alTerminar} casa={casa} entrega={entrega} catalogo={catalogo} onSaberFacturacion={onSaberFacturacion} />
       </>
     )
   }
@@ -1591,7 +1603,7 @@ function CobroPorHacer() {
     <>
       {avisos}
       <FormCobro key={`${vuelta} ${ligado ?? ''} ${entrega} ${JSON.stringify(p)}`} titularId={id} nombre={p.nombre} filas={partida?.filas ?? deSiempre} avisos={partida?.avisos ?? p.avisos} reponerInicial={reponer} tipo={tipo} ficha={ficha.data} hoy={hoy} vigencia={vigencia}
-        pendientes={porAutorizar(p)} casaPendiente={!!p.casaPorAutorizar} sustitucion={sustitucion} reponiendoInicial={partida?.reponiendo} entrega={entrega} catalogo={catalogo} onSaberFacturacion={onSaberFacturacion} cobradosInicial={partida?.cobrados} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda} candado={candado} dudoso={dudoso} onDudoso={onDudoso}
+        pendientes={porAutorizar(p)} casaPendiente={!!p.casaPorAutorizar} sustitucion={sustitucion} reponiendoInicial={partida?.reponiendo} entrega={entrega} catalogo={catalogo} onSaberFacturacion={onSaberFacturacion} cobradosInicial={partida?.cobrados} porReleer={porReleer} onPagadoCambio={onPagadoCambio} avisado={avisado} onDuda={setEnDuda} candado={candado} dudoso={dudoso} onDudoso={onDudoso} alMandar={alMandar} alTerminar={alTerminar}
         casa={casa && partida?.mesesCasa ? { ...casa, meses: partida.mesesCasa } : casa}
         motivoReanudar={reactiva ? reanudar?.motivo : undefined} sinAcceso={sinAcceso} onActualizar={(e) => void actualizar(e)} actualizando={actualizando} />
     </>

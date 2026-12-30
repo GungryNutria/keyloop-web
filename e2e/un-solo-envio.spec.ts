@@ -6,7 +6,7 @@ import { elegirMetodo } from './metodo'
 // Un doble clic o un doble Enter manda UN envío. Se cuentan los POST que salen y sus llaves, no solo los tickets: la API que frena el
 // segundo por otra regla esconde el fallo. API simulada y datos ficticios; hoy es 5 dic 2026.
 
-const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se hizo, se abre ese mismo y no se cobra dos veces.'
+const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se guardó, se abre; si no, se guarda ahora. No se cobra dos veces.'
 const NUEVO = '10000888'
 const confirmar = (page: Page) => page.getByRole('button', { name: /^Confirmar/ })
 const talon = (page: Page) => page.getByRole('region', { name: 'Vista previa del cobro' })
@@ -173,11 +173,19 @@ test('en el teléfono, el aviso y «Reintentar» quedan a la vista abajo', async
   api.redCaida = true
   await confirmar(page).click()
   const barra = page.getByRole('group', { name: 'Total y confirmar' })
-  await expect(barra.getByRole('alert')).toHaveText(SIN_SABER)
+  await expect(barra.getByRole('alert')).toHaveText(`${SIN_SABER} Mientras tanto no se puede cambiar nada.`)
   await expect(barra.getByRole('alert')).toBeInViewport({ ratio: 1 })
   await expect(barra.getByRole('button', { name: 'Reintentar' })).toBeInViewport({ ratio: 1 })
-  await expect(page.getByRole('main').getByRole('button', { name: 'Cancelar', exact: true })).toBeEnabled()
+  // «Cancelar» solo está junto a «Reintentar», en un renglón debajo del total.
+  const cancelar = page.getByRole('main').getByRole('button', { name: 'Cancelar', exact: true })
+  await expect(cancelar).toHaveCount(1)
+  const [total, c, x] = await Promise.all([barra.getByRole('status'), cancelar, barra.getByRole('button', { name: 'Reintentar' })].map(async (l) => (await l.boundingBox())!))
+  expect(c!.y).toBeGreaterThanOrEqual(total!.y + total!.height)
+  expect(c!.y).toBe(x!.y)
+  expect([c!.height, x!.height]).toEqual([48, 48])
   await nadaCambia(page)
+  await barra.getByRole('button', { name: 'Reintentar' }).click()
+  await expect(barra.getByRole('alert')).toHaveText(`${SIN_SABER} Mientras tanto no se puede cambiar nada. Sigue sin respuesta. Revisa la conexión y reintenta.`)
   await barra.getByRole('button', { name: 'Reintentar' }).click({ trial: true })
 })
 
@@ -193,7 +201,7 @@ test('la duda se quita cuando la API contesta que ese envío no se hizo; entonce
   // Un 429 no dice si se guardó: sigue en duda.
   await page.route('**/api/v1/tickets', (r) => r.fulfill({ status: 429, json: { codigo: 'DEMASIADAS', mensaje: 'Espera un momento.' } }), { times: 1 })
   await reintentar(page).click()
-  await expect(talon(page).getByRole('alert')).toContainText(`${SIN_SABER} Espera un momento.`)
+  await expect(talon(page).getByRole('alert')).toContainText(`${SIN_SABER} Mientras tanto no se puede cambiar nada. Espera un momento.`)
   await nadaCambia(page)
   await FALLOS['la API lo rechaza']!.falla(page, api)
   await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })

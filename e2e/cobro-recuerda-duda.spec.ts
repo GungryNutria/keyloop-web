@@ -183,7 +183,7 @@ test('salir por el menú y volver a cobrarle a la misma persona: también se res
   await seResuelve(page, todo)
 })
 
-for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
+for (const [ancho, alto] of [[1366, 768], [768, 1024], [360, 740], [740, 360]] as const) {
   test(`a ${ancho}: el aviso dentro del cobro y al regresar`, async ({ page }) => {
     await page.setViewportSize({ width: ancho, height: alto })
     const todo = await entrar(page)
@@ -308,6 +308,146 @@ for (const [como, cancelar] of Object.entries({
     await expect(talon(page)).toBeVisible()
   })
 }
+
+// Ninguna de estas dice que el envío anterior no se guardó: con otra llave habría dos tickets.
+const deLaApi = (status: number, codigo: string, mensaje: string) => ({ status, contentType: 'application/json', body: JSON.stringify({ codigo, mensaje }) })
+const SIGUE = 'Sigue sin respuesta. Revisa la conexión y reintenta.'
+const EN_CURSO = deLaApi(409, 'SOLICITUD_EN_CURSO', 'Ese ticket ya se está registrando; vuelve a intentar con la misma llave.')
+const NO_RESUELVEN: Record<string, { r: { status: number; contentType?: string; body: string }; dice: string }> = {
+  '409 SOLICITUD_EN_CURSO': { r: EN_CURSO, dice: SIGUE },
+  '403 de la API': { r: deLaApi(403, 'SIN_PERMISO', 'No tienes permiso para esta acción.'), dice: 'No tienes permiso para esta acción.' },
+  '404 del proxy': { r: { status: 404, contentType: 'text/plain', body: '404 page not found' }, dice: SIGUE },
+  '408': { r: { status: 408, body: '' }, dice: SIGUE },
+  '422 que no es de la API': { r: { status: 422, contentType: 'text/html', body: '<h1>422</h1>' }, dice: SIGUE },
+  '429 de la API': { r: deLaApi(429, 'DEMASIADAS', 'Espera un momento.'), dice: 'Espera un momento.' },
+  '503 del proxy': { r: { status: 503, body: 'x' }, dice: SIGUE },
+}
+for (const [nombre, { r, dice }] of Object.entries(NO_RESUELVEN)) for (const regresar of [false, true]) {
+  test(`${nombre} al reintentar, ${regresar ? 'al regresar' : 'dentro del cobro'}: sigue en duda y al final hay una llave y un ticket`, async ({ page }) => {
+    const { api, envios } = await enDuda(page)
+    if (regresar) { await page.reload(); await soloReintentar(page) }
+    await page.route('**/api/v1/tickets', (x) => x.fulfill(r), { times: 1 })
+    const boton = page.getByRole('main').getByRole('button', { name: /^Reintentar/ })
+    await boton.click()
+    await expect(page.getByRole('main').getByText(dice)).toBeVisible()
+    await expect(boton).toBeEnabled()
+    await expect(confirmar(page)).toHaveCount(0)
+    await expect(page.locator('main [inert]')).toHaveCount(regresar ? 0 : 1)
+    expect((await guardado(page)).pestana).toContain('.duda.')
+    await boton.click()
+    await expect(page).toHaveURL(/\/ticket\/t1$/)
+    expect(envios).toHaveLength(3)
+    expect(new Set(envios.map((e) => e.llave)).size).toBe(1)
+    expect(api.tickets).toHaveLength(1)
+  })
+}
+
+test('409 SOLICITUD_EN_CURSO en el primer envío: ya se guardó, así que queda en duda', async ({ page }) => {
+  const { api, envios } = await entrar(page)
+  await CASOS['un cobro normal']!.abrir(page)
+  await elegirMetodo(page)
+  await page.route('**/api/v1/tickets', (x) => x.fulfill(EN_CURSO), { times: 1 })
+  await confirmar(page).last().click()
+  await expect(talon(page).getByRole('alert')).toContainText('No sabemos si el ticket se guardó.')
+  await expect(page.getByText(SIGUE)).toHaveCount(0)
+  await talon(page).getByRole('button', { name: /^Reintentar/ }).click()
+  await expect(page).toHaveURL(/\/ticket\/t1$/)
+  expect(new Set(envios.map((e) => e.llave)).size).toBe(1)
+  expect(api.tickets).toHaveLength(1)
+})
+
+test('solo un porta tag, recargar en vuelo y «ya se está registrando»: un ticket', async ({ page }) => {
+  const { api, envios } = await entrar(page)
+  await CASOS['un cobro normal']!.abrir(page)
+  for (const n of ['10000001', '10000002']) await page.getByRole('button', { name: `Quitar el TAG ${n} del ticket` }).click()
+  await page.getByRole('button', { name: 'Un porta tag más' }).click()
+  await elegirMetodo(page)
+  await expect(confirmar(page).last()).toBeEnabled()
+  // La API lo guarda, pero la página ya no está para oírlo.
+  let soltar = () => {}
+  const espera = new Promise<void>((ok) => { soltar = ok })
+  await page.route('**/api/v1/tickets', async (x) => { await espera; await x.fallback().catch(() => undefined) }, { times: 1 })
+  await confirmar(page).last().click()
+  await expect.poll(() => envios.length).toBe(1)
+  await page.reload()
+  soltar()
+  await expect.poll(() => api.tickets.length).toBe(1)
+  await soloReintentar(page)
+  await page.route('**/api/v1/tickets', (x) => x.fulfill(EN_CURSO), { times: 1 })
+  await reintentar(page).click()
+  await expect(page.getByText(SIGUE)).toBeVisible()
+  await reintentar(page).click()
+  await expect(page).toHaveURL(/\/ticket\/t1$/)
+  expect(new Set(envios.map((e) => e.llave)).size).toBe(1)
+  expect(api.tickets).toHaveLength(1)
+})
+
+test('lo que dijo el rechazo se quita al mandar otra vez', async ({ page }) => {
+  const { api } = await enDuda(page)
+  api.tickets.length = 0
+  await page.reload()
+  await page.route('**/api/v1/tickets', (x) => x.fulfill(deLaApi(409, 'CAJA_CERRADA', 'La caja ya se cerró.')), { times: 1 })
+  await reintentar(page).click()
+  await expect(page.getByText('El ticket no se guardó. La caja ya se cerró.')).toBeVisible()
+  await elegirMetodo(page)
+  await expect(confirmar(page).last()).toBeEnabled()
+  await page.route('**/api/v1/tickets', (x) => x.abort('failed'), { times: 1 })
+  await confirmar(page).last().click()
+  await expect(talon(page).getByRole('button', { name: /^Reintentar/ })).toBeEnabled()
+  await expect(page.getByText(/La caja ya se cerró/)).toHaveCount(0)
+})
+
+/** Vence la sesión al reintentar. */
+async function vence(page: Page) {
+  await page.route('**/api/v1/tickets', (x) => x.fulfill(deLaApi(401, 'NO_AUTENTICADO', 'Entra otra vez.')), { times: 1 })
+  await page.getByRole('main').getByRole('button', { name: /^Reintentar/ }).click()
+  await expect(page).toHaveURL('/entrar')
+}
+async function entrarOtraVez(page: Page, usuario: string) {
+  await page.getByLabel('Usuario').fill(usuario)
+  await page.getByLabel('Contraseña').fill(CONTRASENA)
+  await page.keyboard.press('Enter')
+}
+for (const regresar of [false, true]) test(`401 ${regresar ? 'al regresar' : 'dentro del cobro'}: si vuelve a entrar la misma persona, la duda sigue`, async ({ page }) => {
+  const { api, envios } = await enDuda(page)
+  if (regresar) { await page.reload(); await soloReintentar(page) }
+  await vence(page)
+  await entrarOtraVez(page, 'caja.norte')
+  await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
+  await page.goto('/titular/maria')
+  await porLaFicha(page)
+  await soloReintentar(page)
+  await reintentar(page).click()
+  await expect(page).toHaveURL(/\/ticket\/t1$/)
+  expect(new Set(envios.map((e) => e.llave)).size).toBe(1)
+  expect(api.tickets).toHaveLength(1)
+})
+test('401 y entra otra persona: la duda se borra', async ({ page }) => {
+  await enDuda(page)
+  await vence(page)
+  await entrarOtraVez(page, 'super.norte')
+  await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
+  await expect.poll(async () => (await guardado(page)).pestana).not.toMatch(/\.duda\.|María/)
+})
+test('401 en un alta: se borra lo capturado y queda solo la duda', async ({ page }) => {
+  const { api } = await entrar(page)
+  await CASOS['un alta']!.abrir(page)
+  await elegirMetodo(page)
+  await perder(page, api)
+  await vence(page)
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('caja.altaEnCurso.')).map((k) => k.includes('.duda.')))).toEqual([true])
+})
+for (const [cual, misma] of [['la misma privada', true], ['otra privada', false]] as const) test(`401 con varias privadas y elige ${cual}: la duda ${misma ? 'sigue' : 'se borra'}`, async ({ page }) => {
+  await enDuda(page, 'caja.ambas')
+  await vence(page)
+  await entrarOtraVez(page, 'caja.ambas')
+  await page.getByRole('radio').nth(misma ? 0 : 1).click()
+  await page.getByRole('button', { name: /^Entrar a/ }).first().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
+  const { pestana } = await guardado(page)
+  if (misma) expect(pestana).toContain('.duda.')
+  else expect(pestana).not.toMatch(/\.duda\.|María/)
+})
 
 test('salir de la sesión la borra', async ({ page }) => {
   await enDuda(page)

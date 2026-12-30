@@ -1,10 +1,10 @@
-import { ErrorDeApi } from '../../api/errores'
-import { borrarAltaEnCurso, guardarAltaEnCurso, leerAltaGuardada } from '../../lib/altaEnCurso'
+import { ErrorDeApi, esDeLaApi, noSeGuardo, SOLICITUD_EN_CURSO } from '../../api/errores'
+import { borrarAltaEnCurso, claveDeDuda, guardarAltaEnCurso, leerAltaGuardada } from '../../lib/altaEnCurso'
 import type { Borrador, TicketCreado } from './datos'
 
 // SCRUM-76: el envío de un cobro se guarda antes de mandarlo y se borra cuando la API contesta. Si la cajera sale o recarga sin saber si se guardó, al
 // regresar solo puede reintentar ese mismo envío, con su llave: con otra podría cobrar dos veces. Lleva datos de la persona: va en el almacén del alta en
-// curso (por usuario y privada, caduca igual y se borra al salir), nunca en el historial.
+// curso (por usuario y privada, caduca igual y se borra al salir; si vence la sesión, espera a la misma persona), nunca en el historial.
 
 /** Un ticket tal como se mandó: para reintentarlo igual. */
 export interface Envio { borrador: Borrador; total: number; clave: string }
@@ -16,18 +16,17 @@ export interface Duda {
   llegada: { casa: { estadoNuevo: string; pagadoHastaNuevo: string | null } | null; alta?: 'Entrega' | 'Cobro' }
 }
 
-export const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se hizo, se abre ese mismo y no se cobra dos veces.'
+export const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se guardó, se abre; si no, se guarda ahora. No se cobra dos veces.'
 
-/** Sin respuesta, o un 5xx: no se sabe si el ticket se guardó. */
-export const esDudoso = (e: ErrorDeApi | null) => e !== null && (e.estado === 0 || e.estado >= 500)
-/** La API ni miró el envío: si ya estaba en duda, sigue en duda. */
-const SIN_MIRAR = new Set([401, 408, 429])
-export const sigueEnDuda = (e: unknown, yaDudaba: boolean) => e instanceof ErrorDeApi && (esDudoso(e) || (yaDudaba && SIN_MIRAR.has(e.estado)))
+/** De un primer envío: sin respuesta, un 5xx, o la API dice que otro con esta llave ya se registró. */
+const dejaEnDuda = (e: ErrorDeApi) => e.estado === 0 || e.estado >= 500 || e.error.codigo === SOLICITUD_EN_CURSO
+/** Una vez en duda, solo la quita que la API diga que ese envío no se guardó. Un 403, un 404 o un 429 no dicen nada del anterior. */
+export const sigueEnDuda = (e: unknown, yaDudaba: boolean) => e instanceof ErrorDeApi && (yaDudaba ? !(noSeGuardo(e) && esDeLaApi(e)) : dejaEnDuda(e))
+/** Al reintentar, por qué no se resolvió: lo que dijo la API, si sirve de algo. */
+export const porQueSigue = (e: ErrorDeApi) => (dejaEnDuda(e) || !esDeLaApi(e) ? 'Sigue sin respuesta. Revisa la conexión y reintenta.' : e.message)
 
 /** De quién es el cobro: el titular o, en un alta, su referencia. Con cualquier cobro del mismo titular se resuelve primero la duda. */
 export const deQuienEs = (titularId: string | undefined, ref: string | undefined) => (titularId ? `titular.${titularId}` : ref ? `alta.${ref}` : null)
-
-const claveDeDuda = (clave: string, de: string) => `${clave}.duda.${de}`
 
 export const leerDuda = (clave: string, de: string | null, ahora = Date.now()): Duda | null => (de ? leerAltaGuardada<Duda>(claveDeDuda(clave, de), ahora) : null)
 
@@ -36,9 +35,9 @@ export function guardarDuda(clave: string, de: string | null, duda: Duda, ahora 
   if (de && leerDuda(clave, de, ahora)?.envio.clave !== duda.envio.clave) guardarAltaEnCurso(claveDeDuda(clave, de), de, duda, ahora)
 }
 
-/** Con `llave`, solo si es la de ese envío: el que contesta tarde no borra uno posterior. */
+/** Con `llave`, solo si es la de ese envío, aunque ya haya caducado: el que contesta tarde no borra uno posterior. */
 export function borrarDuda(clave: string, de: string | null, llave?: string) {
-  if (de && (!llave || leerDuda(clave, de)?.envio.clave === llave)) borrarAltaEnCurso(claveDeDuda(clave, de))
+  if (de && (!llave || leerDuda(clave, de, 0)?.envio.clave === llave)) borrarAltaEnCurso(claveDeDuda(clave, de))
 }
 
 /** El `state` con que se abre el ticket recién hecho. */
