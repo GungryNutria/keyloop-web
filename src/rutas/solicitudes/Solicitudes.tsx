@@ -22,6 +22,7 @@ import { avisoDeResolucion, CAMBIO_DEL_SUGERIDO, cuerpoDeAprobar, erroresDeDecis
 import { useBajoSm } from '../../lib/medidas'
 import { useFacturacion } from '../facturacion/datos'
 import { Facturas } from '../facturacion/Facturas'
+import { AjusteQueSePide } from './AjusteQueSePide'
 import { HistorialDeSolicitudes, MarcaAutomatica } from './HistorialDeSolicitudes'
 import { ReembolsoAprobado } from './ReembolsoAprobado'
 import { AlAprobar, claveDelSugerido, DatosDeSuspension, enfocarErrorDeReembolso, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
@@ -53,9 +54,11 @@ function titulo(s: Solicitud, total?: number, conSugerido = false): string {
   }
 }
 
-/** Spec 011: "Saldo calculado $X → $Y", con Y = saldo calculado + ajuste total. */
-const saldosDelAjuste = (a: NonNullable<Solicitud['cierreAjuste']>) =>
-  `Saldo calculado ${formatoMoneda(a.saldoCalculadoCentavos)} → ${formatoMoneda(a.saldoCalculadoCentavos + a.ajusteCentavos)}`
+/** Spec 011: "Saldo calculado $X → $Y", con Y = saldo calculado + ajuste total. Con desglose (spec 053), solo en cuánto quedaría: la solicitud no trae el saldo actual, que puede llevar otro ajuste. */
+const saldosDelAjuste = (a: NonNullable<Solicitud['cierreAjuste']>) => {
+  const quedaria = formatoMoneda(a.saldoCalculadoCentavos + a.ajusteCentavos)
+  return a.ajusteDesglose ? `Saldo a continuar: quedaría en ${quedaria}` : `Saldo calculado ${formatoMoneda(a.saldoCalculadoCentavos)} → ${quedaria}`
+}
 
 const anulado = (s: Solicitud) => s.tipo === 'descuento_libre' && s.ticketEstado === 'anulado'
 const ESQUEMA: Record<string, string> = { mensual: 'Mensualidad', anual: 'Anualidad', ciclo: 'Ciclo escolar' }
@@ -189,7 +192,7 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
         </Box>
       </Box>
       {/* Al llegar su ticket no vuelve a empezar: se perdería el motivo que ya se estaba escribiendo. */}
-      {actual && <Detalle key={actual.id} s={actual} ticket={tickets.get(actual.ticketId ?? '')?.data} fallaTicket={tickets.get(actual.ticketId ?? '')?.isError ?? false} onReleerTicket={() => void tickets.get(actual.ticketId ?? '')?.refetch()} ajena={noAutoriza(actual)} esMismoImpulso={esMismoImpulso} onIntento={() => { setAnuncio(''); setYaResuelta(null) }} onAnuncio={setAnuncio} onResuelta={quitar} onYaResuelta={(id, mensaje) => { quitar(id); setYaResuelta(mensaje) }} onReleer={() => void lista.refetch()} />}
+      {actual && <Detalle key={actual.id} s={actual} privadaId={sesion.privadaActiva?.id} ticket={tickets.get(actual.ticketId ?? '')?.data} fallaTicket={tickets.get(actual.ticketId ?? '')?.isError ?? false} onReleerTicket={() => void tickets.get(actual.ticketId ?? '')?.refetch()} ajena={noAutoriza(actual)} esMismoImpulso={esMismoImpulso} onIntento={() => { setAnuncio(''); setYaResuelta(null) }} onAnuncio={setAnuncio} onResuelta={quitar} onYaResuelta={(id, mensaje) => { quitar(id); setYaResuelta(mensaje) }} onReleer={() => void lista.refetch()} />}
     </Box>
   )
   return (
@@ -218,8 +221,9 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
   )
 }
 
-function Detalle({ s, ticket, fallaTicket, onReleerTicket, ajena, esMismoImpulso, onIntento, onAnuncio, onResuelta, onYaResuelta, onReleer }: {
+function Detalle({ s, privadaId, ticket, fallaTicket, onReleerTicket, ajena, esMismoImpulso, onIntento, onAnuncio, onResuelta, onYaResuelta, onReleer }: {
   s: Solicitud
+  privadaId: string | undefined
   ticket?: TicketDetalle
   /** No se pudo leer el ticket. */
   fallaTicket: boolean
@@ -348,7 +352,9 @@ function Detalle({ s, ticket, fallaTicket, onReleerTicket, ajena, esMismoImpulso
       {s.tipo === 'gasto_cancelacion' && s.gasto && (
         <Typography>{s.gasto.concepto} · <span style={MONO}>{formatoMoneda(s.gasto.montoCentavos)}</span></Typography>
       )}
-      {s.tipo === 'cierre_ajuste' && s.cierreAjuste && <Typography>{saldosDelAjuste(s.cierreAjuste)}</Typography>}
+      {s.tipo === 'cierre_ajuste' && s.cierreAjuste && (s.cierreAjuste.ajusteDesglose
+        ? <AjusteQueSePide a={s.cierreAjuste} piezas={s.cierreAjuste.ajusteDesglose} privadaId={privadaId} siNoSeSabe={saldosDelAjuste(s.cierreAjuste)} />
+        : <Typography>{saldosDelAjuste(s.cierreAjuste)}</Typography>)}
       {s.tipo !== 'descuento_libre' && s.tipo !== 'suspension' && (
         <>
           <Typography>Motivo: {s.motivo}</Typography>

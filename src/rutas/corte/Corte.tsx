@@ -1,15 +1,15 @@
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
-import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useEffect, useEffectEvent, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Ruta } from '../../componentes/Ruta'
 import { formatoFechaConDia } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
-import { useConfiguracion } from '../configuracion/datos'
 import { CierreDelDia } from './CierreDelDia'
-import { useCierreDia } from './datos'
+import type { TrasContar } from './cierre'
+import { sinCorteParaElCajero } from './datos'
 import { AnuladosSinAutorizacion } from './AnuladosSinAutorizacion'
 import { DineroRetenido } from './DineroRetenido'
 import { EstadoDelDia } from './Etiquetas'
@@ -17,25 +17,30 @@ import type { Gasto } from './gastos'
 import { ListaDeGastos } from './ListaDeGastos'
 import { ReembolsosDelDia } from './ReembolsosDelDia'
 import { RegistrarGasto } from './RegistrarGasto'
+import { useCorteDe } from './useCorteDe'
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
 
-/** El día de `?dia=`; uno inválido o futuro vale hoy (el "hoy" es el de la privada, nunca el del navegador). */
-const diaDeLaUrl = (valor: string | null, hoy: string) => (valor && FECHA.test(valor) && valor <= hoy ? valor : hoy)
-
 /**
- * `/corte` según el rol (UX-D1). Cajero: "Gastos del día", solo los suyos y solo de hoy (Q4); nunca ve el cierre. Supervisor y
- * admin: "Corte de caja" con selector de día, el panel Cierre del día (spec 011) y la columna de Gastos.
+ * `/corte`: el panel Cierre del día (spec 011) y la columna de Gastos. Supervisor y administrador eligen el día; el cajero ve solo el de hoy
+ * (spec 053, D6 y D9), sus gastos y los anulados sin autorización (D7), sin devoluciones, dinero retenido ni ajustes.
  */
 export function Corte({ sesion }: { sesion: SesionVista }) {
-  const config = useConfiguracion()
-  const [params, setParams] = useSearchParams()
+  const { config, dia, cierre, cajero } = useCorteDe(sesion)
+  const [, setParams] = useSearchParams()
   const [resaltado, setResaltado] = useState<string | null>(null)
-  const supervisa = sesion.usuario.rol !== 'cajero'
+  const supervisa = !cajero
+  const sinCorte = cajero && sinCorteParaElCajero(cierre.error)
   const privadaId = sesion.privadaActiva?.id
-  const hoyConfig = config.data?.hoy
-  const dia = hoyConfig ? (supervisa ? diaDeLaUrl(params.get('dia'), hoyConfig) : hoyConfig) : ''
-  const cierre = useCierreDia(dia, privadaId, supervisa && !!dia)
+  // Del historial pasa a la pantalla y se quita de ahí: ni recargar ni volver con Atrás lo muestran otra vez, y menos a otra persona.
+  const navegar = useNavigate()
+  const { pathname, search, state } = useLocation()
+  const recibido = (state as { trasContar?: TrasContar | null } | null)?.trasContar ?? null
+  const [guardado] = useState(recibido)
+  const olvidar = useEffectEvent(() => void navegar({ pathname, search }, { replace: true, state: null }))
+  useEffect(() => { if (recibido) olvidar() }, [recibido])
+  const mio = guardado?.usuarioId === sesion.usuario.id && guardado.privadaId === privadaId ? guardado : null
+  const tras = mio && (mio.paso === 'cambioElDia' || mio.dia === dia) ? mio : null
   useEffect(() => {
     if (!resaltado) return
     const t = setTimeout(() => setResaltado(null), 3000)
@@ -83,28 +88,30 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
         </>
       ) : (
         <>
-          <Typography variant="h1" component="h1">Gastos del día</Typography>
+          <Typography variant="h1" component="h1">{sinCorte ? 'Gastos del día' : 'Corte de caja'}</Typography>
           <Typography color="text.secondary" sx={{ mb: 3 }}>
-            Gastos en efectivo que salen de la caja hoy, {formatoFechaConDia(hoy)}. Solo ves los que registraste tú.
+            {sinCorte
+              ? `Gastos en efectivo que salen de la caja hoy, ${formatoFechaConDia(hoy)}. Solo ves los que registraste tú.`
+              : `Cierre de la caja de ${sesion.privadaActiva?.nombre ?? ''} y gastos en efectivo de hoy, ${formatoFechaConDia(hoy)}. El cierre cuenta los gastos de todos; en la lista solo ves los tuyos.`}
           </Typography>
         </>
       )}
-      {supervisa ? (
+      {!sinCorte ? (
         // UX-D3: Cierre (1.1fr) | Gastos (1fr) desde lg; por debajo, una columna con el Cierre primero.
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.1fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
-          <CierreDelDia consulta={cierre} privada={sesion.privadaActiva?.nombre ?? ''} privadaId={privadaId} admin={sesion.usuario.rol === 'administrador'} zona={zona} />
+          <CierreDelDia consulta={cierre} sesion={sesion} zona={zona} trasContar={tras} />
           {/* `minmax(0, 1fr)`: sin él, una tabla ancha estira la columna y a 360 px se corta todo lo demás. */}
           <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4, minWidth: 0 }}>
             {gastos}
             {/* Spec 019 (UX-7, frame 23): se registran al aprobar la solicitud; aquí solo se leen. */}
-            <ReembolsosDelDia reembolsos={cierre.data?.reembolsos ?? []} rol={sesion.usuario.rol} />
-            <DineroRetenido filas={cierre.data?.dineroRetenido ?? []} dia={dia} />
+            {supervisa && <ReembolsosDelDia reembolsos={cierre.data?.reembolsos ?? []} rol={sesion.usuario.rol} />}
+            {supervisa && <DineroRetenido filas={cierre.data?.dineroRetenido ?? []} dia={dia} />}
             {/* Spec 052 (16): informativo, no suma al efectivo. */}
             <AnuladosSinAutorizacion anulados={cierre.data?.anuladosSinAutorizacion} />
           </Box>
         </Box>
       ) : (
-        // UX-D3: formulario de 360 px y la lista desde md; una columna por debajo.
+        // Con la API anterior a la spec 053. UX-D3: formulario de 360 px y la lista desde md; una columna por debajo.
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '360px minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
           {gastos}
         </Box>

@@ -107,7 +107,7 @@ export function RegistrarGasto({ cerrado, onRegistrado }: { cerrado?: string; on
     <Panel titulo="Registrar gasto">
       <Box component="form" noValidate onSubmit={enviar} sx={{ display: 'grid', gap: 3 }}>
         {alerta?.tipo === 'diaCerrado' && (
-          // Q4: el cajero no ve el cierre, así que se entera aquí; lo escrito se conserva.
+          // Otra persona cerró mientras se escribía; lo escrito se conserva.
           <CajaDeAlerta enfocar>
             <Typography color="error" sx={{ fontWeight: 700 }}>La caja de hoy ya está cerrada: el gasto no se registró.</Typography>
             <Typography>Avisa al supervisor. Los datos siguen en el formulario.</Typography>
