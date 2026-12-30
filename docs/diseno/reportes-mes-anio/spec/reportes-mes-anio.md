@@ -2,6 +2,8 @@
 
 Índice de frames: `../mockups.html`. Los frames son la app de hoy con la API simulada y las pantallas nuevas puestas en memoria (`../_Periodo.jsx`, `../_servir.mjs`): `src/` no se toca. Personas y cifras inventadas, con la forma de `periodo.dto.ts` (keyloop-api, `feat/054-reportes-mes-anio-api`) y los cuadres comprobados en `../_datos.ts`: dic 2026 = MTD de Día, 2026 = YTD de Día, oct 2027 en Año = Mes.
 
+> **Corregido el 2026-12-29 con el contrato publicado (keyloop-api 386a960), y manda sobre los frames:** «Sin cerrar» sale de `filas[].diasSinCerrar`, nunca de los montos; el texto dice «con efectivo» (`2 días con efectivo sin cerrar`), y en una privada que nunca ha cerrado no hay días sin cerrar (el frame 07 los marca). Los frames, `_Periodo.jsx` y `_datos.ts` no se rehicieron.
+
 Sufijos: `-1366` escritorio, `-1180` iPad, `-390` celular; `-completa` es la pantalla entera.
 
 | Criterio | Frames |
@@ -49,25 +51,25 @@ Columnas apiladas por forma de pago. Responde lo que la tabla no trae: qué día
 | Renglón de Mes | Cifras | Corte |
 |---|---|---|
 | `cortes` = 1 | montos, aunque sean `$0.00` | `Cerrado` |
-| `cortes` = 0, antes de hoy, con efectivo cobrado o gastos | montos | `Sin cerrar` (marco neutro) |
+| `cortes` = 0 y `diasSinCerrar` = 1 | montos | `Sin cerrar` (marco neutro) |
 | Hoy, `cortes` = 0 | montos | `En curso` |
-| `cortes` = 0 y solo tarjeta, transferencia o en línea | montos | — |
-| Sin movimiento ni corte | — | — |
+| `cortes` = 0 y `diasSinCerrar` = 0, antes de hoy | montos | — |
+| Sin movimiento, sin corte y `diasSinCerrar` = 0 | — | — |
 
-«Sin cerrar» repite la regla de `diasSinCerrar` con lo que trae el renglón. Hay un caso que no alcanza a ver: un día cuyo único movimiento fue una devolución en efectivo. Ahí el total diría uno más que los renglones marcados. Se corrige si la fila trae `diasSinCerrar` (ver 6).
+La web no deduce «Sin cerrar» de los montos: la API cuenta también un día cuyo único movimiento fue una devolución en efectivo, y no cuenta los anteriores al primer cierre de la privada. `filas[].cortes` es un número: los días cerrados del renglón.
 
 ## 3. Textos exactos
 
 | Dónde | Texto |
 |---|---|
 | `h1` | `Reporte del mes · dic 2026` · `Reporte del año · 2026` |
-| Estado | `Demo Norte · 1 al 14 dic 2026` · `Demo Norte · 1 ene al 14 dic 2026` · marcas `Mes en curso` / `Año en curso` y `2 días sin cerrar` / `1 día sin cerrar` |
+| Estado | `Demo Norte · 1 al 14 dic 2026` · `Demo Norte · 1 ene al 14 dic 2026` · marcas `Mes en curso` / `Año en curso` y `2 días con efectivo sin cerrar` / `1 día con efectivo sin cerrar` |
 | Datos tardíos | `Datos registrados desde el 1 oct 2026; no incluye lo anterior.` |
 | Selector | etiqueta `Mes` / `Año`; botón `Diciembre 2026` / `2026`; nombres accesibles `Mes anterior: nov 2026`, `Mes siguiente: ene 2027`, `Año anterior: 2025`, `Diciembre 2026, elegir mes`, `2026, elegir año` |
 | Resumen | `Cobrado` (`188 tickets`) · `Gastos` (`en efectivo`) · `Devoluciones` · `Neto` |
 | Forma de pago | `Por forma de pago`; columnas `Método`, `Cobrado`, `%`, `Gastos`, `Neto`; `− Devoluciones`; `Total` (en celular, `Total cobrado`); `Todos los gastos son en efectivo.` |
 | Cortes | `Cortes de caja` · `Retiros para corte` · `Faltantes` · `Sobrantes` · `Lo que se guardó al cerrar 10 días.` / `Lo que se guardó al cerrar un día.` |
-| Sin cerrar | `2 días sin cerrar. Lo cobrado y los gastos sí están sumados.` Nunca invita a cerrarlos |
+| Sin cerrar | `2 días con efectivo sin cerrar. Lo cobrado y los gastos sí están sumados.` Nunca invita a cerrarlos |
 | Cambios | `1 día con cambios después del cierre: +$45.50 en efectivo. El neto ya los incluye; el retiro y las diferencias siguen como se guardaron.` |
 | Retiros | `Un retiro puede llevar efectivo de meses anteriores: no se resta del neto.` (en Año, `años`) |
 | Ningún día cerrado | `Sin días cerrados: no hay retiros ni diferencias que mostrar.` |
@@ -98,7 +100,7 @@ Carta horizontal, 792 × 612 pt, márgenes 28, 28, 28 y 36 abajo. El renderizado
 - **Mes, 2 hojas.** Hoja 1: encabezado, resumen, forma de pago, cortes y gráfica. Hoja 2: los días, con sus formas de pago. 31 días caben en una hoja con unos 85 pt libres.
 - **Año, 1 hoja,** sin gráfica: los meses con sus formas de pago.
 - Las formas de pago por renglón van aquí. En pantalla, con cuatro formas de pago no caben a 1180: se ven en la gráfica y en Día.
-- Encabezado: `Reporte del mes · Octubre 2027`; `Accesos Demo · Demo Norte · 1 al 31 oct 2027 · 3 días sin cerrar`; a la derecha `Generado el` / `12 ene 2028, 10:05`, en la zona de la privada.
+- Encabezado: `Reporte del mes · Octubre 2027`; `Accesos Demo · Demo Norte · 1 al 31 oct 2027 · 3 días con efectivo sin cerrar`; a la derecha `Generado el` / `12 ene 2028, 10:05`, en la zona de la privada.
 - Pie en cada hoja: `Reporte del mes · Demo Norte · Octubre 2027 · Generado el 12 ene 2028, 10:05 por super.norte` y `Página 1 de 2`. Un periodo puede cambiar después; la hora dice de cuándo es la copia.
 - Nota: `Estas cifras se calcularon al generar este PDF. «—» es que no hubo movimientos.`
 - Letra 8.5 en todas las tablas; con cuatro formas de pago y devoluciones cabe sin bajar a 7.5.
@@ -109,7 +111,7 @@ Carta horizontal, 792 × 612 pt, márgenes 28, 28, 28 y 36 abajo. El renderizado
 Leído en `keyloop-api-reportes` (9154d88): el diseño usa solo esos campos.
 - `resultados.ivaIncluido`, si viene, agrega a «Por forma de pago» el renglón informativo de Día (`IVA incluido` / `informativo · fuera del total`) con su nota; `cargoServicio`, la nota de Día. No están dibujados. Lo mismo en el PDF.
 - `metodos` puede traer formas de pago activas en cero: se pintan con `$0.00`.
-- Propuesta para la API, no necesaria para construir: `diasSinCerrar` en `FilaPeriodoDto`. Quita la regla repetida en la web y permite decir en Año qué mes tiene días sin cerrar.
+- `diasSinCerrar` en `FilaPeriodoDto` ya está publicado. En Año permitiría decir qué mes tiene días sin cerrar; no está dibujado.
 
 ## 7. Pruebas
 1. Suma de filas = totales en pantalla; dic 2026 = MTD de Día y 2026 = YTD de Día.
