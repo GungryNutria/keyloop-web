@@ -14,22 +14,24 @@ import Typography from '@mui/material/Typography'
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/cliente'
-import { ErrorDeApi } from '../../api/errores'
+import { ErrorDeApi, esDeLaApi, noSeGuardo } from '../../api/errores'
 import type { components } from '../../api/tipos'
 import { Panel } from '../../componentes/Panel'
 import { colores } from '../../tema/tokens'
 import { Tecla } from '../../componentes/Tecla'
 import { descargarArchivo } from '../../lib/descarga'
+import { borrarPorSaber, guardarPorSaber, leerPorSaber } from '../../lib/importacionPorSaber'
 import { formatoMes, formatoNumero } from '../../lib/formato'
 import { textoDeCobranza } from '../../lib/estadoCobranza'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from './datos'
+import { ImportacionPorSaber } from './ImportacionPorSaber'
 import { PanelCambios } from './PanelCambios'
 import { DescargarDomicilios, DescargarNoCoinciden, PanelDomicilios, PanelNoCoinciden } from './PanelDomicilios'
 import { AvisoCaja, ID_NOTA_CAJA, PanelHistorial } from './PanelHistorial'
 import { agregadoDialogoAmbos, celdasQueEntran, cuerpoDialogoHistorial, esSoloHistorial, modoImportacion, textoBotonImportar, textoFinalHistorial, textoNadaQueImportar, tituloDialogo } from './textosHistorial'
 import { useTandas, VerMas } from './Tandas'
-import { erroresAparte, muestraDeClaves, quienEntra, textoFuera, type QuienEntra } from './textosDomicilios'
+import { erroresAparte, muestraDeClaves, noCambiaNada, quienEntra, textoFuera, type QuienEntra } from './textosDomicilios'
 import { totalesInnovAccess } from './textosImportacion'
 
 type Resumen = components['schemas']['ResumenImportacionDto']
@@ -205,6 +207,8 @@ function PanelTags({ resumen, soloDiferencias, onSoloDiferencias }: { resumen: R
 }
 
 const ID_ELEGIR = 'importar-elegir'
+/** 409: ya se había guardado (un envío anterior cuya respuesta se perdió). Es el único que no significa «no se guardó». */
+const YA_GUARDADA = 'IMPORTACION_RESUELTA'
 
 // Captura 14 (T-21) y FX-16: sube un archivo, ve qué pasaría (nada se guarda) y confirma solo las filas válidas.
 export function Importacion({ privada }: { privada: string }) {
@@ -223,21 +227,57 @@ export function Importacion({ privada }: { privada: string }) {
       })),
     onSuccess: setResumen,
   })
+  const [porSaber, setPorSaber] = useState(leerPorSaber)
+  const olvidar = () => { borrarPorSaber(); setPorSaber(null) }
+  /** Un envío se perdió sin respuesta: pudo guardarse. */
+  const [enDuda, setEnDuda] = useState(false)
+  const enviando = useRef(false)
+  // Si se salió de la pantalla a media importación, su id se queda: al volver se dice cómo terminó.
+  const montada = useRef(false)
+  useEffect(() => { montada.current = true; return () => { montada.current = false } }, [])
   const confirmar = useMutation({
     mutationFn: (id: string) => exigir(api.POST('/api/v1/importaciones/{id}/confirmar', { params: { path: { id } } })),
-    onSuccess: (r) => { setConfirmando(false); setHecho(r) },
+    onSuccess: (r) => { if (!montada.current) return; olvidar(); setConfirmando(false); setHecho(r) },
+    onError: (e, id) => {
+      if (!montada.current) return
+      if (e instanceof ErrorDeApi && e.error.codigo === YA_GUARDADA) { cancelar(); setPorSaber(id); return }
+      // Con un envío anterior en duda, un 401 o un 500 no dicen cómo terminó aquel.
+      const nadaSeGuardo = e instanceof ErrorDeApi && (noSeGuardo(e) || (!enDuda && esDeLaApi(e)))
+      setEnDuda(!nadaSeGuardo)
+      if (nadaSeGuardo) olvidar()
+    },
+    onSettled: () => { enviando.current = false },
   })
+  const enviar = (id: string) => {
+    // El segundo de un doble clic llega antes de que el botón se apague.
+    if (enviando.current) return
+    enviando.current = true
+    guardarPorSaber(id)
+    confirmar.mutate(id)
+  }
+  const guardando = confirmar.isPending
+  useEffect(() => {
+    if (!guardando) return
+    const alSalir = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', alSalir)
+    return () => window.removeEventListener('beforeunload', alSalir)
+  }, [guardando])
   const plantilla = useMutation({ mutationFn: () => descargarArchivo('/api/v1/importaciones/plantilla', 'plantilla-innovaccess.xlsx') })
 
   const validas = resumen ? resumen.conteos.nuevas + resumen.conteos.actualizadas + resumen.conteos.sinCambios : 0
   // SPEC 015 (D-9): confirmar también con solo celdas del historial que entran (`validas > 0 || historialEntra`).
   const quien = resumen ? quienEntra(resumen) : null
   const fuera = quien ? textoFuera(quien) : ''
-  // Una casa del archivo cambió: reintentar daría lo mismo, hay que volver a subirlo.
-  const hayQueSubirOtraVez = confirmar.error instanceof ErrorDeApi && confirmar.error.error.codigo === 'DOMICILIO_CAMBIO'
+  // 409: algo cambió desde la vista previa. Reintentar daría lo mismo, hay que volver a subirlo.
+  const hayQueSubirOtraVez = confirmar.error instanceof ErrorDeApi && confirmar.error.estado === 409
+  const mensajeAlConfirmar = mensajeDe(confirmar.error) ?? ''
+  const queHacer = enDuda ? ' No sabemos si se guardó. Reintenta: si ya se guardó, no se repite.'
+    : !hayQueSubirOtraVez ? ' No se guardó nada: puedes reintentar.'
+      : /no se guardó nada/i.test(mensajeAlConfirmar) ? '' : ' No se guardó nada: sube el archivo otra vez.'
+  const noCambia = resumen !== null && noCambiaNada(resumen)
   const modo = modoImportacion(validas, resumen?.historial)
-  const puedeImportar = modo !== 'nada'
-  const cancelar = () => { setResumen(null); setArchivo(null); setSoloDiferencias(false); setConfirmando(false); subir.reset(); confirmar.reset() }
+  const puedeImportar = modo !== 'nada' && !noCambia
+  const cancelar = () => { setResumen(null); setArchivo(null); setSoloDiferencias(false); setConfirmando(false); setEnDuda(false); setPorSaber(leerPorSaber()); subir.reset(); confirmar.reset() }
   const reiniciar = () => { cancelar(); setHecho(null) }
 
   const subirOtraVez = () => {
@@ -284,6 +324,7 @@ export function Importacion({ privada }: { privada: string }) {
   if (!resumen) {
     return (
       <Box sx={{ display: 'grid', gap: 3, maxWidth: 720 }}>
+        {porSaber && <ImportacionPorSaber key={porSaber} id={porSaber} privada={privada} onVista={() => { olvidar(); setTimeout(() => document.getElementById(ID_ELEGIR)?.focus(), 0) }} />}
         <Panel titulo="Elige el archivo">
           <Typography sx={{ mb: 2 }}>Excel (.xlsx) o CSV con las hojas Calles, Domicilios, Titulares, Vehiculos y Tags de la plantilla. Primero se ve una vista previa: no se guarda nada hasta que confirmes.</Typography>
           <Typography sx={{ mb: 2 }}>La hoja <Box component="strong" sx={{ fontWeight: 700 }}>Historial</Box> es opcional: trae cuántos meses pagó cada TAG en cada mes desde marzo de 2022 (columnas tag, mes y meses_pagados). Un archivo puede traer solo esa hoja.</Typography>
@@ -323,7 +364,7 @@ export function Importacion({ privada }: { privada: string }) {
   const soloHistorial = esSoloHistorial(resumen)
   // Solo historial (frame 02): sin conteos de filas, Unidades ni TAGs; Errores y Advertencias solo si traen algo.
   const errores = erroresAparte(resumen)
-  const verPersonas = quien !== null && (quien.entran ?? 0) + quien.fuera > 0
+  const verPersonas = quien !== null && (noCambia ? quien.fuera : (quien.entran ?? 0) + quien.fuera) > 0
   const verErrores = !soloHistorial || resumen.errores.length + resumen.noNormalizadas.length > 0
   const verAdvertencias = !soloHistorial || resumen.advertencias.length > 0
   const verTags = !soloHistorial && resumen.tags.length > 0
@@ -331,7 +372,13 @@ export function Importacion({ privada }: { privada: string }) {
   return (
     <>
       <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>Archivo: {archivo} · Vista previa: aún no se guardó nada.</Typography>
-      {verPersonas && <Personas quien={quien} />}
+      {noCambia && (
+        <Box role="status" sx={{ mb: 3, maxWidth: 1300, px: 4, py: 3, bgcolor: 'background.paper', border: 1, borderColor: 'text.primary', borderRadius: 1.5 }}>
+          <Typography sx={{ fontSize: 18, fontWeight: 700 }}>Este archivo no cambia nada</Typography>
+          <Typography>No hay nada que importar.</Typography>
+        </Box>
+      )}
+      {verPersonas && <Personas quien={noCambia ? { ...quien, entran: null, tagsEntran: 0 } : quien} />}
       {!soloHistorial && (
         <Box role="group" aria-label="Filas de todas las hojas" sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', mb: 4 }}>
           <Conteo n={c.nuevas} texto="filas nuevas" />
@@ -359,14 +406,14 @@ export function Importacion({ privada }: { privada: string }) {
 
       <Box sx={{ display: 'flex', gap: 3, justifyContent: 'flex-end', mt: 4, maxWidth: 1300 }}>
         <Button variant="outlined" onClick={cancelar} sx={{ gap: 2 }}>Cancelar <Tecla>Esc</Tecla></Button>
-        <Button variant="contained" disabled={!puedeImportar} onClick={() => setConfirmando(true)} sx={{ gap: 2 }} aria-describedby={celdasQueEntran(h) > 0 ? ID_NOTA_CAJA : undefined}>
+        {!noCambia && <Button variant="contained" disabled={!puedeImportar} onClick={() => setConfirmando(true)} sx={{ gap: 2 }} aria-describedby={celdasQueEntran(h) > 0 ? ID_NOTA_CAJA : undefined}>
           {textoBotonImportar(modo, validas, c.conAdvertencia, soloHistorial)} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
-        </Button>
+        </Button>}
       </Box>
-      {!puedeImportar && <Typography role="status" sx={{ color: 'text.secondary', textAlign: 'right', mt: 1 }}>{textoNadaQueImportar(h)}</Typography>}
+      {!puedeImportar && !noCambia && <Typography role="status" sx={{ color: 'text.secondary', textAlign: 'right', mt: 1 }}>{textoNadaQueImportar(h)}</Typography>}
 
       {confirmando && (
-        <Dialog open onClose={() => setConfirmando(false)} maxWidth="xs" fullWidth aria-labelledby="importar-titulo">
+        <Dialog open onClose={() => { if (!guardando) setConfirmando(false) }} maxWidth="xs" fullWidth aria-labelledby="importar-titulo">
           <DialogTitle id="importar-titulo" sx={{ fontWeight: 700 }}>{tituloDialogo(modo, validas, privada)}</DialogTitle>
           <DialogContent>
             {modo === 'historial' && h ? (
@@ -376,13 +423,14 @@ export function Importacion({ privada }: { privada: string }) {
             )}
             {fuera && <Typography sx={{ mt: 2, fontWeight: 700 }}>Quedan fuera {fuera}.</Typography>}
             {h && modo !== 'filas' && <AvisoCaja titulo="Hazlo fuera del horario de caja." cuerpo={`Mientras se guarda, los cobros de ${privada} esperan a que termine.`} />}
-            {confirmar.isError && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(confirmar.error)}{!hayQueSubirOtraVez && ' No se guardó nada: puedes reintentar.'}</Typography>}
+            {confirmar.isError && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeAlConfirmar}{queHacer}</Typography>}
+            {guardando && <Typography role="status" sx={{ mt: 2, fontWeight: 700 }}>Guardando… No cierres ni recargues esta página.</Typography>}
           </DialogContent>
           <DialogActions sx={{ p: 4, pt: 0 }}>
-            <Button variant="outlined" autoFocus onClick={() => setConfirmando(false)}>Volver</Button>
+            <Button variant="outlined" autoFocus disabled={guardando} onClick={() => setConfirmando(false)}>Volver</Button>
             {hayQueSubirOtraVez
               ? <Button variant="contained" onClick={subirOtraVez}>Subir el archivo otra vez</Button>
-              : <Button variant="contained" disabled={confirmar.isPending} onClick={() => confirmar.mutate(resumen.id)}>{confirmar.isError ? 'Reintentar' : 'Importar'}</Button>}
+              : <Button variant="contained" disabled={guardando} onClick={() => enviar(resumen.id)}>{confirmar.isError ? 'Reintentar' : 'Importar'}</Button>}
           </DialogActions>
         </Dialog>
       )}

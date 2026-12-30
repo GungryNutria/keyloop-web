@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { components } from '../../api/tipos'
-import { cambiosDeDomicilios, erroresAparte, motivosDe, muestraDeClaves, quienEntra, textoFuera } from './textosDomicilios'
+import { cambiosDeDomicilios, erroresAparte, motivosDe, muestraDeClaves, noCambiaNada, quienEntra, textoFuera } from './textosDomicilios'
 
 type Resumen = components['schemas']['ResumenImportacionDto']
 const error = (hoja: string, fila: number, columna: string) => ({ hoja, fila, columna, motivo: 'Motivo' })
@@ -38,6 +38,23 @@ describe('errores y motivos', () => {
   it('los motivos van del más repetido al menos', () => {
     expect(motivosDe([{ fila: 1, direccion: '', motivo: 'a' }, { fila: 2, direccion: '', motivo: 'b' }, { fila: 3, direccion: '', motivo: 'b' }])).toEqual([['b', 2], ['a', 1]])
   })
+})
+
+describe('un archivo que no cambia nada', () => {
+  const conteos = { nuevas: 0, actualizadas: 0, sinCambios: 930, conError: 0, conAdvertencia: 0, conservados: 0 }
+  const igual = { conteos, unidadesNuevas: [], titularesQueCambian: { total: 0, otraPersona: 0, lista: [] } }
+  const celdas = { nuevas: 0, actualizadas: 0, aCero: 0, sinCambios: 5 }
+  it('todo sin cambios, también con filas con error o con el mismo historial', () => {
+    expect(noCambiaNada(resumen(igual))).toBe(true)
+    expect(noCambiaNada(resumen({ ...igual, conteos: { ...conteos, conError: 3 } }))).toBe(true)
+    expect(noCambiaNada(resumen({ ...igual, conteos: { ...conteos, sinCambios: 0 }, historial: celdas }))).toBe(true)
+  })
+  it.each([
+    ['una fila nueva', { conteos: { ...conteos, nuevas: 1 } }],
+    ['una actualizada', { conteos: { ...conteos, actualizadas: 1 } }],
+    ['un mes del historial que pasa a cero', { historial: { ...celdas, aCero: 1 } }],
+    ['nada válido: es otro caso', { conteos: { ...conteos, sinCambios: 0, conError: 4 } }],
+  ])('no lo es con %s', (_, x) => expect(noCambiaNada(resumen({ ...igual, ...x }))).toBe(false))
 })
 
 it('por nivel, solo lo que cambia', () => {
