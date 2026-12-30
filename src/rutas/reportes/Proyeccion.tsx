@@ -8,7 +8,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Link as EnlaceRuta } from 'react-router-dom'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento, SinPermiso } from '../../componentes/Estados'
-import { Ruta } from '../../componentes/Ruta'
 import { formatoFecha, formatoMes, formatoMoneda } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
 import { useConfiguracion } from '../configuracion/datos'
@@ -112,7 +111,6 @@ export function Proyeccion({ sesion }: { sesion: SesionVista }) {
 
   return (
     <>
-      <Ruta tramos={[{ etiqueta: 'Reportes', a: '/reportes' }, { etiqueta: 'Proyección de ingresos' }]} />
       <Typography variant="h1" component="h1">Proyección de ingresos · {dto && esTodas(dto) ? `Todas las privadas (${dto.privadas.length})` : todas ? 'Todas las privadas' : privada}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{subtitulo(dto)}</Typography>
       {dto && dto.privadas.length > 0 && <Typography variant="body2" color="text.secondary">{lineaDeCorrida(dto)}</Typography>}

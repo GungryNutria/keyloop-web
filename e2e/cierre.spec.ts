@@ -119,7 +119,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await page.goto('/corte')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Corte de caja')
     await expect(page.getByText('Día sin cerrar', { exact: true })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Ver reporte del día' })).toHaveAttribute('href', `/corte/reporte?fecha=${HOY}`)
+    await expect(page.getByRole('main').getByRole('link', { name: /reporte/i })).toHaveCount(0)
     // Frame 06: el flujo del día en vivo.
     await expect(cifra(page, 'saldoInicial')).toHaveText(/^Saldo inicial.*\$4,215\.30$/)
     await expect(cifra(page, 'saldoInicial')).toContainText('Saldo a continuar del cierre del dom 13 dic 2026.')
@@ -410,7 +410,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gastos del día')
     await expect(page.getByRole('heading', { name: 'Mis gastos de hoy (3)' })).toBeVisible()
     await expect(panel(page)).toHaveCount(0)
-    await expect(page.getByRole('link', { name: /Ver reporte/ })).toHaveCount(0)
+    await expect(page.getByRole('main').getByRole('link', { name: /reporte/i })).toHaveCount(0)
     expect(api.peticiones.filter((x) => x.includes('/cierres'))).toEqual([])
   })
 
@@ -418,7 +418,6 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await page.setViewportSize({ width: 360, height: 740 })
     await entrar(page, 'super.norte')
     await page.goto('/corte')
-    await expect(page.getByRole('link', { name: 'Ver reporte', exact: true })).toHaveAttribute('href', `/corte/reporte?fecha=${HOY}`)
     await capturar(page, { contado: '8689.80', retiro: '6000', observaciones: 'Faltan $50 de cambio; se revisa mañana con la caja.' })
     await expect(panel(page)).toContainText('Faltan $50.00')
     const cierreY = (await panel(page).boundingBox())!.y
@@ -426,7 +425,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     for (const nombre of [/^Revisar cierre/, /^Actualizar/]) {
       expect((await panel(page).getByRole('button', { name: nombre }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
     }
-    expect((await page.getByRole('link', { name: 'Ver reporte', exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await expect(page.getByRole('main').getByRole('link', { name: /reporte/i })).toHaveCount(0)
     expect(await anchoDelDocumento(page)).toBeLessThanOrEqual(360)
     await captura(page, '13-corte-supervisor-360')
     await sinViolacionesGraves(page, { sinMenu: true })

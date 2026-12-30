@@ -6,7 +6,6 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Campo } from '../../../componentes/Campo'
 import { Cargando, ErrorConReintento, SinPermiso } from '../../../componentes/Estados'
-import { Ruta } from '../../../componentes/Ruta'
 import { formatoFechaConDia } from '../../../lib/formato'
 import type { SesionVista } from '../../../sesion/sesion'
 import { colores } from '../../../tema/tokens'
@@ -100,7 +99,7 @@ function Controles({ dia, hoy, pdfDe, errorDeConsulta, onDia }: {
 }
 
 /**
- * `/corte/reporte?fecha=AAAA-MM-DD` (spec 012 T-3; diseño 010-012 frames 14 a 16): el reporte de cierre del día, en el mismo
+ * `/reportes/dia?fecha=AAAA-MM-DD` (SCRUM-46; antes `/corte/reporte`, spec 012 T-3; diseño 010-012 frames 14 a 16): el reporte de cierre del día, en el mismo
  * orden que el PDF. Solo supervisor y admin (D-9; la API exige `reporte.cierre`, D-14). Las cifras llegan redondeadas (D-3).
  */
 export function ReporteCierre({ sesion }: { sesion: SesionVista }) {
@@ -123,7 +122,6 @@ export function ReporteCierre({ sesion }: { sesion: SesionVista }) {
 
   return (
     <>
-      <Ruta tramos={[{ etiqueta: 'Corte de caja', a: `/corte?dia=${reporte?.fecha ?? hoy}` }, { etiqueta: 'Reporte de cierre' }]} />
       <Typography variant="h1" component="h1">Reporte de cierre{titulo ? ` · ${formatoFechaConDia(titulo)}` : ''}</Typography>
       {reporte && (
         <>

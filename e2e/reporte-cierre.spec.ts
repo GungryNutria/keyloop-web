@@ -3,12 +3,12 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { reporteF1, reporteF1Vacio } from './reporte-f1'
 
-// Spec 012 T-3 (AC-11, AC-2, AC-5, AC-6, D-9/D-14, D-19): reporte de cierre en `/corte/reporte`. Diseño docs/diseno/010-012
+// Spec 012 T-3 (AC-11, AC-2, AC-5, AC-6, D-9/D-14, D-19): reporte de cierre en `/reportes/dia` (SCRUM-46). Diseño docs/diseno/010-012
 // (frames 14 a 16, spec/03-reporte-pantalla.md). Las cifras son las del oráculo `_generar.py` (escenario F1, lun 14 dic 2026),
 // servidas por la API simulada (reporte-f1.ts). Con CAPTURAS_012=<carpeta> guarda las capturas de los frames.
 
 const HOY = '2026-12-14'
-const RUTA = `/corte/reporte?fecha=${HOY}`
+const RUTA = `/reportes/dia?fecha=${HOY}`
 
 async function entrar(page: Page, usuario: string, api = new ApiFalsa()) {
   api.hoyPrivada = HOY
@@ -52,12 +52,12 @@ const pasteles = (page: Page) => page.getByRole('figure').filter({ has: page.get
 const campoDia = (page: Page) => page.getByRole('textbox', { name: 'Día', exact: true })
 const anchoDelDocumento = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth)
 
-test.describe('Spec 012: reporte de cierre en /corte/reporte', () => {
+test.describe('Spec 012: reporte de cierre en /reportes/dia', () => {
   test('AC-11: frame 14 con las cifras F1 (rejilla, 3 pasteles, caja, productividad, recaudación, gasto YTD y del día) y axe', async ({ page }) => {
     const api = await entrar(page, 'super.norte')
     await page.goto(RUTA)
     await expect(titulo(page)).toHaveText('Reporte de cierre · lun 14 dic 2026')
-    await expect(page.getByRole('navigation', { name: 'Ruta' })).toHaveText('Corte de caja / Reporte de cierre')
+    await expect(page.getByRole('navigation', { name: 'Ruta' })).toHaveText('Reportes / Día')
     await expect(page.getByText('Demo Norte ·')).toContainText('Día cerrado')
     await expect(page.getByText('por super.norte · 21:03')).toBeVisible()
     await expect(page.getByText('MTD: 1 al 14 dic 2026 · YTD: 1 ene al 14 dic 2026 · Datos registrados desde el 1 oct 2026, el YTD no incluye lo anterior.')).toBeVisible()
@@ -227,7 +227,7 @@ test.describe('Spec 012: reporte de cierre en /corte/reporte', () => {
     await page.setViewportSize({ width: 360, height: 740 })
     await page.goto(RUTA)
     await expect(titulo(page)).toHaveText('Reporte de cierre · lun 14 dic 2026')
-    await expect(page.getByRole('link', { name: 'Corte de caja' }).first()).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Día', exact: true })).toBeVisible()
     await expect(pasteles(page)).toHaveCount(3)
     const xs = await Promise.all([0, 1, 2].map(async (i) => (await pasteles(page).nth(i).boundingBox())!.x))
     expect(new Set(xs).size).toBe(1)
@@ -281,20 +281,19 @@ test.describe('Spec 012: reporte de cierre en /corte/reporte', () => {
     expect(api.peticiones.some((p) => p.includes('/reportes/cierre'))).toBe(false)
     await page.goto('/reportes')
     await expect(titulo(page)).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Reporte de cierre' })).toHaveCount(0)
+    await expect(page.getByRole('tab')).toHaveCount(0)
 
     const otra = new ApiFalsa()
     await page.context().clearCookies()
     await entrar(page, 'super.norte', otra)
     await page.goto('/reportes')
-    await page.getByRole('link', { name: 'Reporte de cierre' }).click()
-    await expect(page).toHaveURL('/corte/reporte')
+    await expect(page).toHaveURL('/reportes/dia')
     await expect(titulo(page)).toHaveText('Reporte de cierre · lun 14 dic 2026')
   })
 
   test('422 FECHA_FUTURA: el mensaje va bajo Día y se conserva el último día válido; otro día válido cambia la URL', async ({ page }) => {
     await entrar(page, 'super.norte')
-    await page.goto('/corte/reporte?fecha=2026-12-20')
+    await page.goto('/reportes/dia?fecha=2026-12-20')
     await expect(page.getByText('No se puede consultar un día futuro.')).toBeVisible()
     await expect(page.getByRole('table')).toHaveCount(0)
 
@@ -308,7 +307,7 @@ test.describe('Spec 012: reporte de cierre en /corte/reporte', () => {
     await expect(tabla(page, 'Resultados: ingresos, gastos y neto')).toBeVisible()
 
     await campoDia(page).fill('2026-12-13')
-    await expect(page).toHaveURL('/corte/reporte?fecha=2026-12-13')
+    await expect(page).toHaveURL('/reportes/dia?fecha=2026-12-13')
     await expect(titulo(page)).toHaveText('Reporte de cierre · dom 13 dic 2026')
     await expect(page.getByText('No se puede consultar un día futuro.')).toHaveCount(0)
     await sinViolacionesGraves(page)
