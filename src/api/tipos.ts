@@ -3223,6 +3223,14 @@ export interface components {
             edificio?: string;
             interior?: string;
         };
+        DatosFiscalesDto: {
+            rfc: string;
+            razonSocial: string;
+            regimenFiscal: string;
+            codigoPostal: string;
+            usoCfdi: string;
+            correo: string;
+        };
         VehiculoNuevoDto: {
             marcaModelo?: string;
             placas?: string;
@@ -5715,7 +5723,16 @@ export interface components {
             regimenes: components["schemas"]["RegimenFiscalDto"][];
             usos: components["schemas"]["UsoCfdiDto"][];
         };
-        DatosFiscalesDto: {
+        FiscalesVistosDto: {
+            rfc?: string | null;
+            razonSocial?: string | null;
+            regimenFiscal?: string | null;
+            codigoPostal?: string | null;
+            usoCfdi?: string | null;
+            correo?: string | null;
+        };
+        GuardarDatosFiscalesDto: {
+            visto?: components["schemas"]["FiscalesVistosDto"];
             rfc: string;
             razonSocial: string;
             regimenFiscal: string;
@@ -5723,11 +5740,22 @@ export interface components {
             usoCfdi: string;
             correo: string;
         };
+        VersionFiscalDto: {
+            id: string | null;
+            rfc: string;
+            razonSocial: string;
+            regimenFiscal: string;
+            codigoPostal: string;
+            usoCfdi: string;
+            correo: string | null;
+            actualizadoEn: string | null;
+        };
         FacturaTicketDto: {
             id: string;
             /** @enum {string} */
             estado: "pendiente" | "hecha" | "rechazada" | "cancelada" | "por_cancelar";
-            datosFiscales: components["schemas"]["DatosFiscalesDto"];
+            datosFiscales: components["schemas"]["VersionFiscalDto"] | null;
+            cambiaronDespuesDelCobro: boolean;
             folioFiscal: string | null;
             motivo: string | null;
         };
@@ -5753,7 +5781,7 @@ export interface components {
             solicitadaEn: string;
             ticket: components["schemas"]["TicketDeFacturaDto"];
             titular: components["schemas"]["TitularDeFacturaDto"];
-            datosFiscales: components["schemas"]["DatosFiscalesDto"];
+            datosFiscales: components["schemas"]["VersionFiscalDto"] | null;
             subtotalCentavos: number;
             ivaCentavos: number;
             totalCentavos: number;
@@ -5779,6 +5807,9 @@ export interface components {
         };
         FacturaHechaDto: {
             folioFiscal: string;
+            /** Format: uuid */
+            datosFiscalesId?: string;
+            usarAnteriores?: boolean;
         };
         RechazarFacturaDto: {
             motivo?: string;
@@ -10007,7 +10038,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DatosFiscalesDto"];
+                "application/json": components["schemas"]["GuardarDatosFiscalesDto"];
             };
         };
         responses: {
