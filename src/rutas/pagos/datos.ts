@@ -37,17 +37,21 @@ export function usePagosEnLinea(f: FiltrosPagos) {
   })
 }
 
-/** El número del riel: alertas abiertas de la privada activa, cada minuto. Solo para quien tiene `pago.ver`. */
-export function useAlertasAbiertas(sesion: SesionVista): number {
+/** Las alertas abiertas de la privada activa, cada minuto. Solo se pide para quien tiene `pago.ver`. */
+export function useConsultaDeAlertas(sesion: SesionVista) {
   const privadaId = sesion.privadaActiva?.id
-  const activa = !!privadaId && puedeVerPagosEnLinea(sesion.usuario.rol)
-  const q = useQuery({
+  return useQuery({
     queryKey: [...clavePagos, 'alertas', privadaId],
-    enabled: activa,
+    enabled: !!privadaId && puedeVerPagosEnLinea(sesion.usuario.rol),
     refetchInterval: 60_000,
     queryFn: () => exigir(api.GET('/api/v1/pagos-en-linea', { params: { query: { privadaId, conAlerta: true, tamano: 1 } } })),
   })
-  return activa ? (q.data?.alertasAbiertas ?? 0) : 0
+}
+
+/** El número del riel. */
+export function useAlertasAbiertas(sesion: SesionVista): number {
+  const q = useConsultaDeAlertas(sesion)
+  return puedeVerPagosEnLinea(sesion.usuario.rol) ? (q.data?.alertasAbiertas ?? 0) : 0
 }
 
 export function useResolverAlerta() {
