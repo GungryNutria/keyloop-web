@@ -234,7 +234,7 @@ for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
       expect(b.hechas).toEqual([{ folioFiscal: FOLIO, datosFiscalesId: V1.id }, { folioFiscal: FOLIO, datosFiscalesId: V1.id, usarAnteriores: true }])
     })
 
-    test('SCRUM-85 · sin datos: la bandeja lo dice y manda a la ficha', async ({ page }) => {
+    test('SCRUM-85 · sin datos: la bandeja lo dice y ahí mismo se agregan', async ({ page }) => {
       await entrar(page, 'super.norte', '')
       const b = await bandeja(page)
       b.items[0]!.datosFiscales = null
@@ -242,8 +242,25 @@ for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
       await lista(page).getByRole('button', { name: /^Ticket 125.*Faltan datos/ }).click()
       await expect(detalle(page, 125).getByRole('button', { name: 'Marcar hecha' })).toHaveCount(0)
       await revisar(page, '23-faltan-datos')
-      await detalle(page, 125).getByRole('link', { name: 'la ficha de María Ejemplo' }).click()
-      await expect(page).toHaveURL(/\/titular\/maria$/)
+      await detalle(page, 125).getByRole('button', { name: 'Agregar datos' }).click()
+      await expect(page.getByRole('dialog', { name: 'Datos de facturación' }).getByRole('button', { name: /^Escribir los datos/ })).toBeVisible()
+    })
+
+    test('SCRUM-85 · se corrigen en la bandeja aunque la persona ya no facture', async ({ page }) => {
+      const api = await entrar(page, 'super.norte', '', conDatos)
+      const b = await bandeja(page)
+      b.items[0]!.titular.tipo = 'escolar'
+      await page.goto('/solicitudes?vista=facturas')
+      await lista(page).getByRole('button', { name: /^Ticket 125/ }).click()
+      await revisar(page, '25-corregir-datos')
+      await detalle(page, 125).getByRole('button', { name: 'Corregir datos' }).click()
+      const d = page.getByRole('dialog', { name: 'Datos de facturación' })
+      await d.getByLabel('Código postal').fill('64010')
+      b.items[0]!.datosFiscales = { ...V2, razonSocial: DATOS.razonSocial }
+      await d.getByRole('button', { name: 'Guardar datos' }).click()
+      await expect(d).toHaveCount(0)
+      await expect(detalle(page, 125)).toContainText('64010')
+      expect([api.fiscalesGuardados, api.fiscalesVistos]).toEqual([[{ ...DATOS, codigoPostal: '64010' }], [DATOS]])
     })
 
     test('SCRUM-85 · el ticket dice si los datos cambiaron después del cobro', async ({ page }) => {

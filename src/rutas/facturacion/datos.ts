@@ -64,6 +64,7 @@ export function useFacturacion(habilitado: boolean): Facturacion {
 export const estanCompletos = (d: DatosFiscalesGuardados | DatosFiscales | null | undefined): d is DatosFiscales & { id?: string | null } =>
   !!d && [d.rfc, d.razonSocial, d.regimenFiscal, d.codigoPostal, d.usoCfdi, d.correo].every(texto)
 
+type Ficha = components['schemas']['TitularFichaDto']
 type Vistos = NonNullable<components['schemas']['GuardarDatosFiscalesDto']['visto']>
 const CAMPOS = ['rfc', 'razonSocial', 'regimenFiscal', 'codigoPostal', 'usoCfdi', 'correo'] as const satisfies readonly CampoFiscal[]
 const comoVistos = (d: DatosFiscalesGuardados | null | undefined): Vistos => Object.fromEntries(CAMPOS.map((c) => [c, d?.[c] ?? null]))
@@ -77,9 +78,9 @@ function conSuCampo(e: ErrorDeApi, vigentes: DatosFiscalesGuardados | null): Err
 
 /**
  * `reset` va al abrir el diálogo: anota los datos que la persona tiene en pantalla, y con ellos la API avisa si otra los cambió mientras tanto
- * (SCRUM-85). Una lectura de fondo con el diálogo abierto no cuenta: el formulario sigue con los de antes.
+ * (SCRUM-85): los que reciba o, si no, los de su ficha. Una lectura de fondo con el diálogo abierto no cuenta: el formulario sigue con los de antes.
  */
-export function useGuardarDatosFiscales(titularId: string, alGuardar: () => void) {
+export function useGuardarDatosFiscales(titularId: string, alGuardar: (ficha: Ficha) => void) {
   const clientes = useQueryClient()
   const vistos = useRef<Vistos | undefined>(undefined)
   const m = useMutation({
@@ -95,17 +96,15 @@ export function useGuardarDatosFiscales(titularId: string, alGuardar: () => void
         throw conSuCampo(e, vigentes)
       }
     },
-    // Se espera a la ficha nueva: al cerrar el diálogo ya se ve lo guardado.
-    onSuccess: async () => {
-      // Sus facturas pendientes usan siempre los vigentes: en la bandeja y en el ticket.
-      for (const clave of ['facturas', 'ticket']) void clientes.invalidateQueries({ queryKey: [clave] })
-      await clientes.invalidateQueries({ queryKey: ['titular', titularId] })
-      alGuardar()
+    // Se espera a leer lo nuevo: al cerrar el diálogo ya se ve lo guardado. Sus facturas pendientes usan siempre los vigentes, en la bandeja y en el ticket.
+    onSuccess: async (ficha) => {
+      await Promise.all([['titular', titularId], ['facturas'], ['ticket']].map((queryKey) => clientes.invalidateQueries({ queryKey })))
+      alGuardar(ficha)
     },
   })
-  const reset = () => {
-    const ficha = clientes.getQueryData<components['schemas']['TitularFichaDto']>(['titular', titularId])
-    vistos.current = ficha && comoVistos(ficha.datosFiscales[0])
+  const reset = (enPantalla?: DatosFiscalesGuardados | null) => {
+    const ficha = clientes.getQueryData<Ficha>(['titular', titularId])
+    vistos.current = enPantalla !== undefined ? comoVistos(enPantalla) : ficha && comoVistos(ficha.datosFiscales[0])
     m.reset()
   }
   return { ...m, reset }
@@ -114,5 +113,5 @@ export function useGuardarDatosFiscales(titularId: string, alGuardar: () => void
 /** El alta con sus datos de facturación (`datosFiscales`). Sin ellos, el cuerpo es el de siempre. */
 export const conDatosFiscales = <T extends Omit<Titular, 'vehiculos' | 'tags'>>(titular: T, datos: DatosFiscales | null): T => (datos ? { ...titular, datosFiscales: datos } : titular)
 
-/** Solo a residentes y proveedores se les hace factura. */
+/** Solo residentes y proveedores piden factura. A quien cambió de tipo, o está en baja, con una pendiente se le corrigen los datos en la bandeja (`Facturas.tsx`). */
 export const llevaFactura = (tipo: string) => tipo === 'residente' || tipo === 'proveedor'

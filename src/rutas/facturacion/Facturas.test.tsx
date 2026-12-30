@@ -49,6 +49,13 @@ vi.mock('../../api/cliente', async (original) => {
       const items = api.facturas.filter((f) => estado === 'todas' || (estado === 'por_atender' ? ['pendiente', 'por_cancelar'].includes(f.estado) : f.estado === estado))
       return json(200, { items, total: items.length, pagina: 1, tamano: 25, porAtender: 1 })
     }
+    if (ruta === '/titulares/maria/datos-fiscales') {
+      const cuerpo = await entrada.clone().json() as object
+      api.posts.push({ ruta, cuerpo })
+      const nuevos = { ...DATOS, ...cuerpo, visto: undefined, id: 'v2' }
+      api.facturas = api.facturas.map((f) => ({ ...f, datosFiscales: nuevos }))
+      return json(200, { id: 'maria', datosFiscales: [nuevos] })
+    }
     const accion = /^\/facturas\/([^/]+)\/(hecha|rechazar|cancelada)$/.exec(ruta)
     if (accion && entrada.method === 'POST') {
       const cuerpo = (await entrada.clone().json().catch(() => null)) as { folioFiscal?: string; motivo?: string } | null
@@ -229,12 +236,34 @@ describe('la pestaña Facturas', () => {
     expect(await d.findByText('Ese folio fiscal ya está en el ticket 104.')).toBeTruthy()
     expect(d.getByRole<HTMLInputElement>('textbox').value).toBe(FOLIO)
   })
+  it.each([['escolar', DATOS], ['escolar', null], ['residente', DATOS]])('corrige los datos de una pendiente, también si ya no factura (%s)', async (tipo, datosFiscales) => {
+    api.facturas = [factura(125, 'pendiente', { datosFiscales, titular: { id: 'maria', nombre: 'Persona 125', tipo } })]
+    montar('/solicitudes?vista=facturas')
+    const d = within(await detalle(125))
+    clic(d.getByRole('button', { name: datosFiscales ? 'Corregir datos' : 'Agregar datos' }))
+    const dialogo = within(await screen.findByRole('dialog', { name: 'Datos de facturación' }))
+    if (!datosFiscales) {
+      expect(dialogo.getByRole('button', { name: /^Escribir los datos/ })).toBeTruthy()
+      return
+    }
+    fireEvent.change(dialogo.getByLabelText('Código postal'), { target: { value: '64010' } })
+    clic(dialogo.getByRole('button', { name: 'Guardar datos' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(d.getByText('64010')).toBeTruthy()
+    const { rfc, razonSocial, regimenFiscal, codigoPostal, usoCfdi, correo } = DATOS
+    const visto = { rfc, razonSocial, regimenFiscal, codigoPostal, usoCfdi, correo }
+    expect(api.posts).toEqual([{ ruta: '/titulares/maria/datos-fiscales', cuerpo: { ...visto, codigoPostal: '64010', visto } }])
+    // Quien los corrigió ya los vio: no se le pregunta con cuáles.
+    clic(d.getByRole('button', { name: 'Marcar hecha' }))
+    fireEvent.change(d.getByRole('textbox'), { target: { value: FOLIO } })
+    clic(d.getByRole('button', { name: 'Guardar como hecha' }))
+    await waitFor(() => expect(api.posts.at(-1)!.cuerpo).toEqual({ folioFiscal: FOLIO, datosFiscalesId: 'v2' }))
+  })
   it('sin datos de facturación no se puede marcar hecha, y sí rechazar', async () => {
     api.facturas = [factura(125, 'pendiente', { datosFiscales: null })]
     montar('/solicitudes?vista=facturas')
     const d = within(await detalle(125))
     expect(d.getByText('Faltan los datos de facturación')).toBeTruthy()
-    expect(d.getByRole('link', { name: 'la ficha de Persona 125' }).getAttribute('href')).toBe('/titular/maria')
     expect(d.queryByRole('button', { name: 'Marcar hecha' })).toBeNull()
     expect(d.getByRole('button', { name: 'Rechazar' })).toBeTruthy()
     expect(within(lista()).getByRole('button').textContent).toContain('Faltan datos · pedida')
