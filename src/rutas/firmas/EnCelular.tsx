@@ -11,15 +11,13 @@ import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../comp
 import { crearCandado } from '../../lib/candado'
 import { cobranza } from '../../tema/tokens'
 import { mensajeDe } from '../configuracion/datos'
-import { leerDocumentos } from '../documentos/datos'
+import type { Persona } from '../documentos/datos'
 import { AvisoDeError, FALTA, IconoDeEstado, TOCA } from '../documentos/piezas'
 import type { ListaDeDocumentos } from '../documentos/textos'
 import { cancelarEnlace, crearEnlace, type Enlace } from './datos'
 import { DatosPorConfirmar } from './DatosImpresos'
 import { enLista, FIRMA, type ClaseFirma } from './textos'
-
-/** Cada cuánto se pregunta cómo va, solo con el QR a la vista. */
-export const CADA_MS = 4_000
+import { useSondeo } from './useSondeo'
 
 /** El QR se dibuja aquí mismo: el código no se manda a ningún otro lado. */
 function Qr({ texto }: { texto: string }) {
@@ -40,41 +38,10 @@ function Qr({ texto }: { texto: string }) {
   )
 }
 
-/**
- * Lo que dice la lista del código `enlaceId`, o nada si es nulo: cada `CADA_MS`, y en el momento al regresar a la pestaña. Escondida no pregunta. Al
- * cambiar de código, la respuesta que venía en camino es del anterior y se tira.
- */
-function useSondeo(titularId: string, enlaceId: string | null, alLeer: (d: ListaDeDocumentos) => void) {
-  const ultimo = useRef(alLeer)
-  useEffect(() => { ultimo.current = alLeer })
-  useEffect(() => {
-    if (!enlaceId) return
-    let sigue = true
-    let turno = 0
-    let reloj: ReturnType<typeof setTimeout> | undefined
-    const preguntar = async (n: number) => {
-      const d = await leerDocumentos(titularId).catch(() => null)
-      // Sin red se vuelve a preguntar; el que ya no es su turno, no.
-      if (!sigue || n !== turno) return
-      if (d) ultimo.current(d)
-      programar()
-    }
-    const programar = (espera = CADA_MS) => {
-      clearTimeout(reloj)
-      const n = ++turno
-      if (document.visibilityState !== 'hidden') reloj = setTimeout(() => void preguntar(n), espera)
-    }
-    const alCambiar = () => programar(0)
-    programar()
-    document.addEventListener('visibilitychange', alCambiar)
-    return () => { sigue = false; clearTimeout(reloj); document.removeEventListener('visibilitychange', alCambiar) }
-  }, [titularId, enlaceId])
-}
-
 /** Frame 14: confirmar los datos con la persona, crear el código y seguir cómo va. Un solo código para todo lo que se puede firmar. */
-export function EnCelular({ titularId, clase, d, onLista, onReleer, onCerrar }: {
-  titularId: string; /** Uno de los que se pueden firmar. */ clase: ClaseFirma; d: ListaDeDocumentos
-  onLista: (d: ListaDeDocumentos) => void; onReleer: () => void; onCerrar: () => void
+export function EnCelular({ persona, clase, d, onLista, onReleer, onCerrar, onCorregir }: {
+  persona: Persona; /** Uno de los que se pueden firmar. */ clase: ClaseFirma; d: ListaDeDocumentos
+  onLista: (d: ListaDeDocumentos) => void; onReleer: () => void; onCerrar: () => void; /** En el alta: regresar a corregir los datos. */ onCorregir?: () => void
 }) {
   const id = useId()
   const avisar = useAviso()
@@ -99,7 +66,7 @@ export function EnCelular({ titularId, clase, d, onLista, onReleer, onCerrar }: 
   // `null`: sigue vivo.
   const acabado = !enlace ? null : listo ? 'listo' : minutos <= 0 ? 'vencido' : visto && visto.enlaceFirma?.id !== enlace.id ? 'muerto' : null
   // Mientras se crea o se cancela no se pregunta: la lista ya puede traer el nuevo antes de que aquí se sepa cuál es.
-  useSondeo(titularId, enlace && acabado === null && !ocupado ? enlace.id : null, (nueva) => { setVisto(nueva); onLista(nueva) })
+  useSondeo(persona, enlace && acabado === null && !ocupado ? enlace.id : null, (nueva) => { setVisto(nueva); onLista(nueva) })
 
   const hacer = async (que: 'crear' | 'cancelar', accion: () => Promise<void>) => {
     if (!candado.current.tomar()) return
@@ -110,19 +77,21 @@ export function EnCelular({ titularId, clase, d, onLista, onReleer, onCerrar }: 
       onReleer()
     } finally { setOcupado(null); candado.current.soltar() }
   }
-  const crear = () => void hacer('crear', async () => { const nuevo = await crearEnlace(titularId); setVisto(null); setAhora(nuevo.creadoA); setEnlace(nuevo) })
-  const cancelar = () => void hacer('cancelar', async () => { await cancelarEnlace(titularId); avisar('Código cancelado'); onReleer(); onCerrar() })
+  const crear = () => void hacer('crear', async () => { const nuevo = await crearEnlace(persona); setVisto(null); setAhora(nuevo.creadoA); setEnlace(nuevo) })
+  const cancelar = () => void hacer('cancelar', async () => { await cancelarEnlace(persona); avisar('Código cancelado'); onReleer(); onCerrar() })
   const cerrar = () => { if (ocupado) return; if (enlace) onReleer(); onCerrar() }
 
-  const nuevo = <Button variant={acabado ? 'contained' : 'outlined'} loading={ocupado === 'crear'} disabled={!!ocupado} onClick={crear}>Código nuevo</Button>
-  const quitar = <Button variant="outlined" color="error" loading={ocupado === 'cancelar'} disabled={!!ocupado} onClick={cancelar} sx={{ mr: { sm: 'auto' }, gridColumn: '1 / -1' }}>Cancelar código</Button>
+  // Cada botón con su `key`: sin ella React reutiliza el de la misma posición al aparecer el QR, y quien va a tocar «Cerrar» toca «Código nuevo», que
+  // cancela el código recién creado.
+  const nuevo = <Button key="nuevo" variant={acabado ? 'contained' : 'outlined'} loading={ocupado === 'crear'} disabled={!!ocupado} onClick={crear}>Código nuevo</Button>
+  const quitar = <Button key="quitar" variant="outlined" color="error" loading={ocupado === 'cancelar'} disabled={!!ocupado} onClick={cancelar} sx={{ mr: { sm: 'auto' }, gridColumn: '1 / -1' }}>Cancelar código</Button>
   return (
     <Dialog open fullWidth fullScreen={useDialogoCompleto()} aria-labelledby={id} onClose={cerrar} slotProps={{ paper: { sx: { maxWidth: { sm: 680 } } } }}>
       <TituloDeDialogo id={id} onCerrar={cerrar}>Firmar en su celular</TituloDeDialogo>
       {/* En un celular se desplaza y adentro no hay botones: con el foco se puede bajar con el teclado. */}
       <DialogContent tabIndex={enlace ? 0 : undefined} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', alignContent: 'start', gap: 3 }}>
         {!enlace ? <>
-          <DatosPorConfirmar titularId={titularId} clase={clase} titulo="Confirma estos datos con la persona: salen impresos y en su celular no se ven." onSabidos={setConfirmable} />
+          <DatosPorConfirmar persona={persona} clase={clase} titulo="Confirma estos datos con la persona: salen impresos y en su celular no se ven." onSabidos={setConfirmable} onCorregir={onCorregir} />
           {d.enlaceFirma && <Box role="note" sx={FALTA}>Ya hay un código. Al crear otro, ese deja de servir.</Box>}
         </> : acabado === 'listo' ? <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontWeight: 600, color: cobranza.ok.ink }}><IconoDeEstado listo />Listo: ya firmó todo.</Box> : (
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: acabado ? 'minmax(0, 1fr)' : '258px minmax(0, 1fr)' }, gap: 5, justifyItems: { xs: 'center', sm: 'stretch' }, alignItems: 'center' }}>
@@ -151,12 +120,12 @@ export function EnCelular({ titularId, clase, d, onLista, onReleer, onCerrar }: 
       <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA, '@media (max-width: 599.95px)': { display: 'grid', gridTemplateColumns: enlace && acabado !== 'listo' ? '1fr 1fr' : '1fr', gap: 2, pt: 3, borderTop: 1, borderColor: 'divider', '& .MuiButton-root': { ...TOCA, m: 0 } } }}>
         {!enlace ? <>
           {d.enlaceFirma && quitar}
-          <Button variant="outlined" disabled={!!ocupado} onClick={cerrar}>Cerrar</Button>
-          <Button variant="contained" loading={ocupado === 'crear'} disabled={!confirmable || !!ocupado} onClick={crear}>Están bien, crear código</Button>
-        </> : acabado === 'listo' ? <Button variant="contained" autoFocus onClick={cerrar}>Cerrar</Button> : <>
+          <Button key="cerrar-sin-codigo" variant="outlined" disabled={!!ocupado} onClick={cerrar}>Cerrar</Button>
+          <Button key="crear" variant="contained" loading={ocupado === 'crear'} disabled={!confirmable || !!ocupado} onClick={crear}>Están bien, crear código</Button>
+        </> : acabado === 'listo' ? <Button key="cerrar-listo" variant="contained" autoFocus onClick={cerrar}>Cerrar</Button> : <>
           {!acabado && quitar}
           {nuevo}
-          <Button variant="outlined" disabled={!!ocupado} onClick={cerrar}>Cerrar</Button>
+          <Button key="cerrar-con-codigo" variant="outlined" disabled={!!ocupado} onClick={cerrar}>Cerrar</Button>
         </>}
       </DialogActions>
     </Dialog>

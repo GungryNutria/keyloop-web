@@ -9,7 +9,7 @@ import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
 import { tema } from '../../tema/tema'
 import { Documentos } from '../documentos/Documentos'
 import type { ListaDeDocumentos } from '../documentos/textos'
-import { CADA_MS } from './EnCelular'
+import { CADA_MS } from './useSondeo'
 
 // Spec 045, frame 14: el QR en la caja. API simulada; persona y códigos inventados. Que el QR se pueda escanear se prueba en el e2e.
 type Clase = ListaDeDocumentos['firmas'][number]['clase']
@@ -160,6 +160,21 @@ describe('firmar en su celular, desde la caja', () => {
     const cerrado = api.lecturas
     await pasar(CADA_MS * 4)
     expect(api.lecturas).toBe(cerrado)
+  })
+  it('al aparecer el QR ningún botón cambia de función: el «Cerrar» de antes no se vuelve «Código nuevo»', async () => {
+    montar()
+    await abrir()
+    await waitFor(() => expect(boton('Están bien, crear código').disabled).toBe(false))
+    const [cerrar, crear] = [boton('Cerrar'), boton('Están bien, crear código')]
+    fireEvent.click(crear)
+    await screen.findByRole('img', { name: 'Código para firmar en el celular' })
+    // Un toque que iba a cualquiera de los dos ya no hace nada.
+    fireEvent.click(cerrar)
+    fireEvent.click(crear)
+    await pasar(50)
+    expect([cerrar.isConnected, crear.isConnected]).toEqual([false, false])
+    expect(api.creados).toBe(1)
+    expect(screen.getByRole('img', { name: 'Código para firmar en el celular' })).toBeTruthy()
   })
   it('«Código nuevo» cambia el QR; si alguien pidió otro, o lo cancelaron, este ya no se enseña', async () => {
     montar()

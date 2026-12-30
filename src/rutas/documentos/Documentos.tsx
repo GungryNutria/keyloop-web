@@ -96,8 +96,8 @@ export function Documentos() {
         <ListaDeDocumentos key={id} titularId={id} nombre={f.nombre} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
       </Box>}
       {adicionales && <Adicionales key={`adicionales-${id}`} titularId={id} nombre={f.nombre} d={d} rol={rol} zona={zona} onLista={poner} onReleer={releer} />}
-      {paraFirmar && <ParaFirmar key={id} titularId={id} d={d} zona={zona} onLista={poner} onReleer={releer}>
-        <ListaDeFirmas titularId={id} tipo={f.tipo} nombre={f.nombre} atendio={sesion?.usuario.nombre ?? ''} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
+      {paraFirmar && <ParaFirmar key={id} persona={{ titularId: id }} d={d} zona={zona} onLista={poner} onReleer={releer}>
+        <ListaDeFirmas persona={{ titularId: id }} tipo={f.tipo} nombre={f.nombre} atendio={sesion?.usuario.nombre ?? ''} d={d} rol={rol} zona={zona} activo enFicha={false} onLista={poner} onReleer={releer} />
       </ParaFirmar>}
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'stretch', md: 'center' }, justifyContent: 'flex-end', gap: 3 }}>
         {faltan > 0 && <Box sx={{ color: 'text.secondary' }}>La ficha dirá «Faltan documentos».</Box>}
