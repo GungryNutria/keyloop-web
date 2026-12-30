@@ -1,6 +1,7 @@
 import SellIcon from '@mui/icons-material/Sell'
 import Box from '@mui/material/Box'
 import { useQuery } from '@tanstack/react-query'
+import { useCallback, useState, type ReactNode } from 'react'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { claves, consultas, titularActivo, useYo } from '../api'
 import { Encabezado, ErrorDeBloque, Esqueleto, Hueso, soloLector, Subtitulo, Tarjeta, Vacio } from '../piezas'
@@ -9,7 +10,8 @@ import { useOfertaDeInicio } from '../pagos/ofertaInicio'
 import { ComoPagar, LoQueDebes, TarjetaCasa, TarjetaTag } from './piezasInicio'
 
 // Inicio (maquetas 12, 13 y 20 a 22). Lo que debes y los TAGs se cargan y fallan por separado: si falla el adeudo, los TAGs siguen.
-// xs: una columna. sm: total y desglose lado a lado, TAGs en 2 columnas. md: lo que debes a la izquierda (380 px, fija) y TAGs en 2.
+// xs: una columna. sm: total y desglose lado a lado, TAGs en 2 columnas. md: lo que debes a la izquierda (380 px, fija) y TAGs en 2;
+// las dos columnas empiezan con su título y lo que debes mide, por lo menos, lo que la primera fila de TAGs.
 
 export function useAdeudo() {
   return useQuery({ queryKey: claves.adeudo, queryFn: consultas.adeudo })
@@ -18,6 +20,31 @@ export function useAdeudo() {
 export function useInicio() {
   return useQuery({ queryKey: claves.inicio, queryFn: consultas.inicio })
 }
+
+/**
+ * El alto de la primera tarjeta de TAGs (o de «Aún no tienes TAGs»): su fila. Con CSS no se puede: en una misma cuadrícula, un adeudo con desglose
+ * estiraría los TAGs. `ref` va en lo que la contiene.
+ */
+function useAltoDeLaPrimera(): [(n: HTMLElement | null) => (() => void) | undefined, number] {
+  const [alto, setAlto] = useState(0)
+  const ref = useCallback((n: HTMLElement | null) => {
+    const primera = n?.firstElementChild
+    if (!primera) return
+    const medir = () => setAlto(primera.getBoundingClientRect().height)
+    medir()
+    const o = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(medir)
+    o?.observe(primera)
+    return () => { o?.disconnect(); setAlto(0) }
+  }, [])
+  return [ref, alto]
+}
+
+const TituloDeColumna = ({ children, cuantos }: { children: ReactNode; cuantos?: ReactNode }) => (
+  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <Subtitulo>{children}</Subtitulo>
+    {cuantos}
+  </Box>
+)
 
 export function Inicio() {
   const yo = useYo().data
@@ -32,6 +59,7 @@ export function Inicio() {
   const casa = conceptos.find((c) => c.tipo === 'cuota_unidad')
   // Spec 020 F2 (frame 01): con el pago en línea en la privada, el botón con el monto de la vista previa de la API.
   const oferta = useOfertaDeInicio(inicio)
+  const [primera, alto] = useAltoDeLaPrimera()
 
   const saludo = (
     <Encabezado
@@ -65,20 +93,17 @@ export function Inicio() {
   ) : inicio.isError ? (
     <ErrorDeBloque error={inicio.error} texto="No pudimos cargar tus TAGs. Revisa tu conexión y reintenta." onReintentar={() => void inicio.refetch()} />
   ) : tags.length === 0 ? (
-    <Vacio icono={<SellIcon aria-hidden="true" />} titulo="Aún no tienes TAGs" texto="Para obtener uno, acércate a la caja." />
+    <Box ref={primera}><Vacio icono={<SellIcon aria-hidden="true" />} titulo="Aún no tienes TAGs" texto="Para obtener uno, acércate a la caja." /></Box>
   ) : (
-    <Box component="ul" aria-label="Tus TAGs" sx={{ m: 0, p: 0, display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0,1fr))' } }}>
+    <Box component="ul" key={tags[0]!.id} ref={primera} aria-label="Tus TAGs" sx={{ m: 0, p: 0, display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0,1fr))' } }}>
       {tags.map((tag) => <TarjetaTag key={tag.id} tag={tag} concepto={conceptos.find((c) => c.tipo === 'mensual' && c.tagId === tag.id)} />)}
     </Box>
   )
 
   const columnaTags = (
     <Box sx={{ display: 'grid', gap: 2, alignContent: 'start', minWidth: 0 }}>
-      {casa && <TarjetaCasa concepto={casa} />}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: casa ? 2 : 0 }}>
-        <Subtitulo>Tus TAGs</Subtitulo>
-        {inicio.data && <Box component="span" sx={{ fontSize: 14, color: 'text.secondary' }}>{tags.length}<Box component="span" sx={soloLector}> TAGs</Box></Box>}
-      </Box>
+      {casa && variante !== 'md' && <Box sx={{ mb: 2 }}><TarjetaCasa concepto={casa} /></Box>}
+      <TituloDeColumna cuantos={inicio.data && <Box component="span" sx={{ fontSize: 14, color: 'text.secondary' }}>{tags.length}<Box component="span" sx={soloLector}> TAGs</Box></Box>}>Tus TAGs</TituloDeColumna>
       {bloqueTags}
     </Box>
   )
@@ -88,7 +113,14 @@ export function Inicio() {
       {saludo}
       {variante === 'md' ? (
         <Box sx={{ display: 'grid', gridTemplateColumns: '380px minmax(0,1fr)', gap: 6, alignItems: 'start' }}>
-          {bloqueAdeudo}
+          <Box sx={{ display: 'grid', gap: 2, minWidth: 0, position: 'sticky', top: 16 }}>
+            <Box component="section" aria-label="Lo que debes" sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
+              <TituloDeColumna>Lo que debes hoy</TituloDeColumna>
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minHeight: alto }}>{bloqueAdeudo}</Box>
+            </Box>
+            {/* La cuota de la casa, junto a lo que se debe: así los TAGs empiezan a la altura del adeudo. */}
+            {casa && <TarjetaCasa concepto={casa} />}
+          </Box>
           {columnaTags}
         </Box>
       ) : (
