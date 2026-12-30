@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import {
-  cancelable, cancelacionPendiente, errorAlRegistrar, gastosQueCuentan, lineaSecundaria, porFolioDescendente, resumenDeErrores, textoDeGastos, validarGasto,
+  cancelable, cancelacionPendiente, errorAlRegistrar, gastoQueSeGuardo, gastosQueCuentan, lineaDeTarjeta, porFolioDescendente, resumenDeErrores, textoDeGastos, validarGasto,
   type Gasto,
 } from './gastos'
 
@@ -31,11 +31,10 @@ describe('lista del día', () => {
     expect(textoDeGastos(1)).toBe('1 gasto')
     expect(textoDeGastos(2)).toBe('2 gastos')
   })
-  it('segunda línea: quién registró solo para supervisor y admin', () => {
-    expect(lineaSecundaria(gasto(14, { autorizo: 'Administración' }), false)).toBe('Autorizó: Administración')
-    expect(lineaSecundaria(gasto(14, { autorizo: 'Administración' }), true)).toBe('caja.norte · Autorizó: Administración')
-    expect(lineaSecundaria(gasto(15), true)).toBe('caja.norte')
-    expect(lineaSecundaria(gasto(15), false)).toBeNull()
+  it('línea de la tarjeta: quién registró solo para supervisor y admin', () => {
+    expect(lineaDeTarjeta(gasto(14, { autorizo: 'Administración' }), '09:12', false)).toBe('Folio 14 · 09:12 · Autorizó: Administración')
+    expect(lineaDeTarjeta(gasto(14, { autorizo: 'Administración' }), '09:12', true)).toBe('Folio 14 · 09:12 · caja.norte · Autorizó: Administración')
+    expect(lineaDeTarjeta(gasto(15), '12:05', false)).toBe('Folio 15 · 12:05')
   })
 })
 
@@ -65,5 +64,19 @@ describe('errorAlRegistrar', () => {
     expect(errorAlRegistrar(error(400, 'VALIDACION', 'Hay datos inválidos.', [{ campo: 'autorizo', codigo: 'maxLength', mensaje: 'Hasta 80.' }]))).toEqual({ tipo: 'campos', errores: { autorizo: 'Hasta 80.' } })
     expect(errorAlRegistrar(error(400, 'VALIDACION', 'Hay datos inválidos.', [{ campo: 'Idempotency-Key', codigo: 'invalido', mensaje: 'Falta.' }]))).toEqual({ tipo: 'general', mensaje: 'Hay datos inválidos.' })
     expect(errorAlRegistrar(new Error('x'))).toEqual({ tipo: 'general', mensaje: 'Algo salió mal. Reintenta.' })
+  })
+})
+
+describe('gastoQueSeGuardo: se perdió la respuesta', () => {
+  const cuerpo = { montoCentavos: 10000, concepto: 'Garrafones de agua' }
+  const antes = new Set(['g14'])
+  it('uno nuevo, de esa persona y con los mismos datos', () => {
+    expect(gastoQueSeGuardo([gasto(14), gasto(15)], antes, cuerpo, 'u1')?.folio).toBe(15)
+    expect(gastoQueSeGuardo([gasto(14), gasto(15, { autorizo: 'Laura' })], antes, { ...cuerpo, autorizo: 'Laura' }, 'u1')?.folio).toBe(15)
+  })
+  it('no el que ya estaba, ni el de otra persona, ni con otros datos', () => {
+    for (const items of [[gasto(14)], [gasto(15, { registradoPor: { id: 'u2', nombre: 'super.norte' } })], [gasto(15, { montoCentavos: 10001 })], [gasto(15, { concepto: 'Agua' })], [gasto(15, { autorizo: 'Laura' })]]) {
+      expect(gastoQueSeGuardo(items, antes, cuerpo, 'u1')).toBeNull()
+    }
   })
 })

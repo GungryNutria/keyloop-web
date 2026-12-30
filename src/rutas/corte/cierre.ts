@@ -202,7 +202,52 @@ export function estaAjustado(c: CierreHecho): boolean {
 }
 
 /** Lo que se guarda en la pestaña mientras se cuenta. */
-export interface ConteoGuardado extends Conteo { hora: string }
+export interface ConteoGuardado extends Conteo {
+  hora: string
+  /** Falta en un conteo guardado por la web anterior: entonces no se sabe si el esperado cambió. */
+  visto?: CifrasVistas | null
+}
+
+/** De dónde salía el esperado que la persona vio al empezar a contar. */
+export interface CifrasVistas {
+  esperado: number | null
+  saldoInicial: number | null
+  efectivo: number
+  gastos: number
+  cuantosGastos: number
+  cancelados: number
+  devoluciones: number
+  /** El último gasto que ella misma agregó con el conteo a medias. */
+  agregado?: { folio: number; centavos: number }
+}
+
+export const cifrasVistas = (d: CierreDia): CifrasVistas => ({
+  esperado: d.esperadoCentavos, saldoInicial: d.saldoInicial?.centavos ?? null, efectivo: d.efectivoCobradoCentavos, gastos: d.gastosEfectivoCentavos,
+  cuantosGastos: d.gastosRegistrados, cancelados: d.gastosCancelados, devoluciones: d.reembolsosEfectivoCentavos,
+})
+
+/** `gasto`: el folio, solo si ese gasto explica todo el cambio. */
+export interface CambioDelEsperado { cifras: { antes: number; ahora: number } | null; gasto: number | null }
+
+export const ESPERADO_CAMBIO = 'El esperado cambió desde que empezaste a contar.'
+export const REVISA_TU_CONTEO = 'Revisa tu conteo.'
+
+/**
+ * Cuánto cambió el esperado desde que se empezó a contar; `null` si es el mismo o no se sabe. Con un cobro, una devolución u otro gasto de por
+ * medio no se nombra ninguno. Si cambió el saldo inicial fue por un ajuste o una corrección, y al cajero no se le dan cifras con las que los deduzca (spec 057).
+ */
+export function cambioDelEsperado(visto: CifrasVistas | null | undefined, d: CierreDia, cajero: boolean): CambioDelEsperado | null {
+  const ahora = cifrasVistas(d)
+  if (!visto || visto.esperado === null || ahora.esperado === null || visto.esperado === ahora.esperado) return null
+  if (cajero && visto.saldoInicial !== ahora.saldoInicial) return { cifras: null, gasto: null }
+  const g = visto.agregado
+  const soloEse = !!g && ahora.cuantosGastos === visto.cuantosGastos + 1 && ahora.gastos === visto.gastos + g.centavos && ahora.cancelados === visto.cancelados
+    && ahora.efectivo === visto.efectivo && ahora.devoluciones === visto.devoluciones && ahora.esperado === visto.esperado - g.centavos
+  return { cifras: { antes: visto.esperado, ahora: ahora.esperado }, gasto: soloEse ? g.folio : null }
+}
+
+/** Si desde `/corte` se puede ir a contar este día. */
+export const sePuedeContar = (d: CierreDia, admin: boolean) => d.estado === 'abierto' && !d.ajustePendiente && (!d.requiereSaldoInicial || admin)
 
 export const LARGO_RECIBE = 80
 export const sinContar = (c: Captura): Denominacion[] => TODAS.filter((d) => c[d] === '')

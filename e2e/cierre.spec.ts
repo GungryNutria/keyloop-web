@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, PERSONAS, type CierreFalso, type GastoFalso } from './api-falsa'
+import { quieto } from './quieto'
 
 // Spec 011 (AC-8, D-11, D-12, D-14, Q3, Q5): cierre de caja en `/corte`. Diseño docs/diseno/010-012 (frames 06 a 13,
 // spec/02-corte-cierre.md). Escenario ficticio F1 a lun 14 dic 2026 (America/Monterrey, UTC-6): el cierre del dom 13 dejó $4,215.30;
@@ -83,6 +84,8 @@ async function sinFades(page: Page) {
 
 async function sinViolacionesGraves(page: Page, { sinMenu = false } = {}) {
   await sinFades(page)
+  // «Agregar gasto» se enciende al leerse la lista: a medio cambio de color, axe mide un contraste que no se queda.
+  await quieto(page)
   const axe = new AxeBuilder({ page })
   const r = await (sinMenu ? axe.exclude('button[aria-controls="cajon-principal"]') : axe).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
@@ -102,7 +105,7 @@ async function captura(page: Page, nombre: string) {
 
 const panel = (page: Page) => page.getByRole('region', { name: 'Cierre del día' })
 const cifra = (page: Page, clave: string) => panel(page).getByRole('group', { name: 'Efectivo esperado en caja' }).locator(`[data-cifra="${clave}"]`)
-const panelRegistrar = (page: Page) => page.getByRole('region', { name: 'Registrar gasto' })
+const gastos = (page: Page) => page.getByRole('region', { name: 'Gastos del día' })
 const dialogo = (page: Page) => page.getByRole('dialog')
 const aviso = (page: Page, texto: string) => page.getByRole('status').filter({ hasText: texto })
 const anchoDelDocumento = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth)
@@ -122,7 +125,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await expect(cifra(page, 'reembolsos')).toContainText('Devoluciones en efectivoSin devoluciones$0.00')
     await expect(cifra(page, 'esperado')).toContainText('Esperado en caja$8,739.80')
     await expect(panel(page)).toContainText(/Cifras en vivo · \d\d:\d\d/)
-    await expect(panel(page).getByRole('link', { name: 'Contar y cerrar el día' })).toHaveAttribute('href', `/corte/contar?dia=${HOY}`)
+    await expect(gastos(page).getByRole('link', { name: 'Contar la caja' })).toHaveAttribute('href', `/corte/contar?dia=${HOY}`)
     await captura(page, '06-supervisor-abierto-1366')
     await sinViolacionesGraves(page)
     expect(await anchoDelDocumento(page)).toBe(1366)
@@ -141,9 +144,11 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     // Spec 053: con la fórmula de antes, y se dice que no hay desglose.
     await expect(panel(page)).toContainText('Saldo calculadoEsperado − retiro$2,739.80')
     await expect(panel(page)).toContainText('Sin desglose')
-    await expect(panelRegistrar(page)).toContainText('Este día ya está cerrado: no se registran gastos nuevos en él.')
+    await expect(gastos(page)).toBeVisible()
+    await expect(gastos(page).getByRole('button', { name: 'Agregar gasto' })).toHaveCount(0)
+    await expect(gastos(page).getByRole('link')).toHaveCount(0)
     // La lista de gastos sigue en vivo; el snapshot del cierre no cambia.
-    await expect(page.getByText('Total del día $1,680.00 · 2 gastos')).toBeVisible()
+    await expect(gastos(page)).toContainText('Total · 2 gastos · Los cancelados no cuentan$1,680.00')
     await expect(panel(page)).toContainText('Gastos en efectivo$2,325.50')
     await captura(page, '08-corte-cerrado-1366')
     await sinViolacionesGraves(page)
@@ -265,9 +270,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await expect(bloqueo).toContainText('No se puede cerrar este día todavía.')
     await expect(bloqueo).toContainText('El ajuste de saldo del cierre del lun 14 dic 2026 espera la autorización de un administrador.')
     await expect(bloqueo.getByRole('link', { name: 'Ver en Solicitudes' })).toHaveAttribute('href', '/solicitudes')
-    const contar = panel(page).getByRole('link', { name: 'Contar y cerrar el día' })
-    await expect(contar).toHaveAttribute('aria-disabled', 'true')
-    await expect(contar).toHaveAttribute('aria-describedby', 'bloqueo')
+    await expect(page.getByRole('link', { name: 'Contar la caja' })).toHaveCount(0)
     await captura(page, '11-corte-bloqueado-1366')
     await sinViolacionesGraves(page)
     // Tampoco por la URL.
@@ -281,8 +284,8 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await entrar(page, 'super.norte')
     await page.goto('/corte')
     const cierreY = (await panel(page).boundingBox())!.y
-    expect((await panelRegistrar(page).boundingBox())!.y).toBeGreaterThan(cierreY)
-    expect((await panel(page).getByRole('link', { name: 'Contar y cerrar el día' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect((await gastos(page).boundingBox())!.y).toBeGreaterThan(cierreY)
+    expect((await gastos(page).getByRole('link', { name: 'Contar la caja' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
     expect((await panel(page).getByRole('button', { name: /^Actualizar/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
     expect(await anchoDelDocumento(page)).toBeLessThanOrEqual(360)
     await captura(page, '13-corte-supervisor-360')
