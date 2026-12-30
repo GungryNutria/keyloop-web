@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { columnas, columnasPorDia, sectores } from './graficas'
+import { columnas, columnasPorDia, ejeDeMontos, sectores } from './graficas'
 
 describe('sectores del pastel (spec 012, D-1)', () => {
   it('empieza arriba y avanza en sentido horario, en el orden recibido', () => {
@@ -52,5 +52,22 @@ describe('columnas por día del mes (spec 037, R-1 y R-4)', () => {
   })
   it('un mes en 0 no divide entre cero', () => {
     expect(columnasPorDia([{ dia: 1, segmentos: [{ clave: 'gasto', centavos: 0 }] }], medidas).dias[0]).toEqual({ dia: 1, cx: 69, tope: 320, segmentos: [] })
+  })
+})
+
+describe('eje de montos (spec 054)', () => {
+  it('hasta 4 marcas en números redondos que cubren el máximo', () => {
+    expect(ejeDeMontos(2_768_000)).toEqual({ tope: 3_000_000, marcas: [1_000_000, 2_000_000, 3_000_000] })
+    expect(ejeDeMontos(4_000).tope).toBe(10_000)
+    for (const maximo of [1, 40_000, 40_001, 99_999, 22_890_000, 7_300_000_001]) {
+      const { tope, marcas } = ejeDeMontos(maximo)
+      expect(tope).toBeGreaterThanOrEqual(maximo)
+      expect(marcas.length).toBeLessThanOrEqual(4)
+      expect(marcas.at(-1)).toBe(tope)
+    }
+  })
+  it('las columnas usan el tope del eje como escala', () => {
+    const [d] = columnasPorDia([{ dia: 1, segmentos: [{ clave: 'efectivo', centavos: 50 }] }], { ancho: 100, base: 110, izquierda: 0, arriba: 10, diasDelMes: 10, maximo: 100 }).dias
+    expect(d!.tope).toBe(60)
   })
 })
