@@ -15,6 +15,9 @@ const CATALOGO: ApiFalsa['catalogoFiscal'] = {
   regimenes: [{ clave: '612', nombre: 'Actividades empresariales y profesionales', fisica: true, moral: false }],
   usos: [{ clave: 'G03', nombre: 'Gastos en general', regimenes: ['612'] }],
 }
+/** SCRUM-85: los datos tienen versiones. */
+const V1: NonNullable<Factura['datosFiscales']> = { id: '00000000-0000-4000-8000-000000000001', actualizadoEn: '2026-11-02T16:00:00.000Z', ...DATOS }
+const V2 = { ...V1, id: '00000000-0000-4000-8000-000000000002', razonSocial: 'MARIA EJEMPLO MUESTRA', codigoPostal: '64010', actualizadoEn: '2026-12-06T16:00:00.000Z' }
 const FOLIO = '11111111-2222-4333-8444-555555555555'
 
 async function entrar(page: Page, usuario: string, ruta: string, preparar?: (a: ApiFalsa) => void) {
@@ -63,7 +66,7 @@ async function unMes(page: Page) {
 
 const unaFactura = (folio: number, nombre: string, estado: Factura['estado'], centavos: number, dia: string, x: Partial<Factura> = {}): Factura => ({
   id: `f${folio}`, estado, solicitadaEn: `2026-12-${dia}T17:20:00.000Z`, ticket: { id: folio === 112 ? 't0' : 't1', folio, estado: estado === 'por_cancelar' ? 'anulado' : 'vigente', metodo: 'efectivo' }, titular: { id: 'maria', nombre, tipo: 'residente' },
-  datosFiscales: DATOS, subtotalCentavos: centavos, ivaCentavos: Math.round(centavos * 0.16), totalCentavos: Math.round(centavos * 1.16), folioFiscal: null, motivo: null, atendidaEn: null, atendidaPor: null, ...x,
+  datosFiscales: V1, subtotalCentavos: centavos, ivaCentavos: Math.round(centavos * 0.16), totalCentavos: Math.round(centavos * 1.16), folioFiscal: null, motivo: null, atendidaEn: null, atendidaPor: null, ...x,
 })
 /** `/facturas` de la API, con sus reglas: filtros, folio repetido y estados. Va después de `entrar`: gana la última ruta que se instala. */
 async function bandeja(page: Page) {
@@ -72,7 +75,7 @@ async function bandeja(page: Page) {
       unaFactura(125, 'María Ejemplo', 'pendiente', 9000, '05'), unaFactura(118, 'Transportes Demo', 'pendiente', 99000, '04'), unaFactura(112, 'José Muestra', 'por_cancelar', 18000, '03', { folioFiscal: FOLIO.replace('1', '2') }),
       unaFactura(104, 'Transportes Demo', 'hecha', 27000, '02', { folioFiscal: FOLIO.replace('1', '3') }), unaFactura(98, 'Laura Muestra', 'rechazada', 9000, '01', { motivo: 'El RFC no coincide con el nombre' }),
     ],
-    exportados: [] as unknown[],
+    exportados: [] as unknown[], hechas: [] as unknown[],
   }
   await page.route('**/api/v1/facturas**', (r) => {
     const url = new URL(r.request().url())
@@ -84,7 +87,14 @@ async function bandeja(page: Page) {
     const accion = /facturas\/(f\d+)\/(hecha|rechazar|cancelada)$/.exec(url.pathname)
     if (accion) {
       const f = b.items.find((x) => x.id === accion[1])!
-      const c = r.request().postDataJSON() as { folioFiscal?: string; motivo?: string } | null
+      const c = r.request().postDataJSON() as { folioFiscal?: string; motivo?: string; datosFiscalesId?: string; usarAnteriores?: boolean } | null
+      if (accion[2] === 'hecha') {
+        b.hechas.push(c)
+        if (c!.datosFiscalesId !== f.datosFiscales!.id) {
+          if (!c!.usarAnteriores) return json(409, { codigo: 'DATOS_FISCALES_CAMBIARON', mensaje: 'Los datos de facturación cambiaron: revisa con cuáles se hizo la factura.', detalles: { anteriores: V1, vigentes: f.datosFiscales } })
+          f.datosFiscales = V1
+        }
+      }
       const otra = c?.folioFiscal && b.items.find((x) => x !== f && x.folioFiscal === c.folioFiscal)
       if (otra) return json(409, { codigo: 'FOLIO_FISCAL_REPETIDO', mensaje: `Ese folio fiscal ya está en el ticket ${otra.ticket.folio}.` })
       Object.assign(f, accion[2] === 'hecha' ? { estado: 'hecha', folioFiscal: c!.folioFiscal } : accion[2] === 'rechazar' ? { estado: 'rechazada', motivo: c!.motivo } : { estado: 'cancelada' })
@@ -196,6 +206,50 @@ for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
       // Recargar conserva los filtros.
       await page.reload()
       await expect(lista(page).getByRole('button')).toHaveCount(5)
+    })
+
+    test('SCRUM-85 · corrigen los datos con la factura abierta: se ven las dos versiones y queda la que se usó', async ({ page }) => {
+      await entrar(page, 'super.norte', '')
+      const b = await bandeja(page)
+      await page.goto('/solicitudes?vista=facturas')
+      await lista(page).getByRole('button', { name: /^Ticket 125/ }).click()
+      const d = detalle(page, 125)
+      await expect(d).toContainText('64000')
+      b.items[0]!.datosFiscales = V2
+      const guardar = async () => {
+        await d.getByRole('button', { name: 'Marcar hecha' }).click()
+        await d.getByLabel('Folio fiscal de la factura').fill(FOLIO)
+        await page.keyboard.press('Enter')
+      }
+      await guardar()
+      const cambio = d.getByRole('group', { name: 'Los datos de facturación cambiaron' })
+      await expect(cambio).toContainText('Antes: 64000Ahora: 64010')
+      await expect(cambio).toContainText('Antes: MARIA EJEMPLO DEMOAhora: MARIA EJEMPLO MUESTRA')
+      await expect(cambio.getByRole('heading')).toBeFocused()
+      await expect(cambio.getByRole('button', { name: 'Ya salió con los de antes' })).toBeInViewport()
+      await revisar(page, '22-datos-cambiaron')
+      await cambio.getByRole('button', { name: 'Ya salió con los de antes' }).click()
+      await expect(d).toContainText('Hecha')
+      await expect(d).toContainText('64000')
+      expect(b.hechas).toEqual([{ folioFiscal: FOLIO, datosFiscalesId: V1.id }, { folioFiscal: FOLIO, datosFiscalesId: V1.id, usarAnteriores: true }])
+    })
+
+    test('SCRUM-85 · sin datos: la bandeja lo dice y manda a la ficha', async ({ page }) => {
+      await entrar(page, 'super.norte', '')
+      const b = await bandeja(page)
+      b.items[0]!.datosFiscales = null
+      await page.goto('/solicitudes?vista=facturas')
+      await lista(page).getByRole('button', { name: /^Ticket 125.*Faltan datos/ }).click()
+      await expect(detalle(page, 125).getByRole('button', { name: 'Marcar hecha' })).toHaveCount(0)
+      await revisar(page, '23-faltan-datos')
+      await detalle(page, 125).getByRole('link', { name: 'la ficha de María Ejemplo' }).click()
+      await expect(page).toHaveURL(/\/titular\/maria$/)
+    })
+
+    test('SCRUM-85 · el ticket dice si los datos cambiaron después del cobro', async ({ page }) => {
+      await entrar(page, 'super.norte', '/ticket/t1', (a) => { conDatos(a); a.fiscalesCambiaron = true; a.cobrado = { titularId: 'maria', requiereFactura: true, renglones: [{ tagId: 'tm1', meses: 1 }] } })
+      await expect(page.getByRole('group', { name: 'Factura' })).toContainText('Cambiaron después del cobro. El ticket impreso conserva los anteriores.')
+      await revisar(page, '24-ticket-cambiaron')
     })
 
     test('19 y 20 · rechazar con motivo, y la que hay que cancelar ante el SAT', async ({ page }) => {

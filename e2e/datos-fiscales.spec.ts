@@ -182,6 +182,23 @@ for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
       expect(api.fiscalesGuardados.at(-1)).toEqual(GUARDADO)
     })
 
+    test('SCRUM-85 · otra persona los cambió: se dice en su campo, no se pierde lo escrito y volver a guardar los usa', async ({ page }) => {
+      const api = await entrar(page, 'super.norte', (a) => { a.titulares.set('maria', { ...fichaDeMaria(), datosFiscales: [{ id: 'df1', ...GUARDADO }] }) })
+      await page.goto('/titular/maria')
+      await seccion(page).getByRole('button', { name: 'Editar' }).click()
+      await dialogo(page).getByLabel('Código postal').fill('64010')
+      api.fallaFiscal = { estado: 409, cuerpo: { codigo: 'TITULAR_CAMBIO', mensaje: 'Otra persona cambió los datos de facturación.', detalles: { campos: ['correo'], vigentes: { id: 'df2', ...GUARDADO, correo: 'otro@ejemplo.test' } } } }
+      await dialogo(page).getByRole('button', { name: 'Guardar datos' }).click()
+      await expect(dialogo(page).getByRole('alert')).toHaveText('Otra persona lo cambió. Ahora dice: otro@ejemplo.test. Revísalo y vuelve a guardar.')
+      await expect(dialogo(page).getByLabel('Correo para la factura')).toBeFocused()
+      await expect(dialogo(page).getByLabel('Código postal')).toHaveValue('64010')
+      await revisar(page, '85-otra-persona')
+      api.fallaFiscal = null
+      await dialogo(page).getByRole('button', { name: 'Guardar datos' }).click()
+      await expect(dialogo(page)).toHaveCount(0)
+      expect(api.fiscalesVistos).toEqual([GUARDADO, { ...GUARDADO, correo: 'otro@ejemplo.test' }])
+    })
+
     test('lo que no se puede leer: PDF, foto, QR ajeno y cámara bloqueada; siempre se puede probar otra cosa', async ({ page }) => {
       await camara(page, 'bloqueada')
       await entrar(page, 'caja.norte')
