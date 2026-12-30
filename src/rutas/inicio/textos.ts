@@ -1,9 +1,11 @@
+import type { components } from '../../api/tipos'
 import { formatoFechaConDia } from '../../lib/formato'
+import { etiquetaDeMetodo } from '../../lib/metodoPago'
 import { rutaDelCorte, type CierreDia } from '../corte/cierre'
 import type { ReportePeriodo } from '../reportes/periodo/textos'
 import { hace, type Solicitud } from '../solicitudes/datos'
 
-// Spec 056 (E2a): textos y cifras de Inicio, sin DOM. Todas las cifras son de la API; aquí no se suma ni se resta ninguna.
+// Spec 056 (E2a y E3): textos y cifras de Inicio, sin DOM. Todas las cifras son de la API; aquí no se suma ni se resta ninguna.
 
 const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 const diasSinCerrar = (n: number) => cuantos(n, 'día sin cerrar', 'días sin cerrar')
@@ -44,3 +46,29 @@ export function cifrasDelResumen(r: ReportePeriodo): { hoy: Cifras | null; mes: 
     mes: { cobrado: r.formaDePago.granTotalCentavos, gastos: Math.abs(gastos), devoluciones: Math.abs(reembolsos?.totalCentavos ?? 0), neto: granTotal, tickets: r.tickets },
   }
 }
+
+// --- E3: Mis tickets y Mi ritmo ---
+
+export type MisTicketsVista = components['schemas']['MisTicketsDto']
+export type Ritmo = components['schemas']['MiRitmoDto']
+
+/** Un renglón por método y, al final, «Sin cobro», solo si hubo: juntos son todos sus tickets. */
+export const filasDeMisTickets = (t: MisTicketsVista): { nombre: string; tickets: number; centavos: number }[] => [
+  ...t.metodos.map((m) => ({ nombre: etiquetaDeMetodo(m.metodo), tickets: m.tickets, centavos: m.entroCentavos })),
+  ...(t.sinCobro > 0 ? [{ nombre: 'Sin cobro', tickets: t.sinCobro, centavos: 0 }] : []),
+]
+
+/** Solo para decirlo: si hay promedio o no, lo decide la API. */
+export const DIAS_PARA_PROMEDIO = 5
+const DIAS_EN_LA_GRAFICA = 9
+
+export const cuantasAtenciones = (n: number) => cuantos(n, 'atención', 'atenciones')
+
+/** Los últimos 9 días con actividad y hoy, que va siempre al final aunque todavía esté en cero. */
+export const barrasDelRitmo = (r: Ritmo, hoy: string | undefined): { fecha: string | undefined; atenciones: number; esHoy: boolean }[] => [
+  ...r.dias.slice(-DIAS_EN_LA_GRAFICA).map((d) => ({ ...d, esHoy: false })),
+  { fecha: hoy, atenciones: r.hoy, esHoy: true },
+]
+
+export const notaDelRitmo = (r: Ritmo) =>
+  `Anular y cobrar de nuevo cuenta como una sola atención. ${r.promedio === null ? 'Hoy no cuenta para el promedio.' : `Promedio de los ${r.diasDelPromedio} días con actividad en los 30 anteriores a hoy.`} Es solo tuyo: no te compara con nadie.`
