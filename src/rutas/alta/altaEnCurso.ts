@@ -6,7 +6,7 @@ import type { PorCobrar } from '../titular/porCobrar'
 import type { BorradorAlta } from './datos'
 
 /** El `state` con el que el cobro regresa al alta: la referencia de lo que se estaba cobrando, nunca los datos. */
-export interface RegresoAlAlta { restaurar?: string; aDocumentos?: boolean }
+export interface RegresoAlAlta { restaurar?: string; aDocumentos?: boolean; aFirmas?: boolean }
 
 /** La clave del alta en curso de quien está en la caja, en su privada. */
 export function useClaveDeAlta() {
@@ -31,7 +31,7 @@ export function useAltaEnCurso() {
     const regreso = state as RegresoAlAlta | null
     const dato = leerDelHistorial<PorCobrar>(clave, regreso?.restaurar)
     const borrador = dato?.corregida ?? dato?.alta?.borrador
-    return borrador && { ...borrador, ...(regreso?.aDocumentos ? { aDocumentos: true } : {}) }
+    return borrador && { ...borrador, ...(regreso?.aDocumentos ? { aDocumentos: true } : {}), ...(regreso?.aFirmas ? { aFirmas: true } : {}) }
   })
   // Una entrada de antes de guardar solo la referencia traía los datos: se ignoran y se quitan del historial.
   const conDatos = typeof (state as { restaurar?: unknown } | null)?.restaurar === 'object'

@@ -11,12 +11,12 @@ import { formatoFechaHora } from '../../lib/formato'
 import { imprimirPdf } from '../../lib/impresion'
 import { cobranza } from '../../tema/tokens'
 import { mensajeDe } from '../configuracion/datos'
-import { leerDocumentos, subirFirmado } from '../documentos/datos'
+import { leerLista, subirFirmado, type Persona } from '../documentos/datos'
 import { AvisoDeError, conDedo, FALTA, OTRA_PESTANA, TOCA } from '../documentos/piezas'
 import type { ListaDeDocumentos } from '../documentos/textos'
 import { useSubida, type Envio } from '../documentos/useSubida'
 import { pedirImpresion } from './datos'
-import { FIRMA, porSubir, type ClaseFirma, type Pendiente } from './textos'
+import { FIRMA, porQueReimprimir, porSubir, type ClaseFirma, type Pendiente } from './textos'
 
 const Paso = ({ n, hecho, titulo, children }: { n: number; hecho?: boolean; titulo: string; children: ReactNode }) => (
   <Box component="li" sx={{ display: 'grid', gridTemplateColumns: '30px minmax(0, 1fr)', gap: 3, py: 3, borderTop: 1, borderColor: 'hairline' }}>
@@ -27,9 +27,10 @@ const Paso = ({ n, hecho, titulo, children }: { n: number; hecho?: boolean; titu
 )
 
 /** Frame 25: imprimir, firmar con pluma y subir el firmado. `pendiente`: nulo si mientras tanto quedó firmado. */
-export function Papel({ titularId, clase, pendiente, zona, onLista, onReleer, onCerrar }: {
-  titularId: string; clase: ClaseFirma; pendiente: Pendiente | null; zona: string | undefined
+export function Papel({ persona, clase, pendiente, zona, onLista, onReleer, onFallo, onCerrar }: {
+  persona: Persona; clase: ClaseFirma; pendiente: Pendiente | null; zona: string | undefined
   onLista: (d: ListaDeDocumentos) => void; onReleer: () => void
+  /** Al fallar una subida, además de decirlo aquí. */ onFallo?: (e: unknown) => void
   onCerrar: (guardado: boolean) => void
 }) {
   const id = useId()
@@ -46,19 +47,19 @@ export function Papel({ titularId, clase, pendiente, zona, onLista, onReleer, on
   const subida = useSubida({ etiquetas: { pdf: 'Firmado en PDF', fotos: 'Fotos del firmado' }, onReleer, onListo: (d) => { onLista(d); onCerrar(true) } })
   const vale = !!pendiente && porSubir(pendiente)
   const impresionId = pendiente?.impreso?.id
-  const envio = (): Envio => ({ clave: clase, el: `${t.el} firmado`, del: `${t.del} firmado`, mandar: (a, x) => subirFirmado(titularId, { impresionId: impresionId! }, a, x) })
+  const envio = (): Envio => ({ clave: clase, el: `${t.el} firmado`, del: `${t.del} firmado`, mandar: (a, x) => subirFirmado(persona, { impresionId: impresionId! }, a, x).catch((e: unknown) => { onFallo?.(e); throw e }) })
 
   /** La lista trae el id de esta impresión, que va con lo que se suba. */
   const actualizar = async () => {
     setFallo(null)
-    try { onLista(await leerDocumentos(titularId)) } catch { setFallo('actualizar') }
+    try { onLista(await leerLista(persona)) } catch { setFallo('actualizar') }
   }
   const imprimir = async () => {
     if (!candado.current.tomar()) return
     setFallo(null)
     setImprimiendo(true)
     try {
-      const pdf = await pedirImpresion(titularId, clase)
+      const pdf = await pedirImpresion(persona, clase)
       if (dedo) setEnlace(URL.createObjectURL(pdf))
       // Sin esperarla: la impresión ya quedó registrada, y el navegador puede tardar con su cuadro abierto.
       else void imprimirPdf(pdf).catch(() => { setPorque('Revisa la impresora y vuelve a intentar.'); setFallo('imprimir') })
@@ -82,7 +83,7 @@ export function Papel({ titularId, clase, pendiente, zona, onLista, onReleer, on
           <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0 }}>
             <Paso n={1} hecho={vale} titulo={`Imprime ${t.el}`}>
               {pendiente.borrador && <Box sx={{ color: 'error.main', fontWeight: 600 }}>Texto de ejemplo</Box>}
-              {pendiente.impreso && (vale ? <Box sx={{ color: 'text.secondary' }}>Impreso el {formatoFechaHora(pendiente.impreso.en, zona)}. Usa la última que imprimiste.</Box> : <Box sx={FALTA}>Hay una versión nueva {t.del}. Imprímela otra vez.</Box>)}
+              {pendiente.impreso && (vale ? <Box sx={{ color: 'text.secondary' }}>Impreso el {formatoFechaHora(pendiente.impreso.en, zona)}. Usa la última que imprimiste.</Box> : <Box sx={FALTA}>{porQueReimprimir(pendiente)}</Box>)}
               <Button variant={vale ? 'outlined' : 'contained'} loading={imprimiendo} disabled={subida.ocupado} onClick={() => void imprimir()} sx={{ ...TOCA, width: { xs: '100%', sm: 'auto' } }}>{vale ? 'Imprimir otra vez' : 'Imprimir'}</Button>
               {enlace && <>
                 <Button variant="contained" component="a" href={enlace} target="_blank" rel="noopener" sx={{ ...TOCA, width: { xs: '100%', sm: 'auto' } }}>Abrir para imprimir</Button>
@@ -105,7 +106,7 @@ export function Papel({ titularId, clase, pendiente, zona, onLista, onReleer, on
         {subida.campos}
       </DialogContent>
       <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA }}>
-        <Button variant="outlined" disabled={subida.ocupado} onClick={cerrar}>{pendiente ? 'Terminar después' : 'Cerrar'}</Button>
+        <Button variant="outlined" disabled={subida.ocupado} onClick={cerrar}>{pendiente && persona.altaId === undefined ? 'Terminar después' : 'Cerrar'}</Button>
       </DialogActions>
     </Dialog>
   )
