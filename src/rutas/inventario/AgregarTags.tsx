@@ -230,7 +230,7 @@ function Deshacer({ b, onCerrar, onHecho }: { b: Bloque; onCerrar: () => void; o
   const releerInventario = useReleerInventario()
   const { enviar, enviando, enDuda, error } = useAccionDirecta<undefined, number>({
     enviar: async () => (await exigir(api.POST('/api/v1/inventario/bloques/{id}/deshacer', { params: { path: { id: b.id } } }))).quitados,
-    releer: async () => { const x = (await leerBloques()).items.find((y) => y.id === b.id); return x?.deshechoEn && x.porQuitar === 0 ? x.quitados : null },
+    releer: async (cabeceras) => { const x = (await leerBloques(cabeceras)).items.find((y) => y.id === b.id); return x?.deshechoEn && x.porQuitar === 0 ? x.quitados : null },
     yaHecha: ['BLOQUE_SIN_LIBRES'],
     alTerminar: (n) => { avisar(`Se ${n === 1 ? 'quitó' : 'quitaron'} ${nTags(n)}.`); void releerInventario(); onHecho() },
     alFallar: () => void releerInventario(),

@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { api } from '../../api/cliente'
+import type { Cabeceras } from '../../api/sondeo'
 import { exigir } from '../../sesion/sesion'
 import { MINIMO_DE_BUSQUEDA, POR_PAGINA, type Consulta } from './textos'
 
@@ -16,11 +17,11 @@ export const useInventario = ({ estado, q, pagina }: Consulta) => {
   })
 }
 
-export const leerTag = (numero: string) => exigir(api.GET('/api/v1/inventario/tags/{numero}', { params: { path: { numero } } }))
+export const leerTag = (numero: string, headers?: Cabeceras) => exigir(api.GET('/api/v1/inventario/tags/{numero}', { params: { path: { numero } }, headers }))
 export const useTagDeInventario = (numero: string) => useQuery({ queryKey: [...CLAVE, 'tag', numero], queryFn: () => leerTag(numero) })
 
-export const leerBloques = () => exigir(api.GET('/api/v1/inventario/bloques'))
-export const useBloques = () => useQuery({ queryKey: [...CLAVE, 'bloques'], queryFn: leerBloques })
+export const leerBloques = (headers?: Cabeceras) => exigir(api.GET('/api/v1/inventario/bloques', { headers }))
+export const useBloques = () => useQuery({ queryKey: [...CLAVE, 'bloques'], queryFn: () => leerBloques() })
 
 export function useReleerInventario() {
   const clientes = useQueryClient()
