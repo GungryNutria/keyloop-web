@@ -21,11 +21,16 @@ describe('SCRUM-84: cuándo se pregunta por la cuenta del portal', () => {
 describe('SCRUM-84: qué se avisa después', () => {
   it('cada resultado tiene su mensaje; sin cambio de teléfono o con el portal apagado, ninguno', () => {
     const { portal } = ACTIVO
-    const textos = (['movida', 'separada', 'ya_tenia', 'sin_cuenta', 'retirada'] as const).map((portalCambio) => avisoDelPortal({ portal, portalCambio }))
+    const textos = (['movida', 'separada', 'ya_tenia', 'sin_cuenta', 'retirada'] as const).map((portalCambio) => avisoDelPortal({ portal, portalCambio }, 'retirar'))
     expect(new Set(textos).size).toBe(5)
     expect(textos).not.toContain(null)
-    expect(textos[2]).toBe('Ese número ya tenía cuenta: entra con la contraseña de esa cuenta.')
-    expect(avisoDelPortal({ portal })).toBeNull()
-    expect(avisoDelPortal({ portal: undefined, portalCambio: 'sin_cuenta' })).toBeNull()
+    expect(textos[2]).toBe('Teléfono guardado. Ese número ya tenía cuenta: entra con la contraseña de esa cuenta.')
+    expect(avisoDelPortal({ portal }, null)).toBeNull()
+    expect(avisoDelPortal({ portal: undefined, portalCambio: 'sin_cuenta' }, null)).toBeNull()
+  })
+  it('si se pidió conservar la cuenta y no se pudo, no dice que el número estaba mal', () => {
+    const f = { portal: ACTIVO.portal, portalCambio: 'retirada' } as const
+    expect(avisoDelPortal(f, 'conservar')).toBe('Teléfono guardado. La cuenta no se pudo pasar: para entrar al portal, crea su contraseña con el número nuevo.')
+    expect(avisoDelPortal(f, 'retirar')).toContain('con el número correcto')
   })
 })

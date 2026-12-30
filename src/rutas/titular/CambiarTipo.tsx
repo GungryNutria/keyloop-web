@@ -20,9 +20,12 @@ import { mensajeDe, useAccesoPadres, useConfiguracion, useTarifa } from '../conf
 import { esPorCasa } from '../../lib/casa'
 import { efectosDelCambio, pideTelefono, type CambioEnCasa, type TipoTitular } from './cambioDeTipo'
 import { TENENCIAS } from './campos'
+import { AvisoEnUso, MSG_EN_USO, rechazoPorCelular, useCelularEnUso } from './celularEnUso'
 import { TIPO_TITULAR, type Ficha } from './datos'
 
 const MOTIVO_MAXIMO = 300
+/** Al pasar a residente se revisa el teléfono que ya tiene, y aquí no se puede cambiar. */
+const EN_USO_SIN_CAMPO = `${MSG_EN_USO} Cámbialo primero en su ficha.`
 
 /** La ficha de una unidad (con su casa en una privada por casa, spec 008); misma clave que la Ficha de unidad. */
 const useUnidad = (id: string | undefined) =>
@@ -67,6 +70,7 @@ export function CambiarTipo({ ficha, periodoEnCurso, onCerrar, onCambiado }: { f
   // Si la ficha se releyó (422 TIPO_SIN_CAMBIO) y el elegido ya es el actual, vuelve a pedirse.
   const elegido = destino && destino !== ficha.tipo ? destino : ''
   const conTelefono = !!elegido && pideTelefono(ficha, elegido)
+  const { enUso, rechazo } = useCelularEnUso(celular, { excepto: ficha.id, activo: conTelefono })
   // Spec 008 (P-15): en una privada por casa, "Qué cambia" depende de la casa de la unidad elegida o de la que deja.
   const porCasa = esPorCasa(useConfiguracion().data)
   const casaDestino = useUnidad(porCasa && elegido === 'residente' ? unidad?.id : undefined).data?.casa
@@ -86,6 +90,11 @@ export function CambiarTipo({ ficha, periodoEnCurso, onCerrar, onCambiado }: { f
     onSuccess: onCambiado,
     onError: (e) => {
       const releer = () => void clientes.invalidateQueries({ queryKey: ['titular', ficha.id] })
+      if (rechazoPorCelular(e)) {
+        if (conTelefono) { rechazo(e); document.getElementById(ID.celular)?.focus() }
+        else setGeneral(EN_USO_SIN_CAMPO)
+        return
+      }
       if (e instanceof ErrorDeApi && e.estado === 400 && e.error.campos?.some((c) => DE_LA_API[c.campo])) {
         const deCampos: Errores = {}
         for (const c of e.error.campos) if (DE_LA_API[c.campo]) deCampos[DE_LA_API[c.campo]!] ??= c.mensaje
@@ -121,7 +130,8 @@ export function CambiarTipo({ ficha, periodoEnCurso, onCerrar, onCambiado }: { f
     if (!motivo.trim()) e.motivo = 'Escribe el motivo del cambio.'
     setErrores(e)
     setGeneral(null)
-    if (ORDEN.some((c) => e[c]) || !elegido) { enfocarPrimero(e); return }
+    const primero = enUso ? { ...e, celular: MSG_EN_USO } : e
+    if (ORDEN.some((c) => primero[c]) || !elegido) { enfocarPrimero(primero); return }
     cambiar.mutate({
       tipo: elegido,
       motivo: motivo.trim(),
@@ -159,7 +169,7 @@ export function CambiarTipo({ ficha, periodoEnCurso, onCerrar, onCambiado }: { f
               </Campo>
             )}
             {conTelefono && (
-              <CampoTelefono id={ID.celular} valor={celular} onCambio={setCelular} error={errores.celular}
+              <CampoTelefono id={ID.celular} valor={celular} onCambio={setCelular} error={enUso ? <AvisoEnUso de={enUso} /> : errores.celular}
                 ayuda={`${TIPO_TITULAR[elegido]} pide teléfono y este titular no tiene uno real.`} sx={{ fontFamily: "'Atkinson Hyperlegible Mono', monospace" }} />
             )}
           </Box>

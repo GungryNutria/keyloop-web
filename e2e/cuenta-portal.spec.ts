@@ -65,7 +65,16 @@ test('si el número ya tenía cuenta, lo dice', async ({ page }) => {
   await telefono.fill(NUEVO)
   await pregunta.getByText(MISMA).click()
   await guardar.click()
-  await expect(page.getByRole('status').filter({ hasText: 'Ese número ya tenía cuenta: entra con la contraseña de esa cuenta.' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Teléfono guardado. Ese número ya tenía cuenta: entra con la contraseña de esa cuenta.' })).toBeVisible()
+})
+
+test('si se pidió conservarla y no se pudo, no dice que el número estaba mal', async ({ page }) => {
+  const { api, telefono, pregunta, guardar } = await abrir(page)
+  api.cambioDePortal = 'retirada'
+  await telefono.fill(NUEVO)
+  await pregunta.getByText(MISMA).click()
+  await guardar.click()
+  await expect(page.getByRole('status').filter({ hasText: 'La cuenta no se pudo pasar: para entrar al portal, crea su contraseña con el número nuevo.' })).toBeVisible()
 })
 
 test('editar otro dato no la pide, y al regresar el número original se quita', async ({ page }) => {
