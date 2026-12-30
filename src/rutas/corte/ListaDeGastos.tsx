@@ -29,10 +29,10 @@ import { cancelable, cancelacionPendiente, gastosQueCuentan, LARGO_MOTIVO, linea
 // Encabezado solo para lectores de pantalla (mismo patrón que Carga y el riel).
 const OCULTO = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const
 
-/** UX-D14: "Cancelación pendiente" en el par `avisar`. */
+/** UX-D14: "Cancelación pendiente" en el par `avisar`. En una tabla angosta va en dos renglones: si no, al concepto casi no le queda ancho. */
 function Pendiente() {
   return (
-    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', bgcolor: cobranza.avisar.bg, color: cobranza.avisar.ink }}>
+    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', minHeight: 24, px: 1.5, borderRadius: '2px', fontSize: 13, lineHeight: '18px', fontWeight: 600, textAlign: 'left', overflowWrap: 'normal', bgcolor: cobranza.avisar.bg, color: cobranza.avisar.ink }}>
       Cancelación pendiente
     </Box>
   )
@@ -182,7 +182,7 @@ function Tabla({ idTitulo, items, zona, deSupervision, resaltado, vacia, total, 
   const antesDelMonto = deSupervision ? 4 : 3
   return (
     <Box sx={{ border: 1, borderColor: 'hairline', borderRadius: 1, overflow: 'hidden' }}>
-      <Table aria-labelledby={idTitulo} sx={{ '& .MuiTableCell-root': { px: 1.5 }, '& > :last-child > tr:last-of-type > .MuiTableCell-root': { borderBottom: 0 } }}>
+      <Table aria-labelledby={idTitulo} sx={{ overflowWrap: 'normal', '& .MuiTableCell-root': { px: 1.5 }, '& > :last-child > tr:last-of-type > .MuiTableCell-root': { borderBottom: 0 } }}>
         <TableHead sx={{ bgcolor: 'background.default' }}>
           <TableRow>
             <TableCell>Folio</TableCell>

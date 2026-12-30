@@ -248,6 +248,11 @@ test.describe('SCRUM-83: reglas', () => {
       await expect(gastos(page)).toContainText('Cancelación pendiente')
       const sobra = await gastos(page).getByRole('table').evaluate((t) => t.getBoundingClientRect().right - t.parentElement!.getBoundingClientRect().right)
       expect(sobra).toBeLessThanOrEqual(0)
+      await gastos(page).getByRole('table').scrollIntoViewIfNeeded()
+      // Ningún encabezado se parte y al concepto le queda ancho para leerse.
+      const anchos = await gastos(page).getByRole('columnheader').evaluateAll((c) => c.map((e) => e.getBoundingClientRect()).map((r) => [r.width, r.height] as const))
+      expect(Math.max(...anchos.map(([, alto]) => alto))).toBeLessThanOrEqual(44)
+      expect(anchos[2]![0]).toBeGreaterThanOrEqual(80)
       await revisar(page, `textos-largos-${ancho}`)
     })
   }
