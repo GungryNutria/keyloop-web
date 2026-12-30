@@ -17,8 +17,9 @@ async function abrir(page: Page, previa: (n: number) => ReturnType<typeof json> 
   await page.setViewportSize({ width: ancho, height: ancho === 360 ? 740 : 768 })
   const api = new ApiFalsa()
   await api.instalar(page)
-  const lecturas = { n: 0 }
+  const lecturas = { n: 0, sondeo: [] as boolean[] }
   await page.route('**/api/v1/tickets/*/regresos', async (r) => {
+    lecturas.sondeo.push(r.request().headers()['x-sondeo'] === '1')
     const x = previa(++lecturas.n)
     // Con una respuesta instantánea el esqueleto no alcanza a pintarse; en producción sí.
     await new Promise((ok) => setTimeout(ok, 250))
@@ -116,4 +117,16 @@ test('si el envío y el reintento dicen lo mismo, el mensaje sale una sola vez',
   await expect(formulario(page).getByRole('alert')).toContainText(REEMBOLSO)
   await expect(anular(page)).toBeDisabled({ timeout: 8_000 })
   await expect(formulario(page).getByText(REEMBOLSO)).toHaveCount(1)
+})
+
+test('SCRUM-73: la vista previa y la anulación en duda se releen solas con X-Sondeo; lo que hace la persona, sin él', async ({ page }) => {
+  const { lecturas } = await abrir(page, (n) => (n <= 2 ? 'red' : 'normal'))
+  await expect.poll(() => lecturas.n, { timeout: 15_000 }).toBe(3)
+  expect(lecturas.sondeo).toEqual([false, true, true])
+  const releidas: boolean[] = []
+  await page.route('**/api/v1/tickets/t1/solicitar-anulacion', (r) => r.abort('failed'))
+  page.on('request', (r) => { if (r.method() === 'GET' && r.url().endsWith('/api/v1/tickets/t1')) releidas.push(r.headers()['x-sondeo'] === '1') })
+  await anular(page).click()
+  await expect.poll(() => releidas.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(3)
+  expect(releidas.slice(0, 3)).toEqual([false, true, true])
 })

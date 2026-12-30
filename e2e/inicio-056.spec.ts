@@ -122,12 +122,12 @@ const tarjeta = (page: Page, name: string) => main(page).getByRole('region', { n
 const riel = (page: Page) => page.getByRole('navigation', { name: 'Principal' })
 const busqueda = (page: Page) => page.getByLabel('Buscar', { exact: true })
 const celdas = (page: Page, nombre: string) => tarjeta(page, 'Resumen de Demo Norte').getByRole('row').filter({ has: page.getByRole('rowheader', { name: nombre }) }).getByRole('cell')
-const FUERA = /Avisos al equipo|Nuevo aviso/
+const FUERA = /Nuevo aviso/
 
 test.describe('AC-4: tarjetas exactas por rol', () => {
   test('cajero: Corte de hoy, Mis tickets y Mi ritmo, sin pedir /reportes, /pagos-en-linea ni otro día', async ({ page }) => {
     const { pedidas } = await abrir(page, 'caja.norte')
-    await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Corte de hoy', 'Mis tickets', 'Mi ritmo'])
+    await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Corte de hoy', 'Avisos al equipo', 'Mis tickets', 'Mi ritmo'])
     const corte = tarjeta(page, 'Corte de hoy')
     await expect(corte).toContainText('Abierto')
     await expect(corte.getByRole('term')).toHaveText(['Saldo inicialÚltimo corte más 1 día sin cerrar', '+Efectivo cobrado', '−Gastos', '−Devoluciones', '=Esperado en caja'])
@@ -143,7 +143,7 @@ test.describe('AC-4: tarjetas exactas por rol', () => {
   for (const usuario of ['super.norte', 'admin.demo']) {
     test(`${usuario}: Por atender, Corte de hoy y Resumen`, async ({ page }) => {
       const { pedidas } = await abrir(page, usuario)
-      await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Por atender', 'Corte de hoy', 'Resumen de Demo Norte'])
+      await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Por atender', 'Corte de hoy', 'Resumen de Demo Norte', 'Avisos al equipo'])
       const enlaces = tarjeta(page, 'Por atender').getByRole('link')
       await expect(enlaces).toHaveText(['1 día sin cerrarlun 28 dic 2026', '3 solicitudes por autorizarLa más antigua es de hace 2 h', '1 alerta de pagos en líneaFalta resolverla'])
       expect(await enlaces.evaluateAll((xs) => xs.map((x) => x.getAttribute('href')))).toEqual(['/corte?dia=2026-12-28', '/solicitudes', '/pagos-en-linea'])
@@ -153,7 +153,7 @@ test.describe('AC-4: tarjetas exactas por rol', () => {
       for (const [nombre, hoy, delMes] of [['Cobrado', '$15,970.00', '$386,420.00'], ['Gastos', '$1,325.50', '$31,245.50'], ['Devoluciones', '$300.00', '$1,850.00'], ['Neto', '$14,344.50', '$353,324.50'], ['Tickets', '31', '742']] as const) {
         await expect(celdas(page, nombre)).toHaveText([hoy, delMes])
       }
-      await expect(main(page)).not.toContainText(FUERA)
+      if (usuario === 'super.norte') await expect(main(page)).not.toContainText(FUERA)
       expect(pedidas.filter((p) => p.startsWith('/tickets'))).toEqual([])
       // Cada cosa una vez: Por atender comparte las consultas del corte y del menú.
       for (const p of ['/cierres/dia', '/reportes/mes?mes=2026-12', '/solicitudes?estado=pendiente&tamano=200']) expect(pedidas.filter((x) => x === p), p).toHaveLength(1)
@@ -281,7 +281,7 @@ test.describe('no se queda nada de lo anterior', () => {
     await page.getByRole('button', { name: /^Entrar/ }).click()
     const red = await detener(page)
     await riel(page).getByRole('link', { name: 'Inicio' }).click()
-    await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Corte de hoy', 'Mis tickets', 'Mi ritmo'])
+    await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Corte de hoy', 'Avisos al equipo', 'Mis tickets', 'Mi ritmo'])
     await expect(main(page)).not.toContainText(/\$[1-9]/)
     red.soltar()
     await expect(tarjeta(page, 'Corte de hoy')).toContainText('$9,440.00')

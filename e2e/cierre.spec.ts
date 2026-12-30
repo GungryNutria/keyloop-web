@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, PERSONAS, type CierreFalso, type GastoFalso } from './api-falsa'
+import { quieto } from './quieto'
 
 // Spec 011 (AC-8, D-11, D-12, D-14, Q3, Q5): cierre de caja en `/corte`. Diseño docs/diseno/010-012 (frames 06 a 13,
 // spec/02-corte-cierre.md). Escenario ficticio F1 a lun 14 dic 2026 (America/Monterrey, UTC-6): el cierre del dom 13 dejó $4,215.30;
@@ -83,6 +84,8 @@ async function sinFades(page: Page) {
 
 async function sinViolacionesGraves(page: Page, { sinMenu = false } = {}) {
   await sinFades(page)
+  // «Agregar gasto» se enciende al leerse la lista: a medio cambio de color, axe mide un contraste que no se queda.
+  await quieto(page)
   const axe = new AxeBuilder({ page })
   const r = await (sinMenu ? axe.exclude('button[aria-controls="cajon-principal"]') : axe).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])

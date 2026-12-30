@@ -19,6 +19,9 @@ import {
 
 type Alerta = { tipo: 'diaCerrado' } | { tipo: 'efectivo'; error: unknown; titulo: string } | { tipo: 'texto'; texto: string; enfocar?: boolean } | null
 
+/** Solo para lectores de pantalla. */
+const OCULTO = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const
+
 const ORDEN: CampoGasto[] = ['monto', 'concepto', 'autorizo']
 
 /** Ayuda de un campo con tope: el error (o nada) a la izquierda y el contador `n/max` a la derecha. */
@@ -48,7 +51,7 @@ function CajaDeAlerta({ children, enfocar }: { children: ReactNode; enfocar?: bo
 export function AgregarGasto({ registrar, guardado, onCerrar, onAgregado }: {
   registrar: ReturnType<typeof useRegistrarGasto>
   /** Lo que se mandó sin que llegara la respuesta y la lista dice que sí quedó. */
-  guardado: string | null
+  guardado: { cuerpo: string; texto: string } | null
   onCerrar: () => void
   onAgregado: (g: Gasto) => void
 }) {
@@ -69,7 +72,7 @@ export function AgregarGasto({ registrar, guardado, onCerrar, onAgregado }: {
 
   const cuerpo = { montoCentavos: monto ?? 0, concepto: concepto.trim(), ...(autorizo.trim() ? { autorizo: autorizo.trim() } : {}) }
   // Si ya estaba escribiendo otro gasto, la ventana sigue abierta con él.
-  const alSaberse = useEffectEvent(() => { if (guardado === JSON.stringify(cuerpo)) onCerrar() })
+  const alSaberse = useEffectEvent(() => { if (guardado?.cuerpo === JSON.stringify(cuerpo)) onCerrar() })
   useEffect(() => { if (guardado) alSaberse() }, [guardado])
   const [dicho, setDicho] = useState(guardado)
   if (dicho !== guardado) { setDicho(guardado); setAlerta(null) }
@@ -118,6 +121,8 @@ export function AgregarGasto({ registrar, guardado, onCerrar, onAgregado }: {
     <Dialog open onClose={(_, razon) => { if (razon !== 'backdropClick') cerrar() }} fullWidth fullScreen={completo} aria-labelledby={`${base}-titulo`} slotProps={{ paper: { sx: { maxWidth: { sm: 480 } } } }}>
       <TituloDeDialogo id={`${base}-titulo`} onCerrar={cerrar}>Agregar gasto</TituloDeDialogo>
       <DialogContent>
+        {/* El aviso de abajo se ve, pero con la ventana abierta un lector de pantalla no lo alcanza: aquí se le dice. */}
+        <Box role="status" sx={OCULTO}>{guardado?.texto}</Box>
         <Box component="form" id={idForma} noValidate onSubmit={enviar} sx={{ display: 'grid', gap: 3 }}>
           {alerta?.tipo === 'diaCerrado' && (
             // Otra persona cerró mientras se escribía; lo escrito se conserva.

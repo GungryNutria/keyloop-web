@@ -251,7 +251,7 @@ test.describe('SCRUM-83: reglas', () => {
     expect(api.gastos).toHaveLength(6)
   })
 
-  test('se pierde la respuesta y tampoco se puede leer la lista: se sabe al volver la red, sin borrar otro gasto que ya se escribía', async ({ page }) => {
+  test('se pierde la respuesta y tampoco se puede leer la lista: se sabe al volver la red, sin borrar otro gasto que ya se escribía', async ({ page, context }) => {
     const api = await entrar(page, 'caja.norte')
     await page.goto('/corte')
     await llenar(page)
@@ -260,14 +260,64 @@ test.describe('SCRUM-83: reglas', () => {
     await guardar(page).click()
     await expect(ventana(page).getByRole('alert')).toBeFocused()
     await ventana(page).getByLabel('Concepto').fill('Pilas')
+    await context.setOffline(true)
     api.pierdeRespuesta = null
     api.sinRed = null
-    await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
-    // La ventana tapa «Reintentar» de la lista: se cierra y se relee.
-    await page.keyboard.press('Escape')
-    await gastos(page).getByRole('button', { name: 'Reintentar' }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'Gasto 45 agregado' })).toBeVisible()
+    // Al volver la red, la lista se relee sola, con la ventana abierta.
+    await context.setOffline(false)
+    // Se ve en el aviso de abajo, que con la ventana abierta un lector de pantalla no alcanza: a él se le dice dentro.
+    await expect(page.locator('.MuiSnackbar-root')).toContainText('Gasto 45 agregado · $350.00.')
+    await expect(ventana(page).getByRole('status')).toHaveText('Gasto 45 agregado · $350.00.')
+    await expect(ventana(page).getByRole('alert')).toHaveCount(0)
+    await expect(ventana(page).getByLabel('Monto')).toHaveValue('$350.00')
+    await expect(ventana(page).getByLabel('Concepto')).toHaveValue('Pilas')
     expect(api.altasGasto).toHaveLength(1)
+    await guardar(page).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Gasto 46 agregado' })).toBeVisible()
+    expect(api.gastos.map((g) => g.concepto).slice(-2)).toEqual(['Focos para la caseta', 'Pilas'])
+  })
+
+  test('un segundo gasto idéntico que no llega a la API no se confunde con el primero, aunque la lista se relea después', async ({ page }) => {
+    const api = await entrar(page, 'caja.norte')
+    await page.goto('/corte')
+    await expect(agregar(page)).toBeEnabled()
+    let soltar = () => {}
+    const espera = new Promise<void>((r) => { soltar = r })
+    await page.route('**/api/v1/gastos?**', async (r) => { await espera; await r.fallback() })
+    await llenar(page)
+    await guardar(page).click()
+    await expect(ventana(page)).toHaveCount(0)
+    await llenar(page)
+    api.sinRed = /^POST .*\/gastos$/
+    await guardar(page).click()
+    await expect(ventana(page).getByRole('alert')).toBeFocused()
+    soltar()
+    // La ventana deja la lista fuera del árbol accesible.
+    await expect(page.getByRole('row', { name: /^45 /, includeHidden: true })).toBeAttached()
+    await expect(ventana(page).getByRole('alert')).toBeVisible()
+    await expect(ventana(page).getByLabel('Concepto')).toHaveValue('Focos para la caseta')
+    api.sinRed = null
+    await guardar(page).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Gasto 46 agregado · $350.00.' })).toBeVisible()
+    expect(api.gastos).toHaveLength(6)
+  })
+
+  test('«Agregar gasto» espera a que la lista se lea; si falla, se puede reintentar', async ({ page }) => {
+    const api = await entrar(page, 'caja.norte')
+    api.sinRed = /^GET .*\/gastos/
+    await page.goto('/corte')
+    await expect(gastos(page).getByRole('button', { name: 'Reintentar' })).toBeVisible()
+    await expect(agregar(page)).toBeDisabled()
+    api.sinRed = null
+    await gastos(page).getByRole('button', { name: 'Reintentar' }).click()
+    await expect(agregar(page)).toBeEnabled()
+    // Con la lista ya leída, que una relectura falle no lo apaga.
+    api.sinRed = /^GET .*\/gastos/
+    await llenar(page)
+    await guardar(page).click()
+    await expect(ventana(page)).toHaveCount(0)
+    await expect(gastos(page).getByRole('button', { name: 'Reintentar' })).toBeVisible()
+    await expect(agregar(page)).toBeEnabled()
   })
 
   for (const usuario of ['caja.norte', 'super.norte']) {
