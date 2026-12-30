@@ -319,6 +319,8 @@ export class ApiFalsa {
   titularesDeLista: components['schemas']['TitularFilaDto'][] = []
   /** Consultas de `GET /titulares`, en orden. */
   listados: string[] = []
+  /** `GET /tickets/mi-resumen` (spec 056, E3): lo de quien está en sesión. */
+  miResumen: components['schemas']['MiResumenDto'] = { hoy: { tickets: 0, entroCentavos: 0, metodos: [], sinCobro: 0 }, mes: { tickets: 0, entroCentavos: 0, metodos: [], sinCobro: 0 }, ritmo: { hoy: 0, dias: [], promedio: null, diasDelPromedio: 0 } }
   /** Solicitudes pendientes que ve la bandeja. */
   solicitudesPendientes = 1
   /** Cuándo se pidieron (spec 056: «La más antigua es de hace 2 h»). */
@@ -2034,6 +2036,7 @@ export class ApiFalsa {
       this.solicitudesPendientes = 0
       return this.json(ruta, 200, {})
     }
+    if (camino === '/api/v1/tickets/mi-resumen' && metodo === 'GET') return this.json(ruta, 200, this.miResumen)
     if (camino === '/api/v1/tickets' && metodo === 'GET') {
       const fila = (id: string, folio: number, total: number) => ({ id, folio, estado: 'vigente', fecha: '2026-11-28T16:00:00.000Z', titular: 'María Ejemplo', cajeroId: 'u1', cajeroNombre: 'caja.norte', autor: 'usuario', metodo: 'efectivo', totalCentavos: total, entroCentavos: total, privada: PRIVADAS.norte })
       // Spec 020 F2: un ticket cobrado en línea no tiene cajero (la API manda `cajeroNombre` = «En línea» y `autor` = «sistema»).

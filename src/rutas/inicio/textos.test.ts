@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CierreDia } from '../corte/cierre'
 import type { ReportePeriodo } from '../reportes/periodo/textos'
 import { FRASES, fraseDeReserva } from './frases'
-import { cifrasDelResumen, notaDelSaldo, pendienteDeAlertas, pendienteDeCorte, pendienteDeSolicitudes } from './textos'
+import { barrasDelRitmo, cifrasDelResumen, cuantasAtenciones, filasDeMisTickets, notaDelRitmo, notaDelSaldo, pendienteDeAlertas, pendienteDeCorte, pendienteDeSolicitudes } from './textos'
 
 const saldo = (...fechas: string[]): CierreDia['saldoInicial'] => ({ centavos: 0, origen: 'arrastre', desdeCierre: '2026-12-20', diasSinCerrar: fechas.map((fecha) => ({ fecha, efectivoCentavos: 0, gastosCentavos: 0, netoCentavos: 0 })) })
 
@@ -62,5 +62,27 @@ describe('resumen', () => {
   })
   it('sin devoluciones, cero; sin la fila de hoy, no inventa ceros', () => {
     expect(cifrasDelResumen(reporte('2027-01-01'))).toMatchObject({ hoy: null, mes: { devoluciones: 0 } })
+  })
+})
+
+describe('mis tickets', () => {
+  const t = { tickets: 7, entroCentavos: 500, metodos: [{ metodo: 'efectivo' as const, tickets: 4, entroCentavos: 300 }, { metodo: 'tarjeta' as const, tickets: 2, entroCentavos: 200 }], sinCobro: 1 }
+  it('un renglón por método y «Sin cobro» solo si hubo; suman todos los tickets', () => {
+    expect(filasDeMisTickets(t)).toEqual([{ nombre: 'Efectivo', tickets: 4, centavos: 300 }, { nombre: 'Tarjeta', tickets: 2, centavos: 200 }, { nombre: 'Sin cobro', tickets: 1, centavos: 0 }])
+    expect(filasDeMisTickets({ ...t, sinCobro: 0 }).map((f) => f.nombre)).toEqual(['Efectivo', 'Tarjeta'])
+  })
+})
+
+describe('mi ritmo', () => {
+  const dias = Array.from({ length: 12 }, (_, i) => ({ fecha: `2026-12-${String(i + 1).padStart(2, '0')}`, atenciones: i + 1 }))
+  it('los últimos 9 días con actividad y hoy, aunque vaya en cero', () => {
+    const b = barrasDelRitmo({ hoy: 0, dias, promedio: 7, diasDelPromedio: 12 }, '2026-12-29')
+    expect(b).toHaveLength(10)
+    expect([b[0], b[9]]).toEqual([{ fecha: '2026-12-04', atenciones: 4, esHoy: false }, { fecha: '2026-12-29', atenciones: 0, esHoy: true }])
+  })
+  it('la nota habla del promedio solo si la API lo da, y nunca de otros', () => {
+    expect(notaDelRitmo({ hoy: 1, dias, promedio: 7, diasDelPromedio: 12 })).toContain('Promedio de los 12 días con actividad en los 30 anteriores a hoy.')
+    expect(notaDelRitmo({ hoy: 1, dias: dias.slice(0, 4), promedio: null, diasDelPromedio: 4 })).toContain('Hoy no cuenta para el promedio.')
+    expect([cuantasAtenciones(1), cuantasAtenciones(0)]).toEqual(['1 atención', '0 atenciones'])
   })
 })

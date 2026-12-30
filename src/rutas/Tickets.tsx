@@ -8,6 +8,7 @@ import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/cliente'
 import { Campo } from '../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../componentes/Estados'
@@ -42,7 +43,11 @@ const NOTA_LISTA = 'Cada ticket cuenta lo que entró ese día. Lo que venía de 
 export function Tickets({ sesion }: { sesion: SesionVista }) {
   const esAdmin = sesion.usuario.rol === 'administrador'
   const [privada, setPrivada] = useState<'activa' | 'todas'>('activa')
-  const [dia, setDia] = useState('')
+  // `?fecha=` (spec 056): «Ver los de hoy», desde Inicio. Escrita a mano y sin forma de fecha, es como no ponerla.
+  const [params, setParams] = useSearchParams()
+  const fecha = params.get('fecha') ?? ''
+  const dia = /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : ''
+  const setDia = (d: string) => setParams(d ? { fecha: d } : {}, { replace: true, flushSync: true })
   const consulta = useQuery({
     queryKey: ['tickets', privada, dia, sesion.privadaActiva?.id],
     queryFn: () =>

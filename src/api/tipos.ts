@@ -788,6 +788,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tickets/mi-resumen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TicketsController_miResumen_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tickets/{id}": {
         parameters: {
             query?: never;
@@ -5433,6 +5449,33 @@ export interface components {
             pagina: number;
             tamano: number;
         };
+        MetodoMiResumenDto: {
+            /** @enum {string} */
+            metodo: "tarjeta" | "efectivo" | "transferencia" | "en_linea";
+            tickets: number;
+            entroCentavos: number;
+        };
+        MisTicketsDto: {
+            tickets: number;
+            entroCentavos: number;
+            metodos: components["schemas"]["MetodoMiResumenDto"][];
+            sinCobro: number;
+        };
+        DiaRitmoDto: {
+            fecha: string;
+            atenciones: number;
+        };
+        MiRitmoDto: {
+            hoy: number;
+            dias: components["schemas"]["DiaRitmoDto"][];
+            promedio: number | null;
+            diasDelPromedio: number;
+        };
+        MiResumenDto: {
+            hoy: components["schemas"]["MisTicketsDto"];
+            mes: components["schemas"]["MisTicketsDto"];
+            ritmo: components["schemas"]["MiRitmoDto"];
+        };
     };
     responses: never;
     parameters: never;
@@ -6911,6 +6954,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TicketCreadoDto"];
+                };
+            };
+        };
+    };
+    TicketsController_miResumen_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiResumenDto"];
                 };
             };
         };
