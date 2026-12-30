@@ -47,10 +47,10 @@ export function useGuardaDelFoco(region: RefObject<HTMLElement | null>) {
       else seFue()
     }
     const alMover = (e: Event) => {
-      if (e instanceof KeyboardEvent && TECLAS.includes(e.key)) {
-        // Se fue justo antes, sin que nada lo dijera todavía.
-        if (seFue()) tragar(e)
-        return
+      if (e instanceof KeyboardEvent) {
+        // Se fue justo antes, sin que nada lo dijera todavía: con cualquier tecla queda la guarda puesta, pero solo se detienen las `TECLAS`.
+        const recien = seFue()
+        if (TECLAS.includes(e.key)) { if (recien) tragar(e); return }
       }
       loLleva = true
       clearTimeout(reloj)
