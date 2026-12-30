@@ -14,7 +14,7 @@ const MARGEN_COMPACTO = 12
 const ANCHO = 400
 
 /** Aquí se cobra o se cuenta: la ventana solo sale en el hueco que queda bajo el panel que confirma. */
-export const esDelicada = (pathname: string) => /^\/(alta|titular\/[^/]+)\/cobrar\/?$|^\/corte\/contar\/?$/.test(pathname)
+export const esDelicada = (pathname: string) => /^\/(alta|titular\/[^/]+)\/cobrar\/?$|^\/corte\/contar\/?$|^\/configuracion\/caja\/?$/.test(pathname)
 
 const seTocan = (a: Caja, b: Caja) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
@@ -55,12 +55,13 @@ export function useLugar(id: string | undefined) {
   useLayoutEffect(() => {
     const e = caja.current
     if (!id || !e) return
-    const delicada = esDelicada(pathname)
     let cuadro = 0
     const medir = () => {
       cuadro = 0
+      // En Configuración › Caja solo mientras se cuenta: ya guardada no hay casillas ni panel.
+      const delicada = esDelicada(pathname) && (!pathname.startsWith('/configuracion') || !!document.querySelector('main [data-cuenta]'))
       const ventana = { ancho: document.documentElement.clientWidth, alto: window.innerHeight }
-      const panel = delicada ? cajaDe('main section[aria-label="Vista previa del cobro"], main [aria-label="Cuenta del corte"]') : null
+      const panel = delicada ? cajaDe('main section[aria-label="Vista previa del cobro"], main [aria-label="Cuenta del corte"], main [aria-label="Total contado"]') : null
       const ancho = compacto ? (ventana.ancho < 600 ? ventana.ancho - 2 * MARGEN_COMPACTO : ANCHO) : panel ? Math.min(ANCHO, panel.right - panel.left) : ventana.ancho < 1280 ? 360 : ANCHO
       e.style.width = `${ancho}px`
       const foco = document.activeElement

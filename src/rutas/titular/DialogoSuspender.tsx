@@ -13,6 +13,7 @@ import { useAviso } from '../../componentes/Avisos'
 import { BotonDirecto, ErrorDeAccion } from '../../componentes/AccionDirecta'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
+import { FaltaEfectivo } from '../../componentes/FaltaEfectivo'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { useAccionDirecta } from '../../lib/accionDirecta'
 import { totalReembolsado } from '../../lib/devolucion'
@@ -163,7 +164,7 @@ export function DialogoSuspender({ objetivo, encabezado, periodoEnCurso, titular
         </Box>
         {error && (
           <ErrorDeAccion error={error} titulo={objetivo.tipo === 'tag' ? 'No se suspendió el TAG ni se reembolsó nada.' : 'No se suspendió la casa ni se reembolsó nada.'}
-            detalle={codigo === 'DIA_CERRADO' ? CAJA_CERRADA : mensajeDe(error)} noSeRepite="No se suspenderá dos veces." />
+            detalle={<FaltaEfectivo error={error}>{codigo === 'DIA_CERRADO' ? CAJA_CERRADA : mensajeDe(error)}</FaltaEfectivo>} noSeRepite="No se suspenderá dos veces." />
         )}
       </DialogContent>
       <DialogActions sx={{ ...pieDeFormulario, '@media (max-width: 599.95px)': { ...pieDeFormulario['@media (max-width: 599.95px)'], flexDirection: 'column-reverse', '& .MuiButton-root': { flex: 'none' } } }}>

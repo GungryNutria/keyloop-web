@@ -1,9 +1,10 @@
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Link from '@mui/material/Link'
 import Typography from '@mui/material/Typography'
 import { Link as RouterLink } from 'react-router-dom'
 import { formatoFechaConDia, formatoMoneda } from '../../lib/formato'
-import { origenDelSaldo, textoDeDevoluciones, textoDeDiaSinCerrar, textoDeGastosDelCierre, textoDeTickets, type CierreDia } from './cierre'
+import { CONTAR_PRIMERO, origenDelSaldo, PEDIR_LA_CAJA, RUTA_DE_LA_CAJA, textoDeDevoluciones, textoDeDiaSinCerrar, textoDeGastosDelCierre, textoDeTickets, type CierreDia } from './cierre'
 import { AVISO, MONO } from './Etiquetas'
 import { Flujo, type FilaDelFlujo } from './Flujo'
 
@@ -16,7 +17,7 @@ function ComoSeCalculo({ d }: { d: CierreDia }) {
       <Box component="table" sx={{ width: 1, borderCollapse: 'collapse', mt: 1, fontSize: 13, color: 'text.secondary', '& td': { py: 1, borderBottom: 1, borderColor: 'hairline' }, '& td:first-of-type': { pr: 2 } }}>
         <tbody>
           <tr>
-            <td>Cierre del {formatoFechaConDia(s.desdeCierre!)}</td>
+            <td>{s.desdeCierre ? `Cierre del ${formatoFechaConDia(s.desdeCierre)}` : 'Lo que se contó en Configuración'}</td>
             <Box component="td" sx={{ ...MONO, textAlign: 'right', whiteSpace: 'nowrap' }}>{formatoMoneda(s.centavos - s.diasSinCerrar.reduce((t, x) => t + x.netoCentavos, 0))}</Box>
           </tr>
           {s.diasSinCerrar.map((x) => (
@@ -59,11 +60,11 @@ export function DiaAbierto({ d, privada, admin, cajero }: { d: CierreDia; privad
   const bloqueo = d.ajustePendiente
   return (
     <>
-      {d.requiereSaldoInicial && (
+      {!d.cajaConfigurada && (
         <Box role="note" sx={{ ...AVISO, mb: 3 }}>
-          {admin
-            ? <Typography><b>Primer cierre de {privada}.</b> No hay un cierre anterior del que arrastrar el saldo: al contar, captura una sola vez el efectivo con el que arrancó la caja.</Typography>
-            : <Typography><b>Primer cierre de {privada}:</b> lo hace un administrador, porque hay que capturar el saldo inicial.</Typography>}
+          <Typography sx={{ fontWeight: 700 }}>Todavía no se puede hacer el corte de {privada} ni agregar gastos.</Typography>
+          <Typography>{admin ? `${CONTAR_PRIMERO} Se hace en Configuración.` : PEDIR_LA_CAJA}</Typography>
+          {admin && <Button variant="contained" component={RouterLink} to={RUTA_DE_LA_CAJA} sx={{ minHeight: 44, mt: 2 }}>Poner el dinero de la caja</Button>}
         </Box>
       )}
       <Flujo filas={filasDelFlujo(d)} />

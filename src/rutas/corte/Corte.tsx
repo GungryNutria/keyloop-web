@@ -50,7 +50,7 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
 
   // Al cajero le cambió el día: el corte de ayer que quedó en pantalla ya no es suyo.
   const d = cajero && yaEsOtroDia(cierre.error) ? undefined : cierre.data
-  const contar = d && sePuedeContar(d, sesion.usuario.rol === 'administrador') ? rutaDeContar(d.fecha) : null
+  const contar = d && sePuedeContar(d) ? rutaDeContar(d.fecha) : null
   const clave = claveDeConteo(sesion.usuario.id, privadaId ?? '', dia)
   const guardadoEn = d && contar ? leerConteo<ConteoGuardado>(clave, d.hoy) : null
   /** Se anota en el conteo a medias, para poder decir al regresar que el esperado cambió por este gasto. */
@@ -64,7 +64,7 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
   const gastos = (
     <ListaDeGastos
       dia={dia} esHoy={dia === hoy} privadaId={privadaId} usuarioId={sesion.usuario.id} zona={zona} deSupervision={supervisa} admin={sesion.usuario.rol === 'administrador'}
-      agrega={dia === hoy && !diaCerrado} contar={contar} onAgregado={agregado}
+      agrega={dia === hoy && !diaCerrado && d?.cajaConfigurada !== false} contar={contar} onAgregado={agregado}
       conteo={guardadoEn && d ? { hora: guardadoEn.hora, cambio: cambioDelEsperado(guardadoEn.visto, d, cajero) } : null}
     />
   )

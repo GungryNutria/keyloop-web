@@ -237,6 +237,8 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
   test('D-2: arrastre con un día sin cerrar, desglosado; un día anterior al primer cierre no se cierra (frame 10)', async ({ page }) => {
     await entrar(page, 'super.norte', (api) => {
       api.hoyPrivada = '2026-12-16'
+      // Con cortes de antes de SCRUM-82 no hay caja inicial.
+      api.cajaInicial = null
       api.cierres.push(cierreDel14())
       api.cobrosEfectivo['2026-12-15'] = { centavos: 512000, tickets: 7 }
       api.gastos.push(gasto(17, 98000, 'Pintura', '17:00', 'caja.norte', { dia: '2026-12-15' }))
@@ -254,7 +256,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await sinViolacionesGraves(page)
 
     await page.goto('/corte?dia=2026-12-12')
-    await expect(panel(page).getByRole('note')).toHaveText('Este día es anterior al primer cierre de Demo Norte (13 dic 2026). No se cierra: sus movimientos quedaron antes del saldo inicial que capturó el administrador.')
+    await expect(panel(page).getByRole('note')).toHaveText('Este día es anterior al primer cierre de Demo Norte (13 dic 2026). No se cierra: sus movimientos no entran en el saldo inicial.')
     await expect(panel(page).getByRole('link', { name: /^Contar/ })).toHaveCount(0)
   })
 

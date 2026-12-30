@@ -9,13 +9,15 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, typ
 import { useAviso } from '../../componentes/Avisos'
 import { Campo } from '../../componentes/Campo'
 import { CampoMonto } from '../../componentes/CampoMonto'
+import { FaltaEfectivo } from '../../componentes/FaltaEfectivo'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
+import { faltaEfectivo } from '../../lib/efectivo'
 import type { useRegistrarGasto } from './datos'
 import {
   errorAlRegistrar, LARGO_AUTORIZO, LARGO_CONCEPTO, resumenDeErrores, textoDeAgregado, validarGasto, type CampoGasto, type ErroresGasto, type Gasto,
 } from './gastos'
 
-type Alerta = { tipo: 'diaCerrado' } | { tipo: 'texto'; texto: string; enfocar?: boolean } | null
+type Alerta = { tipo: 'diaCerrado' } | { tipo: 'efectivo'; error: unknown; titulo: string } | { tipo: 'texto'; texto: string; enfocar?: boolean } | null
 
 /** Solo para lectores de pantalla. */
 const OCULTO = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const
@@ -77,7 +79,7 @@ export function AgregarGasto({ registrar, guardado, onCerrar, onAgregado }: {
 
   const editar = (campo: CampoGasto) => {
     if (errores[campo]) setErrores((e) => ({ ...e, [campo]: undefined }))
-    if (alerta?.tipo === 'diaCerrado') setAlerta(null)
+    if (alerta && alerta.tipo !== 'texto') setAlerta(null)
   }
   const marcar = (e: ErroresGasto, texto?: string) => {
     setErrores(e)
@@ -104,7 +106,9 @@ export function AgregarGasto({ registrar, guardado, onCerrar, onAgregado }: {
         },
         onError: (err) => {
           const r = errorAlRegistrar(err)
-          if (r.tipo === 'diaCerrado') setAlerta({ tipo: 'diaCerrado' })
+          const falta = faltaEfectivo(err, false)
+          if (falta) setAlerta({ tipo: 'efectivo', error: err, titulo: falta.titulo })
+          else if (r.tipo === 'diaCerrado') setAlerta({ tipo: 'diaCerrado' })
           else if (r.tipo === 'campos') marcar(r.errores)
           else setAlerta({ tipo: 'texto', texto: r.mensaje, enfocar: true })
         },
@@ -125,6 +129,12 @@ export function AgregarGasto({ registrar, guardado, onCerrar, onAgregado }: {
             <CajaDeAlerta enfocar>
               <Typography color="error" sx={{ fontWeight: 700 }}>La caja de hoy ya está cerrada: el gasto no se registró.</Typography>
               <Typography>Avisa al supervisor. Los datos siguen en el formulario.</Typography>
+            </CajaDeAlerta>
+          )}
+          {alerta?.tipo === 'efectivo' && (
+            <CajaDeAlerta enfocar>
+              <Typography color="error" sx={{ fontWeight: 700 }}>{alerta.titulo}</Typography>
+              <Typography component="div"><FaltaEfectivo error={alerta.error} sinTitulo /></Typography>
             </CajaDeAlerta>
           )}
           {alerta?.tipo === 'texto' && (

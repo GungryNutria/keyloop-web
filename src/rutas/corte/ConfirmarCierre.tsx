@@ -48,7 +48,7 @@ export function ConfirmarCierre({ d, esperado, conteo, enviando, enDuda, error, 
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, columnGap: 8, rowGap: 4, alignItems: 'start' }}>
           <Box>
             <Box component="dl" sx={{ m: 0 }}>
-              <Renglon etiqueta="Saldo inicial">{formatoMoneda(d.requiereSaldoInicial ? conteo.inicial ?? 0 : d.saldoInicial?.centavos ?? 0)}</Renglon>
+              <Renglon etiqueta="Saldo inicial">{formatoMoneda(d.saldoInicial?.centavos ?? 0)}</Renglon>
               <Renglon op="+" etiqueta="Efectivo cobrado">{formatoMoneda(d.efectivoCobradoCentavos)}</Renglon>
               <Renglon op="−" etiqueta="Gastos en efectivo">{formatoMoneda(d.gastosEfectivoCentavos)}</Renglon>
               <Renglon op="−" etiqueta="Devoluciones en efectivo">{formatoMoneda(d.reembolsosEfectivoCentavos)}</Renglon>

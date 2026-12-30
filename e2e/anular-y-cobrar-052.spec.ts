@@ -244,3 +244,20 @@ for (const [ancho, alto] of MEDIDAS) {
     })
   })
 }
+
+test('SCRUM-79: no alcanza el efectivo para devolver; el ticket sigue vigente, el cobro no se pierde y pasa por transferencia', async ({ page }) => {
+  const api = await entrar(page, 'caja.norte', (a) => { a.enCaja = { centavos: 10000, cierreFecha: '2026-12-04' } })
+  await alCobro(page)
+  await meses(page, 2)
+  await confirmar(page).click()
+  const alerta = page.getByRole('alert').filter({ hasText: 'No hay suficiente efectivo en la caja para devolver esta cantidad.' })
+  await expect(alerta).toContainText('El ticket 98 sigue vigente.')
+  await expect(alerta).not.toContainText('$')
+  await expect(alerta.getByRole('link')).toHaveCount(0)
+  expect(api.detalles.t98!.estado).toBe('vigente')
+  await revisar(page, '20-no-alcanza')
+  await page.getByRole('group', { name: 'Cómo se devuelve' }).getByRole('button', { name: 'Transferencia' }).click()
+  await confirmar(page).click()
+  await expect(page).toHaveURL(/\/ticket\/t1$/)
+  expect(api.tickets.at(-1)).toMatchObject({ anulaTicketId: 't98', motivoAnulacion: MOTIVO, devolucionMetodo: 'transferencia' })
+})
