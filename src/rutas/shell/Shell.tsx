@@ -20,8 +20,14 @@ interface ContextoShell {
   enfocarBusqueda: () => void
   /** Una pantalla atiende un atajo suyo (F2, Alt A...) mientras está montada. Devuelve cómo soltarlo. */
   registrarAtajo: (id: string, accion: () => void) => () => void
+  /**
+   * Lo buscado que se ve en la lista de Caja (spec 056). Vive solo aquí, en memoria: al volver de una ficha sigue puesto y se va al recargar, al salir
+   * o al cambiar de privada. Nunca va en la dirección ni en el historial.
+   */
+  enLista: string
+  listar: (q: string) => void
 }
-const Shell_ = createContext<ContextoShell>({ enfocarBusqueda: () => undefined, registrarAtajo: () => () => undefined })
+const Shell_ = createContext<ContextoShell>({ enfocarBusqueda: () => undefined, registrarAtajo: () => () => undefined, enLista: '', listar: () => undefined })
 export const useShell = () => useContext(Shell_)
 
 /** Atiende `id` (ver lib/atajos.ts) mientras la pantalla esté montada. `accion` siempre es la última. */
@@ -152,8 +158,18 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
     setCierreVisto(`${privadaId}|${bajoMd}`)
     setCajonAbierto(false)
   }
+  const [lista, setLista] = useState({ privadaId, q: '' })
+  if (lista.privadaId !== privadaId) setLista({ privadaId, q: '' })
+  const enLista = lista.privadaId === privadaId ? lista.q : ''
+  const listar = useCallback((q: string) => setLista({ privadaId, q }), [privadaId])
+  // Todos los que coinciden: sin los filtros ni la página que hubiera.
+  const verEnLaLista = (q: string) => {
+    listar(q)
+    navegar('/', { replace: pathname === '/' })
+    enfocarBusqueda()
+  }
 
-  const contexto = useMemo(() => ({ enfocarBusqueda, registrarAtajo }), [enfocarBusqueda, registrarAtajo])
+  const contexto = useMemo(() => ({ enfocarBusqueda, registrarAtajo, enLista, listar }), [enfocarBusqueda, registrarAtajo, enLista, listar])
 
   const propsRiel = {
     sesion,
@@ -179,6 +195,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
       botonBuscar={botonBuscar}
       fija={barraFija}
       busquedaAparte={conBusqueda(pathname)}
+      onVerEnLaLista={verEnLaLista}
     />
   )
   // La clave por privada vacía la búsqueda y todo lo de la privada anterior al cambiar (FX-27).

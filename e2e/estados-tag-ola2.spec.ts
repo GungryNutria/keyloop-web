@@ -159,7 +159,7 @@ test.describe('W-2 · Búsqueda (frames 03 y 04)', () => {
     await campo.press('ArrowDown')
     await expect(campo).toBeFocused()
     await campo.press('Tab')
-    await expect(page.getByRole('button', { name: 'Todos' })).toBeFocused()
+    await expect(page.getByRole('group', { name: 'Filtrar por estado' }).getByRole('button', { name: 'Todos' })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(page.getByRole('button', { name: 'Moroso' })).toBeFocused()
     await page.keyboard.press('Enter')

@@ -315,6 +315,10 @@ export class ApiFalsa {
   private llavesUsadas = new Set<string>()
   /** `Idempotency-Key` de cada alta guardada con `POST /titulares` y el id de su ficha (spec 038). */
   private llavesDeAlta = new Map<string, string>()
+  /** La lista de Caja (spec 056, E1). Por omisión, sin titulares: nadie de la lista se confunde con lo que buscan las demás pruebas. */
+  titularesDeLista: components['schemas']['TitularFilaDto'][] = []
+  /** Consultas de `GET /titulares`, en orden. */
+  listados: string[] = []
   /** Solicitudes pendientes que ve la bandeja. */
   solicitudesPendientes = 1
   /** Cuándo se pidieron (spec 056: «La más antigua es de hace 2 h»). */
@@ -1006,6 +1010,7 @@ export class ApiFalsa {
       f.datosFiscales = [{ id: 'df1', ...cuerpo() }]
       return this.json(ruta, 200, this.conAcceso(f))
     }
+    if (ruta_ === '/api/v1/titulares' && metodo === 'GET') return this.json(ruta, 200, this.paginaDeTitulares(new URL(req.url())))
     if (ruta_ === '/api/v1/titulares' && metodo === 'POST') {
       const b = cuerpo()
       // Como la API: la llave es opcional; una ya usada devuelve su ficha sin mirar el cuerpo ni guardar otra, y un rechazo no la gasta.
@@ -1623,6 +1628,25 @@ export class ApiFalsa {
 
   private ordenados() {
     return [...this.cierres].sort((a, b) => a.fecha.localeCompare(b.fecha))
+  }
+
+  /** `GET /titulares` (keyloop-api, `lista-titulares.service.ts`): los conteos llevan `q` y `tipo`, no el `estado`; empates por id y sin unidad al final. */
+  private paginaDeTitulares(url: URL): components['schemas']['PaginaTitularesDto'] {
+    this.listados.push(url.search)
+    const p = url.searchParams
+    const q = (p.get('q') ?? '').toLowerCase()
+    const [pagina, tamano] = [Number(p.get('pagina') ?? 1), Number(p.get('tamano') ?? 25)]
+    const base = this.titularesDeLista.filter((t) => (q.length < 2 || [t.nombre, t.unidad ?? '', ...t.tags].some((x) => x.toLowerCase().includes(q))) && (!p.get('tipo') || t.tipo === p.get('tipo')))
+    const [morosos, suspendidos] = [base.filter((t) => t.tagsMorosos > 0), base.filter((t) => t.tagsSuspendidos > 0)]
+    const elegidos = p.get('estado') === 'moroso' ? morosos : p.get('estado') === 'suspendido' ? suspendidos : base
+    const rango = ['moroso', 'suspendido', 'sin_pagos', 'al_corriente', 'sin_tag']
+    const clave = (t: (typeof base)[number]) => (p.get('orden') === 'unidad' ? t.unidad : p.get('orden') === 'estado' ? String(rango.indexOf(t.estado)) : t.nombre)
+    const sentido = p.get('direccion') === 'desc' ? -1 : 1
+    const items = [...elegidos].sort((a, b) => {
+      const [x, y] = [clave(a), clave(b)]
+      return (x === null || y === null ? Number(x === null) - Number(y === null) : sentido * x.localeCompare(y, 'es')) || a.id.localeCompare(b.id)
+    }).slice((pagina - 1) * tamano, pagina * tamano)
+    return { items, total: elegidos.length, morosos: morosos.length, suspendidos: suspendidos.length, pagina, tamano }
   }
 
   private gastosDelDia(dia: string) {
