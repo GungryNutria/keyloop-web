@@ -10,6 +10,7 @@ import { useSearchParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { useAviso } from '../../componentes/Avisos'
 import { Campo } from '../../componentes/Campo'
+import { FaltaEfectivo } from '../../componentes/FaltaEfectivo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Ruta } from '../../componentes/Ruta'
 import { Tecla } from '../../componentes/Tecla'
@@ -394,7 +395,7 @@ function Detalle({ s, privadaId, ticket, fallaTicket, onReleerTicket, ajena, esM
           </>}
         </>
       )}
-      {error && <Typography role="alert" color="error" sx={{ mt: 2 }}>{error}</Typography>}
+      {error && <Typography component="div" role="alert" color="error" sx={{ mt: 2 }}><FaltaEfectivo error={aprobar.error}>{error}</FaltaEfectivo></Typography>}
     </Box>
   )
 }
