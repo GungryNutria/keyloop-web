@@ -166,7 +166,7 @@ test('en el celular, «Salir» del menú en duda también pregunta', async ({ pa
 // Con SCRUM-74 lo capturado se guarda aparte y el historial lleva solo una referencia.
 const guardado = (page: Page) => page.evaluate(() => ({ historial: JSON.stringify(history.state), pestana: JSON.stringify({ ...sessionStorage }) }))
 
-test('un alta en duda: «Seguir aquí» conserva lo capturado, «Salir del cobro» lo borra y el historial nunca trae a la persona', async ({ page }) => {
+async function altaPorCobrar(page: Page) {
   const api = new ApiFalsa()
   await api.instalar(page)
   await page.goto('/entrar')
@@ -176,6 +176,22 @@ test('un alta en duda: «Seguir aquí» conserva lo capturado, «Salir del cobro
   await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
   await abrirAltaPorCobrar(page, 'Rosa Ficticia', '10000777')
   await elegirMetodo(page)
+  return api
+}
+
+test('un alta sin duda: «Cancelar» sale sin preguntar y borra lo capturado', async ({ page }) => {
+  await altaPorCobrar(page)
+  expect((await guardado(page)).pestana).toContain('Rosa Ficticia')
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await expect(page).toHaveURL('/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
+  await expect(pregunta(page)).toHaveCount(0)
+  const despues = await guardado(page)
+  expect(despues.pestana + despues.historial).not.toContain('Rosa Ficticia')
+})
+
+test('un alta en duda: «Seguir aquí» conserva lo capturado, «Salir del cobro» lo borra y el historial nunca trae a la persona', async ({ page }) => {
+  const api = await altaPorCobrar(page)
   await perder(page, api)
   const cancelar = page.getByRole('button', { name: 'Cancelar', exact: true })
   await cancelar.click()
