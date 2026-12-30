@@ -317,6 +317,8 @@ export class ApiFalsa {
   private llavesDeAlta = new Map<string, string>()
   /** Solicitudes pendientes que ve la bandeja. */
   solicitudesPendientes = 1
+  /** Cuándo se pidieron (spec 056: «La más antigua es de hace 2 h»). */
+  creadaEnDePendientes = '2026-11-28T15:00:00.000Z'
   /** Tipo de la solicitud pendiente: `activacion_reposicion` es de legado (la API ya no la aprueba). */
   tipoSolicitud = 'anulacion'
   /** Logo propio de cada privada (SVG): el que se sube en Configuración. */
@@ -1984,7 +1986,7 @@ export class ApiFalsa {
           ? { montoCentavos: this.solicitudDescuento.montoCentavos, motivo: this.solicitudDescuento.motivo, descuento: { alcance: this.solicitudDescuento.alcance, tags: this.solicitudDescuento.tags } }
           : { montoCentavos: null, motivo: 'Cobro duplicado', descuento: null }),
         ...(this.tipoSolicitud === 'anulacion' ? { devolucionPedida: this.devolucionPedida, devolucionAprobada: null, ticketTotalCentavos: this.detalleDeTicket('t0', 100).totalCentavos } : {}),
-        solicitadaPor: { id: 'u1', nombre: 'caja.norte' }, regresos: this.regresos, autorizable: this.autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: '2026-11-28T15:00:00.000Z',
+        solicitadaPor: { id: 'u1', nombre: 'caja.norte' }, regresos: this.regresos, autorizable: this.autorizable, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: this.creadaEnDePendientes,
       }))
       // Las de gastos solo existen si el escenario registró gastos: los specs anteriores no las ven.
       const ajustes = this.solicitudesDeCierre(url.searchParams.get('mias') === 'true')

@@ -1,0 +1,46 @@
+import { formatoFechaConDia } from '../../lib/formato'
+import { rutaDelCorte, type CierreDia } from '../corte/cierre'
+import type { ReportePeriodo } from '../reportes/periodo/textos'
+import { hace, type Solicitud } from '../solicitudes/datos'
+
+// Spec 056 (E2a): textos y cifras de Inicio, sin DOM. Todas las cifras son de la API; aquí no se suma ni se resta ninguna.
+
+const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
+const diasSinCerrar = (n: number) => cuantos(n, 'día sin cerrar', 'días sin cerrar')
+
+export const notaDelSaldo = (d: Pick<CierreDia, 'saldoInicial'>): string => {
+  const n = d.saldoInicial?.diasSinCerrar.length ?? 0
+  return n ? `Último corte más ${diasSinCerrar(n)}` : 'Lo que quedó del último corte'
+}
+
+export interface Pendiente { a: string; titulo: string; detalle: string }
+
+/** Solo con el corte de hoy abierto: al cerrarlo, esos días ya quedaron dentro y no se pueden cerrar aparte. Se abre el más antiguo: van en orden. */
+export function pendienteDeCorte(d: Pick<CierreDia, 'estado' | 'saldoInicial'> | undefined): Pendiente | null {
+  const dias = d?.estado === 'abierto' ? d.saldoInicial?.diasSinCerrar ?? [] : []
+  if (!dias[0]) return null
+  return { a: rutaDelCorte(dias[0].fecha), titulo: diasSinCerrar(dias.length), detalle: dias.map((x) => formatoFechaConDia(x.fecha)).join(', ') }
+}
+
+/** Las que este usuario puede autorizar, lo mismo que cuenta el menú. */
+export function pendienteDeSolicitudes(items: readonly Pick<Solicitud, 'autorizable' | 'creadaEn'>[] | undefined, ahora?: number): Pendiente | null {
+  const fechas = (items ?? []).filter((s) => s.autorizable).map((s) => s.creadaEn).sort()
+  if (!fechas[0]) return null
+  const antiguedad = hace(fechas[0], ahora)
+  return { a: '/solicitudes', titulo: cuantos(fechas.length, 'solicitud por autorizar', 'solicitudes por autorizar'), detalle: fechas.length === 1 ? `Es de ${antiguedad}` : `La más antigua es de ${antiguedad}` }
+}
+
+export const pendienteDeAlertas = (n: number | undefined): Pendiente | null =>
+  n ? { a: '/pagos-en-linea', titulo: cuantos(n, 'alerta de pagos en línea', 'alertas de pagos en línea'), detalle: n === 1 ? 'Falta resolverla' : 'Falta resolverlas' } : null
+
+export interface Cifras { cobrado: number; gastos: number; devoluciones: number; neto: number; tickets: number }
+
+/** Las mismas cifras que `/reportes/mes`: sus totales y la fila de hoy (`null` si el reporte ya no es del mes en curso). */
+export function cifrasDelResumen(r: ReportePeriodo): { hoy: Cifras | null; mes: Cifras } {
+  const { reembolsos, totalesColumna: [, gastos = 0], granTotal } = r.resultados
+  const fila = r.filas.find((f) => f.clave === r.hoy)
+  return {
+    hoy: fila ? { cobrado: fila.cobradoCentavos, gastos: fila.gastosCentavos, devoluciones: fila.devolucionesCentavos, neto: fila.netoCentavos, tickets: fila.tickets } : null,
+    mes: { cobrado: r.formaDePago.granTotalCentavos, gastos: Math.abs(gastos), devoluciones: Math.abs(reembolsos?.totalCentavos ?? 0), neto: granTotal, tickets: r.tickets },
+  }
+}
