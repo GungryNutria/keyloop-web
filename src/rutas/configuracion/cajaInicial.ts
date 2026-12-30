@@ -49,11 +49,12 @@ const movido = (neto: number) => `${neto < 0 ? 'salido' : 'entrado'} ${formatoMo
 export function avisoDeCambio(visto: VistoAlContar, c: CajaInicial, usuarioId: string, hoy: string): { titulo: string; detalle: string } | null {
   if (c.version !== visto.version) {
     const guardado = c.montoCentavos === null ? '' : `Se guardó ${formatoMoneda(c.montoCentavos)}. `
+    const detalle = `${guardado}Lo que contaste sigue aquí. Si el tuyo es el correcto, toca Revisar otra vez. Si no, toca Cancelar.`
     return c.guardadoPor?.id === usuarioId
-      ? { titulo: 'No se guardó: ya hay un conteo tuyo más nuevo.', detalle: `${guardado}Lo que contaste sigue aquí. Revisa cuál es el correcto.` }
-      : { titulo: 'Otro administrador guardó un conteo mientras contabas.', detalle: `${guardado}Lo que contaste sigue aquí. Revisa cuál es el correcto.` }
+      ? { titulo: 'No se guardó: ya hay un conteo tuyo más nuevo.', detalle }
+      : { titulo: 'No se guardó: otro administrador guardó un conteo mientras contabas.', detalle }
   }
-  if (c.fecha !== visto.fecha) return { titulo: 'No se guardó: cambió el día mientras contabas.', detalle: 'Lo que contaste sigue aquí. Revisa que siga en la caja y toca Revisar otra vez.' }
+  if (c.fecha !== visto.fecha) return { titulo: 'No se guardó: cambió el día mientras contabas.', detalle: 'Lo que contaste sigue aquí. Revisa que ese dinero siga en la caja y toca Revisar otra vez.' }
   if (c.netoCentavos === visto.netoCentavos) return null
   const mismoSentido = c.netoCentavos < 0 === visto.netoCentavos < 0
   return {

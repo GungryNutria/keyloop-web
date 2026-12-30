@@ -235,7 +235,7 @@ test.describe('Spec 053: contar la caja y cerrar', () => {
     await entrar(page, 'super.norte', api)
     await page.goto('/corte/contar')
     await expect(page).toHaveURL(/\/corte\?dia=2026-12-29$/)
-    await expect(panel(page).getByRole('note')).toContainText('Todavía no se puede hacer el corte de Demo Norte.')
+    await expect(panel(page).getByRole('note')).toContainText('Todavía no se puede hacer el corte de Demo Norte ni agregar gastos.')
 
     api.cajaInicial = { fecha: HOY, montoCentavos: 116550, desglose: [], saldoInicialCentavos: 116550, version: 1, por: { id: 'u4', nombre: 'Rosa Garza' }, en: `${HOY}T15:00:00.000Z` }
     await page.goto('/corte/contar')

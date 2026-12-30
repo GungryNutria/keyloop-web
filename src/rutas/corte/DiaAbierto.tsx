@@ -62,7 +62,7 @@ export function DiaAbierto({ d, privada, admin, cajero }: { d: CierreDia; privad
     <>
       {!d.cajaConfigurada && (
         <Box role="note" sx={{ ...AVISO, mb: 3 }}>
-          <Typography sx={{ fontWeight: 700 }}>Todavía no se puede hacer el corte de {privada}.</Typography>
+          <Typography sx={{ fontWeight: 700 }}>Todavía no se puede hacer el corte de {privada} ni agregar gastos.</Typography>
           <Typography>{admin ? `${CONTAR_PRIMERO} Se hace en Configuración.` : PEDIR_LA_CAJA}</Typography>
           {admin && <Button variant="contained" component={RouterLink} to={RUTA_DE_LA_CAJA} sx={{ minHeight: 44, mt: 2 }}>Poner el dinero de la caja</Button>}
         </Box>

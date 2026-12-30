@@ -29,7 +29,7 @@ describe('Configuración › Caja (SCRUM-82)', () => {
     expect(avisoDeCambio(visto, caja({ netoCentavos: -1000 }), 'u4', HOY)?.detalle).toContain('Hoy ya habían entrado $360.00; ahora han salido $10.00.')
     expect(avisoDeCambio(visto, caja({ netoCentavos: 45000 }), 'u4', '2026-12-30')?.detalle).toContain('Desde el 29 dic 2026 ya habían entrado')
     expect(avisoDeCambio(visto, caja({ fecha: '2026-12-30', netoCentavos: 0 }), 'u4', HOY)?.titulo).toContain('cambió el día')
-    expect(avisoDeCambio(visto, guardada, 'u9', HOY)?.titulo).toBe('Otro administrador guardó un conteo mientras contabas.')
+    expect(avisoDeCambio(visto, guardada, 'u9', HOY)?.titulo).toBe('No se guardó: otro administrador guardó un conteo mientras contabas.')
     expect(avisoDeCambio(visto, guardada, 'u4', HOY)?.titulo).toContain('un conteo tuyo')
   })
   it('se perdió la respuesta: es el mío solo con la versión siguiente, la misma persona y las mismas piezas', () => {
