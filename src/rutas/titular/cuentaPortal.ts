@@ -21,12 +21,15 @@ export const preguntaPorLaCuenta = (f: Pick<Ficha, 'tipo' | 'celular' | 'portal'
 const CAMBIO: Record<NonNullable<Ficha['portalCambio']>, string> = {
   movida: 'Teléfono guardado. Entra al portal con el número nuevo y su misma contraseña.',
   separada: 'Teléfono guardado. Entra al portal con el número nuevo y su misma contraseña. El anterior sigue sirviendo a los demás titulares que lo usan.',
-  ya_tenia: 'Ese número ya tenía cuenta: entra con la contraseña de esa cuenta.',
+  ya_tenia: 'Teléfono guardado. Ese número ya tenía cuenta: entra con la contraseña de esa cuenta.',
   sin_cuenta: 'Teléfono guardado. Para entrar al portal, crea su contraseña con el número nuevo.',
   retirada: 'Teléfono guardado. La cuenta no se pasó: la persona crea la suya con el número correcto.',
 }
+/** Se pidió conservarla y no se pudo: el número también es de alguien que no ha creado su cuenta, p. ej. en otra privada. */
+const NO_SE_PUDO_CONSERVAR = 'Teléfono guardado. La cuenta no se pudo pasar: para entrar al portal, crea su contraseña con el número nuevo.'
 /** Qué decirle a la persona tras guardar; nada si no cambió el teléfono o si la privada no usa el portal (sin `portal` en la ficha). */
-export const avisoDelPortal = (f: Pick<Ficha, 'portal' | 'portalCambio'>) => (f.portal && f.portalCambio ? CAMBIO[f.portalCambio] : null)
+export const avisoDelPortal = (f: Pick<Ficha, 'portal' | 'portalCambio'>, decision: CuentaPortal | null) =>
+  !f.portal || !f.portalCambio ? null : f.portalCambio === 'retirada' && decision === 'conservar' ? NO_SE_PUDO_CONSERVAR : CAMBIO[f.portalCambio]
 
 /** Dado de baja o al dejar de ser residente, la API le quita su acceso al portal: se dice antes de confirmar. */
 export const usaElPortal = (f: Pick<Ficha, 'tipo' | 'portal'>) => f.tipo === 'residente' && !!f.portal?.activadoEn

@@ -54,6 +54,7 @@ import { camposDeEscolar, type CampoCompletable } from './campos'
 import { entraEnLaCarga, TIPO_TITULAR, useFicha, type TagVista } from './datos'
 import { CuotaDeLaCasa, titularesCubiertos } from './CuotaDeLaCasa'
 import { textoReactivar } from './reactivar'
+import { AvisoEnUso, rechazoPorCelular, useCelularEnUso } from './celularEnUso'
 import { avisoDelPortal, MSG_SIN_DECIDIR, PIERDE_EL_PORTAL, preguntaPorLaCuenta, usaElPortal, type CuentaPortal } from './cuentaPortal'
 import { PreguntaCuentaPortal } from './PreguntaCuentaPortal'
 import { DialogoRestablecerPortal, PortalDelTitular } from './PortalDelTitular'
@@ -643,7 +644,7 @@ export function FichaTitular() {
           }} />
       )}
       {accion === 'editar' && <EditarTitular ficha={f} onCerrar={() => setAccion(null)}
-        onGuardado={(nueva) => { refrescar(); const aviso = avisoDelPortal(nueva); if (aviso) avisar(aviso) }} />}
+        onGuardado={(nueva, decision) => { refrescar(); const aviso = avisoDelPortal(nueva, decision); if (aviso) avisar(aviso) }} />}
       {accion === 'portal' && <DialogoRestablecerPortal ficha={f} onCerrar={() => setAccion(null)} />}
       {accion === 'nota' && (
         <DialogoNota ficha={f} onCerrar={() => setAccion(null)}
@@ -660,7 +661,7 @@ export function FichaTitular() {
   )
 }
 
-function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: FichaCargada; onCerrar: () => void; onGuardado: (f: FichaCargada) => void }) {
+function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: FichaCargada; onCerrar: () => void; onGuardado: (f: FichaCargada, decision: CuentaPortal | null) => void }) {
   const clientes = useQueryClient()
   const [nombre, setNombre] = useState(ficha.nombre)
   const [celular, setCelular] = useState(ficha.celular ?? '')
@@ -669,7 +670,10 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: FichaCargada; o
   const [cuenta, setCuenta] = useState<CuentaPortal | null>(null)
   const [exigida, setExigida] = useState(false)
   const [vecesMarcada, setVecesMarcada] = useState(0)
-  const pregunta = preguntaPorLaCuenta(ficha, celular, exigida)
+  const { enUso, rechazo } = useCelularEnUso(celular, { excepto: ficha.id, propio: ficha.celular })
+  const enfocarCelular = () => document.getElementById('editar-celular')?.focus()
+  // No se pregunta por un número que se va a rechazar.
+  const pregunta = !enUso && preguntaPorLaCuenta(ficha, celular, exigida)
   // FX-6: en visita programada y personal especial se puede guardar lo demás si ya faltaba (spec 040, A9), pero no borrar el que tiene.
   // Con teléfono provisional se avisa al abrir.
   const exigeTelefono = ficha.tipo !== 'visita_programada' && ficha.tipo !== 'personal_especial'
@@ -677,9 +681,10 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: FichaCargada; o
   const guardar = useMutation({
     // Vacío es null: la API lo entiende como "quitar el dato" (REQ-52).
     mutationFn: () => exigir(api.PATCH('/api/v1/titulares/{id}', { params: { path: { id: ficha.id } }, body: { nombre: nombre.trim(), celular: celular.trim() ? limpiarCelular(celular) : null, correo: correo.trim() ? normalizarCorreo(correo) : null, ...(pregunta && cuenta ? { cuentaPortal: cuenta } : {}) } })),
-    onSuccess: onGuardado,
+    onSuccess: (f) => onGuardado(f, pregunta ? cuenta : null),
     onError: (e) => {
       if (!(e instanceof ErrorDeApi)) return
+      if (rechazo(e)) enfocarCelular()
       // Activó el portal después de abrir la ficha: se pregunta ahora, sin perder lo escrito.
       if (e.error.codigo === 'CUENTA_PORTAL_SIN_DECIDIR') { setExigida(true); marcarCuenta() }
       if (e.error.codigo === 'TITULAR_CAMBIO') void clientes.invalidateQueries({ queryKey: ['titular', ficha.id] })
@@ -691,14 +696,14 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: FichaCargada; o
   }
   // Tras el 422 la pregunta apenas se va a pintar: el foco espera a que exista.
   useEffect(() => { if (vecesMarcada) document.getElementById('editar-cuenta-portal')?.focus() }, [vecesMarcada])
-  const error = exigida && errores.cuenta ? null : mensajeDe(guardar.error)
+  const error = (exigida && errores.cuenta) || rechazoPorCelular(guardar.error) ? null : mensajeDe(guardar.error)
   const enviar = () => {
     const e: typeof errores = {}
     if (celular.trim()) e.celular = errorCelular(celular) ?? undefined
     else if (exigeTelefono || provisional || ficha.celular) e.celular = MSG_CELULAR
     if (correo.trim() && !normalizarCorreo(correo)) e.correo = MSG_CORREO
     setErrores(e)
-    if (e.celular) document.getElementById('editar-celular')?.focus()
+    if (e.celular || enUso) enfocarCelular()
     else if (e.correo) return
     else if (pregunta && !cuenta) marcarCuenta()
     else guardar.mutate()
@@ -711,8 +716,8 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: FichaCargada; o
         <Campo etiqueta="Nombre" autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} />
         <Box>
           {provisional && <Typography id="editar-celular-aviso" sx={{ mb: 1.5 }}>Este titular no tiene teléfono registrado. Para guardar cualquier cambio, escriba su teléfono.</Typography>}
-          <CampoTelefono id="editar-celular" valor={celular} onCambio={setCelular} error={errores.celular} descritoPor={provisional ? 'editar-celular-aviso' : undefined} />
-          {cambioQuitaAceptacion(ficha.avisosWhatsapp.acepta, ficha.celular, celular) && (
+          <CampoTelefono id="editar-celular" valor={celular} onCambio={setCelular} error={enUso ? <AvisoEnUso de={enUso} /> : errores.celular} descritoPor={provisional ? 'editar-celular-aviso' : undefined} />
+          {!enUso && cambioQuitaAceptacion(ficha.avisosWhatsapp.acepta, ficha.celular, celular) && (
             <Typography role="status" variant="body2" sx={{ mt: 1.5, px: 2, py: 1.5, border: 1, borderColor: 'text.primary', borderRadius: 1 }}>{AVISO_CAMBIO_DE_TELEFONO}</Typography>
           )}
         </Box>
