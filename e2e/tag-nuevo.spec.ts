@@ -264,7 +264,7 @@ test.describe('AC-15: titulares sin teléfono', () => {
   test('el supervisor ve la lista en Reportes y abre la ficha; el cajero no tiene acceso', async ({ page }) => {
     await entrar(page, 'super.norte', (api) => { api.sinTelefono = lista })
     await page.goto('/reportes')
-    await page.getByRole('link', { name: 'Titulares sin teléfono' }).click()
+    await page.getByRole('tab', { name: 'Titulares sin teléfono' }).click()
     await expect(titulo(page)).toHaveText('Titulares sin teléfono')
     await expect(page.getByRole('navigation', { name: 'Ruta' })).toHaveText('Reportes / Titulares sin teléfono')
     await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: /^Reportes/ })).toHaveAttribute('aria-current', 'page')

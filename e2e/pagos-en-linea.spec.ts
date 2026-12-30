@@ -67,7 +67,7 @@ const filas = (page: Page) => tabla(page).getByRole('row')
 test.describe('Spec 020 F2, T-7: tickets «En línea»', () => {
   test('AC-25: la lista distingue «En línea» (sin cajero) de «Tarjeta» de la caja (frame 09)', async ({ page }) => {
     await entrar(page, 'super.norte', (api) => { api.ticketEnLinea = true })
-    await page.goto('/reportes')
+    await page.goto('/reportes/tickets')
     const t = page.getByRole('table', { name: 'Tickets' })
     await expect(t.getByRole('columnheader', { name: 'Cobró' })).toBeVisible()
     const enLinea = t.getByRole('row').filter({ hasText: '102' })

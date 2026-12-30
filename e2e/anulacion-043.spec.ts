@@ -311,7 +311,7 @@ for (const [ancho, alto] of MEDIDAS) {
         privada: { id: '11111111-1111-4111-8111-111111111111', nombre: 'Demo Norte' },
       })
       await entrar(page, 'super.norte', (a) => { a.filasDeTickets = [fila(120, 'anulado', 54000, 54000), fila(121, 'vigente', 60000, 10000), fila(119, 'anulado', 9000, 0), fila(117, 'vigente', 9000, 9000)] })
-      await page.goto('/reportes')
+      await page.goto('/reportes/tickets')
       const m = page.getByRole('main')
       await expect(m).toContainText('de $600.00')
       await expect(m).toContainText('Se cobró y cuenta ese día')

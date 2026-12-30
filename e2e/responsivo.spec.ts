@@ -191,7 +191,7 @@ test.describe('Sin scroll horizontal (AC-UX-83)', () => {
         ['/titular/maria/cobrar', 'cobro de María'],
         ['/ticket/t1', 'confirmación'],
         ['/solicitudes', 'Solicitudes'],
-        ['/reportes', 'Reportes'],
+        ['/reportes/tickets', 'Reportes'],
         ['/configuracion/precios', 'Configuración (aviso o pantalla)'],
         ['/carga', 'Carga al panel'],
         ['/inventario', 'Inventario'],
@@ -486,7 +486,7 @@ test.describe('Táctil (AC-UX-87)', () => {
     await page.getByRole('combobox', { name: 'Buscar' }).fill('ejemplo')
     await expect(page.getByRole('option').first()).toBeVisible()
     await controlesTactiles(page, 'Caja con resultados')
-    for (const [ruta, nombre] of [['/titular/maria', 'Ficha'], ['/titular/maria/cobrar', 'Cobro'], ['/reportes', 'Reportes'], ['/solicitudes', 'Solicitudes'], ['/alta', 'Alta']] as const) {
+    for (const [ruta, nombre] of [['/titular/maria', 'Ficha'], ['/titular/maria/cobrar', 'Cobro'], ['/reportes/tickets', 'Reportes'], ['/solicitudes', 'Solicitudes'], ['/alta', 'Alta']] as const) {
       await page.goto(ruta)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       await controlesTactiles(page, nombre)
@@ -607,7 +607,7 @@ test.describe('axe (AC-UX-90)', () => {
     await sinViolacionesGraves(page, 'Caja con resultados')
     for (const [ruta, nombre] of [
       ['/titular/maria', 'Ficha de María'], ['/titular/rosa', 'Ficha de Rosa'], ['/unidad/u101', 'Unidad'], ['/titular/maria/cobrar', 'Cobro'],
-      ['/ticket/t1', 'Confirmación'], ['/alta', 'Alta'], ['/solicitudes', 'Solicitudes'], ['/reportes', 'Reportes'],
+      ['/ticket/t1', 'Confirmación'], ['/alta', 'Alta'], ['/solicitudes', 'Solicitudes'], ['/reportes/tickets', 'Reportes'],
     ] as const) {
       await page.goto(ruta)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
