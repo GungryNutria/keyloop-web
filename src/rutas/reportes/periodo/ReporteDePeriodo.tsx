@@ -30,7 +30,8 @@ export function ReporteDePeriodo({ sesion, tipo }: { sesion: SesionVista; tipo: 
   const [params, setParams] = useSearchParams()
   const hoy = config.data?.hoy
   const actual = hoy?.slice(0, tipo === 'mes' ? 7 : 4) ?? ''
-  const pedido = params.get(tipo) ?? actual
+  // `||`: con `?mes=` vacío no hay periodo que pedir.
+  const pedido = params.get(tipo) || actual
   const consulta = useReportePeriodo(tipo, pedido, sesion.privadaActiva?.id, permitido)
 
   if (!permitido) return <SinPermiso pantalla={t.titulo} quien={QUIEN} rol={sesion.usuario.rol} />
@@ -43,15 +44,18 @@ export function ReporteDePeriodo({ sesion, tipo }: { sesion: SesionVista; tipo: 
   const r = consulta.isPlaceholderData ? undefined : consulta.data
   const vacio = !!r && r.filas.every(sinMovimiento)
   const mostrado = !rechazo && t.valido.test(pedido) ? pedido : null
+  // Con la pantalla abierta al pasar la medianoche, la configuración se queda en ayer: manda el `hoy` más reciente. Solo mueve los límites del
+  // selector; el periodo por omisión no cambia bajo los ojos de quien lee.
+  const hoyReciente = consulta.data && consulta.data.hoy > hoy ? consulta.data.hoy : hoy
   // Sin ningún ticket ni gasto (`null`) no hay a dónde ir hacia atrás.
-  const datosDesde = consulta.data && (consulta.data.datosDesde ?? hoy)
+  const datosDesde = consulta.data && (consulta.data.datosDesde ?? hoyReciente)
 
   return (
     <>
       <Typography variant="h1" component="h1">{t.titulo}{mostrado && ` · ${t.corto(mostrado)}`}</Typography>
       {r && !vacio && <EstadoDelPeriodo r={r} />}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 3, mt: 3 }}>
-        <SelectorDePeriodo tipo={tipo} periodo={mostrado ?? actual} primero={datosDesde?.slice(0, actual.length)} ultimo={actual} onElegir={elegir} />
+        <SelectorDePeriodo tipo={tipo} periodo={mostrado ?? actual} primero={datosDesde?.slice(0, actual.length)} ultimo={hoyReciente.slice(0, actual.length)} onElegir={elegir} />
         <DescargarPdf key={pedido} tipo={tipo} periodo={pedido} disponible={!!r && !vacio} />
       </Box>
       {!r && !consulta.isError && <Cargando key={pedido} filas={8} />}
