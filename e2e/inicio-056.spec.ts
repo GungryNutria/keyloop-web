@@ -4,12 +4,12 @@ import type { components } from '../src/api/tipos'
 import { ApiFalsa, CONTRASENA, PERSONAS, type CierreFalso, type GastoFalso, type PagoFalso } from './api-falsa'
 import { quieto } from './quieto'
 
-// Spec 056 (E2a, AC-4): `/inicio` con Corte de hoy, Por atender y Resumen. Diseño: docs/diseno/056.
+// Spec 056 (E2a, AC-4; E3, AC-6): `/inicio` con Corte de hoy, Por atender, Resumen, Mis tickets y Mi ritmo. Diseño: docs/diseno/056.
 // Escenario ficticio, mar 29 dic 2026 a las 17:20 en Demo Norte (America/Monterrey), con las cifras del diseño:
 //   cierre del 27, 1,000.00 + el 28 sin cerrar, 215.50 = saldo inicial 1,215.50
 //   + efectivo 9,850.00 − gastos 1,325.50 − devoluciones 300.00 = esperado 9,440.00
 //   contado 9,390.00 (faltan 50.00) − retiro 7,400.00 = saldo a continuar 1,990.00
-// Con CAPTURAS_056=<carpeta> guarda las pantallas a 1366 y 390.
+// Con CAPTURAS_056=<carpeta> guarda las pantallas a 1366, 1180 y 390.
 
 type Reporte = components['schemas']['ReportePeriodoDto']
 const HOY = '2026-12-29'
@@ -61,17 +61,34 @@ const PAGO = {
   alertas: [{ id: 'a1', pagoId: 'p1', tipo: 'CONTRACARGO', detalle: {}, creadaEn: '2026-12-29T18:05:00.000Z', resolucion: null }], devoluciones: [],
 } as unknown as PagoFalso
 
-function escenario({ cerrado = false, nuevo = false } = {}) {
+type MiResumen = components['schemas']['MiResumenDto']
+/** Lo de caja.norte, con las cifras del diseño (01): 24 días con actividad y promedio de 16. `dias` deja solo los últimos. */
+function mio(dias = 24): MiResumen {
+  const atenciones = [14, 21, 19, 17, 18, 12, 16, 15, 17, 14, 18, 11, 15, 19, 16, 14, 17, 10, 18, 20, 22, 9, 13, 19]
+  const fechas = ['2026-11-30', ...[1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 26, 28].map((d) => `2026-12-${String(d).padStart(2, '0')}`)]
+  const suyos = fechas.map((fecha, i) => ({ fecha, atenciones: atenciones[i]! })).slice(24 - dias)
+  const de = (e: number, ec: number, t: number, tc: number, tr: number, trc: number, sinCobro: number) => ({
+    tickets: e + t + tr + sinCobro, entroCentavos: ec + tc + trc, sinCobro,
+    metodos: [{ metodo: 'efectivo' as const, tickets: e, entroCentavos: ec }, { metodo: 'tarjeta' as const, tickets: t, entroCentavos: tc }, { metodo: 'transferencia' as const, tickets: tr, entroCentavos: trc }],
+  })
+  return {
+    hoy: de(11, 594000, 4, 234000, 2, 90000, 1), mes: de(245, 12466000, 97, 5418000, 39, 2006000, 13),
+    ritmo: { hoy: 17, dias: suyos, promedio: suyos.length < 5 ? null : Math.round(suyos.reduce((s, d) => s + d.atenciones, 0) / suyos.length), diasDelPromedio: suyos.length },
+  }
+}
+
+function escenario({ cerrado = false, nuevo = false, ajustado = false, dias = 24 } = {}) {
   const api = new ApiFalsa()
   api.hoyPrivada = HOY
   api.solicitudesPendientes = nuevo ? 0 : 3
   api.creadaEnDePendientes = '2026-12-29T21:20:00.000Z'
   if (nuevo) return api
+  api.miResumen = mio(dias)
   api.pagosEnLinea = [PAGO]
   api.gastos = [{ id: 'g41', folio: 41, montoCentavos: 132550, concepto: 'Material de limpieza', autorizo: null, estado: 'registrado', registradoPor: quien('caja.norte'), creadoEn: `${HOY}T15:12:00.000Z`, cancelacion: null, dia: HOY } satisfies GastoFalso]
   api.cobrosEfectivo = { '2026-12-28': { centavos: 21550, tickets: 1 }, [HOY]: { centavos: 985000, tickets: 14 } }
   api.reembolsos = [{ id: 'r1', dia: HOY, tipo: 'anulacion', en: '2026-12-29T18:30:00.000Z', hora: '12:30', concepto: 'Anulación del ticket 100', titularNombre: 'Mariana Ejemplo', metodo: 'efectivo', montoCentavos: 30000, ticketFolios: [100], ticketFecha: '2026-12-26', aprobadaPor: quien('super.norte') } as unknown as ApiFalsa['reembolsos'][number]]
-  api.cierres = [cierre('2026-12-27', {}), ...(cerrado ? [cierreDeHoy()] : [])]
+  api.cierres = [cierre('2026-12-27', {}), ...(ajustado ? [cierreDeHoy({ ajusteSaldoCentavos: 5000, ajusteDesglose: piezas({ 5000: 1 }), ajuste: { motivo: 'Apareció un billete.', solicitadoPor: quien('super.norte'), autorizoPor: quien('admin.demo'), en: '2026-12-30T01:00:00.000Z' } })] : cerrado ? [cierreDeHoy()] : [])]
   return api
 }
 
@@ -105,12 +122,12 @@ const tarjeta = (page: Page, name: string) => main(page).getByRole('region', { n
 const riel = (page: Page) => page.getByRole('navigation', { name: 'Principal' })
 const busqueda = (page: Page) => page.getByLabel('Buscar', { exact: true })
 const celdas = (page: Page, nombre: string) => tarjeta(page, 'Resumen de Demo Norte').getByRole('row').filter({ has: page.getByRole('rowheader', { name: nombre }) }).getByRole('cell')
-const FUERA = /Avisos al equipo|Mis tickets|Mi ritmo|Nuevo aviso/
+const FUERA = /Avisos al equipo|Nuevo aviso/
 
 test.describe('AC-4: tarjetas exactas por rol', () => {
-  test('cajero: solo Corte de hoy, sin pedir /reportes, /pagos-en-linea ni otro día', async ({ page }) => {
+  test('cajero: Corte de hoy, Mis tickets y Mi ritmo, sin pedir /reportes, /pagos-en-linea ni otro día', async ({ page }) => {
     const { pedidas } = await abrir(page, 'caja.norte')
-    await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Corte de hoy'])
+    await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Corte de hoy', 'Mis tickets', 'Mi ritmo'])
     const corte = tarjeta(page, 'Corte de hoy')
     await expect(corte).toContainText('Abierto')
     await expect(corte.getByRole('term')).toHaveText(['Saldo inicialÚltimo corte más 1 día sin cerrar', '+Efectivo cobrado', '−Gastos', '−Devoluciones', '=Esperado en caja'])
@@ -119,6 +136,8 @@ test.describe('AC-4: tarjetas exactas por rol', () => {
     await expect(main(page)).not.toContainText(FUERA)
     expect(pedidas.filter((p) => /^\/(reportes|pagos-en-linea)/.test(p))).toEqual([])
     expect(pedidas.filter((p) => p.startsWith('/cierres'))).toEqual(['/cierres/dia'])
+    // Las dos tarjetas leen lo mismo: una sola petición, sin decir de quién.
+    expect(pedidas.filter((p) => p.startsWith('/tickets'))).toEqual(['/tickets/mi-resumen'])
   })
 
   for (const usuario of ['super.norte', 'admin.demo']) {
@@ -135,6 +154,7 @@ test.describe('AC-4: tarjetas exactas por rol', () => {
         await expect(celdas(page, nombre)).toHaveText([hoy, delMes])
       }
       await expect(main(page)).not.toContainText(FUERA)
+      expect(pedidas.filter((p) => p.startsWith('/tickets'))).toEqual([])
       // Cada cosa una vez: Por atender comparte las consultas del corte y del menú.
       for (const p of ['/cierres/dia', '/reportes/mes?mes=2026-12', '/solicitudes?estado=pendiente&tamano=200']) expect(pedidas.filter((x) => x === p), p).toHaveLength(1)
     })
@@ -198,9 +218,7 @@ for (const [usuario, terminos, cifras] of [
   ['super.norte', ['Esperado en caja', 'Contado', 'Diferencia', '−Retiro para corte', '±Ajuste de saldo', '=Saldo a continuar'], ['$9,440.00', '$9,390.00', 'Faltan $50.00', '$7,400.00', '+$50.00', '$2,040.00']],
 ] as const) {
   test(`corte cerrado con un ajuste: la cuenta que se ve siempre da (${usuario})`, async ({ page }) => {
-    const api = escenario({ cerrado: true })
-    api.cierres = [cierre('2026-12-27', {}), cierreDeHoy({ ajusteSaldoCentavos: 5000, ajusteDesglose: piezas({ 5000: 1 }), ajuste: { motivo: 'Apareció un billete.', solicitadoPor: quien('super.norte'), autorizoPor: quien('admin.demo'), en: '2026-12-30T01:00:00.000Z' } })]
-    await abrir(page, usuario, { api })
+    await abrir(page, usuario, { api: escenario({ ajustado: true }) })
     const corte = tarjeta(page, 'Corte de hoy')
     await expect(corte.getByRole('term')).toHaveText([...terminos])
     await expect(corte.getByRole('definition')).toHaveText([...cifras])
@@ -214,7 +232,7 @@ test.describe('no se queda nada de lo anterior', () => {
     let soltar = () => {}
     const espera = new Promise<void>((r) => { soltar = r })
     let detenidas = 0
-    await page.route(/\/api\/v1\/(cierres\/dia|reportes\/mes|configuracion)(\?|$)/, async (r) => { detenidas++; await espera; await r.fallback() })
+    await page.route(/\/api\/v1\/(cierres\/dia|reportes\/mes|configuracion|tickets\/mi-resumen)(\?|$)/, async (r) => { detenidas++; await espera; await r.fallback() })
     return { soltar, detenidas: () => detenidas }
   }
 
@@ -262,8 +280,8 @@ test.describe('no se queda nada de lo anterior', () => {
     await page.getByRole('button', { name: /^Entrar/ }).click()
     const red = await detener(page)
     await riel(page).getByRole('link', { name: 'Inicio' }).click()
-    await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Corte de hoy'])
-    await expect(main(page)).not.toContainText(/\$\d/)
+    await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Corte de hoy', 'Mis tickets', 'Mi ritmo'])
+    await expect(main(page)).not.toContainText(/\$[1-9]/)
     red.soltar()
     await expect(tarjeta(page, 'Corte de hoy')).toContainText('$9,440.00')
     await page.waitForLoadState('networkidle')
@@ -285,6 +303,67 @@ test('abierta desde ayer: al volver a la ventana pasan al día nuevo la fecha, e
   await expect(tarjeta(page, 'Por atender')).toContainText('2 días sin cerrar')
   await expect(frase).toBeVisible()
   expect(pedidas).toContain('/reportes/mes?mes=2026-12')
+})
+
+test('E3: Mis tickets por método, con «Sin cobro», y los de hoy en Reportes', async ({ page }) => {
+  const { pedidas } = await abrir(page, 'caja.norte')
+  const mis = tarjeta(page, 'Mis tickets')
+  const hoy = mis.getByRole('table', { name: /^Hoy/ }).getByRole('row')
+  await expect(mis.getByRole('heading', { level: 3 })).toHaveText(['Hoy', 'Diciembre'])
+  await expect(hoy).toHaveText(['Efectivo11$5,940.00', 'Tarjeta4$2,340.00', 'Transferencia2$900.00', 'Sin cobro1$0.00', 'Entró$9,180.00'])
+  await expect(mis.getByRole('table', { name: /^Diciembre/ }).getByRole('row').last()).toHaveText('Entró$198,900.00')
+  await expect(mis).toContainText('18 tickets')
+  await expect(mis).toContainText('394 tickets')
+  await expect(mis).toContainText('Todos los que cobraste tú, también los anulados y las entregas en $0.00. El resumen de la privada no cuenta las entregas en $0.00. Las devoluciones no se restan aquí.')
+  pedidas.length = 0
+  await mis.getByRole('link', { name: 'Ver los de hoy' }).click()
+  await expect(page).toHaveURL('/reportes/tickets?fecha=2026-12-29')
+  await expect(page.getByLabel('Fecha')).toHaveValue(HOY)
+  await expect.poll(() => pedidas.filter((p) => p.startsWith('/tickets'))).toEqual([`/tickets?privada=activa&desde=${HOY}&hasta=${HOY}`])
+  await page.getByLabel('Fecha').fill('2026-12-28')
+  await expect(page).toHaveURL('/reportes/tickets?fecha=2026-12-28')
+  await page.getByLabel('Fecha').fill('')
+  await expect(page).toHaveURL('/reportes/tickets')
+  // Un día que no existe es como no ponerlo.
+  pedidas.length = 0
+  await page.goto('/reportes/tickets?fecha=2026-99-99')
+  await expect.poll(() => pedidas.filter((p) => p.startsWith('/tickets'))).toEqual(['/tickets?privada=activa'])
+  await expect(page.getByLabel('Fecha')).toHaveValue('')
+})
+
+test('E3: Mi ritmo, contra sí mismo: 9 días con actividad, hoy y su promedio', async ({ page }) => {
+  await abrir(page, 'caja.norte')
+  const ritmo = tarjeta(page, 'Mi ritmo')
+  await expect(ritmo).toContainText('Hoy llevas 17 atenciones. Tu promedio es de 16 por día.')
+  await expect(ritmo.getByRole('img')).toHaveAccessibleName('Atenciones por día: jue 17 dic 2026, 14; vie 18 dic 2026, 17; sáb 19 dic 2026, 10; lun 21 dic 2026, 18; mar 22 dic 2026, 20; mié 23 dic 2026, 22; jue 24 dic 2026, 9; sáb 26 dic 2026, 13; lun 28 dic 2026, 19; mar 29 dic 2026, 17. Tu promedio, 16.')
+  await expect(ritmo).toContainText('Anular y cobrar de nuevo cuenta como una sola atención. Promedio de los 24 días con actividad en los 30 anteriores a hoy. Es solo tuyo: no te compara con nadie.')
+  await expect(ritmo).not.toContainText(/meta|ranking|%|faltan/i)
+})
+
+for (const [dias, promedio] of [[4, null], [5, 17]] as const) {
+  test(`E3: con ${dias} días con actividad, ${promedio ? 'ya hay' : 'no hay'} promedio`, async ({ page }) => {
+    await abrir(page, 'caja.norte', { api: escenario({ dias }) })
+    const ritmo = tarjeta(page, 'Mi ritmo')
+    await expect(ritmo).toContainText(promedio ? `Tu promedio es de ${promedio} por día.` : 'Tu promedio sale cuando juntes 5 días con actividad; llevas 4.')
+    await expect(ritmo.locator('[data-promedio]')).toHaveCount(promedio ? 1 : 0)
+    await expect(ritmo.getByText('Tu promedio', { exact: true })).toHaveCount(promedio ? 1 : 0)
+  })
+}
+
+test('E3: el primer día, vacíos; si falla lo suyo, el corte sigue', async ({ page }) => {
+  let caido = false
+  await abrir(page, 'caja.norte', { api: escenario({ nuevo: true }), falla: (ruta) => caido && ruta.endsWith('/tickets/mi-resumen') })
+  await expect(tarjeta(page, 'Mis tickets')).toContainText('Tu primer cobro del día sale aquí.')
+  await expect(tarjeta(page, 'Mis tickets')).toContainText('Todavía no cobras este mes.')
+  await expect(tarjeta(page, 'Mis tickets').getByRole('link')).toHaveCount(0)
+  await expect(tarjeta(page, 'Mi ritmo')).toContainText('Aquí verás cuánta gente atiendes por día. Tu promedio sale cuando juntes 5 días con actividad.')
+  caido = true
+  await page.reload()
+  for (const t of ['Mis tickets', 'Mi ritmo']) await expect(tarjeta(page, t).getByRole('alert')).toBeVisible()
+  await expect(tarjeta(page, 'Corte de hoy')).toContainText('Lo hace un administrador.')
+  caido = false
+  await tarjeta(page, 'Mi ritmo').getByRole('button', { name: 'Reintentar' }).click()
+  await expect(tarjeta(page, 'Mis tickets')).toContainText('0 tickets')
 })
 
 test('menú, frase y búsqueda: se llega por «Inicio», nace enfocada y Ctrl K la enfoca sin salir', async ({ page }) => {
@@ -314,7 +393,7 @@ test.describe('en celular', () => {
 
 const CASOS = [
   ['01-cajero', 'caja.norte', {}], ['02-cajero-corte-cerrado', 'caja.norte', { cerrado: true }], ['03-supervisor', 'super.norte', {}], ['19-supervisor-corte-cerrado', 'super.norte', { cerrado: true }],
-  ['04-administrador', 'admin.demo', {}], ['15-primer-dia-cajero', 'caja.norte', { nuevo: true }], ['16-primer-dia-administrador', 'admin.demo', { nuevo: true }],
+  ['19b-supervisor-corte-ajustado', 'super.norte', { ajustado: true }], ['20-cajero-tres-dias', 'caja.norte', { dias: 3 }], ['04-administrador', 'admin.demo', {}], ['15-primer-dia-cajero', 'caja.norte', { nuevo: true }], ['16-primer-dia-administrador', 'admin.demo', { nuevo: true }],
 ] as const
 for (const [width, height] of [[1366, 768], [1180, 820], [390, 844], [360, 740]] as const) {
   test.describe(`a ${width}`, () => {
@@ -335,7 +414,7 @@ for (const [width, height] of [[1366, 768], [1180, 820], [390, 844], [360, 740]]
         const axe = await new AxeBuilder({ page }).exclude('button[aria-controls="cajon-principal"]').analyze()
         expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([])
         const carpeta = process.env.CAPTURAS_056
-        if (!carpeta || ![1366, 390].includes(width)) return
+        if (!carpeta || width === 360) return
         const crece = await main(page).evaluate((e) => Math.max(0, e.scrollHeight - e.clientHeight))
         if (crece) await page.setViewportSize({ width, height: height + crece })
         await page.screenshot({ path: `${carpeta}/${nombre}-${width}.png` })

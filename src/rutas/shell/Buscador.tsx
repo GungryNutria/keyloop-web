@@ -1,4 +1,5 @@
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import CheckIcon from '@mui/icons-material/Check'
 import Checkbox from '@mui/material/Checkbox'
 import Chip from '@mui/material/Chip'
@@ -14,6 +15,7 @@ import { EstadoCobranza, MarcaAccesoPadres } from '../../componentes/Indicadores
 import { Tecla } from '../../componentes/Tecla'
 import { exigir } from '../../sesion/sesion'
 import { colores } from '../../tema/tokens'
+import { sePuedeListar } from '../caja/lista'
 
 type Resultado = components['schemas']['ResultadoBusquedaDto']
 
@@ -55,7 +57,7 @@ const destino = (r: Resultado) => (r.tipo === 'unidad' ? `/unidad/${r.id}` : `/t
 // FX-8 y capturas 09 y 10: la búsqueda siempre visible. Mientras se escribe, lo escrito nunca se
 // bloquea y los resultados de una consulta vieja no se mezclan con los de la nueva.
 // `movil` (UX-D7): los resultados ocupan la pantalla debajo de la barra, de 56 px o más cada uno, y Esc la cierra.
-export function Buscador({ campo, movil = false, onCerrar, topResultados = 56 }: { campo: RefObject<HTMLInputElement | null>; movil?: boolean; onCerrar?: () => void; topResultados?: number }) {
+export function Buscador({ campo, movil = false, onCerrar, topResultados = 56, onVerEnLaLista }: { /** Spec 056: lo escrito, en la lista de Caja. */ onVerEnLaLista?: (q: string) => void; campo: RefObject<HTMLInputElement | null>; movil?: boolean; onCerrar?: () => void; topResultados?: number }) {
   const navegar = useNavigate()
   const [texto, setTexto] = useState('')
   const [consulta, setConsulta] = useState('')
@@ -189,6 +191,14 @@ export function Buscador({ campo, movil = false, onCerrar, topResultados = 56 }:
           </Box>
           {!esperando && busqueda.data && resultados.length === 0 && (
             <FormControlLabel sx={{ px: 1 }} label="Incluir bajas" control={<Checkbox checked={bajas} onChange={(e) => setBajas(e.target.checked)} />} />
+          )}
+          {onVerEnLaLista && !esperando && sePuedeListar(consulta) && (
+            // `/busqueda` trae 10 a lo más; la lista, todos. Las flechas y Enter siguen en los resultados: aquí se llega con Tab.
+            <Button variant="text" fullWidth onMouseDown={(e) => e.preventDefault()} onClick={() => { const q = consulta; limpiar(); onVerEnLaLista(q) }}
+              onKeyDown={(e) => { if (e.key === 'Escape') { limpiar(); campo.current?.focus(); onCerrar?.() } }}
+              sx={{ justifyContent: 'flex-start', textAlign: 'left', px: 2.5, mt: 1, minHeight: { xs: 48, md: 36 }, borderTop: 1, borderColor: 'hairline', borderRadius: 0, ...(movil ? { bgcolor: 'background.paper' } : {}) }}>
+              Ver en la lista todos los titulares con «{consulta}»
+            </Button>
           )}
           <Typography variant="body2" sx={{ color: 'text.secondary', px: 2, pt: 1, display: { xs: movil ? 'block' : 'none', md: 'block' } }}>
             {movil ? 'Toca un resultado para abrir su ficha.' : '↑ ↓ mueven la selección · Enter abre la ficha · Esc limpia'}
