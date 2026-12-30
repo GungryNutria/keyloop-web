@@ -3,6 +3,7 @@ import Typography from '@mui/material/Typography'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../../api/cliente'
+import type { Cabeceras } from '../../api/sondeo'
 import { ErrorDeApi } from '../../api/errores'
 import { ErrorDeAccion } from '../../componentes/AccionDirecta'
 import { useAviso } from '../../componentes/Avisos'
@@ -46,15 +47,15 @@ export function DialogoReanudarPagado({ objetivo, mes, tags, titularId, onIrACob
   const [tenia] = useState(objetivo.pagadoHasta)
   const [cobrar, setCobrar] = useState<Extract<Resultado, { tipo: 'cobrar' }> | null>(null)
 
-  const leer = async (): Promise<Leido & { guardar: () => void }> => {
+  const leer = async (headers?: Cabeceras): Promise<Leido & { guardar: () => void }> => {
     if (objetivo.tipo === 'tag') {
-      const ficha = await exigir(api.GET('/api/v1/titulares/{id}', { params: { path: { id: titularId! } } }))
+      const ficha = await exigir(api.GET('/api/v1/titulares/{id}', { params: { path: { id: titularId! } }, headers }))
       const t = ficha.tags.find((x) => x.id === objetivo.id)
       const suspendido = t?.suspendido?.vigente ? t.suspendido : null
       // Cancelarlo también le quita la suspensión: eso no es haberlo reactivado.
       return { reactivado: t?.estadoAdmin === 'activo' && !suspendido, pagadoHasta: t?.pagadoHasta ?? null, suspendido, guardar: () => clientes.setQueryData(['titular', titularId], ficha) }
     }
-    const unidad = await exigir(api.GET('/api/v1/unidades/{id}', { params: { path: { id: objetivo.id } } }))
+    const unidad = await exigir(api.GET('/api/v1/unidades/{id}', { params: { path: { id: objetivo.id } }, headers }))
     const suspendido = unidad.casa?.suspendido?.vigente ? unidad.casa.suspendido : null
     return { reactivado: !!unidad.casa && !suspendido, pagadoHasta: unidad.casa?.pagadoHasta ?? null, suspendido, guardar: () => clientes.setQueryData(['unidad', objetivo.id], unidad) }
   }
@@ -83,8 +84,8 @@ export function DialogoReanudarPagado({ objetivo, mes, tags, titularId, onIrACob
         return { tipo: 'cobrar', leido: { ...l, periodoEnCurso: config.periodoEnCurso } }
       }
     },
-    releer: async () => {
-      const l = await leer()
+    releer: async (cabeceras) => {
+      const l = await leer(cabeceras)
       return l.reactivado ? { tipo: 'reanudado', pagadoHasta: l.pagadoHasta } : null
     },
     alTerminar: (r) => {
