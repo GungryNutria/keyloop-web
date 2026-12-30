@@ -34,7 +34,7 @@ export function MarcoDePaso({ registro, paso, foco, siguiente = 'Siguiente', blo
   useEffect(() => { const e = alEntrar.current ? document.getElementById(alEntrar.current) : null; (e ?? titulo.current)?.focus() }, [])
   const enviar = (e: FormEvent) => { e.preventDefault(); if (!bloqueo && !guardando) onSiguiente() }
   return (
-    <Marco titulo={registro.vista.privada} accion={<EnLaBarra onClick={() => setDespues(true)}>Seguir después</EnLaBarra>}>
+    <Marco seVa titulo={registro.vista.privada} accion={<EnLaBarra onClick={() => setDespues(true)}>Seguir después</EnLaBarra>}>
       <Box component="form" noValidate autoComplete="on" onSubmit={enviar} sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', position: 'relative' }}>
           <Box sx={{ ...ANCHO, ...UNA_COLUMNA, p: 4, gap: 4 }}>
@@ -46,7 +46,7 @@ export function MarcoDePaso({ registro, paso, foco, siguiente = 'Siguiente', blo
             {children}
           </Box>
         </Box>
-        <Box sx={{ borderTop: 1, borderColor: 'hairline', bgcolor: 'background.paper', flexShrink: 0, maxHeight: '60%', overflowY: 'auto' }}>
+        <Box sx={{ borderTop: 1, borderColor: 'hairline', bgcolor: 'background.paper', flexShrink: 0, maxHeight: '60%', overflowY: 'auto', position: 'sticky', bottom: 0, zIndex: 1 }}>
           <Box sx={{ ...ANCHO, ...UNA_COLUMNA, px: 4, pt: 3, pb: 'calc(12px + env(safe-area-inset-bottom))', gap: 3 }}>
             {fallo && !guardando && <AvisoDeError titulo={fallo.titulo}>{fallo.texto}</AvisoDeError>}
             <Box id={idBloqueo} role="status" sx={{ ...FALTA, display: bloqueo || guardando ? 'block' : 'none' }}>{guardando ? 'Guardando…' : bloqueo}</Box>

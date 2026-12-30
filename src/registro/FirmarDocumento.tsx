@@ -24,6 +24,7 @@ const SIN_GUARDAR = 'No se guardó tu firma. Reintenta: no se guarda dos veces.'
 /** `/registro/firma` dice que el registro ya no está como en la pantalla. */
 const POR_RELEER = new Set(['NADA_POR_FIRMAR', 'REGISTRO_INCOMPLETO', 'REGISTRO_TERMINADO'])
 const hayQueReleer = (e: unknown) => e instanceof ErrorDeApi && POR_RELEER.has(e.error.codigo)
+const pendienteEn = (v: Vista, clase: ClaseFirma) => v.estado !== 'terminado' && v.firmasPendientes.some((p) => p.clase === clase)
 
 /** Frames 33 y 34: las mismas pantallas de `/firma`. Al firmar, `onFirmado`: el registro ya trae la firma. */
 export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado }: { registro: Registro; clase: ClaseFirma; permiso: PermisoDeFirma; onCerrar: () => void; onFirmado: () => void }) {
@@ -56,6 +57,8 @@ export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado 
     if (e instanceof RegistroNoVigente) { await falla(e, ''); return }
     // Si ya no hay nada que firmar, el paso se vuelve a pintar con lo de ahora.
     if (hayQueReleer(e)) { try { await releerDeNuevo(); if (abierto.current) onCerrar(); return } catch { /* se dice abajo */ } }
+    // «No disponible» también es lo que contesta la API si ya se firmó en otro celular y falta otro documento: se ve en la lista, con el foco en el que sigue.
+    if (fallaDe(e).tipo === 'cambio') { try { if (!pendienteEn(await releerDeNuevo(), clase)) { if (abierto.current) onCerrar(); return } } catch { /* se dice abajo */ } }
     setSinTexto(e)
   }), [permiso, clase, falla, releerDeNuevo, onCerrar])
   // Cerrado ya no regresa otra entrada del historial, aunque una respuesta llegue tarde.
@@ -81,7 +84,7 @@ export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado 
   /** El registro de ahora, si esta firma sigue pendiente. Con la firma hecha, sale. Rechaza si no se pudo preguntar. */
   const seguiaPendiente = async (): Promise<Vista | null> => {
     const v = await releerDeNuevo()
-    if (v.estado !== 'terminado' && v.firmasPendientes.some((p) => p.clase === clase)) return v
+    if (pendienteEn(v, clase)) return v
     saliendo.current = true
     onFirmado()
     return null
@@ -100,7 +103,7 @@ export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado 
       if (f.tipo === 'espera') { setError(`Demasiados intentos. ${textoDeEspera(y)}`); return }
       // Ya firmado o nada por firmar: lo dice el registro, abajo.
       if (f.tipo !== 'cambio' && !hayQueReleer(y)) { setError(SIN_GUARDAR); return }
-      if (f.tipo === 'cambio' && !f.yaFirmado) { setTexto(null); setSinTexto(y); setLeido(false); setDibujo(SIN_DIBUJO); setAviso(CAMBIO); setFase('leer'); return }
+      if (f.tipo === 'cambio' && !f.yaFirmado) { if (!(await seguiaPendiente())) return; setTexto(null); setSinTexto(y); setLeido(false); setDibujo(SIN_DIBUJO); setAviso(CAMBIO); setFase('leer'); return }
     }
     const v = await seguiaPendiente()
     if (!v) return

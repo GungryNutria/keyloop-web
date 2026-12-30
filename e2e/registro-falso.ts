@@ -101,7 +101,14 @@ export class RegistroFalso {
       if (cuerpo.token !== this.enlacesFirma.at(-1) || !this.vivo) return mal(410, 'ENLACE_NO_VIGENTE')
       const clase = cuerpo.clase as ClaseFirma
       const llave = `${String(cuerpo.token)} ${clase}`
-      if (ruta === 'firma/texto') { this.anotarLectura(String(cuerpo.token), clase); return bien(this.texto(clase)) }
+      if (ruta === 'firma/texto') {
+        const { firmasPendientes: faltan } = this.vista()
+        // Sin nada por firmar, el enlace ya no sirve; si falta otro documento, este «no está disponible».
+        if (faltan.length === 0) return mal(410, 'ENLACE_NO_VIGENTE')
+        if (!faltan.some((p) => p.clase === clase)) return mal(409, 'DOCUMENTO_NO_DISPONIBLE')
+        this.anotarLectura(String(cuerpo.token), clase)
+        return bien(this.texto(clase))
+      }
       if (this.vista().firmas.some((f) => f.clase === clase)) return mal(409, 'YA_FIRMADO')
       if (cuerpo.version !== this.version) return mal(409, 'DOCUMENTO_NO_VIGENTE', { version: this.version })
       // Con un enlace que no leyó este texto, o si desde entonces cambió el nombre.

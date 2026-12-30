@@ -4,19 +4,40 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import Typography from '@mui/material/Typography'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AvisoDeError, TOCA } from '../rutas/documentos/piezas'
 import { cobranza, colores } from '../tema/tokens'
 
 // El marco y los finales de las páginas públicas: la firma (spec 045) y el pre-registro (spec 051).
 
-/** Con letra muy grande, el botón de la barra baja a su propio renglón y el título no se parte ni se recorta. */
-export const Marco = ({ titulo, accion, children }: { titulo: string; accion?: ReactNode; children: ReactNode }) => (
-  <Box sx={{ height: '100vh', '@supports (height: 100dvh)': { height: '100dvh' }, display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
-    <Box component="header" sx={{ bgcolor: colores.rail, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 3, rowGap: 1, px: 4, py: 1, minHeight: 56, boxSizing: 'border-box', flexShrink: 0, fontWeight: 700, fontSize: 17, lineHeight: 1.25 }}><Box component="span" sx={{ flex: '1 1 7em', minWidth: 'min-content', overflowWrap: 'break-word' }}>{titulo}</Box>{accion}</Box>
-    <Box component="main" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>{children}</Box>
-  </Box>
-)
+/** ¿La barra ocupa más de la quinta parte del alto? Solo pasa con letra muy grande. */
+function useBarraAlta(seVa: boolean) {
+  const barra = useRef<HTMLElement>(null)
+  const [alta, setAlta] = useState(false)
+  useEffect(() => {
+    const b = barra.current
+    if (!seVa || !b?.parentElement) return
+    const medir = new ResizeObserver(() => setAlta(b.offsetHeight > window.innerHeight / 5))
+    medir.observe(b)
+    medir.observe(b.parentElement)
+    return () => medir.disconnect()
+  }, [seVa])
+  return { barra, alta }
+}
+
+/**
+ * Con letra muy grande, el botón de la barra baja a su propio renglón y el título no se parte ni se recorta. `seVa`: si así ocupa demasiado, se desplaza
+ * con el contenido en vez de quedarse fija; lo de abajo que deba seguir a la vista va con `position: sticky`.
+ */
+export function Marco({ titulo, accion, seVa = false, children }: { titulo: string; accion?: ReactNode; seVa?: boolean; children: ReactNode }) {
+  const { barra, alta } = useBarraAlta(seVa)
+  return (
+    <Box sx={{ height: '100vh', '@supports (height: 100dvh)': { height: '100dvh' }, display: 'flex', flexDirection: 'column', bgcolor: 'background.default', ...(alta ? { overflowY: 'auto', scrollPaddingBottom: '45%' } : {}) }}>
+      <Box component="header" ref={barra} sx={{ bgcolor: colores.rail, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 3, rowGap: 1, px: 4, py: 1, minHeight: 56, boxSizing: 'border-box', flexShrink: 0, fontWeight: 700, fontSize: 17, lineHeight: 1.25 }}><Box component="span" sx={{ flex: '1 1 7em', minWidth: 'min-content', overflowWrap: 'break-word' }}>{titulo}</Box>{accion}</Box>
+      <Box component="main" sx={{ flex: alta ? '1 0 auto' : 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>{children}</Box>
+    </Box>
+  )
+}
 
 /** Un botón en la barra de arriba. */
 export const EnLaBarra = ({ apagado, onClick, children }: { apagado?: boolean; onClick: () => void; children: ReactNode }) => (

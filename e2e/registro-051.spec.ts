@@ -264,76 +264,91 @@ for (const [donde, width, height, hasTouch] of MEDIDAS) {
 test.describe('en el celular', () => {
   test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
 
-  test('letra al 200 % y una privada de nombre largo: nada se corta, se encima ni se parte', async ({ page }) => {
-    test.slow()
-    const privada = 'Fraccionamiento Residencial Ejemplo del Norte'
-    const api = await abrir(page, (r) => { r.privada = privada; r.hasta('vehiculos') })
-    /** Solo el texto, al doble de su tamaño calculado, como lo agranda el teléfono. */
-    const agrandar = () => page.evaluate(() => {
-      const t = Array.from(document.querySelectorAll<HTMLElement>('body, body *:not(svg):not(svg *)'))
-      t.forEach((e) => e.style.removeProperty('font-size'))
-      const m = t.map((e) => parseFloat(getComputedStyle(e).fontSize))
-      t.forEach((e, i) => e.style.setProperty('font-size', `${m[i]! * 2}px`, 'important'))
-    })
-    const ver = async (nombre: string) => {
-      await agrandar()
-      await page.waitForTimeout(200)
-      const mal = await page.evaluate(() => {
-        const visto = (e: Element) => e.getClientRects().length > 0 && !e.closest('[aria-hidden=true]') && getComputedStyle(e).position !== 'absolute'
-        const partidas: string[] = []
-        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-        while (w.nextNode()) {
-          const n = w.currentNode as Text
-          if (!n.parentElement || !visto(n.parentElement) || n.parentElement.closest('script, style')) continue
-          for (const x of n.data.matchAll(/[^\s-]+/g)) {
-            const g = document.createRange()
-            g.setStart(n, x.index); g.setEnd(n, x.index + x[0].length)
-            if (new Set(Array.from(g.getClientRects()).map((c) => Math.round(c.top))).size > 1) partidas.push(x[0])
-          }
-        }
-        const botones = Array.from(document.querySelectorAll('button')).filter((b) => visto(b)).filter((b) => { const g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect(); const c = b.getBoundingClientRect(); return t.height > c.height + 1 || t.width > c.width + 1 || c.right > innerWidth }).map((b) => b.textContent)
-        const barra = document.querySelector('header')!
-        return { partidas, botones, desborda: document.documentElement.scrollWidth - innerWidth, barra: barra.scrollWidth - barra.clientWidth, alta: barra.getBoundingClientRect().height > innerHeight / 2 }
+  for (const [ancho, alto] of [[360, 740], [820, 1180]] as const) {
+    test(`letra al 200 % y una privada de nombre largo, a ${ancho}: nada se corta, se encima ni se parte`, async ({ page }) => {
+      test.slow()
+      await page.setViewportSize({ width: ancho, height: alto })
+      const privada = 'Fraccionamiento Residencial Ejemplo del Norte'
+      const api = await abrir(page, (r) => { r.privada = privada; r.hasta('vehiculos') })
+      /** Solo el texto, al doble de su tamaño calculado, como lo agranda el teléfono. */
+      const agrandar = () => page.evaluate(() => {
+        const t = Array.from(document.querySelectorAll<HTMLElement>('body, body *:not(svg):not(svg *)'))
+        t.forEach((e) => e.style.removeProperty('font-size'))
+        const m = t.map((e) => parseFloat(getComputedStyle(e).fontSize))
+        t.forEach((e, i) => e.style.setProperty('font-size', `${m[i]! * 2}px`, 'important'))
       })
-      expect.soft(mal, nombre).toEqual({ partidas: [], botones: [], desborda: 0, barra: 0, alta: false })
-      await expect(page.getByRole('banner')).toContainText(nombre === 'leer' ? 'Aviso de privacidad' : nombre === 'firmar' ? 'Firma del aviso' : privada)
-      const carpeta = process.env.CAPTURAS_051
-      if (carpeta) await page.screenshot({ path: `${carpeta}/200-${nombre}-360.png` })
-    }
-    await boton(page, 'Agregar vehículo').click()
-    await page.getByLabel('Marca y modelo').fill('Sedán gris')
-    await ver('vehiculos')
-    await boton(page, 'Siguiente').click()
-    await expect(titulo(page, 'Tus documentos')).toBeVisible()
-    await ver('documentos')
-    api.hasta('firmas')
-    await page.reload()
-    await expect(titulo(page, 'Tus firmas')).toBeVisible()
-    await ver('firmas')
-    await boton(page, 'Leer y firmar el aviso de privacidad').click()
-    await expect(boton(page, 'Firmar')).toBeVisible()
-    await ver('leer')
-    await page.getByRole('region', { name: /^Texto de/ }).evaluate((r) => { r.scrollTop = r.scrollHeight })
-    await boton(page, 'Firmar').click()
-    await expect(recuadro(page)).toBeVisible()
-    await ver('firmar')
-    api.terminado = true
-    await page.reload()
-    await expect(titulo(page, 'Listo, ya terminaste')).toBeVisible()
-    await ver('listo')
-    const [a, b] = await Promise.all(['042', '913'].map((x) => page.getByText(x, { exact: true }).boundingBox()))
-    expect(b!.y, 'el código, en un solo renglón').toBe(a!.y)
-    await page.getByText('913', { exact: true }).scrollIntoViewIfNeeded()
-    if (process.env.CAPTURAS_051) await page.screenshot({ path: `${process.env.CAPTURAS_051}/200-listo-360.png` })
-    api.terminado = false
-    api.hasta('vehiculos')
-    await page.reload()
-    await boton(page, 'Atrás').click()
-    await expect(titulo(page, 'Tus datos')).toBeVisible()
-    await boton(page, 'Inquilino').scrollIntoViewIfNeeded()
-    await ver('datos')
-  })
-
+      const ver = async (nombre: string) => {
+        await agrandar()
+        await page.waitForTimeout(200)
+        const mal = await page.evaluate(() => {
+          const visto = (e: Element) => e.getClientRects().length > 0 && !e.closest('[aria-hidden=true]') && getComputedStyle(e).position !== 'absolute'
+          const partidas: string[] = []
+          const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+          while (w.nextNode()) {
+            const n = w.currentNode as Text
+            if (!n.parentElement || !visto(n.parentElement) || n.parentElement.closest('script, style')) continue
+            for (const x of n.data.matchAll(/[^\s-]+/g)) {
+              const g = document.createRange()
+              g.setStart(n, x.index); g.setEnd(n, x.index + x[0].length)
+              if (new Set(Array.from(g.getClientRects()).map((c) => Math.round(c.top))).size > 1) partidas.push(x[0])
+            }
+          }
+          const botones = Array.from(document.querySelectorAll('button')).filter((b) => visto(b)).filter((b) => { const g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect(); const c = b.getBoundingClientRect(); return t.height > c.height + 1 || t.width > c.width + 1 || c.right > innerWidth }).map((b) => b.textContent)
+          const barra = document.querySelector('header')!
+          return { partidas, botones, desborda: document.documentElement.scrollWidth - innerWidth, barra: barra.scrollWidth - barra.clientWidth, alta: barra.getBoundingClientRect().height > innerHeight / 2 }
+        })
+        expect.soft(mal, nombre).toEqual({ partidas: [], botones: [], desborda: 0, barra: 0, alta: false })
+        await expect(page.getByRole('banner')).toContainText(nombre === 'leer' ? 'Aviso de privacidad' : nombre === 'firmar' ? 'Firma del aviso' : privada)
+        const carpeta = process.env.CAPTURAS_051
+        if (carpeta) await page.screenshot({ path: `${carpeta}/200-${nombre}-${ancho}.png` })
+      }
+      await boton(page, 'Agregar vehículo').click()
+      await page.getByLabel('Marca y modelo').fill('Sedán gris')
+      await ver('vehiculos')
+      await boton(page, 'Siguiente').click()
+      await expect(titulo(page, 'Tus documentos')).toBeVisible()
+      await ver('documentos')
+      // La barra, que así es muy alta, se va con el contenido; Atrás y Siguiente siguen a la vista.
+      if (ancho === 360) {
+        const caja = (await renglon(page, 'Comprobante de domicilio').boundingBox())!
+        await page.mouse.move(caja.x + 100, 300)
+        await page.mouse.wheel(0, 400)
+        await expect(page.getByRole('banner')).not.toBeInViewport()
+        await expect(boton(page, 'Atrás')).toBeInViewport({ ratio: 1 })
+        await page.locator('button', { hasText: 'Subir PDF' }).last().focus()
+        await page.keyboard.press('Shift+Tab')
+        const [enfocado, pie] = await Promise.all([page.locator('button:focus').boundingBox(), boton(page, 'Atrás').boundingBox()])
+        expect(enfocado!.y + enfocado!.height, 'lo que tiene el foco no queda debajo del pie').toBeLessThan(pie!.y)
+        if (process.env.CAPTURAS_051) await page.screenshot({ path: `${process.env.CAPTURAS_051}/200-documentos-abajo-360.png` })
+      }
+      api.hasta('firmas')
+      await page.reload()
+      await expect(titulo(page, 'Tus firmas')).toBeVisible()
+      await ver('firmas')
+      await boton(page, 'Leer y firmar el aviso de privacidad').click()
+      await expect(boton(page, 'Firmar')).toBeVisible()
+      await ver('leer')
+      await page.getByRole('region', { name: /^Texto de/ }).evaluate((r) => { r.scrollTop = r.scrollHeight })
+      await boton(page, 'Firmar').click()
+      await expect(recuadro(page)).toBeVisible()
+      await ver('firmar')
+      api.terminado = true
+      await page.reload()
+      await expect(titulo(page, 'Listo, ya terminaste')).toBeVisible()
+      await ver('listo')
+      const [a, b] = await Promise.all(['042', '913'].map((x) => page.getByText(x, { exact: true }).boundingBox()))
+      expect(b!.y, 'el código, en un solo renglón').toBe(a!.y)
+      await page.getByText('913', { exact: true }).scrollIntoViewIfNeeded()
+      if (process.env.CAPTURAS_051) await page.screenshot({ path: `${process.env.CAPTURAS_051}/200-listo-${ancho}.png` })
+      api.terminado = false
+      api.hasta('vehiculos')
+      await page.reload()
+      await boton(page, 'Atrás').click()
+      await expect(titulo(page, 'Tus datos')).toBeVisible()
+      await boton(page, 'Inquilino').scrollIntoViewIfNeeded()
+      await ver('datos')
+    })
+  }
   test('con el celular acostado se puede llenar y seguir', async ({ page }) => {
     await page.setViewportSize({ width: 740, height: 360 })
     const api = await abrir(page)
@@ -598,6 +613,45 @@ test.describe('en el celular', () => {
       await expect.poll(() => api.de('abrir').length).toBe(antes + 1)
       await page.waitForTimeout(400)
       await expect(titulo(page, 'Tus firmas')).toBeVisible()
+    })
+  })
+
+  // Dos celulares con el mismo enlace.
+  test.describe('otro celular firma el aviso', () => {
+    const enOtro = (api: RegistroFalso) => { api.enlacesFirma.push('del-otro-celular'); api.firmadas.push({ clase: 'aviso_privacidad', nombre: api.datos.nombre! }) }
+    async function alDia(page: Page, api: RegistroFalso) {
+      await expect(titulo(page, 'Tus firmas')).toBeVisible()
+      await expect(renglon(page, 'Aviso de privacidad')).toContainText('Firmado el')
+      await expect(page.locator('#firma-reglamento')).toBeFocused()
+      expect(api.firmadas).toHaveLength(1)
+      await firmar(page, 'el reglamento')
+      await expect(boton(page, 'Terminar')).toBeEnabled()
+    }
+    test('mientras este está en la lista: al abrirlo, la lista queda al día', async ({ page }) => {
+      const api = await abrir(page, (r) => { r.hasta('firmas') })
+      await expect(titulo(page, 'Tus firmas')).toBeVisible()
+      enOtro(api)
+      await boton(page, 'Leer y firmar el aviso de privacidad').click()
+      await alDia(page, api)
+    })
+    for (const [caso, preparar] of [['con el enlace cancelado', () => undefined], ['y la API contesta que ya está firmado', (r: RegistroFalso) => { r.sigue['firma/firmar'] = [{ estado: 409, codigo: 'YA_FIRMADO' }] }]] as const) {
+      test(`mientras este está en el recuadro, ${caso}`, async ({ page }) => {
+        const api = await abrir(page, (r) => { r.hasta('firmas') })
+        await hastaElRecuadro(page, 'el aviso de privacidad')
+        await rubrica(page)
+        enOtro(api)
+        preparar(api)
+        await boton(page, 'Aceptar y firmar').click()
+        await alDia(page, api)
+      })
+    }
+    test('si sigue pendiente, dice que no se puede leer y Reintentar lo abre', async ({ page }) => {
+      const api = await abrir(page, (r) => { r.hasta('firmas'); r.sigue['firma/texto'] = [{ estado: 409, codigo: 'DOCUMENTO_NO_DISPONIBLE' }] })
+      await boton(page, 'Leer y firmar el aviso de privacidad').click()
+      await expect(page.getByText('Este documento no se puede leer ahora.')).toBeVisible()
+      await boton(page, 'Reintentar').click()
+      await expect(page.getByRole('region', { name: /^Texto de/ })).toBeVisible()
+      expect(api.firmadas).toEqual([])
     })
   })
 
