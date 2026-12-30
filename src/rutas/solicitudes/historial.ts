@@ -101,7 +101,7 @@ export const textoPagina = (pagina: number, paginas: number, total: number) => (
 
 /** «Meter $400 · corte del 20 dic 2026». Las solicitudes de antes no guardaron su movimiento, solo el ajuste acumulado del corte: `siNo` lo dice. */
 export const tituloDelAjuste = (a: Solicitud['cierreAjuste'], siNo: string): string =>
-  `${a?.movimientoCentavos == null ? siNo : accionDe(a.movimientoCentavos)}${a ? ` · corte del ${formatoFecha(a.cierreFecha)}` : ''}`
+  `${a?.movimientoCentavos == null ? siNo : accionDe(a.movimientoCentavos, a.movimientoDesglose)}${a ? ` · corte del ${formatoFecha(a.cierreFecha)}` : ''}`
 
 /** Qué se pidió, sin el monto (va en su columna). `switch` exhaustivo: un tipo nuevo no compila hasta tener su texto. */
 export function tituloEnHistorial(s: Solicitud): string {
@@ -127,7 +127,11 @@ export function montoEnHistorial(s: Solicitud): string {
     case 'anulacion': return pesos(s.ticketTotalCentavos)
     case 'suspension': return pesos(totalReembolsado(s.reembolso?.montoCentavos ?? 0, s.devolucionesEnLinea) || null)
     case 'gasto_cancelacion': return pesos(s.gasto?.montoCentavos)
-    case 'cierre_ajuste': return s.cierreAjuste ? formatoMonedaConSigno(s.cierreAjuste.movimientoCentavos ?? s.cierreAjuste.ajusteCentavos).replace('-', '−') : '—'
+    case 'cierre_ajuste': {
+      const a = s.cierreAjuste
+      // En 0 se cambiaron unas piezas por otras, y el título dice cuáles.
+      return !a || a.movimientoCentavos === 0 ? '—' : formatoMonedaConSigno(a.movimientoCentavos ?? a.ajusteCentavos).replace('-', '−')
+    }
     default: return '—'
   }
 }

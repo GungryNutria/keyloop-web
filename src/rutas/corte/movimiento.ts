@@ -2,6 +2,7 @@ import { ErrorDeApi } from '../../api/errores'
 import { formatoMoneda } from '../../lib/formato'
 import { mensajeDe } from '../configuracion/datos'
 import type { CierreDia, CierreHecho } from './cierre'
+import { piezasMovidas } from './correccion'
 import type { CuerpoAjuste } from './datos'
 import { calcularPiezas, filasDe, mismasPiezas, piezasDe, sumaDe, TODAS, type Denominacion, type Piezas } from './denominaciones'
 
@@ -12,8 +13,13 @@ export type Sentido = 'meter' | 'quitar'
 /** «$500» o «$45.50». */
 export const pesos = (centavos: number): string => formatoMoneda(centavos).replace(/\.00$/, '')
 
-/** «Meter $500» o «Quitar $500»; 0 en un ajuste de antes que solo cambió unas piezas por otras. */
-export const accionDe = (centavos: number): string => (centavos === 0 ? 'Cambiar billetes por el mismo total' : `${centavos > 0 ? 'Meter' : 'Quitar'} ${pesos(Math.abs(centavos))}`)
+/** «Meter $500» o «Quitar $500». En 0 solo se cambiaron unas piezas por otras: «Cambiar 1 billete de $500 por 5 billetes de $100». */
+export function accionDe(centavos: number, desglose?: Parameters<typeof piezasDe>[0]): string {
+  if (centavos) return `${centavos > 0 ? 'Meter' : 'Quitar'} ${pesos(Math.abs(centavos))}`
+  const p = piezasDe(desglose)
+  const [salen, entran] = [-1, 1].map((signo) => piezasMovidas(calcularPiezas((d) => Math.max(0, p[d] * signo!))))
+  return salen && entran ? `Cambiar ${salen} por ${entran}` : 'Cambiar billetes por el mismo total'
+}
 
 /**
  * Lo que se movió en efectivo en los días que siguen al corte, hasta hoy: con eso y el saldo del corte sale lo que hay en la caja, la misma cuenta que
