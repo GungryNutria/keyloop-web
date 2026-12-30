@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/cliente'
+import type { Cabeceras } from '../../api/sondeo'
 import { ErrorDeApi } from '../../api/errores'
 import { useAviso } from '../../componentes/Avisos'
 import { BotonDirecto, ErrorDeAccion } from '../../componentes/AccionDirecta'
@@ -55,17 +56,17 @@ const suspender = (o: ObjetivoSuspension, body: Envio) => {
   return o.tipo === 'tag' ? exigir(api.POST('/api/v1/tags/{id}/solicitar-suspension', { params, body })) : exigir(api.POST('/api/v1/unidades/{id}/solicitar-suspension', { params, body }))
 }
 
-async function estaSuspendido(o: ObjetivoSuspension, titularId: string | undefined): Promise<boolean> {
-  if (o.tipo === 'casa') return (await exigir(api.GET('/api/v1/unidades/{id}', { params: { path: { id: o.id } } }))).casa?.suspendido?.vigente === true
-  const f = await exigir(api.GET('/api/v1/titulares/{id}', { params: { path: { id: titularId! } } }))
+async function estaSuspendido(o: ObjetivoSuspension, titularId: string | undefined, headers?: Cabeceras): Promise<boolean> {
+  if (o.tipo === 'casa') return (await exigir(api.GET('/api/v1/unidades/{id}', { params: { path: { id: o.id } }, headers }))).casa?.suspendido?.vigente === true
+  const f = await exigir(api.GET('/api/v1/titulares/{id}', { params: { path: { id: titularId! } }, headers }))
   return f.tags.find((t) => t.id === o.id)?.suspendido?.vigente === true
 }
 
 const hechoSegun = (s: Solicitud): ReembolsoHecho => ({ caja: s.reembolso?.montoCentavos ?? 0, metodo: s.reembolso?.metodo ?? null, enLinea: totalReembolsado(0, s.devolucionesEnLinea) })
 
 /** Lo que se reembolsó, según la última suspensión aprobada de ese TAG o casa: la que lo tiene suspendido, la haya hecho quien sea. */
-async function reembolsoGuardado(o: ObjetivoSuspension): Promise<ReembolsoHecho | null> {
-  const { items } = await exigir(api.GET('/api/v1/solicitudes/historial', { params: { query: { tipo: 'suspension', resultado: 'aprobada', tamano: 200 } } }))
+async function reembolsoGuardado(o: ObjetivoSuspension, headers?: Cabeceras): Promise<ReembolsoHecho | null> {
+  const { items } = await exigir(api.GET('/api/v1/solicitudes/historial', { params: { query: { tipo: 'suspension', resultado: 'aprobada', tamano: 200 } }, headers }))
   const s = items.find((x) => (o.tipo === 'tag' ? x.suspension?.tagId : x.suspension?.unidadId) === o.id && x.suspension?.objetivo === o.tipo)
   return s ? hechoSegun(s) : null
 }
@@ -103,7 +104,7 @@ export function DialogoSuspender({ objetivo, encabezado, periodoEnCurso, titular
       const { montoCentavos: caja, enLineaCentavos: enLinea, metodo } = { metodo: null, ...cuerpo.reembolso }
       return r.estado === 'aprobada' ? { suspendido: true, reembolso: { caja, metodo, enLinea } } : { suspendido: false }
     },
-    releer: async () => (await estaSuspendido(objetivo, titularId)) ? { suspendido: true, reembolso: await reembolsoGuardado(objetivo).catch(() => null) } : null,
+    releer: async (cabeceras) => (await estaSuspendido(objetivo, titularId, cabeceras)) ? { suspendido: true, reembolso: await reembolsoGuardado(objetivo, cabeceras).catch(() => null) } : null,
     alTerminar: (r) => {
       refrescarTrasAplicar(clientes)
       avisar(r.suspendido ? avisoDeSuspendido(objetivo, r.reembolso) : 'Solicitud enviada. Un supervisor o administrador la revisa en Solicitudes.')
