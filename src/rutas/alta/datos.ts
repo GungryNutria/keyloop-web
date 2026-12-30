@@ -30,6 +30,8 @@ export interface BorradorAlta {
   altaId?: string
   /** La referencia con la que viaja al cobro (`usePorCobrar`): volver a cobrar esta alta reemplaza lo que llevaba. */
   ref?: string
+  /** El paso en el que se estaba corrigiendo: ahí se vuelve a abrir, porque lo de adelante todavía no se revisa. */
+  paso?: string
   /** Al regresar del cobro con «Volver a Documentos» (422): el alta abre en ese paso. */
   aDocumentos?: boolean
 }

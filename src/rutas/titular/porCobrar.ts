@@ -1,11 +1,15 @@
 import { guardarDelHistorial } from '../../lib/altaEnCurso'
 import type { PorReanudar } from '../../lib/reanudar'
 import { useClaveDeAlta } from '../alta/altaEnCurso'
-import type { AltaPayload } from '../alta/datos'
+import type { AltaPayload, BorradorAlta, TagConVehiculo } from '../alta/datos'
 
 /** Lo que otra pantalla le pasa al cobro y lleva datos de una persona o un motivo escrito a mano. */
 export interface PorCobrar {
   alta?: AltaPayload
+  /** Se corrigió después de ir al cobro y falta volver a «Cobrar el alta»: no hay nada que cobrar, y el cobro regresa a esa pantalla. */
+  corregida?: BorradorAlta
+  /** Lo mismo en «Agregar TAG». */
+  tagsCorregidos?: TagConVehiculo[]
   /** Spec 052: el ticket que se anula al confirmar, con su motivo. */
   anula?: string
   motivo?: string

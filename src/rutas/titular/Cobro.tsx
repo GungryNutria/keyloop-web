@@ -1469,6 +1469,8 @@ export function Cobro() {
   const facturacion = useFacturacion(factura)
   const [catalogoAlAbrir, setCatalogoAlAbrir] = useState<CatalogoFiscal | null | 'sin saber'>()
   if (noEsSuyo) return <Navigate to="/" replace />
+  // Se corrigió después de llegar aquí: lo de antes no se cobra, se regresa a lo corregido.
+  if (dato?.corregida || dato?.tagsCorregidos) return <Navigate to={dato.corregida ? '/alta' : `/titular/${id}/agregar-tag`} state={{ restaurar: ref } satisfies RegresoAlAlta} replace />
   if (esSinTarifa(tarifa.error)) return <SinPrecios />
   // Spec 042: si paga mensualidad lo dice su tipo y, en un personal especial, la tarifa. Sin saberlo no se arma nada: serían dos tickets distintos.
   const cobraMeses = tipo ? cobraComo(tipo as TipoTitular, tarifa.data?.mensualPersonalEspecial ?? null) : true
