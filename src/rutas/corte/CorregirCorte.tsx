@@ -92,6 +92,8 @@ export function CorregirCorte({ d, privadaId, onCerrar }: { d: CierreDia; privad
     const e = errorAlCorregir(error)
     if (e.tipo === 'general') {
       setErrores({ general: e.mensaje })
+      // Rechazada (p. ej. un ajuste pendiente): que el corte de atrás diga lo que hay.
+      if (!e.duda) void refrescar()
       return e
     }
     await refrescar()

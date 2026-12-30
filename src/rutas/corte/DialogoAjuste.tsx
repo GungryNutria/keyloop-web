@@ -15,7 +15,7 @@ import { ajusteDe, type CierreDia } from './cierre'
 import { pesosORaya } from './correccion'
 import { useAjustarCierre } from './datos'
 import { MONO } from './Etiquetas'
-import { errorAlAjustar, MotivoDelAjuste, MSG_MOTIVO, QuePasaConElAjuste, type ErroresDelAjuste } from './MotivoDelAjuste'
+import { CifrasNuevas, errorAlAjustar, MotivoDelAjuste, MSG_MOTIVO, QuePasaConElAjuste, type ErroresDelAjuste } from './MotivoDelAjuste'
 
 const MSG_SIN_CAMBIO = 'Es igual al saldo a continuar actual: no hay nada que cambiar.'
 
@@ -23,7 +23,10 @@ const MSG_SIN_CAMBIO = 'Es igual al saldo a continuar actual: no hay nada que ca
  * Ajuste en pesos, de los cierres sin desglose (los de antes de la spec 053). Frame 09 (UX-D6, D-6): se captura el saldo a continuar correcto y la web muestra el ajuste total con signo. El supervisor lo
  * pide (queda una solicitud `cierre_ajuste` que autoriza un administrador); el administrador lo aplica de inmediato.
  */
-export function DialogoAjuste({ d, privadaId, admin, onCerrar }: { d: CierreDia; privadaId: string | undefined; admin: boolean; onCerrar: () => void }) {
+export function DialogoAjuste({ d: vivo, privadaId, admin, onCerrar }: { d: CierreDia; privadaId: string | undefined; admin: boolean; onCerrar: () => void }) {
+  // Lo capturado es contra el corte que se vio al abrir. Si alguien lo mueve, la versión de antes hace que la API lo rechace, y se captura de nuevo.
+  const [visto, setVisto] = useState({ d: vivo, vez: 0 })
+  const d = visto.d
   const c = d.cierre!
   const avisar = useAviso()
   const completo = useDialogoCompleto()
@@ -56,9 +59,15 @@ export function DialogoAjuste({ d, privadaId, admin, onCerrar }: { d: CierreDia;
     if (!ajuste || ajuste.sinCambio) return
     setErrores({})
     try {
-      const r = await ajustar.enviar({ id: c.id, cuerpo: { ajusteCentavos: ajuste.ajusteCentavos, motivo: motivo.trim(), versionVista: c.version } })
+      const r = await ajustar.enviar({ id: c.id, fecha: c.fecha, cuerpo: { ajusteCentavos: ajuste.ajusteCentavos, motivo: motivo.trim(), versionVista: c.version } })
       if (!r) return
-      avisar(admin ? `Saldo ajustado: ${formatoMoneda(r.cierre?.saldoAContinuarCentavos ?? correcto!)}.` : 'Ajuste enviado a Solicitudes.')
+      if ('cambio' in r) {
+        setVisto((v) => ({ d: r.cambio, vez: v.vez + 1 }))
+        setCorrecto(null)
+        setVuelta((v) => v + 1)
+        return
+      }
+      avisar(admin ? `Saldo ajustado: ${formatoMoneda(r.hecho.cierre?.saldoAContinuarCentavos ?? correcto!)}.` : 'Ajuste enviado a Solicitudes.')
       onCerrar()
     } catch (err) {
       setErrores(errorAlAjustar(err))
@@ -72,6 +81,7 @@ export function DialogoAjuste({ d, privadaId, admin, onCerrar }: { d: CierreDia;
         {admin ? 'Meter o quitar dinero hoy' : 'Pedir ajuste de saldo'} · cierre del {fecha}
       </TituloDeDialogo>
       <DialogContent>
+        {visto.vez > 0 && <CifrasNuevas key={visto.vez} />}
         <QuePasaConElAjuste admin={admin} />
         <Box sx={{ mb: 3 }}>
           <Box sx={fila}>
@@ -95,7 +105,7 @@ export function DialogoAjuste({ d, privadaId, admin, onCerrar }: { d: CierreDia;
           )}
         </Box>
         <CampoMonto
-          key={vuelta} id="ajuste-correcto" etiqueta="Saldo a continuar correcto" placeholder="$0.00" autoFocus valor={correcto}
+          key={vuelta} id="ajuste-correcto" etiqueta="Saldo a continuar correcto" placeholder="$0.00" autoFocus={!visto.vez} valor={correcto}
           onCambio={(v) => { setCorrecto(v); setErrores((e) => ({ ...e, cifra: undefined })) }}
           error={!!errores.cifra} helperText={errores.cifra ?? 'El efectivo con el que debe arrancar el día siguiente.'}
         />

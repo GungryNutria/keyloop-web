@@ -203,7 +203,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
   test('D-6: el administrador ajusta directo el último cierre; un cierre anterior no se ajusta', async ({ page }) => {
     const api = await entrar(page, 'admin.demo', conDiaCerrado)
     await page.goto('/corte')
-    await expect(panel(page).getByRole('note', { name: 'Movimientos después del cierre' })).toContainText('si así es, ajusta el saldo.')
+    await expect(panel(page).getByRole('note', { name: 'Movimientos después del cierre' })).toContainText('si así es, usa «Meter o quitar dinero hoy».')
     await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
     await expect(dialogo(page).getByRole('heading', { name: 'Meter o quitar dinero hoy · cierre del lun 14 dic 2026' })).toBeVisible()
     await expect(dialogo(page)).toContainText('El ajuste se aplica de inmediato y cambia el saldo inicial del día siguiente.')

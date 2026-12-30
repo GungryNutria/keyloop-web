@@ -126,7 +126,7 @@ export function useAjustarCierre(privadaId: string | undefined) {
   const clientes = useQueryClient()
   const ocupado = useRef(false)
   const ajustar = useMutation({
-    mutationFn: ({ id, cuerpo }: { id: string; cuerpo: CuerpoAjuste }) =>
+    mutationFn: ({ id, cuerpo }: { id: string; fecha: string; cuerpo: CuerpoAjuste }) =>
       exigir(api.POST('/api/v1/cierres/{id}/ajuste', { params: { path: { id } }, body: cuerpo })),
     onSuccess: (d) => clientes.setQueryData(claveDelDia(d.fecha, privadaId), d),
     onSettled: () => {
@@ -136,12 +136,18 @@ export function useAjustarCierre(privadaId: string | undefined) {
   })
   return {
     enviando: ajustar.isPending,
-    /** Un segundo clic antes de que el botón se deshabilite no manda otro: `null`. */
-    enviar: async (datos: { id: string; cuerpo: CuerpoAjuste }) => {
+    /**
+     * Un segundo clic antes de que el botón se deshabilite no manda otro: `null`. `cambio`: alguien movió el corte después de verlo; no se guardó y trae
+     * el corte de ahora, para capturar otra vez.
+     */
+    enviar: async (datos: { id: string; fecha: string; cuerpo: CuerpoAjuste }): Promise<{ hecho: CierreDia } | { cambio: CierreDia } | null> => {
       if (ocupado.current) return null
       ocupado.current = true
       try {
-        return await ajustar.mutateAsync(datos)
+        return { hecho: await ajustar.mutateAsync(datos) }
+      } catch (e) {
+        if (codigoDe(e) !== 'CIFRAS_CAMBIARON') throw e
+        return { cambio: await clientes.fetchQuery({ queryKey: claveDelDia(datos.fecha, privadaId), queryFn: () => pedirDia(datos.fecha) }) }
       } finally {
         ocupado.current = false
       }

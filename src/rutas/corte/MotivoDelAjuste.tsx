@@ -1,9 +1,12 @@
+import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
+import { useEffect, useRef } from 'react'
 import { ErrorDeApi } from '../../api/errores'
 import { Campo } from '../../componentes/Campo'
 import { mensajeDe } from '../configuracion/datos'
 import { LARGO_MOTIVO_AJUSTE } from './cierre'
 import { ConContador } from './ConContador'
+import { AVISO } from './Etiquetas'
 
 /** Lo que comparten los dos ajustes de saldo: por piezas (spec 053) y en pesos (los cierres sin desglose). */
 
@@ -18,6 +21,18 @@ export function errorAlAjustar(e: unknown): ErroresDelAjuste {
   if (codigo === 'MOTIVO_REQUERIDO') return { motivo: mensaje }
   if (codigo === 'AJUSTE_SIN_CAMBIO' || codigo === 'AJUSTE_MAYOR_QUE_SALDO' || codigo === 'EFECTIVO_INSUFICIENTE') return { cifra: mensaje }
   return { general: mensaje }
+}
+
+/** Alguien corrigió o ajustó el corte con el diálogo abierto (spec 057): lo capturado era contra otras cifras y se escribe de nuevo. */
+export function CifrasNuevas() {
+  const aviso = useRef<HTMLDivElement>(null)
+  useEffect(() => { aviso.current?.focus() }, [])
+  return (
+    <Box ref={aviso} tabIndex={-1} role="alert" sx={{ ...AVISO, mb: 3, outline: 'none' }}>
+      <Typography sx={{ fontWeight: 700 }}>Las cifras cambiaron y tu ajuste no se guardó.</Typography>
+      <Typography>Alguien movió este corte mientras lo ajustabas. Revisa las cifras nuevas y escribe otra vez cuánto debe haber.</Typography>
+    </Box>
+  )
 }
 
 export function QuePasaConElAjuste({ admin }: { admin: boolean }) {

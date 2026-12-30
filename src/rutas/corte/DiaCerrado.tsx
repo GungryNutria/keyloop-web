@@ -88,13 +88,13 @@ function Movimientos({ d, rol }: { d: CierreDia; rol: SesionVista['usuario']['ro
       </Box>
       {soloPagosEnLinea(d.movimientosPosteriores) ? <Typography variant="body2" sx={{ mt: 1.5 }}>{NOTA_SOLO_EN_LINEA}</Typography> : conDesglose(d.cierre!) || d.saldoConMovimientosCentavos === null ? (
       <Typography variant="body2" sx={{ mt: 1.5 }}>
-        El saldo a continuar sale de lo que se contó: {rol === 'administrador' ? 'ajústalo' : rol === 'cajero' ? 'avisa a un supervisor' : 'pide un ajuste'} solo si este dinero entró o salió de la caja después de contar.
+        El saldo a continuar sale de lo que se contó: {rol === 'administrador' ? 'usa «Meter o quitar dinero hoy»' : rol === 'cajero' ? 'avisa a un supervisor' : 'pide un ajuste'} solo si este dinero entró o salió de la caja después de contar.
       </Typography>
       ) : (
       <Typography variant="body2" sx={{ mt: 1.5 }}>
         {/* Saldo calculado + efecto (no el saldo a continuar actual): un ajuste anterior no se suma dos veces. */}
         El cierre no cambia. Con estos movimientos, el saldo a continuar sería <Box component="b" sx={MONO}>{formatoMoneda(d.saldoConMovimientosCentavos)}</Box>;{' '}
-        {rol === 'administrador' ? 'si así es, ajusta el saldo.' : rol === 'cajero' ? 'si así es, avisa a un supervisor.' : 'si así es, pide un ajuste de saldo.'}
+        {rol === 'administrador' ? 'si así es, usa «Meter o quitar dinero hoy».' : rol === 'cajero' ? 'si así es, avisa a un supervisor.' : 'si así es, pide un ajuste de saldo.'}
       </Typography>
       )}
     </Box>
