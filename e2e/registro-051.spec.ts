@@ -454,6 +454,26 @@ test.describe('en el celular', () => {
     expect((await guardado(page)).sesion).toEqual({})
   })
 
+  test('cambian el nombre en otro celular antes de abrir el documento: el nombre que se ve es el que se firma', async ({ page }) => {
+    const api = await abrir(page, (r) => { r.hasta('firmas') })
+    await expect(titulo(page, 'Tus firmas')).toBeVisible()
+    api.datos = { ...api.datos, nombre: 'María Ejemplo Corregida' }
+    // Sin saber cómo está el registro, no hay texto que firmar.
+    api.sigue.abrir = ['sin red']
+    await boton(page, 'Leer y firmar el aviso de privacidad').click()
+    await expect(page.getByText('No hay conexión.')).toBeVisible()
+    await expect(boton(page, 'Firmar')).toHaveCount(0)
+    await boton(page, 'Reintentar').click()
+    await page.getByRole('region', { name: /^Texto de/ }).evaluate((r) => { r.scrollTop = r.scrollHeight })
+    await boton(page, 'Firmar').click()
+    await expect(page.getByText('Nombre completo: María Ejemplo Corregida')).toBeVisible()
+    await rubrica(page)
+    await boton(page, 'Aceptar y firmar').click()
+    await expect(renglon(page, 'Aviso de privacidad')).toContainText('Firmado el')
+    expect(api.firmadas).toMatchObject([{ clase: 'aviso_privacidad', nombre: 'María Ejemplo Corregida' }])
+    expect(api.de('firma/firmar')).toHaveLength(1)
+  })
+
   // El enlace de firma dura 30 minutos: quien tarda más firma con uno que ya no sirve.
   test.describe('más de 30 minutos en «Leer y firmar»', () => {
     async function tardarse(page: Page) {
