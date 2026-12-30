@@ -88,7 +88,7 @@ for (const ancho of [360, 1180, 1366]) {
     }
 
     test('anular con devolución: se cambia a transferencia sin volver a escribir el motivo', async ({ page }) => {
-      const api = await entrar(page, 'admin.demo')
+      const api = await entrar(page, 'admin.demo', (a) => { a.enCaja = { centavos: 5000, cierreFecha: CORTE } })
       await page.goto('/ticket/t0')
       await page.getByRole('button', { name: 'Anular ticket', exact: true }).click()
       const f = page.getByRole('region', { name: 'Anular el ticket 100' })
@@ -97,7 +97,7 @@ for (const ancho of [360, 1180, 1366]) {
       await f.getByRole('textbox', { name: 'Motivo (obligatorio)' }).fill('Se cobró al titular equivocado')
       await f.getByRole('button', { name: /^Anular y devolver/ }).click()
       await expect(f.getByRole('alert')).toContainText('No se anuló el ticket.')
-      await expect(f.getByRole('alert')).toContainText('Hay $100.00 en efectivo. Devuélvela por transferencia')
+      await expect(f.getByRole('alert')).toContainText('Hay $50.00 en efectivo. Devuélvela por transferencia')
       await expect(f.getByRole('alert').getByRole('link')).toHaveAttribute('href', `/corte?dia=${CORTE}`)
       await revisar(page, '11-anular')
       await f.getByRole('radio', { name: 'Transferencia' }).click()
