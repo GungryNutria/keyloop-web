@@ -25,7 +25,7 @@ const ICONO: Record<ClaveCobranza, typeof CheckCircleIcon> = {
   suspendido: PauseCircleIcon,
 }
 
-const MARCO = { display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap' } as const
+const MARCO = { display: 'inline-flex', alignItems: 'center', gap: 1, height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap' } as const
 
 /**
  * Estado de cobranza: calculado, nadie lo edita. Píldora con ícono y texto, nunca solo color (DESIGN.md). `estado` es el enum de la
@@ -42,7 +42,8 @@ export function EstadoCobranza({ estado, suspension, suspendido, sinCobro = fals
     <Chip
       label={texto}
       icon={<Icono sx={{ fontSize: 16, color: 'inherit !important' }} aria-hidden="true" />}
-      sx={{ bgcolor: par.bg, color: par.ink, '& .MuiChip-label': { px: 1.5 } }}
+      sx={{ bgcolor: par.bg, color: par.ink, // MUI acerca el ícono 6 px al texto: con este relleno se tocarían.
+        '& .MuiChip-icon': { mr: 0 }, '& .MuiChip-label': { pl: 1, pr: 1.5 } }}
     />
   )
 }
