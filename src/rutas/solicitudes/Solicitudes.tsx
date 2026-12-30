@@ -15,7 +15,7 @@ import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Ruta } from '../../componentes/Ruta'
 import { Tecla } from '../../componentes/Tecla'
 import { LIBRA_LA_BARRA, useALaVista } from '../../lib/aLaVista'
-import { formatoFecha, formatoFechaHora, formatoMoneda, formatoMonedaConSigno } from '../../lib/formato'
+import { formatoFecha, formatoFechaHora, formatoMoneda } from '../../lib/formato'
 import { exigir, type SesionVista } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import type { TicketDetalle } from '../titular/datos'
@@ -24,7 +24,7 @@ import { avisoDeResolucion, CAMBIO_DEL_SUGERIDO, cuerpoDeAprobar, erroresDeDecis
 import { useBajoSm } from '../../lib/medidas'
 import { useFacturacion } from '../facturacion/datos'
 import { Facturas } from '../facturacion/Facturas'
-import { AjusteQueSePide } from './AjusteQueSePide'
+import { AjusteEnBreve, AjusteQueSePide } from './AjusteQueSePide'
 import { HistorialDeSolicitudes, MarcaAutomatica } from './HistorialDeSolicitudes'
 import { ReembolsoAprobado } from './ReembolsoAprobado'
 import { AlAprobar, claveDelSugerido, DatosDeSuspension, enfocarErrorDeReembolso, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
@@ -47,19 +47,12 @@ function titulo(s: Solicitud, total?: number, conSugerido = false): string {
     case 'activacion_reposicion': return `Activación del TAG repuesto ${s.tagNumero ?? ''}`
     case 'gasto_cancelacion': return `Cancelación del gasto ${s.gasto?.folio ?? ''}${s.gasto ? ` · ${formatoMoneda(s.gasto.montoCentavos)}` : ''}`
     case 'descuento_libre': return `Descuento de ${formatoMoneda(s.montoCentavos ?? 0)} · ticket ${s.ticketFolio ?? ''}`
-    // Spec 011 (API-4): `ajusteCentavos` es el ajuste total que quedaría, no un incremento.
-    case 'cierre_ajuste': return `Ajuste del saldo del cierre${s.cierreAjuste ? ` del ${formatoFecha(s.cierreAjuste.cierreFecha)} · ajuste total ${formatoMonedaConSigno(s.cierreAjuste.ajusteCentavos)}` : ''}`
+    case 'cierre_ajuste': return `Meter o quitar dinero${s.cierreAjuste ? ` · corte del ${formatoFecha(s.cierreAjuste.cierreFecha)}` : ''}`
     default: {
       const nuevo: never = s.tipo
       return nuevo
     }
   }
-}
-
-/** Spec 011: "Saldo calculado $X → $Y", con Y = saldo calculado + correcciones (spec 057) + ajuste total. Con desglose (spec 053), solo en cuánto quedaría: la solicitud no trae el saldo actual, que puede llevar otro ajuste. */
-const saldosDelAjuste = (a: NonNullable<Solicitud['cierreAjuste']>) => {
-  const quedaria = formatoMoneda(a.saldoCalculadoCentavos + (a.correccionCentavos ?? 0) + a.ajusteCentavos)
-  return a.ajusteDesglose ? `Saldo a continuar: quedaría en ${quedaria}` : `Saldo calculado ${formatoMoneda(a.saldoCalculadoCentavos)} → ${quedaria}`
 }
 
 const anulado = (s: Solicitud) => s.tipo === 'descuento_libre' && s.ticketEstado === 'anulado'
@@ -173,7 +166,7 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
                   <Typography sx={{ fontWeight: 700 }}>{titulo(s, t?.totalCentavos, true)}</Typography>
                   <Typography variant="body2" color="text.secondary">
                     {s.tipo === 'descuento_libre' ? 'Cobró' : 'Pidió'} {s.solicitadaPor.nombre} · {hace(s.creadaEn)}
-                    {s.tipo === 'cierre_ajuste' && s.cierreAjuste && <> · {saldosDelAjuste(s.cierreAjuste)}</>}
+                    {s.tipo === 'cierre_ajuste' && s.cierreAjuste && <> · <AjusteEnBreve a={s.cierreAjuste} privadaId={sesion.privadaActiva?.id} /></>}
                     {(s.tipo === 'anulacion' || s.tipo === 'gasto_cancelacion' || s.tipo === 'cierre_ajuste') && <> · Motivo: {s.motivo}</>}
                     {nombreDe(t) && s.tipo !== 'activacion_reposicion' && <> · {nombreDe(t)}</>}
                     {s.tipo === 'suspension' && s.suspension?.titularNombre && <> · {s.suspension.titularNombre}</>}
@@ -355,9 +348,7 @@ function Detalle({ s, privadaId, ticket, fallaTicket, onReleerTicket, ajena, esM
       {s.tipo === 'gasto_cancelacion' && s.gasto && (
         <Typography>{s.gasto.concepto} · <span style={MONO}>{formatoMoneda(s.gasto.montoCentavos)}</span></Typography>
       )}
-      {s.tipo === 'cierre_ajuste' && s.cierreAjuste && (s.cierreAjuste.ajusteDesglose
-        ? <AjusteQueSePide a={s.cierreAjuste} piezas={s.cierreAjuste.ajusteDesglose} privadaId={privadaId} siNoSeSabe={saldosDelAjuste(s.cierreAjuste)} />
-        : <Typography>{saldosDelAjuste(s.cierreAjuste)}</Typography>)}
+      {s.tipo === 'cierre_ajuste' && s.cierreAjuste && <AjusteQueSePide a={s.cierreAjuste} privadaId={privadaId} />}
       {s.tipo !== 'descuento_libre' && s.tipo !== 'suspension' && (
         <>
           <Typography>Motivo: {s.motivo}</Typography>

@@ -368,11 +368,12 @@ test('ajuste y corrección a la vez: el ajuste no cuenta dos veces la correcció
   await entrar(page, 'admin.demo', api)
   await corte(page, MAR)
   await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
-  await expect(dialogo(page)).toContainText('Saldo a continuar actual$1,600.00')
+  await expect(dialogo(page)).toContainText('Hay en la caja$1,600.00')
+  await boton(page, 'Meter dinero').click()
   await page.locator('#ajuste-10000').fill('1')
   await page.getByLabel('Motivo (obligatorio)').fill('Se metió cambio.')
-  await boton(page, 'Aplicar ajuste').click()
-  await expect(page.getByText('Saldo ajustado: $1,700.00.')).toBeVisible()
+  await boton(page, 'Meter $100').click()
+  await expect(page.getByText('Metiste $100.')).toBeVisible()
   expect(api.ajustesRecibidos[0]!.cuerpo).toEqual({ ajusteCentavos: 10000, ajusteDesglose: piezas([[10000, 1]]), motivo: 'Se metió cambio.', versionVista: 3 })
   await expect(panel(page)).toContainText('Se hizo el mié 30 dic 2026.')
   await expect(panel(page)).toContainText('Sin la corrección era $1,900.00.')
@@ -385,12 +386,13 @@ test('ajuste y corrección a la vez: el ajuste no cuenta dos veces la correcció
   await revisar(page, '24-ajuste-y-correccion')
 })
 
-for (const [usuario, abre, manda] of [['admin.demo', 'Meter o quitar dinero hoy', 'Aplicar ajuste'], ['super.norte', 'Pedir ajuste de saldo', 'Pedir ajuste']] as const) {
+for (const [usuario, abre, manda] of [['admin.demo', 'Meter o quitar dinero hoy', 'Meter $100'], ['super.norte', 'Pedir ajuste de saldo', 'Pedir meter $100']] as const) {
   for (const refresca of [true, false]) {
     test(`${usuario}: otra persona corrige con el ajuste abierto, ${refresca ? 'y la ventana recupera el foco (caso A)' : 'sin refresco (caso B)'}`, async ({ page }) => {
       const api = await entrar(page, usuario)
       await corte(page, MAR)
       await panel(page).getByRole('button', { name: abre }).click()
+      await boton(page, 'Meter dinero').click()
       await page.locator('#ajuste-10000').fill('1')
       await page.getByLabel('Motivo (obligatorio)').fill('Se metió cambio.')
       Object.assign(api.cierres[1]!, { correcciones: [MENOS_500], version: 2 })
@@ -400,43 +402,38 @@ for (const [usuario, abre, manda] of [['admin.demo', 'Meter o quitar dinero hoy'
         await llego
         await expect(page.locator('main')).toContainText('$1,300.00')
       }
-      await expect(dialogo(page)).toContainText('Saldo a continuar actual$1,800.00')
+      await expect(dialogo(page)).toContainText('Hay en la caja$1,800.00')
       await boton(page, manda).click()
       const aviso = dialogo(page).getByRole('alert')
-      await expect(aviso).toContainText('Las cifras cambiaron y tu ajuste no se guardó.')
+      await expect(aviso).toContainText('La caja cambió y tu movimiento no se guardó.')
       await expect(aviso).toBeFocused()
-      // Viaja lo que se vio, con su versión; la captura empieza otra vez y un segundo clic no manda nada.
-      expect(api.ajustesRecibidos.map((a) => a.cuerpo)).toEqual([{ ajusteCentavos: 10000, ajusteDesglose: piezas([[10000, 1]]), motivo: 'Se metió cambio.', versionVista: 1 }])
-      await expect(dialogo(page)).toContainText('Saldo a continuar actual$1,300.00')
-      await expect(page.locator('#ajuste-50000')).toHaveValue('1')
-      await expect(page.locator('#ajuste-10000')).toHaveValue('0')
-      await boton(page, manda).click()
-      await expect(dialogo(page)).toContainText('No cambiaste ninguna cantidad.')
-      expect(api.ajustesRecibidos).toHaveLength(1)
-      await page.locator('#ajuste-10000').fill('1')
+      // No se mandó nada. Lo escrito se queda y se guarda contra la cuenta nueva.
+      expect(api.ajustesRecibidos).toEqual([])
+      await expect(dialogo(page)).toContainText('Hay en la caja$1,300.00Metes+$100.00')
+      await expect(page.locator('#ajuste-10000')).toHaveValue('1')
       await boton(page, manda).click()
       await expect(dialogo(page)).toHaveCount(0)
-      expect(api.ajustesRecibidos[1]!.cuerpo).toEqual({ ajusteCentavos: 10000, ajusteDesglose: piezas([[10000, 1]]), motivo: 'Se metió cambio.', versionVista: 2 })
+      expect(api.ajustesRecibidos.map((a) => a.cuerpo)).toEqual([{ ajusteCentavos: 10000, ajusteDesglose: piezas([[10000, 1]]), motivo: 'Se metió cambio.', versionVista: 2 }])
     })
   }
 }
 
-test('ajuste en pesos: si otra persona ajusta con el diálogo abierto, se escribe otra vez', async ({ page }) => {
+test('corte sin desglose: si otra persona mueve dinero con el diálogo abierto, se suma a lo suyo', async ({ page }) => {
   const api = escenario()
   Object.assign(api.cierres[1]!, { contadoDesglose: undefined, retiroDesglose: undefined })
   await entrar(page, 'admin.demo', api)
   await corte(page, MAR)
   await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
-  await page.getByLabel('Saldo a continuar correcto').fill('2400')
+  await boton(page, 'Meter dinero').click()
+  await page.locator('#ajuste-10000').fill('1')
   await page.getByLabel('Motivo (obligatorio)').fill('Se metió cambio.')
   Object.assign(api.cierres[1]!, { ajusteSaldoCentavos: -50000, version: 2 })
-  await boton(page, 'Aplicar ajuste').click()
-  await expect(dialogo(page).getByRole('alert')).toContainText('Las cifras cambiaron y tu ajuste no se guardó.')
-  await expect(page.getByLabel('Saldo a continuar correcto')).toHaveValue('')
-  await expect(dialogo(page)).toContainText('Saldo a continuar actual (con ajuste de -$500.00)')
-  await boton(page, 'Aplicar ajuste').click()
-  await expect(dialogo(page)).toContainText('Escribe el saldo a continuar correcto.')
-  expect(api.ajustesRecibidos).toHaveLength(1)
+  await boton(page, 'Meter $100').click()
+  await expect(dialogo(page).getByRole('alert')).toContainText('La caja cambió y tu movimiento no se guardó.')
+  expect(api.ajustesRecibidos).toEqual([])
+  await boton(page, 'Meter $100').click()
+  await expect(dialogo(page)).toHaveCount(0)
+  expect(api.ajustesRecibidos.map((a) => a.cuerpo)).toEqual([{ ajusteCentavos: -40000, motivo: 'Se metió cambio.', versionVista: 2 }])
 })
 
 for (const ancho of [600, 1024, 1180, 1280, 1366]) {
@@ -508,7 +505,7 @@ test('Inicio del administrador y Solicitudes cuentan la corrección', async ({ p
   await expect(page.locator('main')).toContainText('±Corrección−$500.00')
   await expect(page.locator('main')).toContainText('Saldo a continuar$1,500.00')
   await page.goto('/solicitudes')
-  await expect(page.getByRole('region', { name: 'Detalle de la solicitud' })).toContainText('$1,500.00 → $1,550.00')
+  await expect(page.getByRole('region', { name: 'Detalle de la solicitud' })).toContainText('Hay en la caja $1,500.00 · Queda $1,550.00')
 })
 
 test('con la API anterior y sin correcciones no hay nada nuevo', async ({ page }) => {

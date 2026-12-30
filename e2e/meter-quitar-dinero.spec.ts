@@ -1,0 +1,256 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { ApiFalsa, CONTRASENA, PERSONAS, type CierreFalso } from './api-falsa'
+import { quieto } from './quieto'
+
+// Meter o quitar dinero hoy: dos botones, qué billetes y cuánto queda. Personas y cifras inventadas. Último corte, mar 29 dic 2026: 100 de $1,000 y 1 de $200.
+// Con CAPTURAS_METER=<carpeta> guarda las pantallas a 360 y 1366.
+
+const [MAR, HOY] = ['2026-12-29', '2026-12-30']
+const MOTIVO = 'Se trajo cambio para la caja.'
+const piezas = (xs: [number, number][]) => xs.map(([denominacionCentavos, cantidad]) => ({ denominacionCentavos, cantidad }))
+const quien = (usuario: string) => ({ id: PERSONAS[usuario]!.id, nombre: usuario })
+function escenario(extra: Partial<CierreFalso> = {}) {
+  const api = new ApiFalsa()
+  api.hoyPrivada = HOY
+  api.solicitudesPendientes = 0
+  api.cobrosEfectivo = {}
+  api.gastos = []
+  api.cierres = [{
+    id: `c-${MAR}`, fecha: MAR, saldoInicial: { centavos: 10_020_000, origen: 'arrastre', desdeCierre: '2026-12-28', diasSinCerrar: [] }, efectivoCobradoCentavos: 0, gastosEfectivoCentavos: 0, ticketsEfectivo: 0,
+    gastosRegistrados: 0, gastosCancelados: 0, contadoCentavos: 10_020_000, retiroBancoCentavos: 0, ajusteSaldoCentavos: 0, observaciones: null, cerradoPor: quien('super.norte'), cerradoEn: `${MAR}T23:30:00.000Z`, ajuste: null,
+    contadoDesglose: piezas([[100000, 100], [20000, 1]]), ...extra,
+  }]
+  return api
+}
+const SIN_DESGLOSE = { contadoDesglose: undefined }
+const dialogo = (page: Page) => page.getByRole('dialog')
+const boton = (page: Page, name: string) => dialogo(page).getByRole('button', { name, exact: true })
+const casilla = (page: Page, d: number) => page.locator(`#ajuste-${d}`)
+async function abrir(page: Page, api: ApiFalsa, usuario = 'admin.demo') {
+  api.persona = null
+  await api.instalar(page)
+  await page.goto('/entrar')
+  await page.getByLabel('Usuario').fill(usuario)
+  await page.getByLabel('Contraseña').fill(CONTRASENA)
+  await page.getByRole('button', { name: /^Entrar/ }).click()
+  if (PERSONAS[usuario]!.privadas.length > 1) await page.getByRole('button', { name: 'Entrar a Demo Norte' }).click()
+  await expect(page).toHaveURL('/')
+  await page.goto(`/corte?dia=${MAR}`)
+  await page.getByRole('button', { name: usuario === 'admin.demo' ? 'Meter o quitar dinero hoy' : 'Pedir ajuste de saldo' }).click()
+  await expect(dialogo(page)).toContainText('Hay en la caja$')
+}
+async function escribir(page: Page, sentido: 'Meter' | 'Quitar', de: [number, number][], motivo = MOTIVO) {
+  await boton(page, `${sentido} dinero`).click()
+  for (const [d, n] of de) await casilla(page, d).fill(String(n))
+  if (motivo) await page.getByLabel('Motivo (obligatorio)').fill(motivo)
+}
+async function revisar(page: Page) {
+  await quieto(page)
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('.MuiDialog-container')!).opacity)).toBe('1')
+  const r = await new AxeBuilder({ page }).analyze()
+  expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([])
+  expect(await dialogo(page).evaluate((e) => [e, ...Array.from(e.querySelectorAll('*'))].filter((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflowX !== 'visible' && x.tagName !== 'INPUT' && x.tagName !== 'TEXTAREA').length)).toBe(0)
+}
+
+test('meter: se elige el botón, se escriben los billetes y se ve la cuenta', async ({ page }) => {
+  const api = escenario()
+  await abrir(page, api)
+  await expect(dialogo(page).getByRole('heading', { level: 2 })).toHaveText('Meter o quitar dinero hoy')
+  await expect(dialogo(page)).toContainText('Hay en la caja$100,200.00')
+  // Antes de elegir no hay nada que guardar.
+  await expect(dialogo(page).getByRole('button')).toHaveText(['Meter dinero', 'Quitar dinero', 'Volver Esc'])
+  await escribir(page, 'Meter', [], '')
+  await boton(page, 'Meter $0').click()
+  await expect(page.locator('#ajuste-error')).toHaveText('Escribe cuántos billetes o monedas metes.')
+  await expect(casilla(page, 100000)).toBeFocused()
+  await casilla(page, 50000).fill('1')
+  await expect(dialogo(page)).toContainText('Hay en la caja$100,200.00Metes+$500.00Queda$100,700.00')
+  await boton(page, 'Meter $500').click()
+  await expect(dialogo(page)).toContainText('Escribe el motivo.')
+  await expect(page.getByLabel('Motivo (obligatorio)')).toBeFocused()
+  expect(api.ajustesRecibidos).toEqual([])
+  await page.getByLabel('Motivo (obligatorio)').fill(MOTIVO)
+  await revisar(page)
+  await boton(page, 'Meter $500').evaluate((b: HTMLElement) => { b.click(); b.click(); b.click() })
+  await expect(page.getByText('Metiste $500.')).toBeVisible()
+  await expect(dialogo(page)).toHaveCount(0)
+  expect(api.ajustesRecibidos.map((a) => a.cuerpo)).toEqual([{ ajusteCentavos: 50000, ajusteDesglose: piezas([[50000, 1]]), motivo: MOTIVO, versionVista: 1 }])
+  await expect(page.getByRole('region', { name: 'Cierre del día' })).toContainText('$100,700.00')
+})
+
+test('con el teclado: elegir, escribir y guardar', async ({ page }) => {
+  const api = escenario()
+  await abrir(page, api)
+  await boton(page, 'Meter dinero').focus()
+  await page.keyboard.press('Space')
+  await expect(boton(page, 'Meter dinero')).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(casilla(page, 100000)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('2')
+  await expect(casilla(page, 50000)).toHaveValue('2')
+  await page.getByLabel('Motivo (obligatorio)').focus()
+  await page.keyboard.type(MOTIVO)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(boton(page, 'Meter $1,000')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Metiste $1,000.')).toBeVisible()
+  expect(api.ajustesRecibidos).toHaveLength(1)
+})
+
+test('quitar: solo lo que hay, con tope por pieza; se suma al ajuste y a la corrección de antes', async ({ page }) => {
+  const api = escenario({
+    ajusteSaldoCentavos: 100000, ajusteDesglose: piezas([[50000, 2]]), ajuste: { motivo: 'x', solicitadoPor: quien('admin.demo'), autorizoPor: quien('admin.demo'), en: `${HOY}T14:00:00.000Z` },
+    correcciones: [{ id: 'k1', montoCentavos: -20000, desglose: piezas([[20000, -1]]), motivo: 'x', corrigio: quien('admin.demo'), en: `${HOY}T15:00:00.000Z` }], version: 3,
+  })
+  await abrir(page, api)
+  await expect(dialogo(page)).toContainText('Hay en la caja$101,000.00')
+  await escribir(page, 'Quitar', [[50000, 3]])
+  await expect(casilla(page, 20000)).toHaveCount(0)
+  await expect(dialogo(page).getByRole('alert')).toHaveText('Solo hay 2')
+  await expect(dialogo(page)).toContainText('Queda—')
+  await boton(page, 'Quitar $1,500').click()
+  await expect(casilla(page, 50000)).toBeFocused()
+  expect(api.ajustesRecibidos).toEqual([])
+  await casilla(page, 50000).fill('1')
+  await expect(dialogo(page)).toContainText('Quitas−$500.00Queda$100,500.00')
+  await revisar(page)
+  await boton(page, 'Quitar $500').click()
+  await expect(page.getByText('Quitaste $500.')).toBeVisible()
+  expect(api.ajustesRecibidos[0]!.cuerpo).toEqual({ ajusteCentavos: 50000, ajusteDesglose: piezas([[50000, 1]]), motivo: MOTIVO, versionVista: 3 })
+})
+
+test('hay en la caja cuenta lo de hoy, y no se quita lo que ya salió', async ({ page }) => {
+  const api = escenario()
+  api.cobrosEfectivo = { [HOY]: { centavos: 30000, tickets: 1 } }
+  api.gastos = [{ id: 'g1', folio: 1, montoCentavos: 100000, concepto: 'Focos', autorizo: null, estado: 'registrado', registradoPor: quien('super.norte'), creadoEn: `${HOY}T15:12:00.000Z`, cancelacion: null, dia: HOY }]
+  await abrir(page, api)
+  await expect(dialogo(page)).toContainText('Hay en la caja$99,500.00')
+  await expect(dialogo(page)).toContainText('Último corte $100,200.00 · Cobros, gastos y devoluciones en efectivo después −$700.00')
+  await escribir(page, 'Quitar', [[100000, 100]])
+  await expect(dialogo(page).getByRole('alert')).toHaveText('Solo hay $99,500 en la caja: no se puede quitar más.')
+  await boton(page, 'Quitar $100,000').click()
+  await expect(casilla(page, 100000)).toBeFocused()
+  expect(api.ajustesRecibidos).toEqual([])
+})
+
+test('corte sin desglose: mismas denominaciones, se manda solo el monto sumado al de antes, y el tope es el total', async ({ page }) => {
+  const api = escenario({ ...SIN_DESGLOSE, ajusteSaldoCentavos: -10_000_000 })
+  await abrir(page, api)
+  await expect(dialogo(page)).toContainText('Hay en la caja$200.00')
+  await escribir(page, 'Quitar', [[50000, 1]])
+  await expect(dialogo(page)).toContainText('aquí se guarda solo el total, no los billetes.')
+  await expect(dialogo(page).getByRole('alert')).toHaveText('Solo hay $200 en la caja: no se puede quitar más.')
+  await escribir(page, 'Meter', [[50000, 1]])
+  await expect(dialogo(page)).toContainText('Queda$700.00')
+  await boton(page, 'Meter $500').click()
+  await expect(page.getByText('Metiste $500.')).toBeVisible()
+  expect(api.ajustesRecibidos.map((a) => a.cuerpo)).toEqual([{ ajusteCentavos: -9_950_000, motivo: MOTIVO, versionVista: 1 }])
+})
+
+test('otra persona metió dinero con la ventana abierta: su movimiento no se borra', async ({ page }) => {
+  const api = escenario()
+  await abrir(page, api)
+  await escribir(page, 'Meter', [[50000, 1]])
+  Object.assign(api.cierres[0]!, { ajusteSaldoCentavos: 20000, ajusteDesglose: piezas([[20000, 1]]), version: 2, ajuste: { motivo: 'Otro', solicitadoPor: quien('super.norte'), autorizoPor: quien('super.norte'), en: `${HOY}T14:00:00.000Z` } })
+  await boton(page, 'Meter $500').click()
+  await expect(dialogo(page).getByRole('alert')).toContainText('La caja cambió y tu movimiento no se guardó.')
+  await expect(dialogo(page).getByRole('alert')).toBeFocused()
+  expect(api.ajustesRecibidos).toEqual([])
+  // Lo escrito se conserva, contra la cuenta nueva.
+  await expect(dialogo(page)).toContainText('Hay en la caja$100,400.00Metes+$500.00Queda$100,900.00')
+  await boton(page, 'Meter $500').click()
+  await expect(page.getByText('Metiste $500.')).toBeVisible()
+  expect(api.ajustesRecibidos.map((a) => a.cuerpo)).toEqual([{ ajusteCentavos: 70000, ajusteDesglose: piezas([[50000, 1], [20000, 1]]), motivo: MOTIVO, versionVista: 2 }])
+})
+
+test('se perdió la respuesta: se relee y no se guarda dos veces', async ({ page }) => {
+  const api = escenario()
+  await abrir(page, api)
+  await escribir(page, 'Meter', [[50000, 1]])
+  api.pierdeRespuesta = /POST .*\/ajuste$/
+  await boton(page, 'Meter $500').click()
+  await expect(page.getByText('Metiste $500.')).toBeVisible()
+  expect(api.ajustesRecibidos).toHaveLength(1)
+  expect(api.cierres[0]!.ajusteSaldoCentavos).toBe(50000)
+})
+
+test('sin red: antes de salir dice que no se guardó; si se cortó al mandar, solo se reintenta lo mismo', async ({ page }) => {
+  const api = escenario()
+  await abrir(page, api)
+  await escribir(page, 'Meter', [[50000, 1]])
+  api.sinRed = /\/cierres\//
+  await boton(page, 'Meter $500').click()
+  await expect(dialogo(page).getByRole('alert')).toHaveText('No se pudo conectar. No se guardó nada. Revisa la conexión e intenta otra vez.')
+  api.sinRed = /POST .*\/ajuste$/
+  await boton(page, 'Meter $500').click()
+  await expect(dialogo(page).getByRole('alert')).toContainText('no sabemos si se guardó')
+  await expect(dialogo(page).locator('[inert]')).toHaveCount(1)
+  await revisar(page)
+  api.sinRed = null
+  await boton(page, 'Reintentar').click()
+  await expect(page.getByText('Metiste $500.')).toBeVisible()
+  expect(api.ajustesRecibidos).toHaveLength(1)
+  expect(api.cierres[0]!.ajusteSaldoCentavos).toBe(50000)
+})
+
+for (const sin of [false, true]) {
+  test(`el supervisor pide quitar y quien autoriza ve qué sale y cuánto queda${sin ? ', sin desglose' : ''}`, async ({ page, browser }) => {
+    test.slow()
+    // Ya había +$1,000: el ajuste acumulado queda en +$800, pero lo que se pide es quitar $200.
+    const api = escenario({ ajusteSaldoCentavos: 100000, ...(sin ? SIN_DESGLOSE : { ajusteDesglose: piezas([[100000, 1]]) }) })
+    await abrir(page, api, 'super.norte')
+    await escribir(page, 'Quitar', [[20000, 1]])
+    await expect(dialogo(page)).toContainText('QuedaCuando se autorice$101,000.00')
+    await boton(page, 'Pedir quitar $200').click()
+    await expect(page.getByText('Pediste quitar $200. Un administrador lo autoriza en Solicitudes.')).toBeVisible()
+    expect(api.ajustesRecibidos[0]!.cuerpo).toMatchObject({ ajusteCentavos: 80000 })
+    const contexto = await browser.newContext({ locale: 'es-MX', timezoneId: 'America/Monterrey', baseURL: test.info().project.use.baseURL })
+    const otra = await contexto.newPage()
+    api.persona = null
+    await api.instalar(otra)
+    await otra.goto('/entrar')
+    await otra.getByLabel('Usuario').fill('admin.demo')
+    await otra.getByLabel('Contraseña').fill(CONTRASENA)
+    await otra.getByRole('button', { name: /^Entrar/ }).click()
+    await otra.getByRole('button', { name: 'Entrar a Demo Norte' }).click()
+    await expect(otra).toHaveURL('/')
+    await otra.goto('/solicitudes')
+    const detalle = otra.getByRole('region', { name: 'Detalle de la solicitud' })
+    await expect(detalle).toContainText('Quitar $200')
+    await expect(detalle).toContainText(sin ? 'solo se guarda el total.' : 'Con: 1 billete de $200.')
+    await expect(detalle).toContainText('Hay en la caja $101,200.00 · Queda $101,000.00')
+    await expect(otra.getByRole('listbox', { name: 'Solicitudes pendientes' })).toContainText('Quitar $200')
+    await contexto.close()
+  })
+}
+
+test('capturas', async ({ browser }) => {
+  const carpeta = process.env.CAPTURAS_METER
+  test.skip(!carpeta, 'Solo con CAPTURAS_METER=<carpeta>')
+  test.setTimeout(240_000)
+  const CASOS: [string, () => ApiFalsa, (p: Page) => Promise<void>][] = [
+    ['0-elegir', escenario, async () => {}],
+    ['1-meter', escenario, (p) => escribir(p, 'Meter', [[50000, 1]])],
+    ['2-quitar', escenario, (p) => escribir(p, 'Quitar', [[100000, 2]], 'Se llevó al banco.')],
+    ['3-tope', escenario, (p) => escribir(p, 'Quitar', [[20000, 3]], 'Se llevó al banco.')],
+    ['4-sin-desglose', () => escenario(SIN_DESGLOSE), (p) => escribir(p, 'Meter', [[50000, 1]])],
+  ]
+  for (const [width, height] of [[360, 740], [1366, 768]] as const) {
+    for (const [nombre, api, hacer] of CASOS) {
+      const contexto = await browser.newContext({ locale: 'es-MX', timezoneId: 'America/Monterrey', viewport: { width, height }, reducedMotion: 'reduce', baseURL: test.info().project.use.baseURL })
+      const page = await contexto.newPage()
+      await abrir(page, api())
+      await hacer(page)
+      await revisar(page)
+      const alto = await dialogo(page).locator('.MuiDialogContent-root').evaluate((e) => e.scrollHeight - e.clientHeight)
+      await page.setViewportSize({ width, height: height + Math.max(0, alto) + (alto > 0 && width > 600 ? 40 : 0) })
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      await page.screenshot({ path: `${carpeta}/${nombre}-${width}.png` })
+      await contexto.close()
+    }
+  }
+})

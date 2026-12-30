@@ -92,7 +92,7 @@ export function CierreDelDia({ consulta, sesion, zona, trasContar }: {
       {d && trasContar?.paso === 'cambioElDia' && <CambioElDia tras={trasContar} d={d} />}
       {consulta.isPending || cambiando ? <Cargando filas={6} />
         : consulta.isError ? <ErrorConReintento error={consulta.error} onReintentar={() => void consulta.refetch()} />
-        : d!.estado === 'cerrado' ? <DiaCerrado d={d!} privadaId={privadaId} rol={rol} zona={zona} otroConteo={trasContar?.paso === 'otroConteo' ? trasContar : null} />
+        : d!.estado === 'cerrado' ? <DiaCerrado d={d!} privadaId={privadaId} usuarioId={usuarioId} rol={rol} zona={zona} otroConteo={trasContar?.paso === 'otroConteo' ? trasContar : null} />
         : d!.estado === 'fueraDeOrden' ? <FueraDeOrden d={d!} privada={privada} />
         : <DiaAbierto d={d!} privada={privada} admin={rol === 'administrador'} cajero={rol === 'cajero'} />}
     </Panel>

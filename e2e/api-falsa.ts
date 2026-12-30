@@ -1959,7 +1959,8 @@ export class ApiFalsa {
       if (!c) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
       if (!b.motivo?.trim()) return this.json(ruta, 422, { codigo: 'MOTIVO_REQUERIDO', mensaje: 'Escribe el motivo del ajuste de saldo.' })
       if (this.ordenados().at(-1)?.id !== c.id) return this.json(ruta, 409, { codigo: 'NO_ES_ULTIMO_CIERRE', mensaje: 'Solo se ajusta el último cierre.' })
-      if (b.versionVista !== undefined && b.versionVista !== (c.version ?? 1)) return this.json(ruta, 409, { codigo: 'CIFRAS_CAMBIARON', mensaje: 'Las cifras del corte cambiaron. Revísalas y vuelve a intentar.' })
+      // Como la API: solo revisa la versión si el corte tiene correcciones.
+      if (c.correcciones?.length && b.versionVista !== (c.version ?? 1)) return this.json(ruta, 409, { codigo: 'CIFRAS_CAMBIARON', mensaje: 'Las cifras del corte cambiaron. Revísalas y vuelve a intentar.' })
       if (c.contadoDesglose) {
         if (!b.ajusteDesglose) return this.json(ruta, 422, { codigo: 'DESGLOSE_REQUERIDO', mensaje: 'Escribe el ajuste por billetes y monedas.' })
         if (sumaDePiezas(b.ajusteDesglose) !== b.ajusteCentavos) return this.json(ruta, 422, { codigo: 'DESGLOSE_NO_COINCIDE', mensaje: 'La suma de billetes y monedas no coincide con el total.' })
@@ -1969,6 +1970,9 @@ export class ApiFalsa {
       } else if (b.ajusteDesglose) return this.json(ruta, 422, { codigo: 'DESGLOSE_NO_APLICA', mensaje: 'Este corte se cerró sin contar billetes y monedas: el ajuste va solo en pesos.' })
       if (!c.contadoDesglose && b.ajusteCentavos === c.ajusteSaldoCentavos) return this.json(ruta, 422, { codigo: 'AJUSTE_SIN_CAMBIO', mensaje: 'Es igual al saldo a continuar actual: no hay nada que cambiar.' })
       if (this.ajustePendiente) return this.json(ruta, 409, { codigo: 'SOLICITUD_PENDIENTE', mensaje: 'Este cierre ya tiene un ajuste de saldo pendiente de autorizar.' })
+      const disponible = this.cifrasDe(c).saldoAContinuar + this.efectivoPosterior(c.fecha)
+      const quita = c.ajusteSaldoCentavos - b.ajusteCentavos
+      if (quita > 0 && quita > disponible) return this.json(ruta, 422, { codigo: 'EFECTIVO_INSUFICIENTE', mensaje: 'No se puede quitar tanto dinero: una parte ya se usó después.', detalles: { maximoCentavos: Math.max(0, disponible) } })
       if (p.rol === 'administrador') {
         this.aplicarAjuste(c, b.ajusteCentavos, b.ajusteDesglose, b.motivo.trim(), yo, yo)
         this.resueltas.unshift(this.autoaprobada({
