@@ -26,6 +26,7 @@ async function subir(page: Page) {
   await page.getByTestId('archivo-importacion').setInputFiles({ name: 'demo.xlsx', mimeType: 'text/csv', buffer: Buffer.from('x') })
   await expect(page.getByText(/Vista previa: aún no se guardó nada/)).toBeVisible()
 }
+const DESACTUALIZADA = 'Después de esta vista previa se guardó otra importación: no se guardó nada. Vuelve a subir el archivo para ver qué cambiaría ahora.'
 const dialogo = (page: Page) => page.getByRole('dialog')
 const importar = async (page: Page) => {
   await page.getByRole('button', { name: /^Importar 20 filas válidas/ }).click()
@@ -33,7 +34,19 @@ const importar = async (page: Page) => {
 }
 const aviso = (page: Page) => page.getByRole('region', { name: 'Tu última importación' })
 const guardado = (page: Page) => page.evaluate(() => sessionStorage.getItem('importacion.porSaber'))
-const error = (status: number, codigo: string, mensaje: string) => (r: Route) => r.fulfill({ status, json: { codigo, mensaje } })
+const error = (status: number, codigo: string, mensaje: string, detalles?: object) => (r: Route) => r.fulfill({ status, json: { codigo, mensaje, detalles } })
+const fila = (estado: string, id = 'imp-015') => ({ id, estado, archivoNombre: 'demo.xlsx', creadaEn: '2026-12-30T18:00:00.000Z', creadaPor: 'u1', conteos: NUEVAS.conteos })
+/** `GET /importaciones`: contesta lo que diga `lista` y anota si cada petición llevaba `X-Sondeo`. */
+async function historial(page: Page, lista: () => object[] | null) {
+  const sondeos: boolean[] = []
+  await page.route('**/api/v1/importaciones', (r) => {
+    if (r.request().method() !== 'GET') return r.fallback()
+    sondeos.push(r.request().headers()['x-sondeo'] === '1')
+    const x = lista()
+    return x ? r.fulfill({ json: x }) : r.fulfill({ status: 500, json: { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' } })
+  })
+  return sondeos
+}
 async function revisar(page: Page, nombre: string) {
   for (const width of [1366, 360]) {
     await page.setViewportSize({ width, height: 768 })
@@ -50,7 +63,7 @@ test('recargar mientras guarda: el navegador pregunta y, al volver, se dice si q
   await abrir(page)
   await page.route('**/confirmar', () => undefined) // nunca contesta
   let estado = 'vista_previa'
-  await page.route('**/importaciones/imp-015', (r) => r.fulfill({ json: { ...NUEVAS, estado, archivoNombre: 'demo.xlsx' } }))
+  const sondeos = await historial(page, () => [fila('confirmada', 'imp-otra'), fila(estado)])
   await (await importar(page)).click()
   await expect(dialogo(page).getByRole('status')).toHaveText('Guardando… No cierres ni recargues esta página.')
   await expect(dialogo(page).getByRole('button', { name: 'Volver' })).toBeDisabled()
@@ -65,10 +78,15 @@ test('recargar mientras guarda: el navegador pregunta y, al volver, se dice si q
   // La API dice lo mismo si sigue en curso que si no se guardó: no se afirma ninguna de las dos.
   await expect(aviso(page)).toContainText('No sabemos si se guardó «demo.xlsx»: puede seguir guardándose o no haberse guardado.')
   expect(await guardado(page)).toBe('imp-015')
+  expect(sondeos[0]).toBe(false) // abrir la pantalla es de la persona
+  const alAbrir = sondeos.length
   await revisar(page, '06-no-se-sabe')
 
   estado = 'confirmada'
   await expect(aviso(page)).toContainText('Sí se guardó «demo.xlsx» en Demo Norte.', { timeout: 15_000 })
+  // Lo que pregunta el reloj no renueva la sesión, y al saberlo deja de preguntar.
+  expect(sondeos.length).toBeGreaterThan(alAbrir)
+  expect(sondeos.slice(alAbrir).every(Boolean)).toBe(true)
   await revisar(page, '07-si-se-guardo')
   await aviso(page).getByRole('button', { name: 'Entendido' }).click()
   await expect(aviso(page)).toHaveCount(0)
@@ -93,7 +111,7 @@ test('doble clic: una sola petición; al terminar no queda nada pendiente ni pre
 test('se pierde la respuesta: no dice que no se guardó; al reintentar resulta que ya estaba', async ({ page }) => {
   await abrir(page)
   await page.route('**/confirmar', (r) => r.abort())
-  await page.route('**/importaciones/imp-015', (r) => r.fulfill({ json: { ...NUEVAS, estado: 'confirmada', archivoNombre: 'demo.xlsx' } }))
+  await historial(page, () => [fila('confirmada')])
   await (await importar(page)).click()
   await expect(dialogo(page).getByRole('alert')).toContainText('No sabemos si se guardó. Reintenta: si ya se guardó, no se repite.')
   await expect(dialogo(page).getByRole('alert')).not.toContainText('No se guardó nada')
@@ -103,16 +121,40 @@ test('se pierde la respuesta: no dice que no se guardó; al reintentar resulta q
   await expect(dialogo(page)).toHaveCount(0)
 })
 
-test('cualquier otro 409 al confirmar: no se guardó nada y hay que subirlo otra vez', async ({ page }) => {
+test('otra importación se guardó después de la vista previa: no se guardó nada y hay que subirlo otra vez', async ({ page }) => {
   await abrir(page)
-  await page.route('**/confirmar', error(409, 'ALGO_NUEVO', 'El archivo ya no coincide con lo que hay.'))
+  await page.route('**/confirmar', error(409, 'IMPORTACION_DESACTUALIZADA', DESACTUALIZADA, { importacionId: 'imp-014', archivoNombre: 'otro.xlsx', confirmadaEn: '2026-12-30T18:00:00.000Z' }))
   await (await importar(page)).click()
-  await expect(dialogo(page).getByRole('alert')).toHaveText('El archivo ya no coincide con lo que hay. No se guardó nada: sube el archivo otra vez.')
+  await expect(dialogo(page).getByRole('alert')).toHaveText(DESACTUALIZADA)
   await expect(dialogo(page).getByRole('button', { name: 'Reintentar' })).toHaveCount(0)
   expect(await guardado(page)).toBeNull()
   await dialogo(page).getByRole('button', { name: 'Subir el archivo otra vez' }).click()
   await expect(page.getByRole('button', { name: 'Elegir archivo' })).toBeFocused()
   await expect(aviso(page)).toHaveCount(0)
+})
+
+test('un titular cambió en ese momento (409): reintentar sí sirve', async ({ page }) => {
+  await abrir(page)
+  await page.route('**/confirmar', error(409, 'TITULAR_CAMBIO', 'Un titular cambió mientras se importaba. Vuelve a confirmar.'))
+  await (await importar(page)).click()
+  await expect(dialogo(page).getByRole('alert')).toHaveText('Un titular cambió mientras se importaba. Vuelve a confirmar. No se guardó nada: puedes reintentar.')
+  await expect(dialogo(page).getByRole('button', { name: 'Subir el archivo otra vez' })).toHaveCount(0)
+  await page.unroute('**/confirmar')
+  await dialogo(page).getByRole('button', { name: 'Reintentar' }).click()
+  await expect(page.getByRole('region', { name: 'Importación guardada' })).toBeVisible()
+})
+
+test('no se pudo revisar: «Revisar otra vez» es de la persona, sin X-Sondeo', async ({ page }) => {
+  await abrir(page)
+  let falla = true
+  const sondeos = await historial(page, () => (falla ? null : [fila('confirmada')]))
+  await page.evaluate(() => sessionStorage.setItem('importacion.porSaber', 'imp-015'))
+  await page.reload()
+  await expect(aviso(page).getByRole('alert')).toContainText('No se pudo revisar si se guardó.')
+  falla = false
+  await aviso(page).getByRole('button', { name: 'Revisar otra vez' }).click()
+  await expect(aviso(page)).toContainText('Sí se guardó «demo.xlsx» en Demo Norte.')
+  expect(sondeos.some(Boolean)).toBe(false)
 })
 
 test('un error de la API que no es 409: no se guardó y se puede reintentar', async ({ page }) => {
@@ -123,10 +165,11 @@ test('un error de la API que no es 409: no se guardó y se puede reintentar', as
   await expect(dialogo(page).getByRole('button', { name: 'Reintentar' })).toBeEnabled()
 })
 
-test('de otra privada (404) no se dice nada', async ({ page }) => {
+test('si no está en la lista (es de otra privada) no se dice nada', async ({ page }) => {
   await abrir(page)
   await page.evaluate(() => sessionStorage.setItem('importacion.porSaber', 'imp-de-otra'))
-  const respuesta = page.waitForResponse('**/importaciones/imp-de-otra')
+  await historial(page, () => [fila('confirmada')])
+  const respuesta = page.waitForResponse('**/api/v1/importaciones')
   await page.reload()
   await respuesta
   await expect(page.getByRole('button', { name: 'Elegir archivo' })).toBeVisible()

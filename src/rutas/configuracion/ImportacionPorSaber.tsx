@@ -3,13 +3,10 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/cliente'
-import { ErrorDeApi } from '../../api/errores'
+import { cabecerasDeSondeo, useSondeoDe } from '../../api/sondeo'
 import { Panel } from '../../componentes/Panel'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from './datos'
-
-/** `GET /importaciones/:id` los manda, pero su `openapi.json` no los declara. */
-interface ConEstado { estado?: string; archivoNombre?: string }
 
 const CADA = 10_000
 
@@ -19,17 +16,17 @@ const CADA = 10_000
  */
 export function ImportacionPorSaber({ id, privada, onVista }: { id: string; privada: string; onVista: () => void }) {
   const q = useQuery({
-    queryKey: ['importacion', id], networkMode: 'always', gcTime: 0,
-    // La respuesta trae la vista previa entera: solo se conserva esto.
-    queryFn: async () => {
-      const { estado, archivoNombre } = (await exigir(api.GET('/api/v1/importaciones/{id}', { params: { path: { id } } }))) as ConEstado
-      return { guardada: estado === 'confirmada', archivo: archivoNombre }
+    queryKey: ['importaciones', id], networkMode: 'always', gcTime: 0,
+    // La lista y no `/importaciones/:id`, que trae la vista previa entera.
+    queryFn: async (contexto) => {
+      const esta = (await exigir(api.GET('/api/v1/importaciones', { headers: cabecerasDeSondeo(contexto) }))).find((x) => x.id === id)
+      return esta ? { guardada: esta.estado === 'confirmada', archivo: esta.archivoNombre } : null
     },
-    refetchInterval: ({ state }) => (state.data && !state.data.guardada ? CADA : false),
   })
+  useSondeoDe(q, q.data && !q.data.guardada ? CADA : undefined)
   // De otra privada: aquí no hay nada que decir.
-  if (q.error instanceof ErrorDeApi && q.error.estado === 404) return null
-  const archivo = q.data?.archivo ? `«${q.data.archivo}»` : 'el archivo'
+  if (q.data === null) return null
+  const archivo = q.data && `«${q.data.archivo}»`
   return (
     <Panel titulo="Tu última importación" destacado>
       <Box role="status">
