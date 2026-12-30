@@ -48,11 +48,13 @@ const PIE_DE_UNO = { ...pieDeFormulario, '@media (max-width: 599.95px)': { flexD
  * Spec 044 (frames 04 a 10): «Datos de facturación», el mismo diálogo para el alta y la ficha. Se llenan con el PDF de la constancia, con su
  * QR o a mano, y nada se guarda hasta que la persona lo revisa y pulsa «Guardar datos». Ni el archivo ni la foto salen del navegador.
  */
-export function DialogoFacturacion({ catalogo, inicial, guardando = false, error = null, onGuardar, onCerrar }: {
+export function DialogoFacturacion({ catalogo, inicial, guardando = false, error = null, nota, onGuardar, onCerrar }: {
   catalogo: CatalogoFiscal
   /** Los que ya tiene: abre directo en revisar. */
   inicial: DatosFiscales | null
   guardando?: boolean; error?: unknown
+  /** Arriba de todo, qué pasa al guardarlos. */
+  nota?: string
   onGuardar: (datos: DatosFiscales) => void; onCerrar: () => void
 }) {
   const id = useId()
@@ -108,6 +110,7 @@ export function DialogoFacturacion({ catalogo, inicial, guardando = false, error
       onClose={(_, razon) => { if (!guardando && !(razon === 'backdropClick' && paso.en === 'revisar')) onCerrar() }}>
       <TituloDeDialogo id={id} onCerrar={onCerrar}>{paso.en === 'camara' ? 'Escanear el QR' : 'Datos de facturación'}</TituloDeDialogo>
       <DialogContent>
+        {nota && paso.en !== 'camara' && <Box sx={{ mb: 3 }}><AvisoFiscal tono="azul">{nota}</AvisoFiscal></Box>}
         {paso.en === 'elegir' && (
           <Box sx={{ display: 'grid', gap: 2.5 }}>
             {leyendo ? <Leyendo texto="Leyendo la constancia…" />
