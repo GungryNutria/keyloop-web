@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/cliente'
 import { comoErrorDeApi, errorDeRed } from '../api/errores'
 import type { components } from '../api/tipos'
-import { borrarAltaEnCurso } from '../lib/altaEnCurso'
+import { borrarAjenas, borrarAltaEnCurso, borrarMenosDudas, claveDeAlta } from '../lib/altaEnCurso'
 import { borrarConteos } from '../lib/conteoEnCurso'
 
 export type SesionVista = components['schemas']['SesionVistaDto']
@@ -56,8 +56,10 @@ export const entrar = async (usuario: string, contrasena: string) => {
 
 // Un alta a medio cobrar o un conteo de la caja no pasa a otra privada ni a otra sesión.
 export const elegirPrivada = async (privadaId: string) => {
-  borrarAltaEnCurso()
+  borrarMenosDudas()
   const vista = await exigir(api.PUT('/api/v1/sesion/privada', { body: { privadaId } }))
+  // Las dudas de esta privada son de antes de que venciera la sesión.
+  borrarAjenas(claveDeAlta(vista.usuario.id, privadaId))
   // Hasta que el cambio funcionó: si falla, se sigue en la misma privada y el conteo de su caja también.
   borrarConteos({ privadaId })
   return vista

@@ -103,6 +103,7 @@ async function sinFades(page: Page) {
 }
 /** Sin el botón del menú del celular, que ya falla `label-content-name-mismatch` en toda la app. */
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page)
   await sinFades(page)
   await quieto(page)
   const r = await new AxeBuilder({ page }).exclude('button[aria-controls="cajon-principal"]').analyze()

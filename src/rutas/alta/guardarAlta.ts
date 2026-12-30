@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { api } from '../../api/cliente'
-import { ErrorDeApi } from '../../api/errores'
+import { ErrorDeApi, noSeGuardo, SOLICITUD_EN_CURSO } from '../../api/errores'
 import type { components } from '../../api/tipos'
 import { enDuda } from '../../lib/accionDirecta'
 import { crearCandado } from '../../lib/candado'
@@ -22,10 +22,6 @@ export const AVISO_ALTA = {
   /** Con los datos cambiados: es otra alta, y la primera pudo quedar guardada. */
   buscar: 'No sabemos si se guardó. Busca al titular antes de guardar otra vez.',
 } as const
-
-const EN_CURSO = 'SOLICITUD_EN_CURSO'
-/** La API contestó sobre este cuerpo: no se guardó. Un 401, un 403 o el 409 `ELEGIR_PRIVADA` llegan antes de mirar la llave y no dicen nada del envío anterior. */
-const noSeGuardo = (e: ErrorDeApi) => [400, 409, 422].includes(e.estado) && ![EN_CURSO, 'ELEGIR_PRIVADA'].includes(e.error.codigo)
 
 /**
  * `POST /titulares` con `Idempotency-Key`. La API devuelve la ficha de una llave ya usada sin comparar el cuerpo, así que cada cuerpo lleva
@@ -50,12 +46,12 @@ export function useGuardarAlta(alGuardar: (f: Ficha) => void) {
     onError: (e, cuerpo) => {
       const texto = JSON.stringify(cuerpo)
       if (e instanceof ErrorDeApi && noSeGuardo(e)) setDudas((d) => d.filter((x) => x !== texto))
-      else if (e instanceof ErrorDeApi && (enDuda(e) || e.error.codigo === EN_CURSO)) setDudas((d) => (d.includes(texto) ? d : [...d, texto]))
+      else if (e instanceof ErrorDeApi && (enDuda(e) || e.error.codigo === SOLICITUD_EN_CURSO)) setDudas((d) => (d.includes(texto) ? d : [...d, texto]))
       candado.soltar()
     },
   })
   const error = guardar.error
-  const enCurso = error instanceof ErrorDeApi && error.error.codigo === EN_CURSO
+  const enCurso = error instanceof ErrorDeApi && error.error.codigo === SOLICITUD_EN_CURSO
 
   return {
     guardando: guardar.isPending,
