@@ -245,7 +245,7 @@ export function Alta() {
   const noSirve = hayQueNoSirve(disponibilidad)
   const revisar = useRevisarNumero()
 
-  // Spec 050: al salir de «Documentos» y de «Firmas» se lee lo que hay de verdad en la API. Vencida, se empieza otra ancla (arriba).
+  // Spec 050: al salir de «Documentos» y de «Firmas» se comprueba en la API lo que hay de verdad, con los datos de ahora. Vencida, se empieza otra ancla (arriba).
   async function seguirDeLaAncla() {
     const sigue = pasos[numero] ?? 'Resumen'
     if (bloqueo || esperando) return

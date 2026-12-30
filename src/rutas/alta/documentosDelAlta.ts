@@ -61,7 +61,8 @@ export function useAlmacenDelAlta(altaId: string) {
 
 /**
  * Lo subido y lo firmado en el alta, y lo que falta. Se pide solo con `activo` (del paso «Documentos» en adelante). Cambiar los datos (tipo, tenencia,
- * nombre o unidad) los vuelve a mandar. `comprobar` lee lo que hay de verdad en la API: lo usa Siguiente en «Documentos» y en «Firmas».
+ * nombre o unidad) los vuelve a mandar. `comprobar` y `releer` también los mandan, y no solo leen: el `GET` responde con los datos que la ancla tiene, y si
+ * el `PUT` del nombre corregido no llegó, daría por buenas las firmas del de antes. Siguiente usa `comprobar` en «Documentos» y en «Firmas».
  */
 export function useDocumentosDelAlta(altaId: string, datos: DatosDelAlta, activo: boolean) {
   const clientes = useQueryClient()
@@ -70,7 +71,7 @@ export function useDocumentosDelAlta(altaId: string, datos: DatosDelAlta, activo
   // Sin red también se intenta, y falla: en pausa parecería que no hay nada que subir.
   const q = useQuery({ queryKey: clave, enabled: activo, networkMode: 'always', queryFn: () => preparar(altaId, JSON.parse(firma) as DatosDelAlta) })
   const poner = useCallback((d: DocumentosAlta) => clientes.setQueryData(clave, d), [clientes, clave])
-  const comprobar = useCallback(() => clientes.fetchQuery({ queryKey: clave, networkMode: 'always', staleTime: 0, queryFn: () => leerAlta(altaId) }), [clientes, clave, altaId])
+  const comprobar = useCallback(() => clientes.fetchQuery({ queryKey: clave, networkMode: 'always', staleTime: 0, queryFn: () => preparar(altaId, JSON.parse(firma) as DatosDelAlta) }), [clientes, clave, altaId, firma])
   const releer = useCallback(() => void comprobar().catch(() => {}), [comprobar])
   return { q, poner, comprobar, releer }
 }

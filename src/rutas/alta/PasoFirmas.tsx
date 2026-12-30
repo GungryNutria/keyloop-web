@@ -49,7 +49,7 @@ export function PasoFirmas({ altaId, tipo, quien, nombre, atendio, rol, d, venci
           ? <Box component="span" sx={FALTA}>{faltan === 1 ? 'Falta 1' : `Faltan ${faltan}`}</Box>
           : <Box component="span" sx={{ color: cobranza.ok.ink, fontWeight: 600 }}>Completas</Box>}
       </Box>
-      <Typography color="text.secondary">Obligatorias para dar de alta. Pasan a su ficha al confirmar el alta; si no se termina, se borran solas en 24 horas.</Typography>
+      <Typography sx={{ color: 'text.secondary' }}>Obligatorias para dar de alta. Pasan a su ficha al confirmar el alta; si no se termina, se borran solas en 24 horas.</Typography>
       {caido && <FirmasCaidas onReintentar={onReintentar} />}
       <Box sx={{ mx: -4, borderBottom: 1, borderColor: 'hairline' }}>
         {firmable && !caido && (

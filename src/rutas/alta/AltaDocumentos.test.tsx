@@ -19,7 +19,7 @@ const inicial = () => ({
   altas: [] as Record<string, unknown>[], apagada: false, siguienteSubida: null as null | { estado: number; codigo: string }, rechazoAlta: null as null | Requerido[], n: 0,
   /** PUT que responden 404 (unidad o ancla de otra privada), en orden. */ ajenas: 0,
   /** La ancla ya se ligó a este titular: 409 `ALTA_YA_REGISTRADA`. */ registrada: null as string | null,
-  /** El GET falla (red o 5xx). */ getFalla: false,
+  /** Leer y preparar la ancla fallan (red o 5xx). */ falla: false,
   /** El alta responde 409 `ALTA_YA_REGISTRADA`. */ altaRegistrada: false,
 })
 const api = inicial()
@@ -57,7 +57,7 @@ vi.mock('../../api/cliente', async (original) => {
       if (api.registrada && r.method !== 'DELETE') return (r.method === 'PUT' && api.puts.push({ altaId, cuerpo: {} }), json(409, { codigo: 'ALTA_YA_REGISTRADA', mensaje: 'Esta alta ya se guardó.', detalles: { titularId: api.registrada } }))
       const a = api.anclas.get(altaId)
       if (r.method === 'PUT' && api.ajenas > 0) { api.ajenas--; api.puts.push({ altaId, cuerpo: {} }); return json(404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' }) }
-      if (r.method === 'GET' && api.getFalla) return json(500, { codigo: 'ERROR', mensaje: 'Algo salió mal.' })
+      if (r.method !== 'DELETE' && api.falla) return json(500, { codigo: 'ERROR', mensaje: 'Algo salió mal.' })
       if (r.method === 'PUT') {
         const cuerpo = (await r.json()) as Record<string, unknown>
         api.puts.push({ altaId, cuerpo })
@@ -128,8 +128,10 @@ describe('residente: el paso 4 detiene el alta hasta tener sus documentos (AC-6)
 
     fireEvent.click(siguiente())
     expect(await screen.findByRole('heading', { name: 'Resumen antes de guardar' })).toBeTruthy()
-    // Antes del Resumen se pregunta a la API lo que hay de verdad.
-    expect(api.gets).toEqual(['a1'])
+    // Antes del Resumen se pregunta a la API lo que hay de verdad, con los datos de ahora: el GET diría lo de los que tenga guardados.
+    expect(api.puts).toHaveLength(2)
+    expect(api.puts[1]).toEqual(api.puts[0])
+    expect(api.gets).toEqual([])
     expect(screen.getByText('INE · Comprobante de domicilio')).toBeTruthy()
     fireEvent.click(boton(/^Guardar/))
     await screen.findByText(/^(Ficha abierta|Documentos de la ficha)$/)
@@ -192,10 +194,10 @@ describe('residente: el paso 4 detiene el alta hasta tener sus documentos (AC-6)
     expect(within(screen.getByRole('group', { name: 'INE' })).queryByRole('alert')).toBeNull()
     expect((boton(/^Subir PDF/, screen.getByRole('group', { name: 'Comprobante de domicilio' })) as HTMLButtonElement).disabled).toBe(true)
     expect(await screen.findByText('No se puede seguir: los documentos no se pueden guardar ahora.')).toBeTruthy()
-    const leidas = api.gets.length
+    const leidas = api.puts.length
     fireEvent.click(boton('Reintentar'))
     await waitFor(() => expect(screen.queryByText('Los documentos no se pueden guardar ahora.')).toBeNull())
-    expect(api.gets.length).toBe(leidas + 1)
+    expect(api.puts.length).toBe(leidas + 1)
   })
 
   it('alta sin TAG con 422 DOCUMENTOS_REQUERIDOS: lo dice y «Volver a Documentos» regresa al paso 4', async () => {
@@ -322,7 +324,7 @@ describe('review de #174: lo que no quita el paso ni estrena ancla de más', () 
   it('H3: a quien no es residente, si no se puede leer la ancla (red o 5xx), Siguiente lo pasa al Resumen', async () => {
     montar(PROVEEDOR)
     await screen.findByRole('heading', { level: 3, name: 'Adicionales (opcional) · 0 de 5' })
-    api.getFalla = true
+    api.falla = true
     fireEvent.click(siguiente())
     expect(await screen.findByRole('heading', { name: 'Resumen antes de guardar' })).toBeTruthy()
   })
@@ -330,7 +332,7 @@ describe('review de #174: lo que no quita el paso ni estrena ancla de más', () 
     api.anclas.set('a1', { tipo: 'residente', tenencia: 'propietario', documentos: [doc('ine'), doc('comprobante_domicilio')], vencida: false })
     montar(RESIDENTE)
     await screen.findByText('Completos')
-    api.getFalla = true
+    api.falla = true
     fireEvent.click(siguiente())
     await new Promise((listo) => setTimeout(listo, 50))
     expect(screen.getByText('Paso 4 de 5 · Documentos')).toBeTruthy()
