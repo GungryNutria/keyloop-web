@@ -2468,6 +2468,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/registro/abrir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RegistroController_abrir_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/registro/datos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RegistroController_datos_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/registro/vehiculos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RegistroController_vehiculos_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/registro/aviso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RegistroController_aviso_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/registro/firma": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RegistroController_firma_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/registro/terminar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RegistroController_terminar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/registro/documentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RegistroController_documentos_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5504,6 +5616,100 @@ export interface components {
             leidoCompleto: boolean;
             trazo: components["schemas"]["TrazoDto"];
             token: string;
+        };
+        EnlaceRegistroDto: {
+            token: string;
+        };
+        VehiculoRegistroDto: {
+            marcaModelo?: string;
+            placas?: string;
+        };
+        DatosPersonaRegistroDto: {
+            nombre: string | null;
+            celular: string | null;
+            correo: string | null;
+            tenencia: string | null;
+            razonSocial: string | null;
+            puesto: string | null;
+            alumno: string | null;
+            nivel: string | null;
+            escuela: string | null;
+        };
+        SubidoRegistroDto: {
+            id: string;
+            /** @enum {string} */
+            clase: "ine" | "comprobante_domicilio" | "contrato_arrendamiento";
+            /** @enum {string} */
+            origen: "pdf" | "fotos";
+            paginas: number | null;
+            subidoEn: string;
+        };
+        DocumentosRegistroDto: {
+            requeridos: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
+            faltan: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
+            subidos: components["schemas"]["SubidoRegistroDto"][];
+        };
+        FirmaHechaRegistroDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+            firmadoEn: string;
+        };
+        FirmaPendienteRegistroDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+            /** @enum {string} */
+            motivo: "SIN_FIRMAR" | "VERSION_NUEVA" | "DATOS_CAMBIARON";
+        };
+        RegistroDto: {
+            vehiculos: components["schemas"]["VehiculoRegistroDto"][] | null;
+            /** @enum {string} */
+            estado: "terminado" | "llenando";
+            privada: string;
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar";
+            unidad: string | null;
+            venceEn: string;
+            /** @enum {string} */
+            paso: "vehiculos" | "datos" | "documentos" | "firmas";
+            datos: components["schemas"]["DatosPersonaRegistroDto"];
+            documentos: components["schemas"]["DocumentosRegistroDto"];
+            firmas: components["schemas"]["FirmaHechaRegistroDto"][];
+            firmasPendientes: components["schemas"]["FirmaPendienteRegistroDto"][];
+            codigo: string | null;
+        };
+        DatosRegistroDto: {
+            token: string;
+            nombre: string;
+            celular: string;
+            correo?: string | null;
+            tenencia?: string | null;
+            razonSocial?: string | null;
+            puesto?: string | null;
+            alumno?: string | null;
+            nivel?: string | null;
+            escuela?: string | null;
+        };
+        VehiculosRegistroDto: {
+            vehiculos: components["schemas"]["VehiculoRegistroDto"][];
+            token: string;
+        };
+        DocumentoPorFirmarRegistroDto: {
+            /** @enum {string} */
+            clase: "aviso_privacidad" | "reglamento";
+            titulo: string;
+        };
+        FirmaRegistroDto: {
+            token: string;
+            venceEn: string;
+            documentos: components["schemas"]["DocumentoPorFirmarRegistroDto"][];
+        };
+        SubirRegistroDto: {
+            /** @enum {string} */
+            clase: "ine" | "comprobante_domicilio" | "contrato_arrendamiento";
+            /** Format: uuid */
+            reemplaza?: string;
         };
     };
     responses: never;
@@ -9540,6 +9746,174 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FirmaCelularDto"];
+                };
+            };
+        };
+    };
+    RegistroController_abrir_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnlaceRegistroDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistroDto"];
+                };
+            };
+        };
+    };
+    RegistroController_datos_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DatosRegistroDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistroDto"];
+                };
+            };
+        };
+    };
+    RegistroController_vehiculos_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VehiculosRegistroDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistroDto"];
+                };
+            };
+        };
+    };
+    RegistroController_aviso_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnlaceRegistroDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextoFirmaDto"];
+                };
+            };
+        };
+    };
+    RegistroController_firma_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnlaceRegistroDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirmaRegistroDto"];
+                };
+            };
+        };
+    };
+    RegistroController_terminar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnlaceRegistroDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistroDto"];
+                };
+            };
+        };
+    };
+    RegistroController_documentos_v1: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description El token del enlace. Se revisa antes de leer el archivo. */
+                "X-Registro-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SubirRegistroDto"] & {
+                    /** Format: binary */
+                    archivo?: string;
+                    fotos?: string[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistroDto"];
                 };
             };
         };
