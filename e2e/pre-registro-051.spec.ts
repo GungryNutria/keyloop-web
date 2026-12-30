@@ -1,0 +1,602 @@
+import { expect, test, type Page } from '@playwright/test'
+import { AnclasConFirmas } from './firmas-alta-falsas'
+import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { hoja, MEDIDAS, PDF, renglon, revisar as revisarPantalla } from './documentos-falsos'
+import { elegirMetodo } from './metodo'
+import { CODIGO, DATOS, PreRegistrosFalsos } from './pre-registros-falsos'
+
+// Spec 051 (T-2), el pre-registro en la caja (docs/diseno/051, frames 01 a 19). API simulada con las reglas de keyloop-api; personas, códigos y archivos
+// inventados. Con CAPTURAS_051=<carpeta> guarda las pantallas con el número de su frame.
+
+const DIALOGO = '[role=dialog]'
+const boton = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const siguiente = (page: Page) => page.getByRole('button', { name: /^Siguiente/ })
+const volver = (page: Page) => page.getByRole('button', { name: /^(Volver|Atrás)( Esc)?$/ })
+const paso = (page: Page, p: string) => expect(page.getByText(new RegExp(`^Paso ${p}`))).toBeVisible()
+const dialogo = (page: Page, name: string) => page.getByRole('dialog', { name: new RegExp(`^(Cerrar )?${name.replace(/[.?]/g, '\\$&')}$`) })
+const campo = (page: Page) => page.getByLabel('Código de 6 dígitos')
+const TAG = '10000881'
+
+async function revisar(page: Page, frame: string, donde: string) {
+  await revisarPantalla(page, frame, donde)
+  const carpeta = process.env.CAPTURAS_051
+  if (!carpeta) return
+  const { width, height } = page.viewportSize()!
+  const alto = donde === DIALOGO ? 0 : await page.evaluate(() => { const m = document.querySelector('main')!; return m.scrollHeight - m.clientHeight + window.innerHeight })
+  await page.setViewportSize({ width, height: Math.max(height, Math.min(alto, 2600)) })
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `${carpeta}/${frame}-${width}.png` })
+  await page.setViewportSize({ width, height })
+}
+/** Los datos no viajan en el historial (SCRUM-74): solo la referencia de `preRegistro/enCurso.ts`. */
+async function historialLimpio(page: Page) {
+  const estado = await page.evaluate(() => (history.state as { usr?: object } | null)?.usr ?? null)
+  expect(Object.keys(estado ?? {})).toEqual(['retomada'])
+}
+/** Todo lo que la página deja a la vista de otro: dirección, historial, almacenamiento y consola. */
+function vigilar(page: Page) {
+  const dicho: string[] = []
+  page.on('console', (m) => dicho.push(m.text()))
+  page.on('request', (r) => dicho.push(r.url()))
+  return async (secretos: string[]) => {
+    const visto = await page.evaluate(() => JSON.stringify([location.href, history.state, { ...sessionStorage }, { ...localStorage }, document.cookie]))
+    for (const s of secretos) { expect(visto).not.toContain(s); expect(dicho.join('\n')).not.toContain(s) }
+  }
+}
+async function entrar<A extends AnclasConFirmas>(page: Page, anclas: A) {
+  const api = new ApiFalsa()
+  api.solicitudesPendientes = 0
+  await api.instalar(page)
+  await anclas.instalar(page)
+  await page.goto('/entrar')
+  await page.getByLabel('Usuario').fill('caja.norte')
+  await page.getByLabel('Contraseña').fill(CONTRASENA)
+  await page.getByRole('button', { name: /^Entrar/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
+  return { api, anclas }
+}
+const conPre = (page: Page) => entrar(page, new PreRegistrosFalsos())
+async function elegirResidente(page: Page) {
+  await page.getByRole('button', { name: /^Dar de alta/ }).click()
+  await boton(page, 'Por el residente').click()
+}
+async function elegirUnidad(page: Page) {
+  await page.getByLabel('Unidad (obligatoria)').fill('uno')
+  await page.getByRole('option', { name: /UNO-A-102/ }).click()
+}
+async function retomar(page: Page, codigo = CODIGO) {
+  await boton(page, 'Retomar pre-registro').click()
+  await campo(page).fill(codigo)
+  await boton(page, 'Retomar').click()
+}
+async function retomado(page: Page, a: PreRegistrosFalsos, tipo: 'residente' | 'proveedor' | 'escolar' = 'residente') {
+  const p = a.terminar(tipo)
+  await retomar(page)
+  await paso(page, '3 de 6 · TAGs')
+  await historialLimpio(page)
+  return p
+}
+async function conTag(page: Page) {
+  await page.getByRole('button', { name: 'Agregar TAG' }).click()
+  await page.getByLabel(/^Número de TAG 1/).fill(TAG)
+}
+async function hastaElResumen(page: Page) {
+  for (const p of ['4 de 6 · Documentos', '5 de 6 · Firmas', '6 de 6 · Resumen']) { await siguiente(page).click(); await paso(page, p) }
+}
+async function reemplazar(page: Page, cual: string) {
+  const elegir = page.waitForEvent('filechooser')
+  await renglon(page, cual).getByRole('button', { name: /^Reemplazar/ }).click()
+  await page.getByRole('menuitem', { name: 'Subir PDF' }).click()
+  await (await elegir).setFiles({ name: 'uno.pdf', mimeType: 'application/pdf', buffer: PDF })
+}
+async function sinAviso(page: Page) {
+  await page.mouse.move(1, 1)
+  await expect(page.locator('.MuiSnackbar-root')).toHaveCount(0, { timeout: 10_000 })
+}
+
+for (const [ancho, alto, dedo] of MEDIDAS) {
+  test.describe(`a ${ancho}`, () => {
+    test.use({ viewport: { width: ancho, height: alto }, ...(dedo ? { hasTouch: true, isMobile: true } : {}) })
+    test.slow()
+
+    test('elegir quién llena, crear el QR, seguir cómo va, otro QR y cancelar (01 a 10)', async ({ page }) => {
+      const limpio = vigilar(page)
+      const { anclas: a } = await conPre(page)
+      await page.getByRole('button', { name: /^Dar de alta/ }).click()
+      await expect(boton(page, 'Por caja')).toHaveAttribute('aria-pressed', 'true')
+      await paso(page, '1 de 6 · Titular')
+      await revisar(page, '01-por-caja', '#nada')
+      await page.getByLabel('Nombre', { exact: true }).fill('Rosa Ejemplo')
+      await boton(page, 'Visita programada').click()
+      await boton(page, 'Por el residente').click()
+      await expect(page.getByRole('status').filter({ hasText: 'Pre-registro · Lo llena en su celular' })).toBeVisible()
+      await expect(boton(page, 'Residente')).toHaveAttribute('aria-pressed', 'true')
+      await expect(boton(page, 'Visita programada')).toHaveCount(0)
+      await boton(page, 'Crear QR').click()
+      await expect(page.getByText('Elige la unidad o crea una.')).toBeVisible()
+      await expect(page.getByLabel('Unidad (obligatoria)')).toBeFocused()
+      await revisar(page, '03-falta-la-unidad', '#nada')
+      expect(a.creados).toEqual([])
+      await elegirUnidad(page)
+      await revisar(page, '02-por-el-residente', '#nada')
+      // Regresar a «Por caja» conserva la unidad y lo escrito.
+      await boton(page, 'Por caja').click()
+      await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('Rosa Ejemplo')
+      await expect(page.getByText('UNO-A-102')).toBeVisible()
+      await boton(page, 'Por el residente').click()
+
+      a.sigue.crear = 'cae'
+      await boton(page, 'Crear QR').click()
+      await expect(page.getByText('No se pudo crear el pre-registro.')).toBeVisible()
+      await expect(page.getByText('No se pudo conectar. Reintenta.')).toBeVisible()
+      await revisar(page, '05-no-se-pudo-crear', '#nada')
+      await boton(page, 'Crear QR').click()
+      await expect(page.getByRole('heading', { name: 'Que escanee este QR' })).toBeVisible()
+      await expect(page.getByText('Residente · UNO-A-102 · Sirve hasta el 31 dic 2026, 11:40')).toBeVisible()
+      await expect(page.getByText('Todavía no lo abre.')).toBeVisible()
+      await expect(page.getByText(/[Cc]orreo/)).toHaveCount(0)
+      expect(a.creados).toEqual([{ tipo: 'residente', unidadId: 'u102' }])
+      await revisar(page, '06-qr', 'main .MuiPaper-root')
+      const [pre] = [...a.pres.values()]
+      pre!.abierto = true
+      await expect(page.getByText('Ya lo abrió en su celular. Falta que termine.')).toBeVisible({ timeout: 10_000 })
+      await revisar(page, '07-qr-abierto', 'main .MuiPaper-root')
+      const qr = await page.getByRole('img', { name: /^QR/ }).innerHTML()
+      await boton(page, 'QR nuevo').click()
+      await expect(dialogo(page, '¿Crear un QR nuevo?')).toBeVisible()
+      await revisar(page, '09-qr-nuevo', DIALOGO)
+      await boton(page, 'Crear QR nuevo').click()
+      await expect(page.getByText('Todavía no lo abre.')).toBeVisible()
+      expect(await page.getByRole('img', { name: /^QR/ }).innerHTML()).not.toBe(qr)
+      expect(a.tokens).toHaveLength(2)
+      a.sinRed = true
+      await expect(page.getByText('Sin conexión: no sabemos si ya lo abrió.')).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByRole('img', { name: /^QR/ })).toBeVisible()
+      a.sinRed = false
+      a.terminar('residente', { id: pre!.id })
+      await expect(page.getByRole('heading', { name: 'Ya terminó' })).toBeVisible({ timeout: 10_000 })
+      await expect(boton(page, 'QR nuevo')).toHaveCount(0)
+      await expect(page.getByText(CODIGO)).toHaveCount(0)
+      await revisar(page, '08-ya-termino', 'main .MuiPaper-root')
+      await limpio([...a.tokens, CODIGO])
+      await boton(page, 'Cancelar pre-registro').click()
+      await expect(boton(page, 'Dejarlo')).toBeFocused()
+      await revisar(page, '10-cancelar', DIALOGO)
+      await boton(page, 'Dejarlo').click()
+      expect(pre!.cancelado).toBe(false)
+      await boton(page, 'Cancelar pre-registro').click()
+      await boton(page, 'Sí, cancelar').click()
+      await expect(page).toHaveURL('/')
+      expect(pre!.cancelado).toBe(true)
+      await limpio(a.tokens)
+    })
+
+    test('proveedor sin unidad, y un QR que vence con la pantalla abierta (04)', async ({ page }) => {
+      const { anclas: a } = await conPre(page)
+      await elegirResidente(page)
+      await boton(page, 'Proveedor').click()
+      await expect(page.getByLabel('Unidad (obligatoria)')).toHaveCount(0)
+      await revisar(page, '04-proveedor', '#nada')
+      await boton(page, 'Crear QR').click()
+      await expect(page.getByText('En su celular llena sus datos y firma.')).toBeVisible()
+      expect(a.creados).toEqual([{ tipo: 'proveedor' }])
+      ;[...a.pres.values()][0]!.cancelado = true
+      await expect(page.getByRole('heading', { name: 'Este QR ya venció' })).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByRole('img', { name: /^QR/ })).toHaveCount(0)
+      await revisar(page, '06b-vencido', 'main .MuiPaper-root')
+      await boton(page, 'Crear otro').click()
+      await expect(boton(page, 'Proveedor')).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    test('retomar: equivocado, demasiados intentos, tomado por otra caja y tomarlo (11 a 14)', async ({ page }) => {
+      const limpio = vigilar(page)
+      const { anclas: a } = await conPre(page)
+      const p = a.terminar('residente')
+      await boton(page, 'Retomar pre-registro').click()
+      await expect(campo(page)).toHaveAttribute('inputmode', 'numeric')
+      await expect(boton(page, 'Retomar')).toBeDisabled()
+      await revisar(page, '11-retomar', DIALOGO)
+      await campo(page).fill('482 914')
+      expect(a.retomados).toEqual([])
+      await page.keyboard.press('Enter')
+      await expect(page.getByText('Ese código no sirve. Revísalo con la persona. Si pasaron 48 horas, hay que empezar otro.')).toBeVisible()
+      expect(a.retomados).toEqual([{ codigo: '482914' }])
+      await expect(campo(page)).toHaveValue('482 914')
+      expect(await campo(page).evaluate((e: HTMLInputElement) => [e.selectionStart, e.selectionEnd])).toEqual([0, 7])
+      await revisar(page, '12-codigo-equivocado', DIALOGO)
+      a.sigue.retomar = { estado: 429, codigo: 'DEMASIADOS_INTENTOS', detalles: { reintentarEn: 290 } }
+      await boton(page, 'Retomar').click()
+      await expect(page.getByText('Espera 5 minutos y vuelve a intentar.')).toBeVisible()
+      await expect(campo(page)).toBeDisabled()
+      await expect(boton(page, 'Retomar')).toBeDisabled()
+      await revisar(page, '13-demasiados-intentos', DIALOGO)
+      await boton(page, 'Cerrar').last().click()
+
+      a.quitar(p.id, 'otra')
+      await retomar(page, '482-913')
+      await expect(page.getByText(/^Lo está atendiendo caja\.sur desde (las 11:32|el 29 dic 2026, 11:32)\.$/)).toBeVisible()
+      await expect(page.getByText('Si lo tomas aquí, esa caja ya no podrá guardarlo.')).toBeVisible()
+      await revisar(page, '14-tomado-por-otra-caja', DIALOGO)
+      expect(p.tomado).toBe('otra')
+      await boton(page, 'Tomarlo aquí').click()
+      await paso(page, '3 de 6 · TAGs')
+      expect(a.retomados.at(-1)).toEqual({ codigo: CODIGO, tomar: true })
+      expect(p.tomado).toBe('aqui')
+      await limpio([CODIGO, '482 913', '482-913'])
+    })
+
+    test('retomado: TAGs, titular, abrir y reemplazar documentos, volver a firmar y cobrar (15 a 19)', async ({ page }) => {
+      const limpio = vigilar(page)
+      const { api, anclas: a } = await conPre(page)
+      const p = await retomado(page, a)
+      await expect(page.getByRole('note').filter({ hasText: 'Pre-registro de UNO-A-102, llenado en su celular.' })).toBeVisible()
+      await revisar(page, '15-retomado-tags', '#nada')
+      await conTag(page)
+      await volver(page).click()
+      await volver(page).click()
+      await paso(page, '1 de 6 · Titular')
+      await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('María Ejemplo')
+      await expect(page.getByLabel('Teléfono')).toHaveValue('5555550100')
+      await expect(page.getByText('Quién llena los datos')).toHaveCount(0)
+      await expect(boton(page, 'Visita programada')).toHaveCount(0)
+      await page.getByLabel('Nota (opcional)').fill('Nota inventada')
+      await revisar(page, '16-retomado-titular', '#nada')
+      await siguiente(page).click()
+      await expect(page.getByLabel('Placas del vehículo 1 (opcional)')).toHaveValue('ABC1234')
+      await siguiente(page).click()
+      await expect(page.getByLabel(/^Número de TAG 1/)).toHaveValue(TAG)
+      await siguiente(page).click()
+      await paso(page, '4 de 6 · Documentos')
+      expect(a.guardados.at(-1)!.cuerpo).toEqual({ nombre: 'María Ejemplo', celular: '5555550100', tenencia: 'propietario', unidadId: 'u102', vehiculos: [{ marcaModelo: 'Nissan Versa', placas: 'ABC1234' }] })
+      await expect(renglon(page, 'INE')).toContainText('2 fotos · 29 dic 2026, 11:28 · en su celular')
+      await expect(page.getByText('caja.norte', { exact: true })).toHaveCount(0)
+      await expect(page.getByText(/se borran solos en 48 horas/)).toBeVisible()
+      await revisar(page, '17-retomado-documentos', '#alta-form [role=group]')
+      await boton(page, 'Abrir la INE').click()
+      await expect(dialogo(page, 'INE')).toContainText('En su celular')
+      await expect(dialogo(page, 'INE')).not.toContainText('Lo subió')
+      expect(a.abiertos).toEqual(['d-ine'])
+      await boton(page, 'Cerrar').click()
+      await reemplazar(page, 'Comprobante de domicilio')
+      await expect(renglon(page, 'Comprobante de domicilio')).toContainText('· caja.norte')
+      await sinAviso(page)
+      await siguiente(page).click()
+      await paso(page, '5 de 6 · Firmas')
+      await expect(renglon(page, 'Reglamento')).toContainText('Firmado en su celular el 29 dic 2026')
+      await revisar(page, '18-retomado-firmas', '#alta-form [role=group]')
+
+      // La caja corrige el nombre: las firmas se piden otra vez.
+      for (let i = 0; i < 4; i++) await volver(page).click()
+      await page.getByLabel('Nombre', { exact: true }).fill('María Ejemplo Demo')
+      for (let i = 0; i < 4; i++) await siguiente(page).click()
+      await paso(page, '5 de 6 · Firmas')
+      await expect(renglon(page, 'Aviso de privacidad')).toContainText('Volver a firmar')
+      await expect(siguiente(page)).toBeDisabled()
+      await revisar(page, '19-retomado-volver-a-firmar', '#alta-form [role=group]')
+      a.firmar(p.id, 'aviso_privacidad')
+      a.firmar(p.id, 'reglamento')
+      await volver(page).click()
+      await siguiente(page).click()
+      await siguiente(page).click()
+      await paso(page, '6 de 6 · Resumen')
+      await expect(page.getByRole('note').filter({ hasText: 'Pre-registro' })).toHaveCount(0)
+      await limpio([CODIGO])
+      await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
+      await elegirMetodo(page)
+      await page.getByRole('button', { name: /^Confirmar/ }).click()
+      await expect(page).toHaveURL(/\/ticket\//)
+      expect(a.comparados.at(-1)!.alta).toEqual(a.comparados.at(-1)!.ancla)
+      expect(a.soltados).toEqual([])
+      expect(api.tickets.length).toBeGreaterThan(0)
+      await limpio([CODIGO])
+    })
+
+    test('salir pregunta y lo suelta; otra caja o el mismo usuario en otro equipo detienen el alta', async ({ page }) => {
+      const { anclas: a } = await conPre(page)
+      const p = await retomado(page, a)
+      await conTag(page)
+      await page.getByRole('navigation', { name: 'Ruta' }).getByRole('link', { name: /Caja/ }).click()
+      const salir = dialogo(page, '¿Salir del alta?')
+      await expect(salir).toContainText('El pre-registro se queda guardado hasta el 31 dic 2026, 11:40. Se retoma con el mismo código.')
+      await expect(salir).toContainText('Los TAGs, la nota y la factura se capturan otra vez.')
+      await revisar(page, '16b-salir', DIALOGO)
+      await boton(page, 'Seguir aquí').click()
+      await expect(page.getByLabel(/^Número de TAG 1/)).toHaveValue(TAG)
+      expect(a.soltados).toEqual([])
+      a.quitar(p.id, 'otra')
+      await siguiente(page).click()
+      const otra = dialogo(page, 'Otra caja tomó este pre-registro.')
+      await expect(otra).toContainText('Lo tiene caja.sur. Aquí ya no se guarda.')
+      await revisar(page, '14b-perdido', DIALOGO)
+      expect(a.guardados).toEqual([])
+      await boton(page, 'Volver a Caja').click()
+      await expect(page).toHaveURL('/')
+      expect(a.soltados).toEqual([])
+      // Al volver a tomarlo en esta caja siguen los TAGs que ya se habían capturado.
+      await boton(page, 'Retomar pre-registro').click()
+      await campo(page).fill(CODIGO)
+      await boton(page, 'Retomar').click()
+      await boton(page, 'Tomarlo aquí').click()
+      await expect(page.getByLabel(/^Número de TAG 1/)).toHaveValue(TAG)
+      a.quitar(p.id, 'otraSesion')
+      await siguiente(page).click()
+      await expect(dialogo(page, 'Este pre-registro se abrió en otro equipo con tu usuario.')).toContainText('retómalo otra vez con su código')
+      await revisar(page, '14c-otra-sesion', DIALOGO)
+      await boton(page, 'Volver a Caja').click()
+      await retomar(page)
+      await page.getByRole('navigation', { name: 'Ruta' }).getByRole('link', { name: /Caja/ }).click()
+      await dialogo(page, '¿Salir del alta?').getByRole('button', { name: 'Salir' }).click()
+      await expect(page).toHaveURL('/')
+      expect(a.soltados).toEqual([p.id])
+      expect(p.tomado).toBeNull()
+      await retomar(page)
+      await paso(page, '3 de 6 · TAGs')
+      await expect(page.getByLabel(/^Número de TAG 1/)).toHaveCount(0)
+    })
+  })
+}
+
+test.describe('con menos anchos', () => {
+  test.use({ viewport: { width: 1366, height: 768 } })
+  test.slow()
+
+  for (const quien of ['otra', 'otraSesion', null] as const) {
+    test(`perdido en el cobro (${quien ?? 'sin tomar'}): no cobra, no duplica y no pierde lo capturado`, async ({ page }) => {
+      const { api, anclas: a } = await conPre(page)
+      const antes = api.tickets.length
+      const p = await retomado(page, a)
+      await conTag(page)
+      await hastaElResumen(page)
+      await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
+      await elegirMetodo(page)
+      a.quitar(p.id, quien)
+      await page.getByRole('button', { name: /^Confirmar/ }).click()
+      await expect(dialogo(page, quien === 'otra' ? 'Otra caja tomó este pre-registro.' : quien ? 'Este pre-registro se abrió en otro equipo con tu usuario.' : 'Este pre-registro ya no está abierto en esta caja.')).toBeVisible()
+      expect(api.tickets.length).toBe(antes)
+      await boton(page, 'Volver a Caja').click()
+      await expect(page).toHaveURL('/')
+      await retomar(page)
+      if (quien === 'otra') await boton(page, 'Tomarlo aquí').click()
+      await expect(page.getByLabel(/^Número de TAG 1/)).toHaveValue(TAG)
+      await hastaElResumen(page)
+      await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
+      await elegirMetodo(page)
+      await page.getByRole('button', { name: /^Confirmar/ }).click()
+      await expect(page).toHaveURL(/\/ticket\//)
+      expect(api.tickets.length).toBe(antes + 1)
+    })
+  }
+
+  test('se pierde la respuesta del cobro: Reintentar manda el mismo ticket y no se suelta', async ({ page }) => {
+    const { api, anclas: a } = await conPre(page)
+    await retomado(page, a)
+    await conTag(page)
+    await hastaElResumen(page)
+    await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
+    await elegirMetodo(page)
+    const llaves: (string | undefined)[] = []
+    page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/tickets')) llaves.push(r.headers()['idempotency-key']) })
+    api.pierdeTicket = true
+    await page.getByRole('button', { name: /^Confirmar/ }).click()
+    await expect(page.getByRole('button', { name: /^Reintentar/ })).toBeVisible()
+    api.pierdeTicket = false
+    await page.getByRole('button', { name: /^Reintentar/ }).click()
+    await expect(page).toHaveURL(/\/ticket\//)
+    expect(llaves).toHaveLength(2)
+    expect(new Set(llaves).size).toBe(1)
+    expect(a.soltados).toEqual([])
+  })
+
+  for (const [que, hacer] of [
+    ['al subir', async (page: Page) => { await reemplazar(page, 'INE') }],
+    ['al abrir', async (page: Page) => { await boton(page, 'Abrir la INE').click() }],
+    ['al seguir', async (page: Page) => { await siguiente(page).click() }],
+  ] as const) {
+    test(`perdido en Documentos ${que}`, async ({ page }) => {
+      const { anclas: a } = await conPre(page)
+      const p = await retomado(page, a)
+      await siguiente(page).click()
+      await paso(page, '4 de 6')
+      a.quitar(p.id, 'otra')
+      await hacer(page)
+      await expect(dialogo(page, 'Otra caja tomó este pre-registro.')).toBeVisible()
+      expect(a.abiertos).toEqual([])
+    })
+  }
+
+  test('perdido al firmar, y mientras firma en su celular', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    const p = await retomado(page, a)
+    a.hechas.delete(p.id)
+    for (const x of ['4 de 6', '5 de 6']) { await siguiente(page).click(); await paso(page, x) }
+    await boton(page, 'Firmar en su celular').click()
+    await boton(page, 'Están bien, crear código').click()
+    await expect(page.getByRole('img', { name: 'Código para firmar en el celular' })).toBeVisible()
+    a.quitar(p.id, 'otra')
+    await expect(dialogo(page, 'Otra caja tomó este pre-registro.')).toBeVisible({ timeout: 10_000 })
+  })
+
+  test('sin TAG: se guarda sin cobro; perdido al guardar no da de alta', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    const p = await retomado(page, a, 'proveedor')
+    await expect(page.getByRole('note').filter({ hasText: 'Pre-registro, llenado en su celular.' })).toHaveCount(1)
+    await hastaElResumen(page)
+    a.quitar(p.id, 'otraSesion')
+    await page.getByRole('button', { name: /^Guardar/ }).click()
+    await expect(dialogo(page, 'Este pre-registro se abrió en otro equipo con tu usuario.')).toBeVisible()
+    expect(a.altas).toEqual([])
+    await boton(page, 'Volver a Caja').click()
+    await retomar(page)
+    await paso(page, '3 de 6')
+    await hastaElResumen(page)
+    await page.getByRole('button', { name: /^Guardar/ }).click()
+    await expect(page).toHaveURL(/\/titular\//)
+    expect(a.altas).toEqual([p.id])
+    expect(a.comparados.at(-1)!.alta).toEqual({ tipo: 'proveedor', nombre: 'Transportes Demo', unidadId: null })
+    expect(a.guardados.at(-1)!.cuerpo).toEqual({ nombre: 'Transportes Demo', celular: '5555550103', razonSocial: 'Transportes Demo SA', vehiculos: [] })
+  })
+
+  test('escolar: conserva su relación y se da de alta', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    await retomado(page, a, 'escolar')
+    await hastaElResumen(page)
+    await expect(page.getByText('Escuela Demo')).toBeVisible()
+    await page.getByRole('button', { name: /^Guardar/ }).click()
+    await expect(page).toHaveURL(/\/titular\//)
+    expect(a.guardados.at(-1)!.cuerpo).toEqual({ nombre: 'Laura Ejemplo', celular: '5555550104', puesto: 'docente', escuela: 'Escuela Demo', vehiculos: [] })
+  })
+
+  test('10 vehículos como máximo', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    a.terminar('residente', { datos: { ...DATOS.residente, vehiculos: Array.from({ length: 9 }, (_, i) => ({ placas: `ABC100${i}` })) } })
+    await retomar(page)
+    await paso(page, '3 de 6')
+    await volver(page).click()
+    await page.getByRole('button', { name: 'Agregar vehículo' }).click()
+    await expect(page.getByRole('button', { name: 'Agregar vehículo' })).toBeDisabled()
+    await expect(page.getByText('Un pre-registro lleva 10 vehículos como máximo. Los demás se agregan después, en su ficha.')).toBeVisible()
+    await page.getByLabel('Placas del vehículo 10 (opcional)').fill('ABC2000')
+    await siguiente(page).click()
+    await paso(page, '3 de 6')
+    expect(a.guardados.at(-1)!.cuerpo.vehiculos).toHaveLength(10)
+  })
+
+  test('muchas subidas a la vez: el archivo se queda y Reintentar lo sube', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    await retomado(page, a)
+    await siguiente(page).click()
+    a.sigueSubida = { estado: 429, codigo: 'SUBIDAS_OCUPADAS' }
+    await reemplazar(page, 'INE')
+    await expect(renglon(page, 'INE')).toContainText('Se están subiendo otros documentos. Intenta en un momento.')
+    await renglon(page, 'INE').getByRole('button', { name: 'Reintentar' }).click()
+    await expect(renglon(page, 'INE')).toContainText('PDF · 29 dic 2026, 11:28 · caja.norte')
+    expect(a.subidas).toHaveLength(2)
+    // Con fotos, igual: siguen en su diálogo.
+    a.sigueSubida = { estado: 429, codigo: 'SUBIDAS_OCUPADAS' }
+    await renglon(page, 'INE').getByRole('button', { name: /^Reemplazar/ }).click()
+    const elegir = page.waitForEvent('filechooser')
+    await page.getByRole('menuitem', { name: 'Tomar fotos' }).click()
+    await (await elegir).setFiles([await hoja(page, 'INE', 600, 800)])
+    await page.getByRole('dialog').getByRole('button', { name: /^Subir/ }).click()
+    await expect(page.getByRole('dialog')).toContainText('Se están subiendo otros documentos.')
+    await page.getByRole('dialog').getByRole('button', { name: 'Reintentar' }).click()
+    await expect(renglon(page, 'INE')).toContainText('1 foto ·')
+  })
+
+  test('no se guardó por la red: se dice, se queda en el paso y Siguiente lo intenta otra vez', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    await retomado(page, a)
+    a.sigue.guardar = 'cae'
+    await siguiente(page).click()
+    await expect(page.getByText('No se guardó.')).toBeVisible()
+    await paso(page, '3 de 6')
+    await siguiente(page).click()
+    await paso(page, '4 de 6')
+    await expect(page.getByText('No se guardó.')).toHaveCount(0)
+  })
+
+  test('si no se guarda el nombre corregido no se sigue; guardado, pide volver a firmar y nunca prepara otra ancla', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    const p = await retomado(page, a)
+    const puts: string[] = []
+    page.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes('/altas-en-espera/')) puts.push(r.url()) })
+    await volver(page).click()
+    await volver(page).click()
+    await page.getByLabel('Nombre', { exact: true }).fill('María Ejemplo Demo')
+    a.sigue.guardar = 'cae'
+    await siguiente(page).click()
+    await expect(page.getByText('No se guardó.')).toBeVisible()
+    await paso(page, '1 de 6 · Titular')
+    for (const x of ['2 de 6', '3 de 6', '4 de 6', '5 de 6']) { await siguiente(page).click(); await paso(page, x) }
+    await expect(renglon(page, 'Reglamento')).toContainText('Volver a firmar')
+    await expect(siguiente(page)).toBeDisabled()
+    a.firmar(p.id, 'aviso_privacidad')
+    a.firmar(p.id, 'reglamento')
+    await volver(page).click()
+    await siguiente(page).click()
+    await siguiente(page).click()
+    await paso(page, '6 de 6')
+    expect(puts).toEqual([])
+    expect(a.anclas.size).toBe(1)
+  })
+
+  test('vence con el alta abierta: no se estrena otra ancla ni se cobra', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    const p = await retomado(page, a)
+    const puts = a.puts.length
+    a.vencer(p.id)
+    await siguiente(page).click()
+    await expect(page.getByText('Este pre-registro ya venció.')).toBeVisible()
+    await expect(siguiente(page)).toBeDisabled()
+    expect(a.puts).toHaveLength(puts)
+    await boton(page, 'Volver a Caja').click()
+    await expect(page).toHaveURL('/')
+  })
+
+  test('recargar no pierde lo capturado ni lo corregido, y «Atrás» del cobro regresa al mismo', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    await retomado(page, a)
+    await conTag(page)
+    await volver(page).click()
+    await volver(page).click()
+    await page.getByLabel('Nota (opcional)').fill('Nota inventada')
+    await page.getByLabel('Correo (opcional)').fill('maria@correo.example')
+    await siguiente(page).click()
+    await paso(page, '2 de 6')
+    await page.reload()
+    await paso(page, '3 de 6 · TAGs')
+    await expect(page.getByLabel(/^Número de TAG 1/)).toHaveValue(TAG)
+    await hastaElResumen(page)
+    await expect(page.getByText('Nota inventada')).toBeVisible()
+    await expect(page.getByText('maria@correo.example')).toBeVisible()
+    await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
+    await expect(page).toHaveURL('/alta/cobrar')
+    await historialLimpio(page)
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1, name: 'Alta y cobro de María Ejemplo' })).toBeVisible()
+    await page.getByRole('navigation', { name: 'Ruta' }).getByRole('link', { name: 'Alta de titular' }).click()
+    await paso(page, '6 de 6 · Resumen')
+    await historialLimpio(page)
+    await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
+    await page.getByRole('button', { name: /^Atrás/ }).first().click()
+    await paso(page, '6 de 6 · Resumen')
+    // La flecha de adelante no cobra lo de antes: lo corregido manda.
+    await page.goForward()
+    await expect(page.getByText('Nota inventada')).toBeVisible()
+    await expect(page).toHaveURL('/alta')
+    await historialLimpio(page)
+    await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
+    // Cancelar el cobro también pregunta y lo suelta.
+    await page.getByRole('button', { name: /^Cancelar/ }).first().click()
+    await expect(dialogo(page, '¿Salir del alta?')).toBeVisible()
+    await dialogo(page, '¿Salir del alta?').getByRole('button', { name: 'Salir' }).click()
+    await expect(page).toHaveURL('/')
+    expect(a.soltados).toHaveLength(1)
+  })
+
+  test('desde el QR: la persona termina y se retoma ahí mismo', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    await elegirResidente(page)
+    await elegirUnidad(page)
+    await boton(page, 'Crear QR').click()
+    await expect(page.getByText('Todavía no lo abre.')).toBeVisible()
+    a.terminar('residente', { id: [...a.pres.keys()][0]! })
+    await expect(page.getByRole('heading', { name: 'Ya terminó' })).toBeVisible({ timeout: 10_000 })
+    await retomar(page)
+    await paso(page, '3 de 6 · TAGs')
+  })
+
+  for (const [que, preparar] of [['una API sin pre-registro', (a: PreRegistrosFalsos) => { a.sinRutas = true }], ['la privada sin almacén', (a: PreRegistrosFalsos) => { a.apagada = true }]] as const) {
+    test(`con ${que} no se ofrece y el alta sigue igual`, async ({ page }) => {
+      const a = new PreRegistrosFalsos()
+      preparar(a)
+      await entrar(page, a)
+      await expect.poll(() => a.sondas).toBe(1)
+      await expect(boton(page, 'Retomar pre-registro')).toHaveCount(0)
+      await page.getByRole('button', { name: /^Dar de alta/ }).click()
+      await expect(page.getByLabel('Nombre', { exact: true })).toBeVisible()
+      await expect(page.getByText('Quién llena los datos')).toHaveCount(0)
+      expect(a.sondas).toBe(1)
+    })
+  }
+})
