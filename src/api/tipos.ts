@@ -1732,6 +1732,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cierres/{id}/correcciones/vista-previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CierresController_vistaCorreccion_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cierres/{id}/correcciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CierresController_corregir_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reportes/cierre": {
         parameters: {
             query?: never;
@@ -3940,6 +3972,7 @@ export interface components {
             cierreId: string;
             cierreFecha: string;
             saldoCalculadoCentavos: number;
+            correccionCentavos: number;
             ajusteCentavos: number;
             ajusteDesglose?: components["schemas"]["PiezasAjusteSolicitudDto"][];
         };
@@ -4477,6 +4510,16 @@ export interface components {
             /** @enum {string} */
             estado: "pendiente" | "aprobada";
         };
+        OriginalDto: {
+            saldoInicialCentavos: number;
+            diferenciaCentavos: number;
+            saldoAContinuarCentavos: number;
+        };
+        CorregibleDto: {
+            puede: boolean;
+            /** @enum {string|null} */
+            motivo: "sin_desglose" | "siguiente_sin_desglose" | "ajuste_pendiente" | null;
+        };
         DiaSinCerrarDto: {
             fecha: string;
             efectivoCentavos: number;
@@ -4581,27 +4624,46 @@ export interface components {
             denominacionCentavos: 100000 | 50000 | 20000 | 10000 | 5000 | 2000 | 1000 | 500 | 200 | 100 | 50;
             cantidad: number;
         };
+        CorreccionAplicadaDto: {
+            id: string;
+            montoCentavos: number;
+            desglose: components["schemas"]["PiezasAjusteDto"][];
+            motivo: string;
+            corrigio: components["schemas"]["PersonaDto"];
+            en: string;
+        };
         CierreDto: {
             /** @description 0 si el cierre no tiene ajuste. Siempre nulo para el cajero, aunque el cierre tenga ajuste. */
             ajusteSaldoCentavos: number | null;
+            /** @description Saldo calculado + ajuste + corrección. Nulo solo para el cajero, si el corte se corrigió. */
+            saldoAContinuarCentavos: number | null;
             /** @description Nulo si el cierre no tiene ajuste. Siempre nulo para el cajero, aunque el cierre tenga ajuste. */
             ajuste: components["schemas"]["AjusteAplicadoDto"] | null;
             /** @description Con signo; nulo si no hay ajuste o el cierre no tiene desglose. Siempre nulo para el cajero, aunque el cierre tenga ajuste. */
             ajusteDesglose: components["schemas"]["PiezasAjusteDto"][] | null;
+            /** @description Lo que quedó en la caja: suma saldoAContinuarCentavos. Nulo en un cierre sin desglose y, para el cajero, si el corte se corrigió. */
+            saldoDesglose: components["schemas"]["PiezasDto"][] | null;
+            /** @description Cambia con cada ajuste o corrección, de este corte o del anterior. No viene para el cajero. */
+            version?: number;
+            /** @description Suma de las correcciones, con signo; 0 si no hay. No viene para el cajero. */
+            correccionCentavos?: number;
+            /** @description Las piezas de esa suma; vacío si ninguna. No viene para el cajero. */
+            correccionDesglose?: components["schemas"]["PiezasAjusteDto"][];
+            /** @description De la más nueva a la más vieja. No viene para el cajero. */
+            correcciones?: components["schemas"]["CorreccionAplicadaDto"][];
             id: string;
             fecha: string;
             contadoCentavos: number;
             diferenciaCentavos: number;
             retiroBancoCentavos: number;
             saldoCalculadoCentavos: number;
-            saldoAContinuarCentavos: number;
             observaciones: string | null;
             cerradoPor: components["schemas"]["PersonaDto"];
             cerradoEn: string;
             contadoDesglose: components["schemas"]["PiezasDto"][] | null;
             retiroDesglose: components["schemas"]["PiezasDto"][] | null;
             retiroRecibe: string | null;
-            saldoDesglose: components["schemas"]["PiezasDto"][] | null;
+            corregido: boolean;
         };
         MovimientoPosteriorDto: {
             /** @enum {string} */
@@ -4626,9 +4688,20 @@ export interface components {
             /** @description El ajuste por billetes y monedas; solo si el cierre tiene desglose. No viene para el cajero. */
             ajusteDesglose?: components["schemas"]["PiezasAjusteDto"][];
         };
+        SaldoInicialCorregidoDto: {
+            /** @description Con signo. No viene para el cajero. */
+            montoCentavos?: number;
+            cierreFecha: string;
+        };
         CierreDiaDto: {
+            /** @description Sin desglose, saldo calculado + efecto de los movimientos posteriores; con desglose, el saldo a continuar. Nulo si el día no está cerrado y, para el cajero, si el corte se corrigió. */
+            saldoConMovimientosCentavos: number | null;
             /** @description Neto de efectivo (cobros − gastos − devoluciones) de los días posteriores al que se cierra, hasta hoy. Negativo si salió más de lo que entró; 0 si es hoy. Nulo si el día no se puede cerrar y siempre para el cajero. */
             efectivoPosteriorCentavos: number | null;
+            /** @description Las cifras sin las correcciones; nulo si no hubo. No viene para el cajero. */
+            original?: components["schemas"]["OriginalDto"] | null;
+            /** @description Solo viene para el administrador, en un día cerrado. */
+            corregible?: components["schemas"]["CorregibleDto"];
             fecha: string;
             hoy: string;
             /** @enum {string} */
@@ -4649,11 +4722,11 @@ export interface components {
             cierre: components["schemas"]["CierreDto"] | null;
             movimientosPosteriores: components["schemas"]["MovimientoPosteriorDto"][];
             efectoPosteriorCentavos: number;
-            saldoConMovimientosCentavos: number | null;
             ajustePendiente: components["schemas"]["AjustePendienteDto"] | null;
             esUltimoCierre: boolean;
             ultimoCierreFecha: string | null;
             primerCierreFecha: string | null;
+            saldoInicialCorregido: components["schemas"]["SaldoInicialCorregidoDto"] | null;
         };
         CerrarDiaDto: {
             fecha: string;
@@ -4670,6 +4743,61 @@ export interface components {
             ajusteCentavos: number;
             ajusteDesglose?: components["schemas"]["PiezasAjusteDto"][];
             motivo?: string;
+            versionVista?: number;
+        };
+        CorreccionDto: {
+            correccionCentavos: number;
+            desglose: components["schemas"]["PiezasAjusteDto"][];
+        };
+        CierreVistoDto: {
+            /** Format: uuid */
+            cierreId: string;
+            version: number;
+        };
+        CorteAntesDto: {
+            contadoCentavos: number;
+            retiroBancoCentavos: number;
+            saldoAContinuarCentavos: number;
+            saldoDesglose: components["schemas"]["PiezasDto"][];
+        };
+        VistaCorteDto: {
+            antes: components["schemas"]["CorteAntesDto"];
+            despues: components["schemas"]["CorteAntesDto"];
+        };
+        VistaSiguienteDto: {
+            saldoInicialCentavos: number;
+            esperadoCentavos: number;
+            contadoCentavos: number;
+            diferenciaCentavos: number;
+            saldoAContinuarCentavos: number;
+        };
+        VistaCorteSiguienteDto: {
+            fecha: string;
+            antes: components["schemas"]["VistaSiguienteDto"];
+            despues: components["schemas"]["VistaSiguienteDto"];
+        };
+        VistaAbiertoDto: {
+            saldoInicialCentavos: number;
+            esperadoCentavos: number;
+        };
+        VistaDiaAbiertoDto: {
+            fecha: string;
+            antes: components["schemas"]["VistaAbiertoDto"];
+            despues: components["schemas"]["VistaAbiertoDto"];
+        };
+        VistaCorreccionDto: {
+            version: number;
+            siguienteVista: components["schemas"]["CierreVistoDto"] | null;
+            este: components["schemas"]["VistaCorteDto"];
+            siguiente: components["schemas"]["VistaCorteSiguienteDto"] | null;
+            diaAbierto: components["schemas"]["VistaDiaAbiertoDto"] | null;
+        };
+        GuardarCorreccionDto: {
+            correccionCentavos: number;
+            desglose: components["schemas"]["PiezasAjusteDto"][];
+            motivo: string;
+            versionVista: number;
+            siguienteVista: components["schemas"]["CierreVistoDto"] | null;
         };
         FilaResultadoDto: {
             /** @enum {string} */
@@ -4722,6 +4850,7 @@ export interface components {
             retiro: components["schemas"]["PiezasDto"][];
             retiroRecibe: string | null;
             ajuste: components["schemas"]["PiezasAjusteDto"][];
+            correccion: components["schemas"]["PiezasAjusteDto"][];
             saldo: components["schemas"]["PiezasDto"][];
         };
         EfectivoEnCajaDto: {
@@ -4735,7 +4864,11 @@ export interface components {
             retiroBancoCentavos: number;
             saldoCalculadoCentavos: number;
             ajusteSaldoCentavos: number;
+            correccionesCentavos: number;
+            correcciones: number;
             saldoAContinuarCentavos: number;
+            original: components["schemas"]["OriginalDto"] | null;
+            saldoInicialCorregido: components["schemas"]["SaldoInicialCorregidoDto"] | null;
             contadoCentavos: number;
             diferenciaCentavos: number;
             movimientosPosteriores: number;
@@ -4855,7 +4988,7 @@ export interface components {
         };
         AjusteReporteDto: {
             /** @enum {string} */
-            tipo: "ticket_anulado" | "gasto_cancelado" | "saldo_ajustado";
+            tipo: "ticket_anulado" | "gasto_cancelado" | "saldo_ajustado" | "saldo_corregido";
             folio: number | null;
             fechaOperacion: string;
             fechaAjuste: string;
@@ -4913,6 +5046,10 @@ export interface components {
             sobrantesCentavos: number | null;
             diasConCambios: number;
             efectoPosteriorCentavos: number;
+            cortesCorregidos: number;
+            faltantesAlCerrarCentavos: number | null;
+            sobrantesAlCerrarCentavos: number | null;
+            cambioDesdeAntes: boolean;
         };
         ReportePeriodoDto: {
             /** @enum {string} */
@@ -8967,6 +9104,59 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AjusteCierreDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CierreDiaDto"];
+                };
+            };
+        };
+    };
+    CierresController_vistaCorreccion_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorreccionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VistaCorreccionDto"];
+                };
+            };
+        };
+    };
+    CierresController_corregir_v1: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Hasta 100 caracteres. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardarCorreccionDto"];
             };
         };
         responses: {

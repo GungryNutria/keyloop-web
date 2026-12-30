@@ -6,6 +6,7 @@ import type { SesionVista } from '../../sesion/sesion'
 import { pagoEnLinea } from '../../tema/tokens'
 import { conSigno } from '../corte/AnuladosSinAutorizacion'
 import { diferenciaDe, estaAjustado, type CierreDia } from '../corte/cierre'
+import { avisosAlCajero, pesosORaya } from '../corte/correccion'
 import { useCorteDeHoy } from '../corte/datos'
 import { MONO } from '../corte/Etiquetas'
 import { Ir, Tarjeta } from './piezas'
@@ -36,19 +37,23 @@ function Marca({ d, zona }: { d: CierreDia; zona: string | undefined }) {
 function Cuenta({ d, cajero }: { d: CierreDia; cajero: boolean }) {
   const c = d.cierre
   if (c) {
-    // Como en Corte (spec 053, D5 y D6): el ajuste no se le dice al cajero, y sin él, o en un cierre sin desglose, contado − retiro no da el saldo.
+    // Como en Corte (spec 053, D5 y D6; spec 057): ni el ajuste ni la corrección se le dicen al cajero, y sin ellos, o en un cierre sin desglose, contado − retiro no da el saldo.
     const ajustado = estaAjustado(c)
-    const cuadra = !!c.contadoDesglose && !(cajero && ajustado)
+    const cuadra = !!c.contadoDesglose && !(cajero && (ajustado || c.corregido))
     const diferencia = diferenciaDe(c.contadoCentavos, d.esperadoCentavos)
     return (
+      <>
       <Box component="dl" sx={{ m: 0 }}>
         <Renglon etiqueta="Esperado en caja" valor={formatoMoneda(d.esperadoCentavos ?? 0)} />
         <Renglon etiqueta="Contado" valor={formatoMoneda(c.contadoCentavos)} />
         <Renglon etiqueta="Diferencia" valor={'texto' in diferencia ? diferencia.texto : 'Cuadra'} />
         <Renglon signo={cuadra ? '−' : undefined} etiqueta="Retiro para corte" valor={formatoMoneda(c.retiroBancoCentavos)} />
         {ajustado && !cajero && <Renglon signo={cuadra ? '±' : undefined} etiqueta="Ajuste de saldo" valor={conSigno(c.ajusteSaldoCentavos ?? 0)} />}
-        <Renglon signo={cuadra ? '=' : undefined} etiqueta="Saldo a continuar" valor={formatoMoneda(c.saldoAContinuarCentavos)} fuerte />
+        {c.corregido && !cajero && <Renglon signo={cuadra ? '±' : undefined} etiqueta="Corrección" valor={conSigno(c.correccionCentavos ?? 0)} />}
+        <Renglon signo={cuadra ? '=' : undefined} etiqueta="Saldo a continuar" valor={pesosORaya(c.saldoAContinuarCentavos)} fuerte />
       </Box>
+      {cajero && avisosAlCajero(d, c).map((t) => <Typography key={t} variant="body2" sx={{ mt: 2 }}>{t}</Typography>)}
+      </>
     )
   }
   return (

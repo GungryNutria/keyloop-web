@@ -16,7 +16,7 @@ const QUEDA = [pieza(20000, 4), pieza(10000, 7), pieza(5000, 5), pieza(2000, 4),
 const cierre: CierreHecho = {
   id: 'c29', fecha: '2026-12-29', contadoCentavos: 939000, diferenciaCentavos: -5000, retiroBancoCentavos: 740000, saldoCalculadoCentavos: 199000, ajusteSaldoCentavos: 0,
   saldoAContinuarCentavos: 199000, observaciones: 'Faltan $50.', cerradoPor: { id: 'u3', nombre: 'super.norte' }, cerradoEn: '2026-12-30T03:03:00.000Z', ajuste: null,
-  contadoDesglose: CONTADO, retiroDesglose: [pieza(100000, 2), pieza(50000, 10), pieza(20000, 2)], retiroRecibe: 'Laura Muestra', ajusteDesglose: null, saldoDesglose: QUEDA,
+  contadoDesglose: CONTADO, retiroDesglose: [pieza(100000, 2), pieza(50000, 10), pieza(20000, 2)], retiroRecibe: 'Laura Muestra', ajusteDesglose: null, saldoDesglose: QUEDA, corregido: false,
 }
 const AJUSTE = {
   ajusteSaldoCentavos: 5000, saldoAContinuarCentavos: 204000, ajusteDesglose: [pieza(5000, 1)], saldoDesglose: QUEDA.map((p) => (p.denominacionCentavos === 5000 ? pieza(5000, 6) : p)),
@@ -25,7 +25,7 @@ const AJUSTE = {
 /** Lo que la API le manda del ajuste al cajero, lo haya o no. */
 const SIN_AJUSTE = { ajusteSaldoCentavos: null, ajuste: null, ajusteDesglose: null }
 const dia = (c: Partial<CierreHecho> = {}): CierreDia => ({
-  fecha: '2026-12-29', hoy: '2026-12-29', estado: 'cerrado', requiereSaldoInicial: false, saldoInicial: { centavos: 121550, origen: 'arrastre', desdeCierre: '2026-12-28', diasSinCerrar: [] },
+  fecha: '2026-12-29', hoy: '2026-12-29', estado: 'cerrado', requiereSaldoInicial: false, saldoInicialCorregido: null, saldoInicial: { centavos: 121550, origen: 'arrastre', desdeCierre: '2026-12-28', diasSinCerrar: [] },
   efectivoCobradoCentavos: 985000, gastosEfectivoCentavos: 132550, reembolsosEfectivoCentavos: 30000, reembolsos: [], esperadoCentavos: 944000, ticketsEfectivo: 14, gastosRegistrados: 3, gastosCancelados: 0,
   cierre: { ...cierre, ...c }, movimientosPosteriores: [], efectoPosteriorCentavos: 0, saldoConMovimientosCentavos: 199000, efectivoPosteriorCentavos: null, ajustePendiente: null, esUltimoCierre: true, ultimoCierreFecha: '2026-12-29',
   primerCierreFecha: '2026-12-01', ticketsConSaldo: [], dineroRetenido: [], anuladosSinAutorizacion: { filas: [], porUsuario: [], total: { veces: 0, devueltoCentavos: 0, cobradoCentavos: 0 } },
@@ -50,14 +50,14 @@ it('con desglose: el saldo sale de lo contado, con lo que se retiró, quién lo 
 
 it('con un ajuste: sus piezas, su motivo y el saldo con él', () => {
   pintar(dia(AJUSTE))
-  expect(texto()).toContain('Ajuste de saldoMotivo: Apareció un billete. · Autorizó admin.demo+$50.00')
+  expect(texto()).toContain('Ajuste de saldoMotivo: Apareció un billete. · Autorizó admin.demo · Se hizo el mié 30 dic 2026.+$50.00')
   expect(texto()).toContain('Saldo a continuarContado − retiro ± ajuste$2,040.00')
   expect(renglones().find((r) => r!.startsWith('$505'))).toBe('$5050+16')
 })
 
 it('un ajuste que solo cambia piezas ($0.00) también se ve', () => {
   pintar(dia({ ...AJUSTE, ajusteSaldoCentavos: 0, saldoAContinuarCentavos: 199000, ajusteDesglose: [pieza(5000, 2), pieza(10000, -1)] }))
-  expect(texto()).toContain('Ajuste de saldoMotivo: Apareció un billete. · Autorizó admin.demo$0.00')
+  expect(texto()).toContain('Ajuste de saldoMotivo: Apareció un billete. · Autorizó admin.demo · Se hizo el mié 30 dic 2026.$0.00')
   expect(renglones()[0]).toBe('PiezaContadoRetiroAjusteQueda')
 })
 

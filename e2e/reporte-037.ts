@@ -193,7 +193,7 @@ function armar(dia: number, lista: SinFolio[], gastos: Gasto[], ajustes: Ajuste[
       saldoInicialCentavos: 421530, efectivoCobradoCentavos: hoy.efectivo, gastosEfectivoCentavos: gDia,
       ...(reembolsado('efectivo') ? { reembolsosEfectivoCentavos: reembolsado('efectivo') } : {}),
       retiroBancoCentavos: retiro, saldoCalculadoCentavos: saldo, ajusteSaldoCentavos: 0, saldoAContinuarCentavos: saldo,
-      contadoCentavos: saldo + retiro, diferenciaCentavos: 0, movimientosPosteriores: 0, efectoPosteriorCentavos: 0,
+      contadoCentavos: saldo + retiro, diferenciaCentavos: 0, movimientosPosteriores: 0, efectoPosteriorCentavos: 0, correccionesCentavos: 0, correcciones: 0, original: null, saldoInicialCorregido: null,
     } : null,
     productividad: productividadDe(tickets),
     recaudacionDiaria: {

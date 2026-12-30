@@ -16,7 +16,7 @@ export function errorAlAjustar(e: unknown): ErroresDelAjuste {
   const codigo = e instanceof ErrorDeApi ? e.error.codigo : null
   const mensaje = mensajeDe(e)!
   if (codigo === 'MOTIVO_REQUERIDO') return { motivo: mensaje }
-  if (codigo === 'AJUSTE_SIN_CAMBIO' || codigo === 'AJUSTE_MAYOR_QUE_SALDO') return { cifra: mensaje }
+  if (codigo === 'AJUSTE_SIN_CAMBIO' || codigo === 'AJUSTE_MAYOR_QUE_SALDO' || codigo === 'EFECTIVO_INSUFICIENTE') return { cifra: mensaje }
   return { general: mensaje }
 }
 

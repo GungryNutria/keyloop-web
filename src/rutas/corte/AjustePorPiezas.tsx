@@ -13,6 +13,7 @@ import { formatoFechaConDia, formatoMoneda } from '../../lib/formato'
 import { conSigno } from './AnuladosSinAutorizacion'
 import { Casilla } from './Casilla'
 import { sinContar, type CierreDia } from './cierre'
+import { pesosORaya } from './correccion'
 import { useAjustarCierre } from './datos'
 import { BILLETES, calcularCaptura, calcularPiezas, cantidadConSigno, cara, filasDe, mismasPiezas, MONEDAS, nombreDe, piezasDe, piezasEscritas, sumaDe, TODAS, type Denominacion } from './denominaciones'
 import { MONO } from './Etiquetas'
@@ -26,17 +27,15 @@ const aLaVista = (n: HTMLElement | null) => n?.scrollIntoView?.({ block: 'neares
 
 /**
  * Ajuste de un cierre con desglose (spec 053, D10): se escribe cuántas piezas debe haber y el cambio sale solo. A la API va el ajuste total, contra
- * contado − retiro: si ya había uno, este lo sustituye, no se suma.
+ * contado − retiro: si ya había uno, este lo sustituye, no se suma. Las correcciones (spec 057) ya están en lo que hay y no cuentan en el ajuste.
  */
 export function AjustePorPiezas({ d, privadaId, admin, onCerrar }: { d: CierreDia; privadaId: string | undefined; admin: boolean; onCerrar: () => void }) {
   const c = d.cierre!
   const avisar = useAviso()
   const completo = useDialogoCompleto()
   const ajustar = useAjustarCierre(privadaId)
-  const contado = piezasDe(c.contadoDesglose)
-  const retiro = piezasDe(c.retiroDesglose)
   const ajusteActual = piezasDe(c.ajusteDesglose)
-  const hay = calcularPiezas((x) => contado[x] - retiro[x] + ajusteActual[x])
+  const hay = piezasDe(c.saldoDesglose)
   const [escrito, setEscrito] = useState(() => calcularCaptura((x) => String(hay[x])))
   const [motivo, setMotivo] = useState('')
   const [errores, setErrores] = useState<ErroresDelAjuste>({})
@@ -59,9 +58,9 @@ export function AjustePorPiezas({ d, privadaId, admin, onCerrar }: { d: CierreDi
       document.getElementById(casilla ? idDe(casilla) : 'ajuste-motivo')?.focus()
       return
     }
-    const total = calcularPiezas((x) => debe[x] - (contado[x] - retiro[x]))
+    const total = calcularPiezas((x) => ajusteActual[x] + debe[x] - hay[x])
     try {
-      const r = await ajustar.enviar({ id: c.id, cuerpo: { ajusteCentavos: sumaDe(total), ajusteDesglose: filasDe(total), motivo: motivo.trim() } })
+      const r = await ajustar.enviar({ id: c.id, cuerpo: { ajusteCentavos: sumaDe(total), ajusteDesglose: filasDe(total), motivo: motivo.trim(), versionVista: c.version } })
       if (!r) return
       avisar(admin ? `Saldo ajustado: ${formatoMoneda(r.cierre?.saldoAContinuarCentavos ?? sumaDe(debe))}.` : 'Ajuste enviado a Solicitudes.')
       onCerrar()
@@ -98,7 +97,7 @@ export function AjustePorPiezas({ d, privadaId, admin, onCerrar }: { d: CierreDi
 
   return (
     <Dialog open onClose={cerrar} fullWidth fullScreen={completo} aria-labelledby="ajuste-titulo" slotProps={{ paper: { sx: completo ? undefined : { maxWidth: 780 } } }}>
-      <TituloDeDialogo id="ajuste-titulo" onCerrar={cerrar}>{admin ? 'Ajustar saldo' : 'Pedir ajuste de saldo'} · cierre del {formatoFechaConDia(c.fecha)}</TituloDeDialogo>
+      <TituloDeDialogo id="ajuste-titulo" onCerrar={cerrar}>{admin ? 'Meter o quitar dinero hoy' : 'Pedir ajuste de saldo'} · cierre del {formatoFechaConDia(c.fecha)}</TituloDeDialogo>
       <DialogContent>
         <QuePasaConElAjuste admin={admin} />
         <Typography sx={{ mb: 3 }}>Cambia solo las piezas que no coinciden: escribe cuántas <b>debe haber</b>. Lo que se suma o se resta se calcula solo.</Typography>
@@ -109,7 +108,7 @@ export function AjustePorPiezas({ d, privadaId, admin, onCerrar }: { d: CierreDi
         {/* Lo que rechaza la API no es de una casilla. */}
         {malEn === null && error}
         <Box component="dl" sx={{ m: 0, my: 3 }}>
-          <Renglon etiqueta="Saldo a continuar actual">{formatoMoneda(c.saldoAContinuarCentavos)}</Renglon>
+          <Renglon etiqueta="Saldo a continuar actual">{pesosORaya(c.saldoAContinuarCentavos)}</Renglon>
           <Renglon etiqueta="Ajuste" vivo>{vacias.length ? '—' : sinCambio ? 'Sin cambio' : conSigno(sumaDe(debe) - sumaDe(hay))}</Renglon>
           <Renglon etiqueta="Saldo a continuar" sub={admin ? undefined : 'Cuando se autorice'} fuerte>{vacias.length ? '—' : formatoMoneda(sumaDe(debe))}</Renglon>
         </Box>
