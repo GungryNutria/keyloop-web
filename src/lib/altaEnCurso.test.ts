@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BorradorAlta } from '../rutas/alta/datos'
-import { actualizarAltaEnCurso, borrarAltaEnCurso, CADUCA_MS, claveDeAlta, guardarAltaEnCurso, hayAltaEnCurso, leerAltaEnCurso, leerAltaGuardada, tirarCaducadas } from './altaEnCurso'
+import { actualizarAltaEnCurso, borrarAjenas, borrarAltaEnCurso, CADUCA_MS, claveDeAlta, guardarAltaEnCurso, guardarDelHistorial, hayAltaEnCurso, leerAltaEnCurso, leerAltaGuardada, leerDelHistorial, tirarCaducadas } from './altaEnCurso'
 
 // El alta en curso guardada mientras se cobra (datos ficticios).
 const borrador: BorradorAlta = { tipo: 'residente', d: { nombre: 'Rosa Ejemplo' }, unidad: null, vehiculos: [{ marcaModelo: 'Sedán', placas: 'ABC1234' }], tags: [{ numero: '10000881', vehiculo: '0' }], fiscales: null }
@@ -60,5 +60,46 @@ describe('altaEnCurso', () => {
     guardarAltaEnCurso(clave, 'e1', borrador, 0)
     expect(leerAltaGuardada(clave, CADUCA_MS)).toEqual(borrador)
     expect(leerAltaGuardada(clave, CADUCA_MS + 1)).toBeNull()
+  })
+})
+
+describe('lo que lleva una navegación', () => {
+  afterEach(() => { vi.restoreAllMocks(); borrarAltaEnCurso() })
+  const mia = claveDeAlta('u1', 'norte')
+  const dato = { nombre: 'Rosa Pendiente' }
+
+  it('solo lo lee el mismo usuario en la misma privada, y con otra referencia no hay nada', () => {
+    const ref = guardarDelHistorial(mia, dato)
+    expect(leerDelHistorial(mia, ref)).toEqual(dato)
+    expect(leerDelHistorial(claveDeAlta('u2', 'norte'), ref)).toBeNull()
+    expect(leerDelHistorial(claveDeAlta('u1', 'sur'), ref)).toBeNull()
+    expect(leerDelHistorial(mia, 'otra')).toBeNull()
+    // Lo que traía el historial de antes: los datos en lugar de la referencia.
+    expect(leerDelHistorial(mia, dato)).toBeNull()
+  })
+  it('salir y entrar otra persona lo borran', () => {
+    const ref = guardarDelHistorial(mia, dato)
+    borrarAjenas(mia)
+    expect(leerDelHistorial(mia, ref)).toEqual(dato)
+    borrarAjenas(claveDeAlta('u2', 'norte'))
+    expect(leerDelHistorial(mia, ref)).toBeNull()
+    const otra = guardarDelHistorial(mia, dato)
+    borrarAltaEnCurso()
+    expect(leerDelHistorial(mia, otra)).toBeNull()
+  })
+  it('al arrancar, lo caducado se tira', () => {
+    const ref = guardarDelHistorial(mia, dato)
+    tirarCaducadas()
+    expect(leerDelHistorial(mia, ref)).toEqual(dato)
+    tirarCaducadas(Date.now() + CADUCA_MS + 1)
+    expect(leerDelHistorial(mia, ref)).toBeNull()
+  })
+  it('sin almacenamiento se guarda en memoria, y salir también lo borra', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('bloqueado') })
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('bloqueado') })
+    const ref = guardarDelHistorial(mia, dato)
+    expect(leerDelHistorial(mia, ref)).toEqual(dato)
+    borrarAltaEnCurso()
+    expect(leerDelHistorial(mia, ref)).toBeNull()
   })
 })

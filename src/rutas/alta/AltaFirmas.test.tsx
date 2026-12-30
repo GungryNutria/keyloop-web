@@ -9,6 +9,7 @@ import { tema } from '../../tema/tema'
 import type { DocumentosAlta } from '../documentos/textos'
 import type { ClaseFirma } from '../firmas/textos'
 import { CADA_MS } from '../firmas/useSondeo'
+import { estadoDelCobro } from '../titular/porCobrar.pruebas'
 import { Alta } from './Alta'
 import type { BorradorAlta } from './datos'
 import { PasoFirmas } from './PasoFirmas'
@@ -103,7 +104,7 @@ const ESCOLAR: BorradorAlta = { ...RESIDENTE, tipo: 'escolar', d: { ...D, nombre
 function montar(borrador: BorradorAlta, rol = 'cajero') {
   const clientes = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   clientes.setQueryData(claveSesion, { usuario: { id: 'u1', nombre: 'caja.norte', rol }, privadaActiva: { id: 'p1', nombre: 'Demo Norte' } })
-  const enrutador = createMemoryRouter([{ path: '/alta', element: <Alta /> }, { path: '/titular/:id', element: <p>Ficha abierta</p> }], { initialEntries: [{ pathname: '/alta', state: { restaurar: borrador } }] })
+  const enrutador = createMemoryRouter([{ path: '/alta', element: <Alta /> }, { path: '/titular/:id', element: <p>Ficha abierta</p> }], { initialEntries: [{ pathname: '/alta', state: { restaurar: estadoDelCobro({ alta: { nombre: borrador.d.nombre, tags: [], borrador } }, 'u1', 'p1')!.ref } }] })
   render(<QueryClientProvider client={clientes}><ThemeProvider theme={tema}><RouterProvider router={enrutador} /></ThemeProvider></QueryClientProvider>)
 }
 const boton = (name: RegExp | string) => screen.getByRole('button', { name })

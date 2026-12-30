@@ -12,6 +12,7 @@ import { claveDeAlta, guardarAltaEnCurso, leerAltaGuardada } from '../../lib/alt
 import type { SesionVista } from '../../sesion/sesion'
 import { tema } from '../../tema/tema'
 import { Cobro } from './Cobro'
+import { estadoDelCobro } from './porCobrar.pruebas'
 
 // Spec 044 (F5, frames 12 a 14): «¿Requiere factura?» al cobrar. El IVA y el total los pone la API simulada, como la real. Datos inventados.
 type Cuerpo = components['schemas']['CrearTicketDto']
@@ -69,7 +70,7 @@ function montar(state: object | null = null, ruta = '/titular/maria/cobrar') {
   render(
     <QueryClientProvider client={clientes}>
       <ThemeProvider theme={tema}><AvisosProvider><DatosSinGuardarProvider>
-        <MemoryRouter initialEntries={[{ pathname: ruta, state }]}>
+        <MemoryRouter initialEntries={[{ pathname: ruta, state: estadoDelCobro(state, 'u', 'p1') }]}>
           <Routes><Route path="/titular/:id/cobrar" element={<Cobro />} /><Route path="/alta/cobrar" element={<Cobro />} /><Route path="/ticket/:id" element={<p>Ticket guardado</p>} /></Routes>
         </MemoryRouter>
       </DatosSinGuardarProvider></AvisosProvider></ThemeProvider>
