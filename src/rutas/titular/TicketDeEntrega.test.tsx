@@ -11,6 +11,7 @@ import { tema } from '../../tema/tema'
 import { AgregarTag, Alta } from '../alta/Alta'
 import { Confirmacion } from './Confirmacion'
 import { FichaTitular } from './Ficha'
+import { loPorCobrar } from './porCobrar.pruebas'
 
 // Spec 042: el ticket que sale de una entrega, y los caminos que llevan a ella (el alta, «Agregar TAG» y la ficha). API simulada; datos ficticios.
 const ENTREGA = { tipo: 'personal_especial', leyenda: 'Personal especial, sin cobro', deTag: true }
@@ -159,7 +160,8 @@ describe('los caminos a la entrega', () => {
     await screen.findByRole('heading', { level: 1 })
     escribirTag('10000201')
     fireEvent.click(await screen.findByRole('button', { name: /^Ir a la entrega/ }))
-    await waitFor(() => expect(api.donde()).toMatchObject({ pathname: '/titular/pedro/cobrar', state: { alta: { titularId: 'pedro', tags: [{ numero: '10000201' }] } } }))
+    await waitFor(() => expect(api.donde().pathname).toBe('/titular/pedro/cobrar'))
+    expect(loPorCobrar(api.donde().state, 'u', 'p1')).toMatchObject({ alta: { titularId: 'pedro', tags: [{ numero: '10000201' }] } })
   })
 
   const hastaResumen = async (conTag: boolean) => {
@@ -183,7 +185,8 @@ describe('los caminos a la entrega', () => {
     expect(screen.getByText('Policía municipal')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Guardar/ })).toBeNull()
     fireEvent.click(await screen.findByRole('button', { name: /^Ir a la entrega/ }))
-    expect(api.donde()).toMatchObject({ pathname: '/alta/cobrar', state: { alta: { titular: { tipo: 'personal_especial', dependenciaMotivo: 'Policía municipal' }, tags: [{ numero: '10000201' }] } } })
+    expect(api.donde().pathname).toBe('/alta/cobrar')
+    expect(loPorCobrar(api.donde().state, 'u', 'p1')).toMatchObject({ alta: { titular: { tipo: 'personal_especial', dependenciaMotivo: 'Policía municipal' }, tags: [{ numero: '10000201' }] } })
     expect(api.posts).toEqual([])
   })
   it('alta sin TAG: se guarda como siempre', async () => {

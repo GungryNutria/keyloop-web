@@ -83,7 +83,8 @@ test.describe('regresar del cobro del alta', () => {
   })
 
   test('cancelar lo borra: un alta nueva sale vacía', async ({ page }) => {
-    expect(await guardada(page)).toBe(1)
+    // El borrador y lo que se está cobrando.
+    expect(await guardada(page)).toBe(2)
     await page.getByRole('button', { name: /^Cancelar/ }).click()
     await expect(page).toHaveURL('/')
     expect(await guardada(page)).toBe(0)

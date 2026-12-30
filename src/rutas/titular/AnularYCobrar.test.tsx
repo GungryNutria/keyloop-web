@@ -9,6 +9,7 @@ import { AvisosProvider } from '../../componentes/Avisos'
 import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
 import { tema } from '../../tema/tema'
 import { Confirmacion } from './Confirmacion'
+import { loPorCobrar } from './porCobrar.pruebas'
 
 // Spec 052 (docs/diseno/052, frames 01 a 04, 10, 11 y 15): «Anular y cobrar de nuevo» en el ticket. El 98 se cobró por $500.00 en efectivo.
 // API simulada; datos ficticios.
@@ -80,7 +81,10 @@ describe('el botón, junto a la anulación de siempre', () => {
     expect(seguir.disabled).toBe(true)
     fireEvent.change(within(form).getByRole('textbox', { name: 'Motivo (obligatorio)' }), { target: { value: ' Se cobraron 5 meses y solo eran 2 ' } })
     fireEvent.click(seguir)
-    expect(api.donde()).toEqual({ pathname: '/titular/maria/cobrar', state: { anula: 't98', motivo: 'Se cobraron 5 meses y solo eran 2' } })
+    expect(api.donde().pathname).toBe('/titular/maria/cobrar')
+    // El historial lleva solo la referencia: el motivo se guarda por usuario y privada.
+    expect(Object.keys(api.donde().state as object)).toEqual(['ref'])
+    expect(loPorCobrar(api.donde().state, 'u', 'p1')).toEqual({ anula: 't98', motivo: 'Se cobraron 5 meses y solo eran 2' })
     expect(api.posts).toEqual([])
   })
 
