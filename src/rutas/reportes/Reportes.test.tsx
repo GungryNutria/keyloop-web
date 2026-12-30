@@ -30,8 +30,8 @@ function abrir(url: string, rol: Rol) {
 afterEach(cleanup)
 
 describe('secciones de Reportes', () => {
-  it.each(['supervisor', 'administrador'] as const)('%s: abre en Día, con sus cuatro pestañas (sin Mes ni Año)', (rol) => {
-    expect(abrir('/reportes', rol)).toEqual({ direccion: '/reportes/dia', pestanas: ['Día', 'Proyección', 'Tickets', 'Titulares sin teléfono'], ruta: 'Reportes / Día' })
+  it.each(['supervisor', 'administrador'] as const)('%s: abre en Día, con sus seis pestañas', (rol) => {
+    expect(abrir('/reportes', rol)).toEqual({ direccion: '/reportes/dia', pestanas: ['Día', 'Mes', 'Año', 'Proyección', 'Tickets', 'Titulares sin teléfono'], ruta: 'Reportes / Día' })
   })
   it('cajero: abre en Tickets, sin barra', () => {
     expect(abrir('/reportes', 'cajero')).toEqual({ direccion: '/reportes/tickets', pestanas: [], ruta: 'Reportes / Tickets' })
