@@ -39,7 +39,7 @@ export function AvisosDelTitular({ ficha, editable, zona }: { ficha: Ficha; edit
       clientes.setQueryData(['titular', ficha.id], nueva)
       void clientes.invalidateQueries({ queryKey: ['titular', ficha.id, 'historial'] })
       setPreguntando(false)
-      avisar(nuevo ? 'Aceptó avisos por WhatsApp.' : 'Ya no recibirá avisos por WhatsApp.')
+      avisar(nuevo ? 'Guardamos su permiso.' : 'Quitamos su permiso.')
     },
     onError: (e) => {
       // El celular o el estado cambiaron en otra caja: la ficha se relee para que el interruptor diga lo de hoy.

@@ -27,7 +27,7 @@ import { TERMINOS_CONDICIONES_VIGENTES, VERSIONES_TERMINOS } from './versiones'
 const ANTERIOR = VERSIONES_TERMINOS.at(-2)
 
 const AYUDA_AVISO = 'InnovAccess usa tu nombre, celular y pagos para darte acceso al portal y mostrarte lo que debes.'
-export const AYUDA_TERMINOS = 'Cómo funciona el portal y el pago en línea por SPEI, con su cargo por servicio de $6.00.'
+export const AYUDA_TERMINOS = 'Cómo funciona el portal y, cuando esté disponible en tu privada, el pago en línea por SPEI, con su cargo por servicio de $6.00.'
 
 /** Una casilla obligatoria con su liga en otra pestaña y su resumen (`aria-describedby`), como la del registro. */
 export function CasillaDocumento({ id, marcada, onCambio, etiqueta, ayuda, deshabilitada = false }: {
