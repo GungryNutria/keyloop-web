@@ -4,6 +4,7 @@ import Typography from '@mui/material/Typography'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { api } from '../../api/cliente'
+import { cabecerasDeSondeo, useSondeoDe } from '../../api/sondeo'
 import { ErrorDeApi } from '../../api/errores'
 import { useAviso } from '../../componentes/Avisos'
 import { BotonDirecto, ErrorDeAccion } from '../../componentes/AccionDirecta'
@@ -36,10 +37,10 @@ const esRechazo = (e: Error | null): boolean => e instanceof ErrorDeApi && e.est
 function useEfecto(t: TicketDetalle) {
   const previa = useQuery({
     queryKey: ['regresos-de-anular', t.id],
-    queryFn: () => exigir(api.GET('/api/v1/tickets/{id}/regresos', { params: { path: { id: t.id } } })),
+    queryFn: (contexto) => exigir(api.GET('/api/v1/tickets/{id}/regresos', { params: { path: { id: t.id } }, headers: cabecerasDeSondeo(contexto) })),
     gcTime: 0,
-    refetchInterval: (q) => (q.state.status === 'error' && !esRechazo(q.state.error) ? 5_000 : false),
   })
+  useSondeoDe(previa, previa.isError && !esRechazo(previa.error) ? 5_000 : undefined)
   // Al reintentar sin datos, TanStack borra el error y regresa a `isPending`: se conserva el último, para que el mensaje no parpadee.
   const [ultimo, setUltimo] = useState<Error | null>(null)
   if (previa.error && previa.error !== ultimo) setUltimo(previa.error)
@@ -124,8 +125,8 @@ export function AnularTicket({ t, onAnulado, onAbierto, children }: { t: TicketD
       const r = await exigir(api.POST('/api/v1/tickets/{id}/solicitar-anulacion', { params: { path: { id: t.id } }, body: cuerpo }))
       return r.estado === 'aprobada' ? { anulado: true, mandado: cuerpo, suspendidos: quedaronSuspendidos(r) } : { anulado: false }
     },
-    releer: async () => {
-      const ticket = await exigir(api.GET('/api/v1/tickets/{id}', { params: { path: { id: t.id } } }))
+    releer: async (headers) => {
+      const ticket = await exigir(api.GET('/api/v1/tickets/{id}', { params: { path: { id: t.id } }, headers }))
       return ticket.estado === 'anulado' ? { anulado: true, ticket } : null
     },
     alTerminar: (r) => {

@@ -8,10 +8,11 @@ import { useEffect } from 'react'
  * del reloj va marcada en el `meta` del `fetch`, que la consulta guarda en `fetchMeta`; `refetchInterval` no deja marcarla.
  */
 const MARCA = { sondeo: true }
-export const DE_SONDEO = { 'X-Sondeo': '1' }
+export type Cabeceras = Record<string, string>
+export const DE_SONDEO: Cabeceras = { 'X-Sondeo': '1' }
 
 /** Las cabeceras de una consulta que usa `useSondeoDe`, desde el contexto de su `queryFn`. */
-export function cabecerasDeSondeo({ client, queryKey }: { client: QueryClient; queryKey: QueryKey }): Record<string, string> {
+export function cabecerasDeSondeo({ client, queryKey }: { client: QueryClient; queryKey: QueryKey }): Cabeceras {
   const meta: unknown = client.getQueryCache().find({ queryKey, exact: true })?.state.fetchMeta
   return meta === MARCA ? DE_SONDEO : {}
 }
