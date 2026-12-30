@@ -724,6 +724,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/altas-en-espera/{altaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AltasEnEsperaController_ver_v1"];
+        put: operations["AltasEnEsperaController_preparar_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/altas-en-espera/{altaId}/documentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AltasEnEsperaController_subir_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/altas-en-espera/{altaId}/documentos/{documentoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["AltasEnEsperaController_quitar_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cobro/propuesta": {
         parameters: {
             query?: never;
@@ -2729,6 +2777,8 @@ export interface components {
             datosFiscales?: components["schemas"]["DatosFiscalesDto"];
             vehiculos?: components["schemas"]["VehiculoNuevoDto"][];
             tags?: components["schemas"]["TagNuevoDto"][];
+            /** Format: uuid */
+            documentosAlta?: string;
         };
         UnidadResumenDto: {
             id: string;
@@ -2923,6 +2973,15 @@ export interface components {
             antes: Record<string, never>;
             despues: Record<string, never>;
             motivo: string | null;
+        };
+        PrepararAltaDto: {
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar" | "visita_programada" | "personal_especial";
+            /** @enum {string|null} */
+            tenencia?: "propietario" | "inquilino" | null;
+            nombre?: string | null;
+            /** Format: uuid */
+            unidadId?: string | null;
         };
         ReanudaDto: {
             desde: string;
@@ -5052,7 +5111,8 @@ export interface components {
         DocumentoDto: {
             id: string;
             /** @enum {string} */
-            clase: "ine" | "comprobante_domicilio" | "contrato_arrendamiento";
+            clase: "ine" | "comprobante_domicilio" | "contrato_arrendamiento" | "adicional";
+            descripcion: string | null;
             /** @enum {string} */
             origen: "pdf" | "fotos";
             paginas: number | null;
@@ -5062,7 +5122,7 @@ export interface components {
         };
         DocumentosTitularDto: {
             habilitado: boolean;
-            acepta: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
+            acepta: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento" | "adicional")[];
             requeridos: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
             faltan: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
             documentos: components["schemas"]["DocumentoDto"][];
@@ -5072,9 +5132,10 @@ export interface components {
         };
         SubirDocumentoDto: {
             /** @enum {string} */
-            clase: "ine" | "comprobante_domicilio" | "contrato_arrendamiento";
+            clase: "ine" | "comprobante_domicilio" | "contrato_arrendamiento" | "adicional";
             /** Format: uuid */
             reemplaza?: string;
+            descripcion?: string;
         };
         EliminarDocumentoDto: {
             motivo?: string;
@@ -5202,6 +5263,19 @@ export interface components {
             venceEn: string;
             abiertoEn: string | null;
             por: components["schemas"]["PersonaDocumentoDto"];
+        };
+        DocumentosAltaDto: {
+            venceEn: string | null;
+            vencida: boolean;
+            vencidos: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento" | "adicional")[];
+            habilitado: boolean;
+            acepta: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento" | "adicional")[];
+            requeridos: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
+            faltan: ("ine" | "comprobante_domicilio" | "contrato_arrendamiento")[];
+            documentos: components["schemas"]["DocumentoDto"][];
+            firmas: components["schemas"]["FirmaTitularDto"][];
+            firmasPendientes: components["schemas"]["FirmaPendienteDto"][];
+            enlaceFirma: components["schemas"]["EnlaceFirmaDto"] | null;
         };
         DocumentoPorFirmarDto: {
             /** @enum {string} */
@@ -6550,6 +6624,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistorialTagDto"][];
+                };
+            };
+        };
+    };
+    AltasEnEsperaController_ver_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                altaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosAltaDto"];
+                };
+            };
+        };
+    };
+    AltasEnEsperaController_preparar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                altaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepararAltaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosAltaDto"];
+                };
+            };
+        };
+    };
+    AltasEnEsperaController_subir_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                altaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SubirDocumentoDto"] & {
+                    /** Format: binary */
+                    archivo?: string;
+                    fotos?: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosAltaDto"];
+                };
+            };
+        };
+    };
+    AltasEnEsperaController_quitar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                altaId: string;
+                documentoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosAltaDto"];
                 };
             };
         };

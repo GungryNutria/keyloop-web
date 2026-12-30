@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { abrirCancelar, abrirFicha, altaCobrada, cambiarA, elegirTipoResidente, entrarComo, importarTitular, numeroTag, sinViolacionesGraves, sufijo } from './f1'
+import { abrirCancelar, abrirFicha, altaCobrada, cambiarA, elegirTipoResidente, entrarComo, importarTitular, numeroTag, pasarDocumentos, sinViolacionesGraves, sufijo } from './f1'
 import { elegirMetodo } from '../metodo'
 
 // T-25 contra la API real con F1: alta guiada que termina en el cobro, unidad, reposición y estado de TAG.
@@ -9,7 +9,8 @@ const buscador = (page: Page) => page.getByRole('combobox', { name: 'Buscar' })
 async function abrirAlta(page: Page) {
   await page.getByRole('heading', { name: 'Caja', level: 1 }).click()
   await page.keyboard.press('Alt+KeyN')
-  await expect(page.getByText('Paso 1 de 4 · Titular')).toBeVisible()
+  // 5 pasos con almacén de documentos (spec 050), 4 sin él.
+  await expect(page.getByText(/^Paso 1 de [45] · Titular$/)).toBeVisible()
 }
 
 async function crearUnidadNueva(page: Page, interior: string) {
@@ -40,7 +41,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await page.getByRole('button', { name: 'Agregar TAG' }).click()
     await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(tag)
     await page.getByRole('button', { name: /^Siguiente/ }).click()
-    await expect(page.getByRole('heading', { name: 'Resumen antes de guardar' })).toBeVisible()
+    await pasarDocumentos(page)
     await expect(page.getByText(/se dan de alta junto con su primer cobro/)).toBeVisible()
     await page.getByRole('button', { name: /^Cobrar el alta/ }).click()
 
@@ -92,7 +93,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await expect(page.getByRole('button', { name: 'Agregar TAG' })).toBeFocused()
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('heading', { name: 'Resumen antes de guardar' })).toBeVisible()
+    await pasarDocumentos(page)
     await expect(page.locator('dl')).toContainText('Propietario')
     await expect(page.getByText(/^Sin TAG: se guarda sin cobro\./)).toBeVisible()
     await sinViolacionesGraves(page)
@@ -149,6 +150,7 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await page.getByRole('button', { name: 'Agregar TAG' }).click()
     await page.getByLabel('Número de TAG 1 (8 dígitos)').fill(tag)
     await page.getByRole('button', { name: /^Siguiente/ }).click()
+    await pasarDocumentos(page, false)
     await expect(page.getByText('Personal especial, sin cobro. Al registrar la entrega se guarda todo y sale un ticket en $0.00.')).toBeVisible()
     await page.getByRole('button', { name: /^Ir a la entrega/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: `Entrega de TAG a ${nombre}` })).toBeVisible()

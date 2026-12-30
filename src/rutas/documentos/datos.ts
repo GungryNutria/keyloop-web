@@ -5,7 +5,7 @@ import { ErrorDeApi } from '../../api/errores'
 import { subirFormulario } from '../../lib/subirFormulario'
 import { exigir } from '../../sesion/sesion'
 import { cuantosFaltan } from './textos'
-import type { Clase, ListaDeDocumentos } from './textos'
+import type { Clase, DocumentosAlta, ListaDeDocumentos } from './textos'
 
 // Spec 045: todo lo que se habla con la API de documentos. Los archivos y sus nombres no salen de aquí hacia la consola ni se guardan en el navegador.
 
@@ -46,15 +46,22 @@ export const faltanDocumentos = (clientes: QueryClient, titularId: string): Prom
 /** El archivo va con un nombre fijo: el original puede traer el de la persona. */
 export type Archivos = { pdf: Blob } | { fotos: Blob[] }
 export interface Seguimiento { onAvance?: (p: number) => void; senal?: AbortSignal }
-function subir(titularId: string, a: 'documentos' | 'firmas/papel', campos: Record<string, string | undefined>, archivos: Archivos, x: Seguimiento): Promise<ListaDeDocumentos> {
+function subirA(ruta: string, campos: Record<string, string | undefined>, archivos: Archivos, x: Seguimiento): Promise<unknown> {
   const f = new FormData()
   // Los campos van antes que los archivos.
   for (const [k, v] of Object.entries(campos)) if (v) f.append(k, v)
   if ('pdf' in archivos) f.append('archivo', archivos.pdf, 'documento.pdf')
   else archivos.fotos.forEach((b, i) => f.append('fotos', b, `foto-${i + 1}.jpg`))
-  return subirFormulario(`/api/v1/titulares/${encodeURIComponent(titularId)}/${a}`, f, x) as Promise<ListaDeDocumentos>
+  return subirFormulario(ruta, f, x)
 }
-export const subirDocumento = (titularId: string, clase: Clase, archivos: Archivos, reemplaza: string | undefined, x: Seguimiento) => subir(titularId, 'documentos', { clase, reemplaza }, archivos, x)
+const subir = (titularId: string, a: 'documentos' | 'firmas/papel', campos: Record<string, string | undefined>, archivos: Archivos, x: Seguimiento) =>
+  subirA(`/api/v1/titulares/${encodeURIComponent(titularId)}/${a}`, campos, archivos, x) as Promise<ListaDeDocumentos>
+/** `descripcion`: solo la del adicional (spec 050), obligatoria para esa clase. */
+export const subirDocumento = (titularId: string, clase: Clase, archivos: Archivos, reemplaza: string | undefined, x: Seguimiento, descripcion?: string) =>
+  subir(titularId, 'documentos', { clase, reemplaza, descripcion }, archivos, x)
+/** Spec 050: lo que se sube en el alta, antes de que exista el titular. `descripcion`, solo la del adicional. */
+export const subirAlAlta = (altaId: string, campos: { clase: Clase; reemplaza?: string; descripcion?: string }, archivos: Archivos, x: Seguimiento) =>
+  subirA(`/api/v1/altas-en-espera/${encodeURIComponent(altaId)}/documentos`, campos, archivos, x) as Promise<DocumentosAlta>
 /** Lo firmado con pluma: va con la impresión que se firmó o, al corregirlo, con el que reemplaza. */
 export const subirFirmado = (titularId: string, de: { impresionId: string } | { reemplaza: string }, archivos: Archivos, x: Seguimiento) => subir(titularId, 'firmas/papel', { ...de }, archivos, x)
 

@@ -22,6 +22,8 @@ const json = (estado: number, cuerpo: unknown) => new Response(JSON.stringify(cu
 vi.mock('../../api/cliente', async (original) => {
   const m = await original<typeof import('../../api/cliente')>()
   const falsa = async (entrada: Request) => {
+    // Sin almacén de documentos en la privada (spec 050, D1): el alta no lleva el paso.
+    if (entrada.url.includes('/altas-en-espera/')) return json(409, { codigo: 'DOCUMENTOS_APAGADOS', mensaje: 'Sin almacén.' })
     const { nombre } = (await entrada.clone().json()) as { nombre: string }
     const llave = entrada.headers.get('Idempotency-Key')
     envios.push({ llave, nombre })
