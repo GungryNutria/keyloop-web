@@ -6,7 +6,7 @@ import type { AltaPayload, BorradorAlta, TagConVehiculo } from '../alta/datos'
 /** Lo que otra pantalla le pasa al cobro y lleva datos de una persona o un motivo escrito a mano. */
 export interface PorCobrar {
   alta?: AltaPayload
-  /** Se corrigió después de ir al cobro y falta volver a «Cobrar el alta»: no hay nada que cobrar, y el cobro regresa a esa pantalla. */
+  /** Se corrigió después de ir al cobro, o es un pre-registro recién retomado (spec 051): falta «Cobrar el alta», no hay nada que cobrar y el cobro regresa a esa pantalla. */
   corregida?: BorradorAlta
   /** Lo mismo en «Agregar TAG». */
   tagsCorregidos?: TagConVehiculo[]

@@ -12,6 +12,8 @@ export interface Envio { borrador: Borrador; total: number; clave: string }
 export interface Duda {
   envio: Envio
   nombre: string
+  /** El id del pre-registro que se da de alta con este ticket (spec 051). */
+  preRegistro?: string
   /** Lo que el ticket recién hecho necesita y la API no contesta. */
   llegada: { casa: { estadoNuevo: string; pagadoHastaNuevo: string | null } | null; alta?: 'Entrega' | 'Cobro' }
 }

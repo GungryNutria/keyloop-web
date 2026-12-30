@@ -22,10 +22,10 @@ export const FirmasCaidas = ({ onReintentar }: { onReintentar: () => void }) => 
  * Spec 050 (F2), paso «Firmas» del alta (docs/diseno/050-f2): el aviso y el reglamento, en la caja, en papel o en su celular, antes de que exista el
  * titular. Todo sale de la lista de la ancla `altaId`: no sabe del formulario del alta. Con `key={altaId}`: si la ancla venció, se cierra lo abierto.
  */
-export function PasoFirmas({ altaId, tipo, quien, nombre, atendio, rol, d, vencidas, caido, zona, onLista, onReleer, onReintentar, onCaido, onGuardado, onCorregir }: {
+export function PasoFirmas({ altaId, tipo, quien, nombre, atendio, rol, d, vencidas, caido, horas, zona, onLista, onReleer, onReintentar, onCaido, onGuardado, onCorregir }: {
   altaId: string; tipo: string; /** «Residente, propietario» */ quien: string; nombre: string; atendio: string; rol: string | undefined; d: DocumentosAlta
   /** Se habían firmado en la ancla que venció. */ vencidas: readonly ClaseFirma[]
-  caido: boolean; zona: string | undefined
+  caido: boolean; /** Cuánto se guarda lo firmado sin terminar el alta. */ horas: number; zona: string | undefined
   /** `onGuardado`: la API volvió a guardar. `onCorregir`: al paso donde se capturan el nombre y la unidad. */
   onLista: (d: DocumentosAlta) => void; onReleer: () => void; onReintentar: () => void; onCaido: () => void; onGuardado: () => void; onCorregir: () => void
 }) {
@@ -38,7 +38,7 @@ export function PasoFirmas({ altaId, tipo, quien, nombre, atendio, rol, d, venci
   const poner = (x: ListaDeDocumentos) => onLista(x as DocumentosAlta)
   // Con el QR cerrado también se pregunta: si no, Siguiente seguiría apagado aunque ya hubiera firmado. Al guardar algo aquí, la respuesta que venía en
   // camino es de antes y se tira.
-  useSondeo(persona, !enCelular && d.enlaceFirma ? `${d.enlaceFirma.id} ${guardadas}` : null, poner)
+  useSondeo(persona, !enCelular && d.enlaceFirma ? `${d.enlaceFirma.id} ${guardadas}` : null, poner, onReleer)
 
   const faltan = d.firmasPendientes.length
   const firmable = d.firmasPendientes.find((p) => p.faltanDatos.length === 0)?.clase
@@ -49,7 +49,7 @@ export function PasoFirmas({ altaId, tipo, quien, nombre, atendio, rol, d, venci
           ? <Box component="span" sx={FALTA}>{faltan === 1 ? 'Falta 1' : `Faltan ${faltan}`}</Box>
           : <Box component="span" sx={{ color: cobranza.ok.ink, fontWeight: 600 }}>Completas</Box>}
       </Box>
-      <Typography sx={{ color: 'text.secondary' }}>Obligatorias para dar de alta. Pasan a su ficha al confirmar el alta; si no se termina, se borran solas en 24 horas.</Typography>
+      <Typography sx={{ color: 'text.secondary' }}>Obligatorias para dar de alta. Pasan a su ficha al confirmar el alta; si no se termina, se borran solas en {horas} horas.</Typography>
       {caido && <FirmasCaidas onReintentar={onReintentar} />}
       <Box sx={{ mx: -4, borderBottom: 1, borderColor: 'hairline' }}>
         {firmable && !caido && (
