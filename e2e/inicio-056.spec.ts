@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import type { components } from '../src/api/tipos'
 import { ApiFalsa, CONTRASENA, PERSONAS, type CierreFalso, type GastoFalso, type PagoFalso } from './api-falsa'
+import { quieto } from './quieto'
 
 // Spec 056 (E2a, AC-4): `/inicio` con Corte de hoy, Por atender y Resumen. Diseño: docs/diseno/056.
 // Escenario ficticio, mar 29 dic 2026 a las 17:20 en Demo Norte (America/Monterrey), con las cifras del diseño:
@@ -191,6 +192,98 @@ test('cada tarjeta falla por su cuenta y se reintenta; con algo sin leer no dice
   await expect(tarjeta(page, 'Por atender')).toContainText('Nada pendiente')
 })
 
+for (const [usuario, terminos, cifras] of [
+  // Al cajero no se le dice que hubo un ajuste (spec 053, D6): se quitan los signos, porque sin él la cuenta no da.
+  ['caja.norte', ['Esperado en caja', 'Contado', 'Diferencia', 'Retiro para corte', 'Saldo a continuar'], ['$9,440.00', '$9,390.00', 'Faltan $50.00', '$7,400.00', '$2,040.00']],
+  ['super.norte', ['Esperado en caja', 'Contado', 'Diferencia', '−Retiro para corte', '±Ajuste de saldo', '=Saldo a continuar'], ['$9,440.00', '$9,390.00', 'Faltan $50.00', '$7,400.00', '+$50.00', '$2,040.00']],
+] as const) {
+  test(`corte cerrado con un ajuste: la cuenta que se ve siempre da (${usuario})`, async ({ page }) => {
+    const api = escenario({ cerrado: true })
+    api.cierres = [cierre('2026-12-27', {}), cierreDeHoy({ ajusteSaldoCentavos: 5000, ajusteDesglose: piezas({ 5000: 1 }), ajuste: { motivo: 'Apareció un billete.', solicitadoPor: quien('super.norte'), autorizoPor: quien('admin.demo'), en: '2026-12-30T01:00:00.000Z' } })]
+    await abrir(page, usuario, { api })
+    const corte = tarjeta(page, 'Corte de hoy')
+    await expect(corte.getByRole('term')).toHaveText([...terminos])
+    await expect(corte.getByRole('definition')).toHaveText([...cifras])
+  })
+}
+
+test.describe('no se queda nada de lo anterior', () => {
+  const DE_NORTE = /Demo Norte|\$9,440\.00|\$1,215\.50|\$353,324\.50|\$14,344\.50|día sin cerrar/
+  /** Detiene lo que pide Inicio hasta `soltar`: así se ve lo que hay en pantalla mientras llega lo nuevo. */
+  async function detener(page: Page) {
+    let soltar = () => {}
+    const espera = new Promise<void>((r) => { soltar = r })
+    let detenidas = 0
+    await page.route(/\/api\/v1\/(cierres\/dia|reportes\/mes|configuracion)(\?|$)/, async (r) => { detenidas++; await espera; await r.fallback() })
+    return { soltar, detenidas: () => detenidas }
+  }
+
+  test('al cambiar de privada', async ({ page }) => {
+    const { api } = await abrir(page, 'admin.demo')
+    await expect(main(page)).toContainText('$353,324.50')
+    const red = await detener(page)
+    await page.getByRole('button', { name: /Cambiar de privada/ }).click()
+    await page.getByRole('menuitem', { name: /Demo Sur/ }).click()
+    await expect(page.getByText('Ahora trabajas en Demo Sur')).toBeVisible()
+    api.cierres = []
+    await riel(page).getByRole('link', { name: 'Inicio' }).click()
+    await expect(tarjeta(page, 'Resumen de Demo Sur')).toBeVisible()
+    await expect.poll(red.detenidas).toBeGreaterThan(1)
+    await expect(main(page)).not.toContainText(DE_NORTE)
+    red.soltar()
+    await expect(tarjeta(page, 'Corte de hoy')).toContainText('Esta privada todavía no tiene su primer cierre.')
+    await expect(main(page)).toContainText('Demo Sur · mar 29 dic 2026')
+  })
+
+  test('si se cambia de privada en otra pestaña', async ({ page, context }) => {
+    const { api } = await abrir(page, 'admin.demo')
+    await expect(main(page)).toContainText('$353,324.50')
+    const red = await detener(page)
+    const otra = await context.newPage()
+    await api.instalar(otra)
+    await otra.goto('/')
+    await otra.getByRole('button', { name: /Cambiar de privada/ }).click()
+    await otra.getByRole('menuitem', { name: /Demo Sur/ }).click()
+    await expect(page).toHaveURL('/')
+    await riel(page).getByRole('link', { name: 'Inicio' }).click()
+    await expect(tarjeta(page, 'Resumen de Demo Sur')).toBeVisible()
+    await expect(main(page)).not.toContainText(DE_NORTE)
+    red.soltar()
+  })
+
+  test('al entrar otra persona: el cajero no ve ni pide lo del supervisor', async ({ page }) => {
+    const { pedidas } = await abrir(page, 'super.norte')
+    await expect(main(page)).toContainText('$353,324.50')
+    await page.getByRole('button', { name: 'Salir' }).click()
+    await expect(page).toHaveURL('/entrar')
+    pedidas.length = 0
+    await page.getByLabel('Usuario').fill('caja.norte')
+    await page.getByLabel('Contraseña').fill(CONTRASENA)
+    await page.getByRole('button', { name: /^Entrar/ }).click()
+    const red = await detener(page)
+    await riel(page).getByRole('link', { name: 'Inicio' }).click()
+    await expect(main(page).getByRole('heading', { level: 2 })).toHaveText(['Corte de hoy'])
+    await expect(main(page)).not.toContainText(/\$\d/)
+    red.soltar()
+    await expect(tarjeta(page, 'Corte de hoy')).toContainText('$9,440.00')
+    await page.waitForLoadState('networkidle')
+    expect(pedidas.filter((p) => /^\/(reportes|pagos-en-linea)/.test(p))).toEqual([])
+  })
+})
+
+test('abierta desde ayer: al volver a la ventana pasan al día nuevo la fecha, el corte y el resumen; la frase no cambia', async ({ page }) => {
+  const { api, pedidas } = await abrir(page, 'super.norte')
+  const frase = main(page).getByText('Deja la caja como te gustaría encontrarla.', { exact: true })
+  await expect(frase).toBeVisible()
+  api.hoyPrivada = '2026-12-30'
+  pedidas.length = 0
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  await expect(main(page)).toContainText('Demo Norte · mié 30 dic 2026')
+  await expect(tarjeta(page, 'Por atender')).toContainText('2 días sin cerrar')
+  await expect(frase).toBeVisible()
+  expect(pedidas).toContain('/reportes/mes?mes=2026-12')
+})
+
 test('menú, frase y búsqueda: se llega por «Inicio», nace enfocada y Ctrl K la enfoca sin salir', async ({ page }) => {
   await abrir(page, 'caja.norte')
   await page.goto('/')
@@ -235,6 +328,7 @@ for (const [width, height] of [[1366, 768], [1180, 820], [390, 844], [360, 740]]
         })
         expect(m).toEqual({ desborde: 0, chicos: [] })
         // Sin el botón del menú del celular, que ya falla `label-content-name-mismatch` en toda la app.
+        await quieto(page)
         const axe = await new AxeBuilder({ page }).exclude('button[aria-controls="cajon-principal"]').analyze()
         expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([])
         const carpeta = process.env.CAPTURAS_056

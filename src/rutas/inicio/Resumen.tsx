@@ -50,7 +50,8 @@ function Tabla({ r }: { r: ReportePeriodo }) {
 
 /** Supervisor y administrador. Es la misma consulta que la pestaña Mes: mismas cifras. */
 export function Resumen({ sesion, config }: { sesion: SesionVista; config: ReturnType<typeof useConfiguracion> }) {
-  const reporte = useReportePeriodo('mes', config.data?.hoy.slice(0, 7) ?? '', sesion.privadaActiva?.id, true)
+  // Al volver a la ventana se relee, igual que el corte de al lado: si no, las dos tarjetas dirían cosas distintas.
+  const reporte = useReportePeriodo('mes', config.data?.hoy.slice(0, 7) ?? '', sesion.privadaActiva?.id, true, true)
   // Sin configuración no hay mes que pedir.
   const consulta: Pick<UseQueryResult, 'isError' | 'error' | 'refetch'> = config.data ? reporte : config
   // Al cambiar de mes, `data` es un momento el del anterior.
