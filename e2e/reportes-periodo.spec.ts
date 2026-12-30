@@ -12,7 +12,7 @@ class PeriodosFalsos {
   falla = false
   /** Si no es null, la respuesta espera a que se cumpla. */
   espera: Promise<void> | null = null
-  constructor(readonly escenario: 'A' | 'B' | 'C', readonly hoy: string, readonly rol: string) {}
+  constructor(readonly escenario: 'A' | 'B' | 'C', public hoy: string, readonly rol: string) {}
 
   async atender(ruta: Route) {
     const url = new URL(ruta.request().url())
@@ -29,7 +29,7 @@ class PeriodosFalsos {
     if (periodo > actual) return json(422, { codigo: 'FECHA_FUTURA', mensaje: 'No se puede consultar un periodo futuro.', detalles: { periodo, hoy: this.hoy } })
     if (this.falla) return json(500, { codigo: 'ERROR_INTERNO', mensaje: 'Algo salió mal.' })
     const datos: Periodo | undefined = PERIODOS[`${this.escenario}/${tipo}/${periodo}`] ?? (tipo === 'mes' ? mesVacio(periodo, this.hoy, '2026-10-01') : undefined)
-    return datos ? json(200, datos) : json(500, { codigo: 'ERROR_INTERNO', mensaje: `Falta ${periodo} en periodos-054.ts` })
+    return datos ? json(200, { ...datos, hoy: this.hoy }) : json(500, { codigo: 'ERROR_INTERNO', mensaje: `Falta ${periodo} en periodos-054.ts` })
   }
 }
 
@@ -197,6 +197,30 @@ test('futuro y mal escrito: el mensaje de la API y regreso al periodo en curso',
   await expect(main(page).getByRole('alert')).toContainText('El año va como AAAA.')
   await page.getByRole('button', { name: 'Ver 2026' }).click()
   await expect(resumen(page)).toBeVisible()
+})
+
+test('periodo vacío en la dirección (`?mes=`, `?anio=`): abre el actual', async ({ page }) => {
+  const { periodos } = await entrar(page)
+  await page.goto('/reportes/mes?mes=')
+  await expect(titulo(page)).toHaveText('Reporte del mes · dic 2026')
+  await expect(resumen(page)).toBeVisible()
+  await page.goto('/reportes/anio?anio=')
+  await expect(resumen(page)).toBeVisible()
+  expect(periodos.peticiones).toEqual(['mes 2026-12', 'anio 2026'])
+})
+
+test('la pantalla abierta al cambiar de año: con la siguiente respuesta ya se puede ir a enero', async ({ page }) => {
+  const { periodos } = await entrar(page)
+  await page.goto('/reportes/mes')
+  await expect(resumen(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Mes siguiente' })).toHaveAttribute('aria-disabled', 'true')
+  // La configuración ya leída se queda en 2026; la API ya va en 2027.
+  periodos.hoy = '2027-01-01'
+  await page.getByRole('button', { name: 'Mes anterior: nov 2026' }).click()
+  await page.getByRole('button', { name: 'Mes siguiente: dic 2026' }).click()
+  await page.getByRole('button', { name: 'Mes siguiente: ene 2027' }).click()
+  await expect(page).toHaveURL('/reportes/mes?mes=2027-01')
+  await expect(page.getByText('No hay movimientos en ene 2027.')).toBeVisible()
 })
 
 test('error: se reintenta sin salir y el selector sigue vivo; cargando no deja cifras del mes anterior', async ({ page }) => {
