@@ -548,7 +548,7 @@ test.describe('Spec 053: día atrasado', () => {
     })
   }
 
-  test('sin movimientos después, o contando hoy, no hay aviso; el cambio de día lo hace aparecer', async ({ page }) => {
+  test('sin movimientos después no hay aviso', async ({ page }) => {
     await entrar(page, 'super.norte', atrasado(0))
     await page.goto(`/corte/contar?dia=${HOY}`)
     await expect(cuenta(page)).toContainText('Para el día siguiente')
@@ -851,6 +851,12 @@ test('capturas de la spec 053', async ({ browser }) => {
     a.ajustePendiente = { cierreId: `c-${HOY}`, ajusteCentavos: 5000, ajusteDesglose: filas([0, 0, 0, 0, 1]), motivo: MOTIVO, por: quien('super.norte'), en: '2026-12-30T02:30:00.000Z' }
     return a
   }
+  const atrasado = () => { const a = escenario(); a.hoyPrivada = MANANA; a.cobrosEfectivo[MANANA] = { centavos: 100000, tickets: 1 }; return a }
+  const conMovimiento = () => {
+    const a = con(cierreDeHoy())()
+    a.movimientos[HOY] = [{ tipo: 'ticket_anulado', folio: 120, metodo: 'efectivo', en: '2026-12-30T04:10:00.000Z', hora: '22:10', montoCentavos: 30000, efectoCentavos: -30000 }]
+    return a
+  }
   const llenar = async (p: Page) => { await contar(p); await retirar(p); await observaciones(p).fill(OBS) }
   const ajustar = async (p: Page) => { await p.getByRole('button', { name: 'Pedir ajuste de saldo' }).click(); await p.locator('#ajuste-5000').fill('6'); await p.getByLabel('Motivo (obligatorio)').fill(MOTIVO) }
   const CASOS: Caso[] = [
@@ -865,6 +871,10 @@ test('capturas de la spec 053', async ({ browser }) => {
     ['14-solicitud', 'admin.demo', pendiente, '/solicitudes'],
     ['15-cerrado-con-ajuste', 'super.norte', con(ajustado), '/corte'],
     ['16-cajero-abierto', 'caja.norte', escenario, '/corte'],
+    ['21-atrasado', 'super.norte', atrasado, `/corte/contar?dia=${HOY}`, llenar],
+    ['22-atrasado-confirmar', 'super.norte', atrasado, `/corte/contar?dia=${HOY}`, async (p) => { await llenar(p); await revisar(p) }],
+    ['23-movimientos', 'super.norte', conMovimiento, '/corte'],
+    ['24-ajuste-con-error', 'super.norte', con(cierreDeHoy()), '/corte', async (p) => { await ajustar(p); await p.locator('#ajuste-100000').fill(''); await dialogo(p).getByRole('button', { name: 'Pedir ajuste' }).click() }],
     ['17-cajero-cerrado', 'caja.norte', con(cierreDeHoy({ cerradoPor: quien('caja.norte') })), '/corte'],
   ]
   for (const [width, height] of [[1366, 768], [1180, 820], [390, 844]] as const) {
