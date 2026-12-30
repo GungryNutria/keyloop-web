@@ -838,11 +838,14 @@ test.describe('con menos anchos', () => {
     // El primer aviso, y no uno que luego se corrige.
     await page.evaluate(() => { const w = window as unknown as { dicho: string }; w.dicho = ''; new MutationObserver(() => { w.dicho += document.body.innerText }).observe(document.body, { childList: true, subtree: true, characterData: true }) })
     await page.getByRole('button', { name: /^Confirmar/ }).click()
-    await expect(page.getByText('Este pre-registro ya venció. No se guardó el alta y no se cobró nada. Hay que empezar otro.').first()).toBeVisible()
+    await expect(page.getByText('Este pre-registro ya venció. No se guardó el alta ni el ticket. Hay que empezar otro.').first()).toBeVisible()
     await expect(page.getByRole('button', { name: /^Volver a (Documentos|Firmas)/ })).toHaveCount(0)
     expect(await page.evaluate(() => (window as unknown as { dicho: string }).dicho)).not.toMatch(/faltan? |falta firmar/i)
     expect(api.tickets).toEqual([])
     if (process.env.CAPTURAS_051) await page.screenshot({ path: `${process.env.CAPTURAS_051}/47-vencio-en-el-cobro-1366.png` })
+    await page.setViewportSize({ width: 360, height: 740 })
+    await expect(page.getByText('Este pre-registro ya venció.', { exact: false }).last()).toBeInViewport()
+    if (process.env.CAPTURAS_051) await page.screenshot({ path: `${process.env.CAPTURAS_051}/47-vencio-en-el-cobro-360.png` })
     await page.getByRole('button', { name: /^Cancelar/ }).first().click()
     await expect(page).toHaveURL('/')
     await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -868,6 +871,9 @@ test.describe('con menos anchos', () => {
       await expect(page.getByText('Sin ellos no se puede terminar este pre-registro.', { exact: false })).toBeVisible()
       await expect(siguiente(page)).toBeDisabled()
       await revisar(page, `48-almacen-apagado-${tipo}`, 'main .MuiPaper-root')
+      await page.setViewportSize({ width: 360, height: 740 })
+      await revisar(page, `48-almacen-apagado-${tipo}`, 'main .MuiPaper-root')
+      await page.setViewportSize({ width: 1366, height: 768 })
       await boton(page, 'Reintentar').click()
       await expect(siguiente(page)).toBeDisabled()
       a.sinAlmacen = false
@@ -995,7 +1001,7 @@ test.describe('con menos anchos', () => {
       await regresar(page)
       x.a.vencer(x.p.id)
       await reintentar(page).click()
-      await expect(page.getByText('Este pre-registro ya venció. No se guardó el alta y no se cobró nada. Hay que empezar otro.').first()).toBeVisible()
+      await expect(page.getByText('Este pre-registro ya venció. No se guardó el alta ni el ticket. Hay que empezar otro.').first()).toBeVisible()
       await expect(page.getByRole('main')).not.toContainText(/faltan |falta firmar|Vuelve a (Documentos|Firmas)/i)
       await nada(page, x)
       await page.getByRole('main').getByRole('button', { name: /^(Cancelar|Volver a Caja)/ }).first().click()
@@ -1008,7 +1014,7 @@ test.describe('con menos anchos', () => {
       await regresar(page)
       x.a.hechas.delete(x.p.id)
       await reintentar(page).click()
-      await expect(page.getByText(/^No se guardó el alta y no se cobró nada: /).first()).toBeVisible()
+      await expect(page.getByText(/^No se guardó el alta ni el ticket: /).first()).toBeVisible()
       await nada(page, x)
       if (como === 'al salir por el menú y regresar') {
         // Al salir se borró lo capturado: se retoma con su código.
@@ -1035,6 +1041,14 @@ test.describe('con menos anchos', () => {
     expect(a.soltados).toEqual([])
     expect(await claves(page)).toEqual([expect.stringContaining('.duda.')])
   })
+  test('a 360, «Caja» cabe en un renglón junto a «Retomar pre-registro»', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    await conPre(page)
+    await expect(boton(page, 'Retomar pre-registro')).toBeVisible()
+    const renglones = await page.getByRole('heading', { level: 1, name: 'Caja' }).evaluate((h) => { const r = document.createRange(); r.selectNodeContents(h); return r.getClientRects().length })
+    expect(renglones).toBe(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  })
   for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
     test(`a ${ancho}, el ticket de un pre-registro contesta cuando ya se retomó otro: el otro sigue igual, y el aviso no tapa su pregunta`, async ({ page }) => {
       const { api, anclas: a } = await conPre(page)
@@ -1056,7 +1070,7 @@ test.describe('con menos anchos', () => {
       await page.goBack()
       await expect(pregunta(page)).toBeVisible()
       soltar()
-      await expect(page.locator('.MuiSnackbar-root')).toContainText('El ticket 101 se guardó')
+      await expect(page.locator('.MuiSnackbar-root')).toContainText('El ticket 101 de María Ejemplo se guardó')
       await page.waitForTimeout(400)
       // «Salir» y «Seguir aquí» reciben el toque: el aviso está debajo.
       for (const name of ['Salir', 'Seguir aquí']) await pregunta(page).getByRole('button', { name, exact: true }).click({ trial: true })
