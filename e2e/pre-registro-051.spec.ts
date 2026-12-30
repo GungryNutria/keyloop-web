@@ -1041,6 +1041,14 @@ test.describe('con menos anchos', () => {
     expect(a.soltados).toEqual([])
     expect(await claves(page)).toEqual([expect.stringContaining('.duda.')])
   })
+  test('a 360, «Caja» cabe en un renglón junto a «Retomar pre-registro»', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    await conPre(page)
+    await expect(boton(page, 'Retomar pre-registro')).toBeVisible()
+    const renglones = await page.getByRole('heading', { level: 1, name: 'Caja' }).evaluate((h) => { const r = document.createRange(); r.selectNodeContents(h); return r.getClientRects().length })
+    expect(renglones).toBe(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+  })
   for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
     test(`a ${ancho}, el ticket de un pre-registro contesta cuando ya se retomó otro: el otro sigue igual, y el aviso no tapa su pregunta`, async ({ page }) => {
       const { api, anclas: a } = await conPre(page)

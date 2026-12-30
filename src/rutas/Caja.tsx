@@ -21,7 +21,7 @@ export function Caja({ sesion }: { sesion: SesionVista }) {
     <>
       <AvisoDeCorte sesion={sesion} en="caja" />
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3, mb: 3 }}>
-        <Typography variant="h1" component="h1">Caja</Typography>
+        <Typography variant="h1" component="h1" sx={{ flexShrink: 0 }}>Caja</Typography>
         {/* Spec 051: retomar un pre-registro va junto a «Dar de alta». */}
         <Box sx={{ display: 'flex', flexWrap: 'wrap-reverse', justifyContent: 'flex-end', gap: 2 }}>
           <BotonRetomar />
