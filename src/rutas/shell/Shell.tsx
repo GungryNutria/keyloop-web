@@ -181,7 +181,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
     <Box
       component="main"
       key={`principal-${privadaId}`}
-      sx={{ flex: 1, overflow: barraFija ? 'auto' : 'visible', p: { xs: 4, sm: 6 }, scrollPaddingBottom: { xs: '112px', md: 0 }, minWidth: 0, display: { xs: 'flex', md: 'block' }, flexDirection: 'column' }}
+      sx={{ position: 'relative', flex: 1, overflow: barraFija ? 'auto' : 'visible', p: { xs: 4, sm: 6 }, scrollPaddingBottom: { xs: '112px', md: 0 }, minWidth: 0, display: { xs: 'flex', md: 'block' }, flexDirection: 'column' }}
     >
       <Outlet />
     </Box>
