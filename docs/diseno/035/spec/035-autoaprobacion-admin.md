@@ -59,7 +59,7 @@ El resto del bloque de reembolso (topes, método, retenidos, resumen) conserva l
 | 02, bajo el folio | Descuento de {monto} aprobado. |
 | 04, aviso breve | Ticket {n} anulado. |
 | 04, recuadro | ANULADO · Anuló {nombre} · {fecha y hora} · Motivo: {motivo} |
-| 06, aviso breve | TAG {n} suspendido · reembolso {monto} en efectivo. / … por transferencia. / … a la tarjeta. / TAG {n} suspendido sin reembolso. |
+| 06, aviso breve | TAG {n} suspendido · reembolso {monto} en efectivo. / … por transferencia. / … de lo pagado en línea. / TAG {n} suspendido sin reembolso. |
 | 08, aviso breve | Gasto {n} cancelado. |
 | Ajuste, aviso breve | Saldo ajustado: {monto}. (hoy) |
 | Mientras se envía | Anulando… · Suspendiendo… · Cancelando… (botón deshabilitado) |

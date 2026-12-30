@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../api/errores'
 import {
-  avisoDePago, celularOculto, cuentaRegresiva, estadoDelCodigo, fechaCorta, formatoCelular, fraseDelTag, limiteDeIntentos, mesesDelConcepto, normalizarCelular, numeroDeTag, primerNombre, reglasDeContrasena, textoDeAvisos,
+  avisoDePago, cuentaRegresiva, estadoDelCodigo, fechaCorta, formatoCelular, fraseDelTag, limiteDeIntentos, mesesDelConcepto, normalizarCelular, numeroDeTag, primerNombre, reglasDeContrasena, textoDeAvisos,
   type ConceptoAdeudo,
 } from './textos'
 
@@ -54,7 +54,7 @@ describe('meses de un concepto', () => {
 
 describe('frase del TAG por estado', () => {
   it('Moroso (SUSPENDER) no abre', () => {
-    expect(fraseDelTag({ ...tag, estadoCobranza: 'SUSPENDER' })).toBe('No abre la pluma. Paga en la caja para reactivarlo.')
+    expect(fraseDelTag({ ...tag, estadoCobranza: 'SUSPENDER' })).toBe('No abre la pluma. Paga para reactivarlo.')
   })
   it('MOROSO interno se ve al corriente, con su último día', () => {
     expect(fraseDelTag({ ...tag, estadoCobranza: 'MOROSO' }, concepto({}))).toBe('Abre la pluma. Paga dic 2026 a más tardar el 25 dic.')
@@ -116,6 +116,11 @@ describe('límite de intentos con contraseña (spec 031)', () => {
     expect(limiteDeIntentos(limite({ reintentarEnSegundos: 900 }), ahora)).toEqual({ hasta: ahora.getTime() + 900_000, texto: 'Podrás intentar de nuevo a las 18:40.' })
     expect(limiteDeIntentos(limite(), ahora)).toEqual({ hasta: null, texto: 'Espera unos minutos y vuelve a intentar.' })
   })
+  it('más de una hora (los topes por red llegan a 24): ni hora ni minutos', () => {
+    const ahora = new Date(2026, 11, 23, 18, 25, 0)
+    expect(limiteDeIntentos(limite({ reintentarEnSegundos: 3600 }), ahora)?.texto).toBe('Podrás intentar de nuevo a las 19:25.')
+    for (const s of [3601, 86_400]) expect(limiteDeIntentos(limite({ reintentarEnSegundos: s }), ahora)).toEqual({ hasta: null, texto: 'Intenta de nuevo más tarde o pide ayuda en la caja.' })
+  })
   it('otro error no es el límite', () => {
     expect(limiteDeIntentos(new ErrorDeApi(401, { codigo: 'CONTRASENA_INCORRECTA', mensaje: 'x' }))).toBeNull()
     expect(limiteDeIntentos(new Error('x'))).toBeNull()
@@ -135,10 +140,9 @@ describe('pequeños formatos', () => {
 })
 
 describe('tarjeta Avisos del Perfil (spec 021, D-7)', () => {
-  it('maquetas 13 y 14: el número oculto y qué pasa si lo apaga', () => {
-    expect(celularOculto('5512345678')).toBe('55 •••• 5678')
-    expect(textoDeAvisos(true, '5512345678')).toBe('Te escribimos al 55 •••• 5678 antes de que venza tu pago.')
-    expect(textoDeAvisos(false, '5512345678')).toBe('Hoy no te escribimos. Actívalo para recibir un aviso antes de que venza tu pago.')
+  it('maquetas 13 y 14: se guarda el permiso, sin prometer avisos (spec 055)', () => {
+    expect(textoDeAvisos(true, '5512345678')).toBe('Guardamos tu permiso. Todavía no enviamos avisos.')
+    expect(textoDeAvisos(false, '5512345678')).toBe('Todavía no enviamos avisos. Puedes dejar tu permiso desde ahora.')
     expect(textoDeAvisos(false, null)).toBe('Sin celular registrado. Para recibirlos, acércate a la caja.')
   })
 })
