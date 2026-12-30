@@ -9,6 +9,7 @@ import { tema } from '../tema/tema'
 import { claves, type Yo } from './api'
 import { AVISO_VIGENTE } from './aviso-privacidad/versiones'
 import { rutasResidente } from './rutas'
+import { TERMINOS_CONDICIONES_VIGENTES } from './terminos/versiones'
 
 // Spec 031 (AC-14 a AC-17): la entrada sin código y «Cambiar contraseña» del Perfil, con el router y el cliente de la API de verdad;
 // solo el `fetch` es simulado. Datos ficticios.
@@ -36,6 +37,7 @@ const YO: Yo = {
   titulares: [{ id: 't1', nombre: 'Ana López Ruiz', privada: { id: 'p1', nombre: 'Demo Norte' }, unidad: 'CN-031' }],
   titularActivoId: 't1',
   avisoPrivacidad: { vigente: AVISO_VIGENTE.version, aceptado: true },
+  terminos: { vigente: TERMINOS_CONDICIONES_VIGENTES.version, aceptado: true },
 }
 const NUEVA = 'Nueva-clave-9'
 const CREAR = 'POST /acceso/crear'
@@ -66,6 +68,7 @@ function abrir(ruta: string, yo: Yo | null) {
 const campo = (etiqueta: string) => screen.getByLabelText<HTMLInputElement>(etiqueta, { exact: true, selector: 'input' })
 const boton = (nombre: string) => screen.getByRole<HTMLButtonElement>('button', { name: nombre })
 const aviso = () => screen.getByRole<HTMLInputElement>('checkbox', { name: /^He leído y acepto el aviso de privacidad/ })
+const terminos = () => screen.getByRole<HTMLInputElement>('checkbox', { name: /^Acepto los términos y condiciones/ })
 
 async function continuar(respuesta: unknown) {
   responde({ 'POST /acceso/celular': [200, respuesta] })
@@ -80,6 +83,7 @@ async function llenarCrear(repetida = NUEVA) {
   await userEvent.type(campo('Contraseña'), NUEVA)
   await userEvent.type(campo('Repite la contraseña'), repetida)
   await userEvent.click(aviso())
+  await userEvent.click(terminos())
 }
 
 /** Lo que nunca debe quedar en el navegador ni en la caché de consultas. */
@@ -89,7 +93,7 @@ function sinRastro(clientes: QueryClient, secreto: string) {
 }
 
 describe('AC-14: primera vez sin código', () => {
-  it('crea la cuenta con el aviso vigente y entra, sin pasar por la pantalla del código', async () => {
+  it('crea la cuenta con el aviso y los términos vigentes y entra, sin pasar por la pantalla del código', async () => {
     const { router, clientes } = await continuar({ siguiente: 'crear' })
     responde({ [CREAR]: [200, { ...YO, requiereElegirTitular: false }] })
     await screen.findByRole('heading', { name: 'Crea tu contraseña' })
@@ -99,7 +103,7 @@ describe('AC-14: primera vez sin código', () => {
     await llenarCrear()
     await userEvent.click(boton('Crear contraseña y entrar'))
     await waitFor(() => expect(router.state.location.pathname).toBe('/residente'))
-    expect(cuerposDe(CREAR)).toEqual([{ celular: '5512345678', contrasena: NUEVA, avisoPrivacidad: { version: AVISO_VIGENTE.version, sha256: AVISO_VIGENTE.sha256 } }])
+    expect(cuerposDe(CREAR)).toEqual([{ celular: '5512345678', contrasena: NUEVA, avisoPrivacidad: { version: AVISO_VIGENTE.version, sha256: AVISO_VIGENTE.sha256 }, terminos: { version: TERMINOS_CONDICIONES_VIGENTES.version, sha256: TERMINOS_CONDICIONES_VIGENTES.sha256 } }])
     expect(falso.llamadas.some((l) => l.ruta === 'POST /acceso/codigo')).toBe(false)
     sinRastro(clientes, NUEVA)
   })
@@ -127,6 +131,7 @@ describe('AC-14: primera vez sin código', () => {
     await userEvent.tab()
     expect(screen.getByRole('alert').textContent).toBe('Las contraseñas no coinciden.')
     await userEvent.click(aviso())
+    await userEvent.click(terminos())
     await userEvent.click(boton('Crear contraseña y entrar'))
     const repetida = campo('Repite la contraseña')
     expect(document.activeElement).toBe(repetida)
@@ -135,10 +140,19 @@ describe('AC-14: primera vez sin código', () => {
     expect(cuerposDe(CREAR)).toEqual([])
   })
 
-  it('sin marcar el aviso no se envía, ni con Enter', async () => {
+  it('las casillas van en orden: aviso, términos (spec 025, maqueta 11) y WhatsApp, y llegan sin marcar', async () => {
+    await continuar({ siguiente: 'crear' })
+    await screen.findByRole('heading', { name: 'Crea tu contraseña' })
+    const casillas = screen.getAllByRole<HTMLInputElement>('checkbox')
+    expect(casillas).toEqual([aviso(), terminos(), screen.getByRole('checkbox', { name: /^Acepto recibir notificaciones vía WhatsApp/ })])
+    expect(casillas.map((c) => c.checked)).toEqual([false, false, false])
+    expect(screen.getByRole('link', { name: /^términos y condiciones/ }).getAttribute('href')).toBe('/residente/terminos')
+  })
+
+  it.each([['el aviso', aviso], ['los términos', terminos]])('sin marcar %s no se envía, ni con Enter', async (_, casilla) => {
     await continuar({ siguiente: 'crear' })
     await llenarCrear()
-    await userEvent.click(aviso()) // la desmarca
+    await userEvent.click(casilla()) // la desmarca
     expect(boton('Crear contraseña y entrar').disabled).toBe(true)
     await userEvent.type(campo('Repite la contraseña'), '{Enter}')
     expect(cuerposDe(CREAR)).toEqual([])
@@ -165,12 +179,16 @@ describe('AC-14: primera vez sin código', () => {
     expect(await screen.findByText('Tu celular no está registrado. Pídelo en la caja.')).toBeTruthy()
   })
 
-  it('409 AVISO_DESACTUALIZADO ofrece Recargar en lugar del botón', async () => {
+  it.each([
+    ['AVISO_DESACTUALIZADO', 'Actualizamos el aviso de privacidad. Recarga la página.'],
+    ['TERMINOS_DESACTUALIZADOS', 'Actualizamos los términos y condiciones. Recarga la página.'],
+  ])('409 %s ofrece Recargar en lugar del botón', async (codigo, titulo) => {
     await continuar({ siguiente: 'crear' })
-    responde({ [CREAR]: [409, { codigo: 'AVISO_DESACTUALIZADO', mensaje: 'x' }] })
+    responde({ [CREAR]: [409, { codigo, mensaje: 'x' }] })
     await llenarCrear()
     await userEvent.click(boton('Crear contraseña y entrar'))
     expect(await screen.findByRole('button', { name: 'Recargar' })).toBeTruthy()
+    expect(screen.getByText(titulo)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Crear contraseña y entrar' })).toBeNull()
   })
 
@@ -180,7 +198,7 @@ describe('AC-14: primera vez sin código', () => {
     await userEvent.click(boton('Cambiar'))
     await userEvent.click(boton('Continuar'))
     await screen.findByRole('heading', { name: 'Crea tu contraseña' })
-    expect([campo('Contraseña').value, campo('Repite la contraseña').value, aviso().checked]).toEqual(['', '', false])
+    expect([campo('Contraseña').value, campo('Repite la contraseña').value, aviso().checked, terminos().checked]).toEqual(['', '', false, false])
   })
 })
 

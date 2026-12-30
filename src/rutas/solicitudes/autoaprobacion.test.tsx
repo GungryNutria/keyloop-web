@@ -351,6 +351,14 @@ describe('suspender con reembolso', () => {
     expect(mandadas(SUSPENDER)[0]!.cuerpo).toEqual({ motivo: 'Vendió el coche', reembolso: { montoCentavos: 0, sugeridoCentavos: 105000, enLineaCentavos: 0 } })
   })
 
+  it('lo pagado en línea pudo ser por SPEI (spec 025): el aviso no promete la tarjeta', async () => {
+    api.rutas['GET /tags/g7/reembolso-sugerido'] = () => ({ cuerpo: { ...SUGERIDO, centavos: 135000, enLineaCentavos: 30000, desglose: [...SUGERIDO.desglose, { ...SUGERIDO.desglose[0], ticketId: 't8', metodo: 'en_linea', subtotalCentavos: 30000 }] } })
+    const d = await abrir()
+    expect(within(d).getByRole('textbox', { name: 'Monto en línea (hasta $300.00)' })).toBeTruthy()
+    fireEvent.click(boton(d, 'Suspender y reembolsar $1,350.00'))
+    expect(await screen.findByText('TAG 00051147 suspendido · reembolso $1,050.00 en efectivo y $300.00 de lo pagado en línea.')).toBeTruthy()
+  })
+
   it('SUGERIDO_CAMBIO: vuelve a pedir el sugerido, reinicia el monto y conserva la justificación', async () => {
     const d = await abrir()
     fireEvent.change(within(d).getByRole('textbox', { name: /Monto en caja/ }), { target: { value: '500' } })

@@ -19,17 +19,22 @@ export const RUTA_BASE = '/residente'
 /** Spec 023: la página pública del aviso y la re-aceptación (con sesión). */
 export const RUTA_AVISO = `${RUTA_BASE}/aviso-privacidad`
 export const RUTA_ACEPTAR_AVISO = `${RUTA_AVISO}/aceptar`
-/** Spec 020 F2: los T&C y la política de reembolsos del pago en línea (públicas, como el aviso), Pagar y el regreso de Openpay. */
+/** Spec 025: los términos y condiciones del portal (pública, como el aviso). Spec 020 F2: Pagar y el regreso del pago. */
 export const RUTA_TERMINOS = `${RUTA_BASE}/terminos`
-export const RUTA_REEMBOLSOS = `${RUTA_BASE}/reembolsos`
 export const RUTA_PAGAR = `${RUTA_BASE}/pagar`
 export const rutaDelPago = (id: string) => `${RUTA_BASE}/pagos/${id}`
 
-/** A dónde va una sesión: primero el aviso (spec 023, mismo orden que la API), después elegir titular y, si no, Inicio. */
-export function destinoDe(yo: Pick<Yo, 'titularActivoId' | 'avisoPrivacidad'>): string {
-  if (!yo.avisoPrivacidad.aceptado) return RUTA_ACEPTAR_AVISO
+/**
+ * A dónde va una sesión: primero los documentos (el aviso, spec 023, y los términos y condiciones, spec 025; la misma re-aceptación para
+ * los dos, como el orden de la API), después elegir titular y, si no, Inicio.
+ */
+export function destinoDe(yo: Pick<Yo, 'titularActivoId' | 'avisoPrivacidad' | 'terminos'>): string {
+  if (faltanDocumentos(yo)) return RUTA_ACEPTAR_AVISO
   return yo.titularActivoId ? RUTA_BASE : `${RUTA_BASE}/elegir`
 }
+
+/** ¿Le falta aceptar el aviso o los términos vigentes? (las dos compuertas 409 de la API). */
+export const faltanDocumentos = (yo: Pick<Yo, 'avisoPrivacidad' | 'terminos'>): boolean => !yo.avisoPrivacidad.aceptado || !yo.terminos.aceptado
 
 const DESTINOS = [
   { texto: 'Inicio', ruta: RUTA_BASE, Icono: HomeIcon, activo: (p: string) => p === RUTA_BASE || p.startsWith(`${RUTA_BASE}/tags/`) || p === RUTA_PAGAR || p.startsWith(`${RUTA_BASE}/pagos/`) },

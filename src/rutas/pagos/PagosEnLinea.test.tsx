@@ -20,6 +20,7 @@ const peticiones: { metodo: string; ruta: string; cuerpo?: unknown }[] = []
 const json = (estado: number, cuerpo: unknown) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } })
 
 const pago: PagoPanel = {
+  medio: 'tarjeta', referencia: null, cargoServicioCentavos: 0, expiraEn: '2026-12-18T01:00:00.000Z', recibidoCentavos: null, aDevolverCentavos: null, titularCelular: null, claveRastreo: null, 
   id: 'p2', privadaId: PRIVADA, privadaNombre: 'Demo Norte', titularId: 'maria', titularNombre: 'Mariana Ejemplo', unidadClave: null, estado: 'aplicado',
   estadoDesde: '2026-12-17T16:12:00.000Z', totalCentavos: 30000, periodo: '2026-12', cargoId: CARGO, motivo: null, ticket: { id: 't1', folio: 1340, estado: 'vigente' },
   reembolso: { intentos: 0, error: null, reembolsadoEn: null }, creadoEn: '2026-12-17T16:12:00.000Z', actualizadoEn: '2026-12-17T16:12:00.000Z', devoluciones: [],

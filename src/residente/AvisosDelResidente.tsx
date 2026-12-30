@@ -23,7 +23,7 @@ export function AvisosDelResidente() {
     mutationFn: consultas.cambiarAvisos,
     onSuccess: (a) => {
       clientes.setQueryData(claves.avisos, a)
-      avisar(a.acepta ? 'Listo. Te enviaremos avisos por WhatsApp.' : 'Listo. Ya no te enviaremos avisos por WhatsApp.')
+      avisar(a.acepta ? 'Listo. Guardamos tu permiso.' : 'Listo. Quitamos tu permiso.')
     },
   })
 
