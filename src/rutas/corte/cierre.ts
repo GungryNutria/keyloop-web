@@ -169,14 +169,18 @@ export const esAtrasado = (d: Pick<CierreDia, 'fecha' | 'hoy'>) => d.fecha < d.h
 
 /**
  * Al contar un día atrasado, en la caja también está (o ya falta) el efectivo que se movió después, y el desglose lo tomaría como de ese día.
- * `null` si no hay nada que decir; tampoco si la API todavía no manda el campo.
+ * La API solo da el neto, así que siempre se dice que lo que salió ya está restado. `null` si no hay nada que decir; tampoco si la API todavía no
+ * manda el campo.
  */
-export function textoDeEfectivoPosterior(d: Pick<CierreDia, 'efectivoPosteriorCentavos'>): string | null {
+export function textoDeEfectivoPosterior(d: Pick<CierreDia, 'efectivoPosteriorCentavos'>): { que: string; hacer: string } | null {
   const x = d.efectivoPosteriorCentavos
   if (!x) return null
   return x > 0
-    ? `Después de este día entraron ${formatoMoneda(x)} en efectivo. Sepáralos y no los cuentes aquí.`
-    : `Después de este día salieron ${formatoMoneda(-x)} en efectivo. Ya no están en la caja, pero ese día sí estaban: súmalos a lo que cuentes aquí.`
+    ? { que: `Después de este día entraron ${formatoMoneda(x)} en efectivo, ya restado lo que salió.`, hacer: 'Sepáralos: no van en este conteo.' }
+    : {
+        que: `Después de este día salieron ${formatoMoneda(-x)} en efectivo.`,
+        hacer: 'Ya no están en la caja, pero ese día sí estaban: súmalos a este conteo. Anótalos en los billetes y monedas con que se pagó; si no lo sabes, en los que sumen esa cantidad.',
+      }
 }
 
 /** Lo que quedó al cerrar, antes de cualquier ajuste. */

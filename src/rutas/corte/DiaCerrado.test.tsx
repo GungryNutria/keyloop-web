@@ -98,11 +98,11 @@ const DEVOLUCION = { movimientosPosteriores: [{ tipo: 'ticket_anulado', folio: 1
 it('movimientos después de un cierre con desglose: se dicen, sin sugerir otro saldo', () => {
   pintar({ ...dia(), ...DEVOLUCION })
   expect(texto()).toContain('Efecto en la caja−$300.00')
-  expect(texto()).toContain('Hubo cambios después del cierre. El saldo sale de lo que se contó: ajústalo solo si en la caja hay otra cantidad.')
+  expect(texto()).toContain('El saldo a continuar sale de lo que se contó: pide un ajuste solo si este dinero entró o salió de la caja después de contar.')
   expect(texto()).not.toContain('sería')
   cleanup()
   pintar({ ...dia(), ...DEVOLUCION }, 'cajero')
-  expect(texto()).toContain('avisa a un supervisor solo si en la caja hay otra cantidad.')
+  expect(texto()).toContain('se contó: avisa a un supervisor solo si este dinero entró o salió de la caja después de contar.')
 })
 
 it('movimientos después de un cierre de antes: el saldo sugerido, igual que hoy', () => {
