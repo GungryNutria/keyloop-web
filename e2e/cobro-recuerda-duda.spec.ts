@@ -210,18 +210,18 @@ for (const [ancho, alto] of [[1366, 768], [768, 1024], [360, 740], [740, 360]] a
 }
 
 for (const [donde, regresar] of [['dentro del cobro', false], ['al regresar', true]] as const) {
-  test(`un alta en duda y falta un documento, ${donde}: no se guardó, y «Volver a Documentos» regresa al alta`, async ({ page }) => {
+  test(`un alta en duda y falta una firma, ${donde}: no se guardó, y «Volver a Firmas» lleva ahí`, async ({ page }) => {
     const { api, envios } = await entrar(page)
     await CASOS['un alta']!.abrir(page)
     await elegirMetodo(page)
     await perder(page, api)
     if (regresar) { await page.reload(); await soloReintentar(page) }
-    await page.route('**/api/v1/tickets', (r) => r.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ codigo: 'DOCUMENTOS_REQUERIDOS', mensaje: 'Faltan documentos.', detalles: { faltan: ['ine'] } }) }))
+    await page.route('**/api/v1/tickets', (r) => r.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ codigo: 'DOCUMENTOS_REQUERIDOS', mensaje: 'Falta firmar.', detalles: { faltan: [], firmas: [{ clase: 'reglamento' }] } }) }))
     await page.getByRole('main').getByRole('button', { name: /^Reintentar/ }).click()
-    await expect(page.getByRole('alert').filter({ hasText: /No se guardó el alta y no se cobró nada: .*Vuelve a Documentos/ })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: 'No se guardó el alta y no se cobró nada: falta firmar el reglamento. Vuelve a Firmas.' })).toBeVisible()
     await expect(page.locator('main [inert]')).toHaveCount(0)
     expect((await guardado(page)).pestana).not.toContain('.duda.')
-    await page.getByRole('button', { name: 'Volver a Documentos' }).click()
+    await page.getByRole('button', { name: 'Volver a Firmas' }).click()
     await expect(pregunta(page)).toHaveCount(0)
     await expect(page).toHaveURL('/alta')
     const alta = await page.evaluate(() => Object.entries(sessionStorage).find(([k]) => /^caja\.altaEnCurso\.[^.]+\.[^.]+$/.test(k))?.[1])

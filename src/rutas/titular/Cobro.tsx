@@ -47,7 +47,7 @@ import { esSinTarifa, mensajeDe, useAccesoPadres, useCicloActual, useConfiguraci
 import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { yaGuardadaEn } from '../alta/documentosDelAlta'
-import { faltanAlDarDeAlta, rechazoDelCobro, VER_AL_TITULAR, YA_SE_GUARDO } from '../alta/reglasDocumentos'
+import { faltanAlDarDeAlta, pasoQueFalta, rechazoDelCobro, VER_AL_TITULAR, YA_SE_GUARDO } from '../alta/reglasDocumentos'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type TagConVehiculo } from '../alta/datos'
 import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
 import { CampoNumeroDeTag } from './CampoNumeroDeTag'
@@ -334,9 +334,10 @@ function irAlAlta(navegar: NavigateFunction, claveAlta: string, regreso: Regreso
   if (hayAltaEnCurso(claveAlta) && (window.history.state as { idx?: number } | null)?.idx) void navegar(-1)
   else void navegar('/alta', { state: regreso })
 }
-function irADocumentos(navegar: NavigateFunction, claveAlta: string, regreso: RegresoAlAlta) {
-  actualizarAltaEnCurso<BorradorAlta>(claveAlta, { aDocumentos: true })
-  irAlAlta(navegar, claveAlta, { ...regreso, aDocumentos: true })
+function irALoQueFalta(navegar: NavigateFunction, claveAlta: string, regreso: RegresoAlAlta, paso: ReturnType<typeof pasoQueFalta>) {
+  const abre = { aDocumentos: paso === 'Documentos', aFirmas: paso === 'Firmas' }
+  actualizarAltaEnCurso<BorradorAlta>(claveAlta, abre)
+  irAlAlta(navegar, claveAlta, { ...regreso, ...abre })
 }
 
 interface EntradaCobro {
@@ -854,11 +855,13 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // ticket se guardó no se ofrece: otro Confirmar llevaría otra Idempotency-Key y podría cobrar dos veces.
   const regreso: RegresoAlAlta = { restaurar: ref }
   const atras = enAlta && alta?.borrador && !enDuda ? () => irAlAlta(navegar, claveAlta, regreso) : null
-  // Spec 050 (frame 13): como «Atrás», pero el alta abre en «Documentos». No se guardó nada: el 422 llega antes de crear al titular.
-  const aDocumentos = atras && faltanAlDarDeAlta(errorConfirmar) ? () => irADocumentos(navegar, claveAlta, regreso) : null
+  // Spec 050 (frame 13; F2, frame 24): como «Atrás», pero el alta abre en «Documentos» o en «Firmas». No se guardó nada: el 422 llega antes de crear al titular.
+  const faltan = atras ? faltanAlDarDeAlta(errorConfirmar) : null
+  const pasoFaltante = faltan && pasoQueFalta(faltan)
+  const aLoQueFalta = pasoFaltante ? () => irALoQueFalta(navegar, claveAlta, regreso, pasoFaltante) : null
   // Spec 050: la ancla ya se ligó a un alta guardada (p. ej. se fue la red al confirmar y se volvió a mandar). No se abre otra: se va a su ficha.
   const guardadaEn = enAlta ? yaGuardadaEn(errorConfirmar) : null
-  const accionDelError = aDocumentos ? { texto: 'Volver a Documentos', onClick: aDocumentos }
+  const accionDelError = aLoQueFalta ? { texto: `Volver a ${pasoFaltante}`, onClick: aLoQueFalta }
     : guardadaEn ? { texto: VER_AL_TITULAR, onClick: () => { borrarDuda(claveAlta, deLaDuda); borrarAltaDe(claveAlta, ref); borrarDelHistorial(claveAlta, ref); navegar(`/titular/${guardadaEn}`, { replace: true }) } } : null
 
   // Enter confirma y Esc cancela, salvo que el foco esté en un campo o un botón que ya hace lo suyo.
@@ -1410,12 +1413,13 @@ function SinDudas({ de, historial }: { de: string | null; historial: string | un
   const resuelta = (e: ErrorDeApi) => { setRechazo(e); setDuda(null) }
   if (de && duda) return <DudaPendiente duda={duda} clave={clave} de={de} historial={historial} onResuelta={resuelta} />
   const faltan = faltanAlDarDeAlta(rechazo)
+  const paso = faltan && pasoQueFalta(faltan)
   return (
     <>
       {rechazo && (
         <Box sx={{ mb: 3 }}>
           <Typography role="alert" color="error" sx={{ fontWeight: 600 }}>{faltan ? rechazoDelCobro(faltan) : `El ticket no se guardó. ${rechazo.error.codigo === 'VALIDACION' ? mensajeDe(rechazo) : rechazo.message}`}</Typography>
-          {faltan && <Button variant="outlined" onClick={() => irADocumentos(navegar, clave, { restaurar: historial })} sx={{ mt: 2, minHeight: 44 }}>Volver a Documentos</Button>}
+          {paso && <Button variant="outlined" onClick={() => irALoQueFalta(navegar, clave, { restaurar: historial }, paso)} sx={{ mt: 2, minHeight: 44 }}>Volver a {paso}</Button>}
         </Box>
       )}
       <CobroPorHacer alMandar={() => setRechazo(null)} />

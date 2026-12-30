@@ -5,8 +5,9 @@ import { formatoFechaHora } from '../../lib/formato'
 // Spec 045 (docs/diseno/045, secciones 3, 4 y 8). Sin DOM.
 
 type Lista = components['schemas']['DocumentosTitularDto']
-/** `enlaceFirma` falta en una API que todavía no tiene la firma en el celular: ahí no se ofrece. */
-export type ListaDeDocumentos = Omit<Lista, 'enlaceFirma'> & Partial<Pick<Lista, 'enlaceFirma'>>
+type Pendiente = Lista['firmasPendientes'][number]
+/** Lo que falta en una API anterior: `enlaceFirma` sin la firma en el celular (ahí no se ofrece) y `motivo` sin las firmas del alta (spec 050, F2). */
+export type ListaDeDocumentos = Omit<Lista, 'enlaceFirma' | 'firmasPendientes'> & Partial<Pick<Lista, 'enlaceFirma'>> & { firmasPendientes: (Omit<Pendiente, 'motivo'> & Partial<Pick<Pendiente, 'motivo'>>)[] }
 export type Documento = ListaDeDocumentos['documentos'][number]
 export type Clase = Documento['clase']
 /** Spec 050: la lista del alta, antes de que exista el titular. */
@@ -52,6 +53,9 @@ export const textoDelSubido = (d: Documento, zona?: string): string => `${textoD
 /** «27 dic 2026» */
 export const diaDe = (iso: string, zona?: string): string => formatoFechaHora(iso, zona).split(',')[0]!
 
+/** 503 de la API: no hay dónde guardar. Es de toda la privada, no de un renglón. */
+export const esAlmacenCaido = (e: unknown): boolean => e instanceof ErrorDeApi && e.error.codigo === 'ALMACEN_NO_DISPONIBLE'
+
 export interface Fallo { texto: string; /** Volver a mandar lo mismo puede servir. */ reintenta: boolean; /** Cuál no se puede leer, contando desde 1. */ foto: number | null; /** Se perdió la respuesta: pudo guardarse. Repetir lo mismo no lo duplica. */ dudoso: boolean }
 export const DEMASIADAS = `Son más de ${MAX_FOTOS} fotos. Quita algunas o sube un PDF.`
 const PRUEBA = 'Prueba con «Tomar fotos».'
@@ -80,6 +84,6 @@ export function falloDeSubida(e: unknown, que: 'pdf' | 'fotos'): Fallo {
   }
   const siguen = que === 'fotos' ? 'Tus fotos siguen aquí.' : ''
   // Sin almacén no se guarda nada. Con cualquier otra falla, la respuesta pudo perderse después de guardar.
-  const dudoso = !(e instanceof ErrorDeApi && e.error.codigo === 'ALMACEN_NO_DISPONIBLE')
+  const dudoso = !esAlmacenCaido(e)
   return { texto: (dudoso ? [siguen, 'Reintenta: no se sube dos veces.'] : ['No se pudo subir.', siguen]).filter(Boolean).join(' '), reintenta: true, foto: null, dudoso }
 }

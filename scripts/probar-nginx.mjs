@@ -9,6 +9,7 @@ const IMAGEN = 'nginx:1.29-alpine'
 const ID = '0b5e2c1a-1111-4222-8333-444455556666'
 const SUBIDA = `/api/v1/titulares/${ID}/documentos`
 const PAPEL = `/api/v1/titulares/${ID}/firmas/papel`
+const ALTA = `/api/v1/altas-en-espera/${ID}/firmas`
 const docker = (...x) => execFileSync('docker', x, { encoding: 'utf8' }).trim()
 const espera = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -82,17 +83,17 @@ try {
   pide('con las mismas cabeceras que las demás rutas', grande.estado === 200 && JSON.parse(grande.texto).protocolo === 'https' && grande.nosniff === 'nosniff', grande)
   const papel = await mandar(PAPEL, 60)
   pide('60 MB del papel firmado, también', papel.estado === 200 && JSON.parse(papel.texto).bytes === 60 * 1024 * 1024, papel)
-  for (const ruta of [SUBIDA, PAPEL]) {
+  for (const ruta of [SUBIDA, PAPEL, `${ALTA}/papel`]) {
     const demasiado = await mandar(ruta, 101)
     pide(`101 MB en ${ruta.replace(ID, ':id')} ya no`, demasiado.estado === 413, demasiado.estado)
   }
-  for (const ruta of ['/api/v1/tickets', `/api/v1/documentos/${ID}/archivo`, `${SUBIDA}/otra`, `/api/v1/titulares/${ID}/firmas`, `/api/v1/titulares/${ID}/firmas/impresion`, '/api/v1/firma/firmar']) {
+  for (const ruta of ['/api/v1/tickets', `/api/v1/documentos/${ID}/archivo`, `${SUBIDA}/otra`, `/api/v1/titulares/${ID}/firmas`, `/api/v1/titulares/${ID}/firmas/impresion`, ALTA, `${ALTA}/impresion`, '/api/v1/firma/firmar']) {
     const r = await mandar(ruta, 6)
     pide(`6 MB en ${ruta.replace(ID, ':id')} siguen sin pasar`, r.estado === 413, r.estado)
   }
 
   // Con el cuerpo guardado en el proxy, la API no vería nada hasta el último byte.
-  for (const [ruta, mb] of [[SUBIDA, 8], [PAPEL, 8], [`/api/v1/titulares/${ID}/firmas`, 2]]) {
+  for (const [ruta, mb] of [[SUBIDA, 8], [PAPEL, 8], [`/api/v1/titulares/${ID}/firmas`, 2], [`${ALTA}/papel`, 8], [ALTA, 2]]) {
     let llego = false
     primero = () => { llego = true }
     const corta = ruta.replace(ID, ':id')
