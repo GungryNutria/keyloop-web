@@ -1,0 +1,388 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { hoja, PDF, renglon } from './documentos-falsos'
+import { RegistroFalso, TOKEN } from './registro-falso'
+
+// Spec 051 (T-3), frames 20 a 43: el pre-registro en el celular de la persona. API simulada; todo inventado. Con CAPTURAS_051=<carpeta> guarda cada
+// pantalla con el número de su frame.
+
+const boton = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const titulo = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
+const recuadro = (page: Page) => page.getByRole('img', { name: /^Recuadro para firmar/ })
+const archivo = (n = 'credencial de Maria.pdf') => ({ name: n, mimeType: 'application/pdf', buffer: PDF })
+
+async function abrir(page: Page, preparar?: (r: RegistroFalso) => void) {
+  const r = new RegistroFalso()
+  preparar?.(r)
+  await r.instalar(page)
+  await page.goto(`/registro#${TOKEN}`)
+  return r
+}
+/** Sin violaciones graves de axe, nada fuera de la pantalla y todo lo que se toca de 44 px. */
+async function revisar(page: Page, nombre: string) {
+  await page.waitForTimeout(350)
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running' && !((x.effect as KeyframeEffect).target as Element).closest('.MuiTouchRipple-root, [role=progressbar], .MuiCircularProgress-root')).length)).toBe(0)
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join()).join(' | ')}`), nombre).toEqual([])
+  expect(await page.evaluate(() => [document.documentElement, ...Array.from(document.querySelectorAll('main, main *'))].filter((e) => e.scrollWidth - e.clientWidth > 1 && getComputedStyle(e).overflowX !== 'visible' && !e.matches('input, span') && e.clientWidth > 1).map((e) => `${e.tagName}.${e.className}`)), `${nombre}: desborde`).toEqual([])
+  expect(await page.locator('button:not(p button), [role=combobox], input:not([type=file]):not([aria-hidden=true])').evaluateAll((es) => es.filter((e) => e.getClientRects().length > 0 && (e.closest('.MuiInputBase-root') ?? e).getBoundingClientRect().height < 43.5).map((e) => e.textContent || e.id)), `${nombre}: táctil`).toEqual([])
+  const carpeta = process.env.CAPTURAS_051
+  if (carpeta) await page.screenshot({ path: `${carpeta}/${nombre}-${page.viewportSize()!.width}.png` })
+}
+async function rubrica(page: Page) {
+  const c = (await recuadro(page).boundingBox())!
+  const cdp = await page.context().newCDPSession(page)
+  const puntos = Array.from({ length: 40 }, (_, i) => ({ x: c.x + c.width * (0.2 + 0.55 * (i / 39)), y: c.y + c.height * (0.45 + 0.25 * Math.sin(i / 3)) }))
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [puntos[0]!] })
+  for (const p of puntos) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+async function hastaElRecuadro(page: Page, cual: string) {
+  await boton(page, `Leer y firmar ${cual}`).click()
+  const texto = page.getByRole('region', { name: /^Texto de/ })
+  await expect(texto).toBeVisible()
+  await texto.evaluate((r) => { r.scrollTop = r.scrollHeight })
+  await boton(page, 'Firmar').click()
+  await expect(recuadro(page)).toBeVisible()
+}
+async function firmar(page: Page, cual: string) {
+  await hastaElRecuadro(page, cual)
+  await rubrica(page)
+  await boton(page, 'Aceptar y firmar').click()
+}
+const guardado = (page: Page) => page.evaluate(() => ({ local: { ...localStorage }, sesion: { ...sessionStorage } }))
+
+const MEDIDAS = [['celular', 360, 740, true], ['texto grande', 240, 493, true], ['iPad', 820, 1180, true], ['escritorio', 1366, 768, true]] as const
+for (const [donde, width, height, hasTouch] of MEDIDAS) {
+  test.describe(`en ${donde}`, () => {
+    // «Texto grande»: un celular de 360 con todo al 150 %.
+    test.use({ viewport: { width, height }, hasTouch, ...(width === 240 ? { deviceScaleFactor: 1.5 } : {}) })
+
+    test('AC-1 · un residente llena, sube, firma, termina y recibe su código', async ({ page }) => {
+      test.slow()
+      const pedidas: string[] = []
+      const consola: string[] = []
+      page.on('request', (r) => { if (!/^(data|blob):/.test(r.url())) pedidas.push(r.url()) })
+      page.on('console', (m) => { if (!/\[vite\]|React DevTools/.test(m.text())) consola.push(m.text()) })
+      page.on('pageerror', (e) => consola.push(e.message))
+      const api = await abrir(page)
+
+      await expect(titulo(page, 'Tus datos')).toBeFocused()
+      await expect(page).toHaveURL('/registro')
+      await expect(page.getByText('Paso 1 de 4')).toBeVisible()
+      await expect(page.getByText('Residente · UNO-A-102')).toBeVisible()
+      await revisar(page, '20-datos')
+      await boton(page, 'Siguiente').click()
+      await expect(page.getByLabel('Nombre completo')).toBeFocused()
+      for (const t of ['Falta tu nombre.', 'Escribe los 10 dígitos de tu teléfono.', 'Elige una opción.']) await expect(page.getByText(t)).toBeVisible()
+      await revisar(page, '21-datos-errores')
+      expect(api.de('datos')).toHaveLength(0)
+      await page.getByLabel('Nombre completo').fill('María Ejemplo')
+      await page.getByLabel('Teléfono (WhatsApp)').fill('+52 81 1000 0001')
+      await boton(page, 'Inquilino').click()
+      await page.getByLabel('Correo (opcional)').fill('maria@correo.example')
+      await boton(page, 'Siguiente').click()
+
+      await expect(titulo(page, 'Tus vehículos')).toBeFocused()
+      expect(api.datos).toMatchObject({ nombre: 'María Ejemplo', celular: '8110000001', tenencia: 'inquilino', correo: 'maria@correo.example', puesto: null })
+      await boton(page, 'Agregar vehículo').click()
+      await expect(page.getByLabel('Marca y modelo')).toBeFocused()
+      await boton(page, 'Siguiente').click()
+      await expect(page.getByText('Escribe la marca o las placas, o quita el vehículo.')).toBeVisible()
+      await page.getByLabel('Marca y modelo').fill('Sedán gris')
+      await page.getByLabel('Placas').fill('ABC-123-4')
+      await revisar(page, '25-vehiculos')
+      await boton(page, 'Siguiente').click()
+
+      await expect(titulo(page, 'Tus documentos')).toBeFocused()
+      expect(api.vehiculos).toEqual([{ marcaModelo: 'Sedán gris', placas: 'ABC-123-4' }])
+      await expect(page.getByText('Para seguir, sube la INE, el comprobante y el contrato.')).toBeVisible()
+      await expect(boton(page, 'Siguiente')).toBeDisabled()
+      await revisar(page, '26-documentos')
+      const fotos = await hoja(page, 'Foto de ejemplo')
+      await boton(page, 'Tomar fotos de la INE').click()
+      await page.getByLabel('Fotos del documento', { exact: true }).setInputFiles(fotos)
+      await expect(boton(page, 'Subir 1 foto')).toBeEnabled({ timeout: 20_000 })
+      await revisar(page, '26-fotos')
+      await boton(page, 'Subir 1 foto').click()
+      await expect(renglon(page, 'INE')).toContainText('1 foto · 29 dic 2026, 11:28')
+      for (const [cual, nombre] of [['del comprobante de domicilio', 'Comprobante de domicilio'], ['del contrato de arrendamiento', 'Contrato de arrendamiento']] as const) {
+        await boton(page, `Subir PDF ${cual}`).click()
+        await page.getByLabel('Documento en PDF').setInputFiles(archivo())
+        await expect(renglon(page, nombre)).toContainText('PDF · ')
+      }
+      await revisar(page, '29-documentos-completos')
+      // El nombre del archivo no viaja, y la foto va reducida.
+      expect(api.subidas.flat().filter((p) => p.nombre).map((p) => p.nombre)).toEqual(['foto-1.jpg', 'documento.pdf', 'documento.pdf'])
+      await boton(page, 'Siguiente').click()
+
+      await expect(titulo(page, 'Tus firmas')).toBeFocused()
+      await expect(page.getByText('Para terminar, firma el aviso de privacidad y el reglamento.')).toBeVisible()
+      await revisar(page, '32-firmas')
+      await boton(page, 'Leer y firmar el aviso de privacidad').click()
+      await expect(boton(page, 'Firmar')).toBeDisabled()
+      await revisar(page, '33-leer')
+      await page.goBack()
+      await firmar(page, 'el aviso de privacidad')
+      await expect(renglon(page, 'Aviso de privacidad')).toContainText('Firmado el 29 dic 2026, 11:34')
+      await expect(page.locator('#firma-reglamento')).toBeFocused()
+      await hastaElRecuadro(page, 'el reglamento')
+      await expect(page.getByText('El documento llevará tu nombre completo, la fecha y el domicilio de UNO-A-102.')).toBeVisible()
+      await rubrica(page)
+      await revisar(page, '34-firmar')
+      await boton(page, 'Aceptar y firmar').click()
+      await expect(boton(page, 'Terminar')).toBeEnabled()
+      await revisar(page, '35-firmas-completas')
+      expect(api.enlacesFirma, 'un solo enlace de firma para los dos').toHaveLength(1)
+      await boton(page, 'Terminar').click()
+
+      await expect(titulo(page, 'Listo, ya terminaste')).toBeFocused()
+      await expect(page.getByText('042 913')).toBeVisible()
+      await expect(page.getByText('0 4 2 9 1 3')).toBeAttached()
+      await revisar(page, '38-listo')
+
+      // AC-21 y regla 10: el enlace, solo en el cuerpo (en la subida, en su cabecera) y en `sessionStorage`.
+      expect(pedidas.filter((u) => u.includes(TOKEN) && !u.endsWith(`/registro#${TOKEN}`))).toEqual([])
+      const origen = new URL(page.url()).origin
+      expect(pedidas.filter((u) => !u.startsWith(origen))).toEqual([])
+      for (const p of api.pedidas) {
+        expect(p.cabeceras.cookie, p.ruta).toBeUndefined()
+        expect(p.cabeceras.referer, p.ruta).toBeUndefined()
+        expect(JSON.stringify(p.cabeceras).includes(TOKEN), p.ruta).toBe(p.ruta === 'documentos')
+      }
+      expect(await guardado(page)).toEqual({ local: {}, sesion: { 'registro.enlace': JSON.stringify({ token: TOKEN, venceEn: '2030-12-31T17:40:00.000Z' }) } })
+      expect(await page.evaluate(() => JSON.stringify([history.state, location.href, document.cookie, performance.getEntriesByType('resource').map((x) => x.name), document.documentElement.outerHTML]))).not.toContain(TOKEN)
+      expect(consola).toEqual([])
+      // Nada de la caja.
+      expect(pedidas.filter((u) => /\/src\/(main|rutas\/router|sesion\/|api\/cliente|residente\/(?!aviso-privacidad))|\/api\/v1\/(?!registro\/|firma\/)/.test(u))).toEqual([])
+    })
+
+    test('los demás estados se ven bien', async ({ page }) => {
+      test.slow()
+      const api = await abrir(page, (r) => { r.hasta('firmas'); r.firmadas = [{ clase: 'aviso_privacidad', nombre: 'Otro Nombre' }] })
+      await expect(renglon(page, 'Aviso de privacidad')).toContainText('Vuelve a firmar')
+      await expect(page.getByText('Cambiaste tu nombre después de firmar.')).toBeVisible()
+      await revisar(page, '37-volver-a-firmar')
+      await boton(page, 'Seguir después').click()
+      await expect(page.getByText('Lo que ya guardaste te espera hasta el 31 dic 2030, 11:40.', { exact: false })).toBeVisible()
+      await revisar(page, '39-seguir-despues')
+      await boton(page, 'Seguir aquí').click()
+      await boton(page, 'Atrás').click()
+      await boton(page, 'Atrás').click()
+      await boton(page, 'Atrás').click()
+      await expect(page.getByText('Si lo cambias, tendrás que firmar otra vez.')).toBeVisible()
+      await revisar(page, '36-nombre-ya-firmado')
+      api.sigue.datos = ['sin red']
+      await boton(page, 'Siguiente').click()
+      await expect(page.getByText('Revisa tu internet y toca Siguiente otra vez.')).toBeVisible()
+      await revisar(page, '24-no-se-guardo')
+      await boton(page, 'aviso de privacidad').click()
+      await expect(page.getByRole('region', { name: 'Texto de «Aviso de privacidad»' })).toBeVisible()
+      await expect(boton(page, 'Firmar')).toHaveCount(0)
+      await page.goBack()
+      await expect(boton(page, 'aviso de privacidad')).toBeFocused()
+
+      api.tipo = 'escolar'
+      api.hasta('vehiculos')
+      await page.reload()
+      await boton(page, 'Atrás').click()
+      await expect(page.getByLabel('Nombre del alumno')).toHaveValue('Leo Ejemplo')
+      await expect(page.getByText('Paso 1 de 3')).toBeVisible()
+      await revisar(page, '23-datos-escolar')
+      api.tipo = 'proveedor'
+      api.hasta('vehiculos')
+      await page.reload()
+      await boton(page, 'Atrás').click()
+      await revisar(page, '22-datos-proveedor')
+
+      api.sigue.abrir = [{ estado: 429, codigo: 'DEMASIADOS_INTENTOS', detalles: { reintentarEn: 290 } }]
+      await page.reload()
+      await expect(page.getByText('Espera 5 minutos y vuelve a intentar, o pide ayuda en la caja.')).toBeVisible()
+      await expect(boton(page, 'Volver a intentar')).toBeDisabled()
+      await revisar(page, '42-demasiados-intentos')
+      api.sigue.abrir = ['sin red']
+      await page.reload()
+      await expect(page.getByText('No hay conexión.')).toBeVisible()
+      await expect(page.getByRole('banner')).toHaveText('Registro')
+      await revisar(page, '43-sin-conexion')
+      await boton(page, 'Reintentar').click()
+      await expect(titulo(page, 'Tus vehículos')).toBeVisible()
+      api.vivo = false
+      await page.reload()
+      await expect(titulo(page, 'Este enlace ya venció o ya se usó')).toBeVisible()
+      await revisar(page, '40-enlace-no-vigente')
+      await page.reload()
+      await expect(titulo(page, 'Abre otra vez tu enlace')).toBeVisible()
+      await revisar(page, '41-sin-enlace')
+    })
+
+    test('documentos: subiendo, sin lugar, sin red, sin almacén y sin más archivos', async ({ page }) => {
+      test.slow()
+      const api = await abrir(page, (r) => { r.hasta('documentos') })
+      const pdf = async () => { await boton(page, 'Subir PDF de la INE').click(); await page.getByLabel('Documento en PDF').setInputFiles(archivo()) }
+      api.tarda.documentos = 2_500
+      await pdf()
+      await expect(page.getByText('Espera a que termine de subir.')).toBeVisible()
+      await page.goBack()
+      await expect(titulo(page, 'Tus documentos')).toBeVisible()
+      await revisar(page, '27-documentos-subiendo')
+      await expect(renglon(page, 'INE')).toContainText('PDF · ')
+      api.tarda = {}
+      api.subidos = []
+      await page.reload()
+      api.sigue.documentos = ['proxy']
+      await pdf()
+      await expect(renglon(page, 'INE')).toContainText('No se subió la INE.')
+      await revisar(page, '28-documentos-error')
+      await renglon(page, 'INE').getByRole('button', { name: 'Reintentar' }).click()
+      await expect(renglon(page, 'INE')).toContainText('PDF · ')
+      const comprobante = async () => { await boton(page, 'Subir PDF del comprobante de domicilio').click(); await page.getByLabel('Documento en PDF').setInputFiles(archivo()) }
+      api.sigue.documentos = [{ estado: 503, codigo: 'ALMACEN_NO_DISPONIBLE' }]
+      await comprobante()
+      await expect(page.getByText('No se puede seguir: tus documentos no se pueden guardar ahora.')).toBeVisible()
+      await revisar(page, '30-almacen-caido')
+      await boton(page, 'Reintentar').click()
+      await expect(boton(page, 'Subir PDF del comprobante de domicilio')).toBeEnabled()
+      api.sigue.documentos = [{ estado: 409, codigo: 'SUBIDAS_AGOTADAS' }]
+      await comprobante()
+      await expect(page.getByText('Ya no se pueden subir más archivos con este enlace.')).toBeVisible()
+      await revisar(page, '31-tope-de-archivos')
+    })
+  })
+}
+
+test.describe('en el celular', () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
+
+  test('con el celular acostado se puede llenar y seguir', async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 360 })
+    const api = await abrir(page)
+    await expect(boton(page, 'Siguiente')).toBeInViewport({ ratio: 1 })
+    api.sigue.datos = ['sin red']
+    await page.getByLabel('Nombre completo').fill('María Ejemplo')
+    await page.getByLabel('Teléfono (WhatsApp)').fill('8110000001')
+    await boton(page, 'Propietario').click()
+    await boton(page, 'Siguiente').click()
+    await expect(page.getByText('No se guardó.')).toBeInViewport({ ratio: 1 })
+    await expect(boton(page, 'Siguiente')).toBeInViewport({ ratio: 1 })
+    await revisar(page, '24-acostado')
+  })
+
+  test('AC-14 · recargar regresa al primer paso incompleto; lo guardado sigue y el enlace no se ve', async ({ page }) => {
+    const api = await abrir(page, (r) => { r.hasta('documentos') })
+    await expect(titulo(page, 'Tus documentos')).toBeVisible()
+    // «Atrás» del celular va al paso anterior, no fuera de la página, aunque se haya entrado directo aquí.
+    await page.goBack()
+    await expect(page.getByLabel('Marca y modelo')).toHaveValue('Sedán gris')
+    await page.goBack()
+    await expect(titulo(page, 'Tus datos')).toBeVisible()
+    await page.reload()
+    await expect(titulo(page, 'Tus documentos')).toBeVisible()
+    await expect(page).toHaveURL('/registro')
+    // Terminó en otro lado: al recargar, su código. Y es final aunque falten firmas.
+    api.terminado = true
+    await page.reload()
+    await expect(page.getByText('042 913')).toBeVisible()
+  })
+
+  test('«Atrás» del celular regresa un paso y conserva lo escrito; el enlace de otra persona empieza de cero', async ({ page }) => {
+    const api = await abrir(page)
+    await page.getByLabel('Nombre completo').fill('María Ejemplo')
+    await page.getByLabel('Teléfono (WhatsApp)').fill('8110000001')
+    await boton(page, 'Propietario').click()
+    await boton(page, 'Siguiente').click()
+    await boton(page, 'Agregar vehículo').click()
+    await page.getByLabel('Marca y modelo').fill('Sedán')
+    await page.goBack()
+    await expect(titulo(page, 'Tus datos')).toBeVisible()
+    await expect(page.getByLabel('Nombre completo')).toHaveValue('María Ejemplo')
+    await page.goForward()
+    await expect(page.getByLabel('Marca y modelo')).toHaveValue('Sedán')
+    await page.evaluate(() => { location.hash = 'z'.repeat(43) })
+    await expect(titulo(page, 'Este enlace ya venció o ya se usó')).toBeVisible()
+    await expect(page).toHaveURL('/registro')
+    expect(await page.evaluate(() => history.length)).toBeLessThan(8)
+    expect((await guardado(page)).sesion).toEqual({})
+    expect(api.pedidas.at(-1)!.cuerpo).toEqual({ token: 'z'.repeat(43) })
+  })
+
+  test('AC-3 · un enlace mal escrito ni se pregunta, y un 400 al abrir es el mismo final', async ({ page }) => {
+    const api = new RegistroFalso()
+    await api.instalar(page)
+    await page.goto('/registro#hola')
+    await expect(titulo(page, 'Este enlace ya venció o ya se usó')).toBeVisible()
+    expect(api.pedidas).toEqual([])
+    api.sigue.abrir = [{ estado: 400, codigo: 'VALIDACION' }]
+    await page.evaluate((t) => { location.hash = t }, TOKEN)
+    await expect(titulo(page, 'Este enlace ya venció o ya se usó')).toBeVisible()
+    expect(api.de('abrir')).toHaveLength(1)
+  })
+
+  test('reglas 1 y 5 · un 410 a media captura es el final; terminado en otro lado, el código', async ({ page }) => {
+    const api = await abrir(page, (r) => { r.hasta('documentos') })
+    await expect(titulo(page, 'Tus documentos')).toBeVisible()
+    api.terminado = true
+    await boton(page, 'Subir PDF de la INE').click()
+    await page.getByLabel('Documento en PDF').setInputFiles(archivo())
+    await expect(page.getByText('042 913')).toBeVisible()
+    api.terminado = false
+    await page.reload()
+    await boton(page, 'Atrás').click()
+    await expect(titulo(page, 'Tus vehículos')).toBeVisible()
+    api.vivo = false
+    await boton(page, 'Siguiente').click()
+    await expect(titulo(page, 'Este enlace ya venció o ya se usó')).toBeVisible()
+    expect((await guardado(page)).sesion).toEqual({})
+  })
+
+  test('regla 1 · el 410 de la firma pide otro enlace y no se pierde el dibujo', async ({ page }) => {
+    const api = await abrir(page, (r) => { r.hasta('firmas') })
+    await hastaElRecuadro(page, 'el aviso de privacidad')
+    await rubrica(page)
+    // «Atrás» del celular regresa al texto y el dibujo sigue ahí.
+    await page.goBack()
+    await boton(page, 'Firmar').click()
+    await expect(boton(page, 'Aceptar y firmar')).toBeEnabled()
+    api.enlacesFirma.push('otro-que-lo-cancelo')
+    await boton(page, 'Aceptar y firmar').click()
+    await expect(renglon(page, 'Aviso de privacidad')).toContainText('Firmado el')
+    expect(api.de('firma')).toHaveLength(2)
+    expect(api.de('firma/firmar').map((p) => p.cuerpo.trazo)).toHaveLength(2)
+    expect(api.de('firma/firmar')[0]!.cuerpo.trazo).toEqual(api.de('firma/firmar')[1]!.cuerpo.trazo)
+  })
+
+  test('la firma con la respuesta perdida: pregunta y no firma dos veces', async ({ page }) => {
+    const api = await abrir(page, (r) => { r.hasta('firmas'); r.sigue['firma/firmar'] = ['sin red', 'se pierde'] })
+    await hastaElRecuadro(page, 'el reglamento')
+    await rubrica(page)
+    await boton(page, 'Aceptar y firmar').click()
+    await expect(page.getByText('No se guardó tu firma. Reintenta: no se guarda dos veces.')).toBeVisible()
+    await boton(page, 'Aceptar y firmar').click()
+    await expect(renglon(page, 'Reglamento')).toContainText('Firmado el')
+    expect(api.firmadas).toHaveLength(1)
+  })
+
+  test('regla 4 · una subida que se guardó sin respuesta no se da por fallida', async ({ page }) => {
+    const api = await abrir(page, (r) => { r.hasta('documentos') })
+    api.sigue.documentos = ['se pierde']
+    await boton(page, 'Subir PDF de la INE').click()
+    await page.getByLabel('Documento en PDF').setInputFiles(archivo())
+    await expect(renglon(page, 'INE')).toContainText('PDF · ')
+    await expect(page.getByText(/No se subió|No sabemos/)).toHaveCount(0)
+    expect(api.subidas).toHaveLength(1)
+  })
+
+  test('sin poder copiar, el enlace se muestra para copiarlo a mano', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await abrir(page)
+    await page.getByLabel('Nombre completo').fill('María')
+    await boton(page, 'Seguir después').click()
+    await expect(page.getByText('Lo de este paso se guarda al tocar Siguiente.')).toBeVisible()
+    await boton(page, 'Copiar enlace').click()
+    await expect(page.getByText('Enlace copiado.')).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}/registro#${TOKEN}`)
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')) })
+    await boton(page, 'Copiar enlace').click()
+    await expect(page.getByLabel('Mantén presionado tu enlace para copiarlo')).toHaveValue(new RegExp(`/registro#${TOKEN}$`))
+  })
+})
