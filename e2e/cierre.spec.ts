@@ -179,7 +179,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await page.goto('/solicitudes')
     const pendientes = page.getByRole('listbox', { name: 'Solicitudes pendientes' })
     await expect(pendientes).toContainText('Meter $45.50 · corte del 14 dic 2026')
-    await expect(pendientes).toContainText('Meter $45.50 · Motivo: Ticket 1287 anulado y gasto 15 cancelado después del cierre.')
+    await expect(pendientes).toContainText('Motivo: Ticket 1287 anulado y gasto 15 cancelado después del cierre.')
     await expect(pendientes).toContainText('Lo autoriza el administrador')
     await expect(page.getByText(/\d+ por autorizar/)).toHaveCount(0)
 

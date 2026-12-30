@@ -49,7 +49,7 @@ export function AjusteQueSePide({ a, privadaId, noAlcanza }: { a: Ajuste; privad
   const mezclado = TODAS.some((d) => piezas[d] * centavos < 0) || centavos === 0
   return (
     <>
-      <Typography sx={{ fontWeight: 700, fontSize: 18 }}>{accionDe(centavos)}</Typography>
+      {a.movimientoCentavos == null && <Typography sx={{ fontWeight: 700, fontSize: 18 }}>{accionDe(centavos)}</Typography>}
       <Typography>{a.ajusteDesglose ? `Con: ${(mezclado ? textoDePiezas : piezasMovidas)(piezas)}.` : 'El último corte se hizo sin contar billetes: solo se guarda el total.'}</Typography>
       {noAlcanza !== null ? (
         <Box role="alert" sx={{ border: 1, borderColor: 'error.main', borderRadius: 1, p: 2, my: 2 }}>
