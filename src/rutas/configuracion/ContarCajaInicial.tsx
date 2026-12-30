@@ -5,6 +5,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
+import type { Cabeceras } from '../../api/sondeo'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Panel } from '../../componentes/Panel'
 import { Tecla } from '../../componentes/Tecla'
@@ -14,7 +15,7 @@ import { formatoMoneda } from '../../lib/formato'
 import { useAnchoMinimo } from '../../lib/medidas'
 import { exigir } from '../../sesion/sesion'
 import { idContado, sinContar } from '../corte/cierre'
-import { piezasEscritas, SIN_CONTAR, sumaDe, TODAS, type Captura } from '../corte/denominaciones'
+import { mismasPiezas, piezasDe, piezasEscritas, SIN_CONTAR, sumaDe, TODAS, type Captura } from '../corte/denominaciones'
 import { AVISO, MONO } from '../corte/Etiquetas'
 import { PiezasPorContar } from '../corte/PiezasPorContar'
 import { TecladoParaContar } from '../corte/TecladoParaContar'
@@ -35,7 +36,7 @@ export function ContarCajaInicial({ caja, privada, usuarioId, hoy, clave, guarda
   /** «Volver a contar»: el foco empieza en la primera casilla. */
   enfocar: boolean
   /** Lo que dice la API ahora; rechaza si no se pudo leer. */
-  leer: () => Promise<CajaInicial>
+  leer: (headers?: Cabeceras) => Promise<CajaInicial>
   onGuardada: (c: CajaInicial) => void
   /** Alguien hizo el primer corte mientras se contaba. */
   onEnUso: () => void
@@ -53,6 +54,8 @@ export function ContarCajaInicial({ caja, privada, usuarioId, hoy, clave, guarda
   useEffect(() => { if (foco) document.getElementById(foco.id)?.focus() }, [foco])
   const enviado = useRef<CuerpoCajaInicial | null>(null)
   const terminado = useRef(false)
+  // Lo que hay en este momento: la relectura puede contestar después de que cambió una casilla.
+  const enCasillas = useRef(piezas)
   const dosColumnas = useAnchoMinimo(744)
   const conTeclado = useMediaQuery('(pointer: coarse)', { noSsr: true }) && dosColumnas
 
@@ -69,6 +72,7 @@ export function ContarCajaInicial({ caja, privada, usuarioId, hoy, clave, guarda
 
   const cambiar = (p: Captura) => {
     setPiezas(p)
+    enCasillas.current = p
     if (empezo) return
     // Lo que está en pantalla puede ser de hace horas: se compara con lo de este momento.
     const antes = loVisto(caja)
@@ -76,24 +80,33 @@ export function ContarCajaInicial({ caja, privada, usuarioId, hoy, clave, guarda
     void leer().then((c) => setVisto((v) => (v === antes ? loVisto(c) : v)), () => undefined)
   }
 
-  const avisarCambio = (desde: VistoAlContar, c: CajaInicial, mensaje?: string): boolean => {
+  const avisarCambio = (desde: VistoAlContar, c: CajaInicial, { mensaje, enfocar: llevar = true }: { mensaje?: string; enfocar?: boolean } = {}): boolean => {
     const cambio = avisoDeCambio(desde, c, usuarioId, hoy) ?? (mensaje ? { titulo: 'No se guardó la caja.', detalle: `${mensaje} Lo que contaste sigue aquí.` } : null)
     if (!cambio) return false
     setVisto(loVisto(c))
     setAviso(cambio)
-    setFoco({ id: ID_AVISO })
+    if (llevar) setFoco({ id: ID_AVISO })
     return true
   }
 
   const guardar = useAccionDirecta({
     enviar: (cuerpo: CuerpoCajaInicial) => { enviado.current = cuerpo; return exigir(api.PUT('/api/v1/configuracion/caja-inicial', { body: cuerpo })) },
-    releer: async () => {
-      const c = await leer()
+    releer: async (headers) => {
+      const c = await leer(headers)
       return enviado.current && esMiConteo(c, enviado.current, usuarioId) ? c : null
     },
     yaHecha: [],
     alTerminar: (c) => {
       if (terminado.current) return
+      // Se guardó un envío que había quedado en duda y mientras tanto corrigió el conteo: lo corregido no se tira. Si estaba escribiendo, el
+      // foco se queda en su casilla.
+      const v = enviado.current
+      if (v && (sinContar(enCasillas.current).length > 0 || !mismasPiezas(piezasDe(c.desglose), piezasEscritas(enCasillas.current)))) {
+        const [revisaba, desde] = [revisando !== null, { version: v.versionVista, fecha: v.fechaVista, netoCentavos: v.netoVistoCentavos }]
+        setRevisando(null)
+        avisarCambio(desde, c, { enfocar: revisaba })
+        return
+      }
       terminado.current = true
       borrarConteo(clave)
       onGuardada(c)
@@ -105,7 +118,7 @@ export function ContarCajaInicial({ caja, privada, usuarioId, hoy, clave, guarda
       const desde = revisando
       const { message } = e as ErrorDeApi
       setRevisando(null)
-      void leer().then((c) => { avisarCambio(desde, c, message) }, () => { setAviso({ titulo: 'No se guardó la caja.', detalle: `${message} Lo que contaste sigue aquí.` }); setFoco({ id: ID_AVISO }) })
+      void leer().then((c) => { avisarCambio(desde, c, { mensaje: message }) }, () => { setAviso({ titulo: 'No se guardó la caja.', detalle: `${message} Lo que contaste sigue aquí.` }); setFoco({ id: ID_AVISO }) })
     },
   })
 

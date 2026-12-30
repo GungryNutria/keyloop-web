@@ -247,6 +247,54 @@ test.describe('SCRUM-82: reglas', () => {
     expect(api.cajaInicial!.version).toBe(1)
   })
 
+  for (const espera of [false, true]) {
+    test(`respuesta perdida, Volver y corregir: lo corregido no se pierde (${espera ? 'se entera sola' : 'al guardar'})`, async ({ page }) => {
+      await page.clock.install()
+      const api = await entrar(page)
+      await page.goto(CONFIGURAR)
+      await contar(page)
+      await revisarConteo(page)
+      api.pierdeRespuesta = /^PUT .*caja-inicial$/
+      // La relectura tampoco contesta: queda en duda de verdad.
+      let caida = true
+      const sondeos: (string | undefined)[] = []
+      await page.route('**/api/v1/configuracion/caja-inicial', (ruta) => {
+        if (ruta.request().method() !== 'GET') return ruta.fallback()
+        sondeos.push(ruta.request().headers()['x-sondeo'])
+        return caida ? ruta.abort() : ruta.fallback()
+      })
+      await guardar(page)
+      await expect(dialogo(page).getByRole('button', { name: 'Reintentar' })).toBeVisible()
+      expect(api.cajasRecibidas).toHaveLength(1)
+      expect(sondeos).toEqual([undefined])
+      await page.keyboard.press('Escape')
+      await casilla(page, 50000).fill('3')
+      if (espera) {
+        caida = false
+        await page.clock.fastForward(5_100)
+        await expect(aviso(page)).toContainText('Se guardó $3,000.00')
+        expect(sondeos.slice(1).every((s) => s === '1')).toBe(true)
+        // Estaba escribiendo: el foco no se mueve.
+        await expect(casilla(page, 50000)).toBeFocused()
+      } else {
+        await revisarConteo(page)
+        caida = false
+        await dialogo(page).getByRole('button', { name: /Guardar|Reintentar/ }).click()
+        await expect(aviso(page)).toContainText('Se guardó $3,000.00')
+        await expect(aviso(page)).toBeFocused()
+      }
+      await expect(aviso(page)).toContainText('ya hay un conteo tuyo más nuevo')
+      await expect(casilla(page, 50000)).toHaveValue('3')
+      expect(api.cajasRecibidas).toHaveLength(1)
+      await revisarConteo(page)
+      await expect(dialogo(page)).toContainText('$3,500.00')
+      await guardar(page)
+      await expect(page.getByText('Caja guardada · $3,500.00.')).toBeVisible()
+      expect(api.cajasRecibidas).toHaveLength(2)
+      expect(api.cajasRecibidas[1]).toMatchObject({ totalCentavos: 350000, versionVista: 1 })
+    })
+  }
+
   test('sin red: lo dice, conserva el conteo y «Reintentar» lo guarda una vez', async ({ page }) => {
     const api = await entrar(page)
     await page.goto(CONFIGURAR)
