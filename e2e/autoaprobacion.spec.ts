@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { components } from '../src/api/tipos'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { elegirMetodo } from './metodo'
+import { quieto } from './quieto'
 
 // Spec 035 (docs/diseno/035): lo que pide un administrador queda aprobado al hacerlo, sin diálogos ni pasos nuevos, y el Historial de
 // Solicitudes. API simulada y datos ficticios. Con CAPTURAS_035=<carpeta> guarda cada pantalla a 1366 y 360, con el número de su frame.
@@ -29,6 +30,7 @@ async function entrar(page: Page, usuario: string, preparar?: (api: ApiFalsa) =>
 async function revisar(page: Page, nombre: string) {
   await expect.poll(() => page.evaluate(() =>
     Array.from(document.querySelectorAll('.MuiDialog-container, .MuiBackdrop-root:not(.MuiBackdrop-invisible), .MuiSnackbarContent-root'), (e) => getComputedStyle(e).opacity).every((o) => o === '1'))).toBe(true)
+  await quieto(page)
   const r = await new AxeBuilder({ page }).exclude('button[aria-controls="cajon-principal"]').analyze()
   const graves = r.violations.filter((v) => (v.impact === 'serious' || v.impact === 'critical') && !(v.id === 'scrollable-region-focusable' && v.nodes.every((n) => n.target.join() === 'main')))
   expect(graves.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join()).join(' | ')}`), nombre).toEqual([])
