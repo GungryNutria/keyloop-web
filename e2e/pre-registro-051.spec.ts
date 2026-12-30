@@ -1014,7 +1014,7 @@ test.describe('con menos anchos', () => {
       await regresar(page)
       x.a.hechas.delete(x.p.id)
       await reintentar(page).click()
-      await expect(page.getByText(/^No se guardó el alta y no se cobró nada: /).first()).toBeVisible()
+      await expect(page.getByText(/^No se guardó el alta ni el ticket: /).first()).toBeVisible()
       await nada(page, x)
       if (como === 'al salir por el menú y regresar') {
         // Al salir se borró lo capturado: se retoma con su código.
