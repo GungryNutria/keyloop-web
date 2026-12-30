@@ -137,7 +137,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       anclas.anclas.get(primera)!.vencida = true
       await elegirMetodo(page)
       await page.getByRole('button', { name: /^Confirmar/ }).first().click()
-      const texto = 'No se guardó el alta y no se cobró nada: faltan la INE y el comprobante. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlos.'
+      const texto = 'No se guardó el alta ni el ticket: faltan la INE y el comprobante. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlos.'
       await expect(page.getByText(texto).first()).toBeVisible()
       // Confirmar queda como está: si se vuelve a tocar sin subir, sale lo mismo.
       await expect(page.getByRole('button', { name: /^Confirmar/ }).first()).toBeEnabled()

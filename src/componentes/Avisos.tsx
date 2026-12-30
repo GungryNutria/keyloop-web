@@ -53,7 +53,7 @@ export function AvisosProvider({ children, privada }: { children: ReactNode; pri
         // El contenedor es un estado en vivo; el texto cambia, el foco no.
         message={
           texto && (
-            <span role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <span role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, overflowWrap: 'anywhere' }}>
               <CheckIcon fontSize="small" aria-hidden="true" />
               {texto}
             </span>

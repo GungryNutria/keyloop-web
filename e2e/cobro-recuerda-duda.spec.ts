@@ -218,7 +218,7 @@ for (const [donde, regresar] of [['dentro del cobro', false], ['al regresar', tr
     if (regresar) { await page.reload(); await soloReintentar(page) }
     await page.route('**/api/v1/tickets', (r) => r.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ codigo: 'DOCUMENTOS_REQUERIDOS', mensaje: 'Falta firmar.', detalles: { faltan: [], firmas: [{ clase: 'reglamento' }] } }) }))
     await page.getByRole('main').getByRole('button', { name: /^Reintentar/ }).click()
-    await expect(page.getByRole('alert').filter({ hasText: 'No se guardó el alta y no se cobró nada: falta firmar el reglamento. Vuelve a Firmas.' })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: 'No se guardó el alta ni el ticket: falta firmar el reglamento. Vuelve a Firmas.' })).toBeVisible()
     await expect(page.locator('main [inert]')).toHaveCount(0)
     expect((await guardado(page)).pestana).not.toContain('.duda.')
     await page.getByRole('button', { name: 'Volver a Firmas' }).click()
