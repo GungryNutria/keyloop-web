@@ -14,18 +14,22 @@ import Typography from '@mui/material/Typography'
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/cliente'
+import { ErrorDeApi } from '../../api/errores'
 import type { components } from '../../api/tipos'
 import { Panel } from '../../componentes/Panel'
 import { colores } from '../../tema/tokens'
 import { Tecla } from '../../componentes/Tecla'
 import { descargarArchivo } from '../../lib/descarga'
-import { formatoMes } from '../../lib/formato'
+import { formatoMes, formatoNumero } from '../../lib/formato'
 import { textoDeCobranza } from '../../lib/estadoCobranza'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from './datos'
 import { PanelCambios } from './PanelCambios'
+import { DescargarDomicilios, DescargarNoCoinciden, PanelDomicilios, PanelNoCoinciden } from './PanelDomicilios'
 import { AvisoCaja, ID_NOTA_CAJA, PanelHistorial } from './PanelHistorial'
 import { agregadoDialogoAmbos, celdasQueEntran, cuerpoDialogoHistorial, esSoloHistorial, modoImportacion, textoBotonImportar, textoFinalHistorial, textoNadaQueImportar, tituloDialogo } from './textosHistorial'
+import { useTandas, VerMas } from './Tandas'
+import { erroresAparte, muestraDeClaves, quienEntra, textoFuera, type QuienEntra } from './textosDomicilios'
 import { totalesInnovAccess } from './textosImportacion'
 
 type Resumen = components['schemas']['ResumenImportacionDto']
@@ -71,27 +75,65 @@ function Conservado() {
 function Conteo({ n, texto, error }: { n: number; texto: string; error?: boolean }) {
   return (
     <Box sx={{ px: 3, py: 2, bgcolor: 'background.paper', border: 1, borderColor: error && n > 0 ? 'error.main' : 'hairline', borderRadius: 1.5, display: 'flex', alignItems: 'baseline', gap: 1.5 }}>
-      <Typography component="span" sx={{ fontSize: 28, color: error && n > 0 ? 'error.main' : 'text.primary' }}>{n}</Typography>
+      <Typography component="span" sx={{ fontSize: 28, color: error && n > 0 ? 'error.main' : 'text.primary' }}>{formatoNumero(n)}</Typography>
       <Typography component="span">{texto}</Typography>
     </Box>
   )
 }
 
-function PanelErrores({ resumen }: { resumen: Resumen }) {
+/** Errores o advertencias: por tandas y con desplazamiento propio. */
+function ListaDeFilas({ nombre, filas }: { nombre: string; filas: Resumen['errores'] }) {
+  const tandas = useTandas(filas.length)
+  if (filas.length === 0) return null
   return (
-    <Panel aria-label={`Errores (${resumen.errores.length})`}>
-      <TituloDeSeccion icono="error" color={colores.error}>{`Errores (${resumen.errores.length}): estas filas no se importan`}</TituloDeSeccion>
-      {resumen.errores.length === 0 && <Typography role="status">Ninguna fila trae errores.</Typography>}
-      {resumen.errores.map((e, i) => (
-        <Box key={i} sx={{ mb: 2 }}>
-          <Typography sx={{ fontWeight: 700 }}>Hoja {e.hoja} · fila {e.fila} · columna {e.columna}</Typography>
-          <Typography>{e.motivo}</Typography>
-        </Box>
-      ))}
-      {resumen.noNormalizadas.length > 0 && (
+    <>
+      <Box role="region" aria-label={`${nombre}, desplazable`} tabIndex={0} sx={LISTA_DESPLAZABLE}>
+        {filas.slice(0, tandas.vistas).map((e, i) => (
+          <Box key={i} id={tandas.idDe(i)} tabIndex={-1} sx={{ mb: 2, outlineOffset: -2 }}>
+            <Typography sx={{ fontWeight: 700 }}>Hoja {e.hoja} · fila {e.fila} · columna {e.columna}</Typography>
+            <Typography>{e.motivo}</Typography>
+          </Box>
+        ))}
+      </Box>
+      <VerMas tandas={tandas} que={nombre.toLowerCase()} />
+    </>
+  )
+}
+
+/** Con la API anterior a la E2 (sin `noCoinciden`): se ven aquí, sin descarga. */
+function DireccionesDeAntes({ filas }: { filas: Resumen['noNormalizadas'] }) {
+  const tandas = useTandas(filas.length)
+  return (
+    <>
+      <Box role="region" aria-label="Direcciones que no se pudieron normalizar, desplazable" tabIndex={0} sx={LISTA_DESPLAZABLE}>
+        {filas.slice(0, tandas.vistas).map((d, i) => <Typography key={i} id={tandas.idDe(i)} tabIndex={-1}>Fila {d.fila} · "{d.direccion}" · {d.motivo}</Typography>)}
+      </Box>
+      <VerMas tandas={tandas} que="direcciones" />
+    </>
+  )
+}
+
+/** Antes de confirmar: cuántas personas entran y cuántas quedan fuera. */
+function Personas({ quien: { entran, fuera, tagsFuera } }: { quien: QuienEntra }) {
+  return (
+    <Box role="group" aria-label="Personas del archivo" sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', mb: 3, '& > *': { width: { xs: '100%', sm: 'auto' } } }}>
+      {entran !== null && <Conteo n={entran} texto={entran === 1 ? 'persona entra' : 'personas entran'} />}
+      <Conteo n={fuera} texto={fuera === 1 ? 'persona queda fuera' : 'personas quedan fuera'} error />
+      {tagsFuera > 0 && <Conteo n={tagsFuera} texto={tagsFuera === 1 ? 'TAG queda fuera' : 'TAGs quedan fuera'} error />}
+    </Box>
+  )
+}
+
+function PanelErrores({ resumen, errores }: { resumen: Resumen; errores: Resumen['errores'] }) {
+  return (
+    <Panel aria-label={`Errores (${errores.length})`}>
+      <TituloDeSeccion icono="error" color={colores.error}>{`Errores (${formatoNumero(errores.length)}): estas filas no se importan`}</TituloDeSeccion>
+      {errores.length === 0 && <Typography role="status">{resumen.noCoinciden ? 'Ninguna otra fila trae errores.' : 'Ninguna fila trae errores.'}</Typography>}
+      <ListaDeFilas nombre="Lista de errores" filas={errores} />
+      {resumen.noCoinciden === undefined && resumen.noNormalizadas.length > 0 && (
         <>
           <Typography component="h3" sx={{ fontWeight: 700, mt: 2, color: 'error.main' }}>Direcciones que no se pudieron normalizar ({resumen.noNormalizadas.length})</Typography>
-          {resumen.noNormalizadas.map((d, i) => <Typography key={i}>Fila {d.fila} · "{d.direccion}" · {d.motivo}</Typography>)}
+          <DireccionesDeAntes filas={resumen.noNormalizadas} />
         </>
       )}
     </Panel>
@@ -101,18 +143,9 @@ function PanelErrores({ resumen }: { resumen: Resumen }) {
 function PanelAdvertencias({ advertencias }: { advertencias: Resumen['advertencias'] }) {
   return (
     <Panel aria-label={`Advertencias (${advertencias.length})`}>
-      <TituloDeSeccion icono="advertencia" color={colores.faltaDato}>{`Advertencias (${advertencias.length}): estas filas sí se importan, con el ajuste que dice cada una`}</TituloDeSeccion>
+      <TituloDeSeccion icono="advertencia" color={colores.faltaDato}>{`Advertencias (${formatoNumero(advertencias.length)}): estas filas sí se importan, con el ajuste que dice cada una`}</TituloDeSeccion>
       {advertencias.length === 0 && <Typography role="status">Ninguna fila trae advertencias.</Typography>}
-      {advertencias.length > 0 && (
-        <Box role="region" aria-label="Lista de advertencias, desplazable" tabIndex={0} sx={LISTA_DESPLAZABLE}>
-          {advertencias.map((w, i) => (
-            <Box key={i} sx={{ mb: 2 }}>
-              <Typography sx={{ fontWeight: 700 }}>Hoja {w.hoja} · fila {w.fila} · columna {w.columna}</Typography>
-              <Typography>{w.motivo}</Typography>
-            </Box>
-          ))}
-        </Box>
-      )}
+      <ListaDeFilas nombre="Lista de advertencias" filas={advertencias} />
     </Panel>
   )
 }
@@ -133,7 +166,7 @@ function Omitidos({ omitidos }: { omitidos: components['schemas']['TagOmitidoDto
 function PanelUnidades({ unidades }: { unidades: string[] }) {
   return (
     <Panel titulo="Unidades">
-      <Typography>{unidades.length === 0 ? 'No se crea ninguna unidad.' : `${unidades.length} ${unidades.length === 1 ? 'unidad nueva' : 'unidades nuevas'}: ${unidades.join(', ')}.`}</Typography>
+      <Typography>{unidades.length === 0 ? 'No se crea ninguna unidad.' : `${formatoNumero(unidades.length)} ${unidades.length === 1 ? 'unidad nueva' : 'unidades nuevas'}: ${muestraDeClaves(unidades)}.`}</Typography>
       <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>La columna REVISIÓN del archivo, si la trae, se ignora.</Typography>
     </Panel>
   )
@@ -170,6 +203,8 @@ function PanelTags({ resumen, soloDiferencias, onSoloDiferencias }: { resumen: R
   )
 }
 
+const ID_ELEGIR = 'importar-elegir'
+
 // Captura 14 (T-21) y FX-16: sube un archivo, ve qué pasaría (nada se guarda) y confirma solo las filas válidas.
 export function Importacion({ privada }: { privada: string }) {
   const entrada = useRef<HTMLInputElement>(null)
@@ -195,10 +230,19 @@ export function Importacion({ privada }: { privada: string }) {
 
   const validas = resumen ? resumen.conteos.nuevas + resumen.conteos.actualizadas + resumen.conteos.sinCambios : 0
   // SPEC 015 (D-9): confirmar también con solo celdas del historial que entran (`validas > 0 || historialEntra`).
+  const quien = resumen ? quienEntra(resumen) : null
+  const fuera = quien ? textoFuera(quien) : ''
+  // Una casa del archivo cambió: reintentar daría lo mismo, hay que volver a subirlo.
+  const hayQueSubirOtraVez = confirmar.error instanceof ErrorDeApi && confirmar.error.error.codigo === 'DOMICILIO_CAMBIO'
   const modo = modoImportacion(validas, resumen?.historial)
   const puedeImportar = modo !== 'nada'
   const cancelar = () => { setResumen(null); setArchivo(null); setSoloDiferencias(false); setConfirmando(false); subir.reset(); confirmar.reset() }
   const reiniciar = () => { cancelar(); setHecho(null) }
+
+  const subirOtraVez = () => {
+    cancelar()
+    setTimeout(() => document.getElementById(ID_ELEGIR)?.focus(), 0)
+  }
 
   // Enter importa y Esc cancela mientras se ve la vista previa (el foco no esté en un botón, campo ni diálogo).
   useEffect(() => {
@@ -226,8 +270,10 @@ export function Importacion({ privada }: { privada: string }) {
             {resumen?.historial && (modo === 'ambos' || modo === 'historial') && <Typography>{textoFinalHistorial(resumen.historial)}</Typography>}
           </>
         )}
-        {resumen && resumen.unidadesNuevas.length > 0 && <Typography>Unidades creadas: {resumen.unidadesNuevas.join(', ')}.</Typography>}
+        {resumen && resumen.unidadesNuevas.length > 0 && <Typography>Unidades creadas: {muestraDeClaves(resumen.unidadesNuevas)}.</Typography>}
         {resumen && resumen.diferenciasEstatus.porTag > 0 && <Typography>Diferencias de ESTATUS: {resumen.diferenciasEstatus.porTag}. Se importó el estado calculado por InnovAccess.</Typography>}
+        {fuera && <Typography>Quedaron fuera {fuera}.</Typography>}
+        {resumen && !!resumen.noCoinciden && <Box sx={{ mt: 2 }}><DescargarNoCoinciden id={resumen.id}>Descargar los que no coincidieron</DescargarNoCoinciden></Box>}
         {hecho.omitidos?.length > 0 && <Omitidos omitidos={hecho.omitidos} />}
         <Button variant="contained" onClick={reiniciar} sx={{ mt: 3 }}>Importar otro archivo</Button>
       </Panel>
@@ -238,10 +284,10 @@ export function Importacion({ privada }: { privada: string }) {
     return (
       <Box sx={{ display: 'grid', gap: 3, maxWidth: 720 }}>
         <Panel titulo="Elige el archivo">
-          <Typography sx={{ mb: 2 }}>Excel (.xlsx) o CSV con las hojas Calles, Titulares, Vehiculos y Tags de la plantilla. Primero se ve una vista previa: no se guarda nada hasta que confirmes.</Typography>
+          <Typography sx={{ mb: 2 }}>Excel (.xlsx) o CSV con las hojas Calles, Domicilios, Titulares, Vehiculos y Tags de la plantilla. Primero se ve una vista previa: no se guarda nada hasta que confirmes.</Typography>
           <Typography sx={{ mb: 2 }}>La hoja <Box component="strong" sx={{ fontWeight: 700 }}>Historial</Box> es opcional: trae cuántos meses pagó cada TAG en cada mes desde marzo de 2022 (columnas tag, mes y meses_pagados). Un archivo puede traer solo esa hoja.</Typography>
           <Box sx={{ display: 'flex', gap: 3, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Button variant="contained" disabled={subir.isPending} onClick={() => entrada.current?.click()}>Elegir archivo</Button>
+            <Button id={ID_ELEGIR} variant="contained" disabled={subir.isPending} onClick={() => entrada.current?.click()}>Elegir archivo</Button>
             <Button variant="outlined" disabled={plantilla.isPending} onClick={() => plantilla.mutate()}>Descargar la plantilla</Button>
             <input
               ref={entrada}
@@ -265,6 +311,7 @@ export function Importacion({ privada }: { privada: string }) {
           )}
           {mensajeDe(subir.error) && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(subir.error)}</Typography>}
           {mensajeDe(plantilla.error) && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(plantilla.error)}</Typography>}
+          <DescargarDomicilios />
         </Panel>
       </Box>
     )
@@ -274,6 +321,8 @@ export function Importacion({ privada }: { privada: string }) {
   const h = resumen.historial
   const soloHistorial = esSoloHistorial(resumen)
   // Solo historial (frame 02): sin conteos de filas, Unidades ni TAGs; Errores y Advertencias solo si traen algo.
+  const errores = erroresAparte(resumen)
+  const verPersonas = quien !== null && (quien.entran ?? 0) + quien.fuera > 0
   const verErrores = !soloHistorial || resumen.errores.length + resumen.noNormalizadas.length > 0
   const verAdvertencias = !soloHistorial || resumen.advertencias.length > 0
   const verTags = !soloHistorial && resumen.tags.length > 0
@@ -281,8 +330,9 @@ export function Importacion({ privada }: { privada: string }) {
   return (
     <>
       <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>Archivo: {archivo} · Vista previa: aún no se guardó nada.</Typography>
+      {verPersonas && <Personas quien={quien} />}
       {!soloHistorial && (
-        <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', mb: 4 }}>
+        <Box role="group" aria-label="Filas de todas las hojas" sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', mb: 4 }}>
           <Conteo n={c.nuevas} texto="filas nuevas" />
           <Conteo n={c.actualizadas} texto="actualizadas" />
           <Conteo n={c.sinCambios} texto="sin cambios" />
@@ -291,12 +341,14 @@ export function Importacion({ privada }: { privada: string }) {
           <Conteo n={c.conError} texto="con error (no entran)" error />
         </Box>
       )}
+      {resumen.domicilios && <Box sx={{ mb: 4, maxWidth: 1300 }}><PanelDomicilios domicilios={resumen.domicilios} /></Box>}
+      {!!resumen.noCoinciden && <Box sx={{ mb: 4, maxWidth: 1300 }}><PanelNoCoinciden id={resumen.id} total={resumen.noCoinciden} filas={resumen.noNormalizadas} hayTagsFuera={quien !== null && quien.tagsFuera > 0} /></Box>}
       {!soloHistorial && <Box sx={{ mb: 4, maxWidth: 1300 }}><PanelCambios cambios={resumen.titularesQueCambian} /></Box>}
       {h && <PanelHistorial historial={h} privada={privada} />}
       {(verErrores || verAdvertencias) && (
         <Box sx={{ display: 'grid', gridTemplateColumns: verTags ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1.2fr)' } : 'minmax(0, 1fr)', gap: 4, alignItems: 'start', maxWidth: 1300 }}>
           <Box sx={{ display: 'grid', gap: 4 }}>
-            {verErrores && <PanelErrores resumen={resumen} />}
+            {verErrores && <PanelErrores resumen={resumen} errores={errores} />}
             {verAdvertencias && <PanelAdvertencias advertencias={resumen.advertencias} />}
             {!soloHistorial && <PanelUnidades unidades={resumen.unidadesNuevas} />}
           </Box>
@@ -319,14 +371,17 @@ export function Importacion({ privada }: { privada: string }) {
             {modo === 'historial' && h ? (
               <Typography>{cuerpoDialogoHistorial(h, c.conError)}</Typography>
             ) : (
-              <Typography>Se guardan todas juntas o no se guarda ninguna. {c.conError > 0 ? `Las ${c.conError} filas con error no entran.` : 'Ninguna fila trae errores.'}{c.conAdvertencia > 0 && ` Las ${c.conAdvertencia} con advertencia entran con el ajuste indicado.`} Desde InnovAccess no se deshace.{modo === 'ambos' && h && agregadoDialogoAmbos(h)}</Typography>
+              <Typography>Se guardan todas juntas o no se guarda ninguna. {c.conError > 0 ? `Las ${formatoNumero(c.conError)} filas con error no entran.` : 'Ninguna fila trae errores.'}{c.conAdvertencia > 0 && ` Las ${c.conAdvertencia} con advertencia entran con el ajuste indicado.`} Desde InnovAccess no se deshace.{modo === 'ambos' && h && agregadoDialogoAmbos(h)}</Typography>
             )}
+            {fuera && <Typography sx={{ mt: 2, fontWeight: 700 }}>Quedan fuera {fuera}.</Typography>}
             {h && modo !== 'filas' && <AvisoCaja titulo="Hazlo fuera del horario de caja." cuerpo={`Mientras se guarda, los cobros de ${privada} esperan a que termine.`} />}
-            {confirmar.isError && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(confirmar.error)} No se guardó nada: puedes reintentar.</Typography>}
+            {confirmar.isError && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(confirmar.error)}{!hayQueSubirOtraVez && ' No se guardó nada: puedes reintentar.'}</Typography>}
           </DialogContent>
           <DialogActions sx={{ p: 4, pt: 0 }}>
             <Button variant="outlined" autoFocus onClick={() => setConfirmando(false)}>Volver</Button>
-            <Button variant="contained" disabled={confirmar.isPending} onClick={() => confirmar.mutate(resumen.id)}>{confirmar.isError ? 'Reintentar' : 'Importar'}</Button>
+            {hayQueSubirOtraVez
+              ? <Button variant="contained" onClick={subirOtraVez}>Subir el archivo otra vez</Button>
+              : <Button variant="contained" disabled={confirmar.isPending} onClick={() => confirmar.mutate(resumen.id)}>{confirmar.isError ? 'Reintentar' : 'Importar'}</Button>}
           </DialogActions>
         </Dialog>
       )}
