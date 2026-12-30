@@ -58,6 +58,8 @@ export function AgregarDomicilio({ nivel, texto, usaColonias, usaEdificios, colo
   const desde: Nivel = nivel === 'calle' && usaColonias && !colonia ? 'colonia' : nivel === 'interior' && usaEdificios && !edificio ? 'edificio' : nivel
   const campos = NIVELES.slice(NIVELES.indexOf(desde)).filter((n) => (n === 'colonia' ? usaColonias : n === 'edificio' ? usaEdificios : true))
   const edificioOpcional = !calle || !calle.edificios
+  // Venía de «Sin edificio»: la API no acepta otra casa suelta en una calle con edificios.
+  const casaSuelta = nivel === 'interior' && !edificio && !!calle?.edificios
   const [t, setT] = useState<Textos>(() => ({ colonia: '', calle: '', edificio: '', interior: '', [nivel]: texto.slice(0, MAXIMO[nivel]) }))
   const [errores, setErrores] = useState<Partial<Textos>>({})
   const [general, setGeneral] = useState<string | null>(null)
@@ -174,6 +176,7 @@ export function AgregarDomicilio({ nivel, texto, usaColonias, usaEdificios, colo
               {arriba.map(([n, v]) => <Box key={n} sx={{ display: 'contents' }}><Box component="dt" sx={{ color: 'text.secondary' }}>{n === 'edificio' ? 'Edificio' : ETIQUETA[n]}</Box><Box component="dd" sx={{ m: 0, fontWeight: 700, overflowWrap: 'anywhere' }}>{v}</Box></Box>)}
             </Box>
           )}
+          {casaSuelta && <Box sx={{ color: 'text.secondary' }}>Esta calle ya tiene edificios, y aquí solo se agregan departamentos dentro de uno. Si es una casa sin edificio, no la agregues con uno inventado: avisa al administrador.</Box>}
           {campos.map((n) => {
             const opcional = n === 'edificio' && edificioOpcional
             return (

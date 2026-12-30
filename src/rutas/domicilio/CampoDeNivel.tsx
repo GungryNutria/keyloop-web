@@ -51,6 +51,8 @@ export function CampoDeNivel({ nivel, id, opciones, valor, onElegir, onAgregar, 
     return [...aparte('antes'), ...buscar(nivel, opciones.filter((o) => !o.aparte), q), ...aparte('despues'), { id: AGREGAR, nombre: `No está en la lista: agregar${q.trim() ? ` «${q.trim()}»` : ''}` }]
   }
   const elegir = (o: Opcion) => {
+    // Si se escribió el nombre exacto, MUI no llama `onInputChange` al elegirlo: lo escrito se suelta aquí, al cerrar la lista y al salir del campo.
+    setTexto(null)
     if (o.id === REINTENTAR) onReintentar()
     else if (o.id === AGREGAR) onAgregar(escrito)
     else onElegir(o.id)
@@ -62,7 +64,10 @@ export function CampoDeNivel({ nivel, id, opciones, valor, onElegir, onAgregar, 
         id={id}
         open={abierta && !detras}
         onOpen={() => { if (!detras) setAbierta(true) }}
-        onClose={() => setAbierta(false)}
+        onClose={(_, motivo) => { setAbierta(false); if (motivo === 'selectOption') setTexto(null) }}
+        // Cierra siempre: si el foco entra y sale antes de pintarse (al cerrar el diálogo pasa por aquí y salta al nivel que sigue), MUI abre la lista,
+        // cree que sigue cerrada y no la cierra; ya sin foco, ni Esc ni un clic fuera la quitan.
+        onBlur={() => { setTexto(null); setAbierta(false) }}
         options={opciones}
         // Sin botón de borrar: para cambiarlo se elige otro.
         disableClearable
