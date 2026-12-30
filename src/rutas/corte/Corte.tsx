@@ -5,18 +5,18 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Ruta } from '../../componentes/Ruta'
+import { claveDeConteo, guardarConteo, leerConteo } from '../../lib/conteoEnCurso'
 import { formatoFechaConDia } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
 import { CierreDelDia } from './CierreDelDia'
-import type { TrasContar } from './cierre'
-import { sinCorteParaElCajero } from './datos'
+import { cambioDelEsperado, rutaDeContar, sePuedeContar, type ConteoGuardado, type TrasContar } from './cierre'
+import { sinCorteParaElCajero, yaEsOtroDia } from './datos'
 import { AnuladosSinAutorizacion } from './AnuladosSinAutorizacion'
 import { DineroRetenido } from './DineroRetenido'
 import { EstadoDelDia } from './Etiquetas'
 import type { Gasto } from './gastos'
 import { ListaDeGastos } from './ListaDeGastos'
 import { ReembolsosDelDia } from './ReembolsosDelDia'
-import { RegistrarGasto } from './RegistrarGasto'
 import { useCorteDe } from './useCorteDe'
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
@@ -28,7 +28,7 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/
 export function Corte({ sesion }: { sesion: SesionVista }) {
   const { config, dia, cierre, cajero } = useCorteDe(sesion)
   const [, setParams] = useSearchParams()
-  const [resaltado, setResaltado] = useState<string | null>(null)
+  const [, repintar] = useState(0)
   const supervisa = !cajero
   const sinCorte = cajero && sinCorteParaElCajero(cierre.error)
   const privadaId = sesion.privadaActiva?.id
@@ -41,27 +41,31 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
   useEffect(() => { if (recibido) olvidar() }, [recibido])
   const mio = guardado?.usuarioId === sesion.usuario.id && guardado.privadaId === privadaId ? guardado : null
   const tras = mio && (mio.paso === 'cambioElDia' || mio.dia === dia) ? mio : null
-  useEffect(() => {
-    if (!resaltado) return
-    const t = setTimeout(() => setResaltado(null), 3000)
-    return () => clearTimeout(t)
-  }, [resaltado])
 
   if (config.isPending) return <Cargando />
   if (config.isError) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
 
   const { hoy, zonaHoraria: zona } = config.data
-  const registrado = (g: Gasto) => setResaltado(g.id)
   const diaCerrado = cierre.data?.estado === 'cerrado'
 
-  // Q3: en un día cerrado no se capturan gastos. Fuera de eso, solo en hoy: el alta toma la fecha y hora del servidor (D-4).
-  const sinAlta = diaCerrado ? 'Este día ya está cerrado: no se registran gastos nuevos en él.'
-    : dia === hoy ? undefined : 'Los gastos se registran con la fecha y hora de hoy. Elige hoy para registrar uno.'
+  // Al cajero le cambió el día: el corte de ayer que quedó en pantalla ya no es suyo.
+  const d = cajero && yaEsOtroDia(cierre.error) ? undefined : cierre.data
+  const contar = d && sePuedeContar(d, sesion.usuario.rol === 'administrador') ? rutaDeContar(d.fecha) : null
+  const clave = claveDeConteo(sesion.usuario.id, privadaId ?? '', dia)
+  const guardadoEn = d && contar ? leerConteo<ConteoGuardado>(clave, d.hoy) : null
+  /** Se anota en el conteo a medias, para poder decir al regresar que el esperado cambió por este gasto. */
+  const agregado = (g: Gasto) => {
+    const conteo = leerConteo<ConteoGuardado>(clave, hoy)
+    if (!conteo?.visto) return
+    guardarConteo<ConteoGuardado>(clave, hoy, { ...conteo, visto: { ...conteo.visto, agregado: { folio: g.folio, centavos: g.montoCentavos } } })
+    repintar((n) => n + 1)
+  }
   const gastos = (
-    <>
-      <RegistrarGasto cerrado={sinAlta} onRegistrado={registrado} />
-      <ListaDeGastos dia={dia} privadaId={privadaId} zona={zona} deSupervision={supervisa} admin={sesion.usuario.rol === 'administrador'} resaltado={resaltado} />
-    </>
+    <ListaDeGastos
+      dia={dia} esHoy={dia === hoy} privadaId={privadaId} zona={zona} deSupervision={supervisa} admin={sesion.usuario.rol === 'administrador'}
+      agrega={dia === hoy && !diaCerrado} contar={contar} onAgregado={agregado}
+      conteo={guardadoEn && d ? { hora: guardadoEn.hora, cambio: cambioDelEsperado(guardadoEn.visto, d) } : null}
+    />
   )
 
   return (
@@ -97,8 +101,8 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
         </>
       )}
       {!sinCorte ? (
-        // UX-D3: Cierre (1.1fr) | Gastos (1fr) desde lg; por debajo, una columna con el Cierre primero.
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.1fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
+        // SCRUM-83: Cierre (0.8fr) | Gastos (1.2fr) desde lg; por debajo, una columna con el Cierre primero.
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 0.8fr) minmax(0, 1.2fr)' }, gap: 4, alignItems: 'start' }}>
           <CierreDelDia consulta={cierre} sesion={sesion} zona={zona} trasContar={tras} />
           {/* `minmax(0, 1fr)`: sin él, una tabla ancha estira la columna y a 360 px se corta todo lo demás. */}
           <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4, minWidth: 0 }}>
@@ -111,10 +115,8 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
           </Box>
         </Box>
       ) : (
-        // Con la API anterior a la spec 053. UX-D3: formulario de 360 px y la lista desde md; una columna por debajo.
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '360px minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
-          {gastos}
-        </Box>
+        // Con la API anterior a la spec 053, el cajero solo tiene sus gastos.
+        gastos
       )}
     </>
   )

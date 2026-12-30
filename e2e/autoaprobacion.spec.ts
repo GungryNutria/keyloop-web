@@ -259,7 +259,7 @@ for (const [ancho, alto] of MEDIDAS) {
       api.sinRed = null
       await enterSostenido(page)
       await expect(page.getByText('Gasto 84 cancelado.')).toBeVisible()
-      await expect(page.getByRole('heading', { name: 'Gastos del día (2)' })).toBeFocused()
+      await expect(page.getByRole('heading', { name: 'Gastos del día' })).toBeFocused()
       await enterSostenido(page)
       await expect(page).toHaveURL(/\/corte$/)
       await expect(page.getByRole('dialog')).toHaveCount(0)

@@ -5,10 +5,10 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Panel } from '../../componentes/Panel'
-import { borrarConteo, claveDeConteo, leerConteo } from '../../lib/conteoEnCurso'
+import { borrarConteo, claveDeConteo } from '../../lib/conteoEnCurso'
 import { formatoFecha, formatoHora } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
-import { textosDelCambioDeDia, type CierreDia, type ConteoGuardado, type TrasContar } from './cierre'
+import { textosDelCambioDeDia, type CierreDia, type TrasContar } from './cierre'
 import { yaEsOtroDia } from './datos'
 import { DiaAbierto, filasDelFlujo } from './DiaAbierto'
 import { DiaCerrado } from './DiaCerrado'
@@ -90,7 +90,7 @@ export function CierreDelDia({ consulta, sesion, zona, trasContar }: {
         : consulta.isError ? <ErrorConReintento error={consulta.error} onReintentar={() => void consulta.refetch()} />
         : d!.estado === 'cerrado' ? <DiaCerrado d={d!} privadaId={privadaId} rol={rol} zona={zona} otroConteo={trasContar?.paso === 'otroConteo' ? trasContar : null} />
         : d!.estado === 'fueraDeOrden' ? <FueraDeOrden d={d!} privada={privada} />
-        : <DiaAbierto d={d!} privada={privada} admin={rol === 'administrador'} cajero={rol === 'cajero'} horaDelConteo={leerConteo<ConteoGuardado>(clave, d!.hoy)?.hora ?? null} />}
+        : <DiaAbierto d={d!} privada={privada} admin={rol === 'administrador'} cajero={rol === 'cajero'} />}
     </Panel>
   )
 }

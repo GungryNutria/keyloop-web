@@ -25,11 +25,9 @@ export function gastosQueCuentan(items: readonly Gasto[]): number {
 
 export const textoDeGastos = (k: number) => `${k} ${k === 1 ? 'gasto' : 'gastos'}`
 
-/** Segunda línea del concepto: supervisor y admin ven quién lo registró; el cajero solo "Autorizó", si hay. */
-export function lineaSecundaria(g: Gasto, conRegistro: boolean): string | null {
-  const partes = [conRegistro ? g.registradoPor.nombre : null, g.autorizo ? `Autorizó: ${g.autorizo}` : null].filter((x): x is string => !!x)
-  return partes.length ? partes.join(' · ') : null
-}
+/** La línea de la tarjeta en celular. El cajero solo ve los suyos: no dice quién registró. */
+export const lineaDeTarjeta = (g: Gasto, hora: string, conRegistro: boolean): string =>
+  [`Folio ${g.folio}`, hora, conRegistro ? g.registradoPor.nombre : null, g.autorizo ? `Autorizó: ${g.autorizo}` : null].filter(Boolean).join(' · ')
 
 export type CampoGasto = 'monto' | 'concepto' | 'autorizo'
 export type ErroresGasto = Partial<Record<CampoGasto, string>>

@@ -1,0 +1,156 @@
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import CircularProgress from '@mui/material/CircularProgress'
+import Dialog from '@mui/material/Dialog'
+import DialogActions from '@mui/material/DialogActions'
+import DialogContent from '@mui/material/DialogContent'
+import Typography from '@mui/material/Typography'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useAviso } from '../../componentes/Avisos'
+import { Campo } from '../../componentes/Campo'
+import { CampoMonto } from '../../componentes/CampoMonto'
+import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
+import { formatoMoneda } from '../../lib/formato'
+import type { useRegistrarGasto } from './datos'
+import {
+  errorAlRegistrar, LARGO_AUTORIZO, LARGO_CONCEPTO, resumenDeErrores, validarGasto, type CampoGasto, type ErroresGasto, type Gasto,
+} from './gastos'
+
+type Alerta = { tipo: 'diaCerrado' } | { tipo: 'texto'; texto: string; enfocar?: boolean } | null
+
+const ORDEN: CampoGasto[] = ['monto', 'concepto', 'autorizo']
+
+/** Ayuda de un campo con tope: el error (o nada) a la izquierda y el contador `n/max` a la derecha. */
+function Ayuda({ error, n, max }: { error?: string; n: number; max: number }) {
+  return (
+    <Box component="span" sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
+      <span>{error}</span>
+      <span>{n}/{max}</span>
+    </Box>
+  )
+}
+
+function CajaDeAlerta({ children, enfocar }: { children: ReactNode; enfocar?: boolean }) {
+  const caja = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (enfocar) caja.current?.focus() }, [enfocar])
+  return (
+    <Box ref={caja} role="alert" tabIndex={enfocar ? -1 : undefined} sx={{ border: 1, borderColor: 'error.main', borderRadius: 1.5, p: 3, outline: 'none', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>
+      {children}
+    </Box>
+  )
+}
+
+/**
+ * Ventana «Agregar gasto» (SCRUM-83, frame 10). `registrar` vive en quien la abre: si la respuesta se perdió y la ventana se cerró, volver a
+ * escribir el mismo gasto reusa su llave y no lo duplica.
+ */
+export function AgregarGasto({ registrar, onCerrar, onAgregado }: { registrar: ReturnType<typeof useRegistrarGasto>; onCerrar: () => void; onAgregado: (g: Gasto) => void }) {
+  const avisar = useAviso()
+  const completo = useDialogoCompleto()
+  const base = useId()
+  const ids: Record<CampoGasto, string> = { monto: `${base}-monto`, concepto: `${base}-concepto`, autorizo: `${base}-autorizo` }
+  const idNota = `${base}-nota`
+  const idForma = `${base}-forma`
+  const [monto, setMonto] = useState<number | null>(null)
+  const [concepto, setConcepto] = useState('')
+  const [autorizo, setAutorizo] = useState('')
+  const [errores, setErrores] = useState<ErroresGasto>({})
+  const [alerta, setAlerta] = useState<Alerta>(null)
+  const cerrar = () => { if (!registrar.isPending) onCerrar() }
+
+  const editar = (campo: CampoGasto) => {
+    if (errores[campo]) setErrores((e) => ({ ...e, [campo]: undefined }))
+    if (alerta?.tipo === 'diaCerrado') setAlerta(null)
+  }
+  const marcar = (e: ErroresGasto, texto?: string) => {
+    setErrores(e)
+    const campos = ORDEN.filter((c) => e[c])
+    setAlerta({ tipo: 'texto', texto: texto ?? resumenDeErrores(campos.length) })
+    if (campos[0]) document.getElementById(ids[campos[0]])?.focus()
+  }
+
+  const enviar = (ev: FormEvent) => {
+    ev.preventDefault()
+    if (registrar.isPending) return
+    const e = validarGasto({ monto, concepto })
+    if (Object.keys(e).length) return marcar(e)
+    setErrores({})
+    setAlerta(null)
+    registrar.mutate(
+      { montoCentavos: monto!, concepto: concepto.trim(), ...(autorizo.trim() ? { autorizo: autorizo.trim() } : {}) },
+      {
+        onSuccess: (g) => {
+          avisar(`Gasto ${g.folio} agregado · ${formatoMoneda(g.montoCentavos)}.`)
+          onAgregado(g)
+        },
+        onError: (err) => {
+          const r = errorAlRegistrar(err)
+          if (r.tipo === 'diaCerrado') setAlerta({ tipo: 'diaCerrado' })
+          else if (r.tipo === 'campos') marcar(r.errores)
+          else setAlerta({ tipo: 'texto', texto: r.mensaje, enfocar: true })
+        },
+      },
+    )
+  }
+
+  return (
+    // Un clic afuera no cierra: ahí cae el segundo de un doble clic en el botón que la abre, y se perdería lo escrito.
+    <Dialog open onClose={(_, razon) => { if (razon !== 'backdropClick') cerrar() }} fullWidth fullScreen={completo} aria-labelledby={`${base}-titulo`} slotProps={{ paper: { sx: { maxWidth: { sm: 480 } } } }}>
+      <TituloDeDialogo id={`${base}-titulo`} onCerrar={cerrar}>Agregar gasto</TituloDeDialogo>
+      <DialogContent>
+        <Box component="form" id={idForma} noValidate onSubmit={enviar} sx={{ display: 'grid', gap: 3 }}>
+          {alerta?.tipo === 'diaCerrado' && (
+            // Otra persona cerró mientras se escribía; lo escrito se conserva.
+            <CajaDeAlerta enfocar>
+              <Typography color="error" sx={{ fontWeight: 700 }}>La caja de hoy ya está cerrada: el gasto no se registró.</Typography>
+              <Typography>Avisa al supervisor. Los datos siguen en el formulario.</Typography>
+            </CajaDeAlerta>
+          )}
+          {alerta?.tipo === 'texto' && (
+            <CajaDeAlerta enfocar={alerta.enfocar}>
+              <Typography color="error" sx={{ fontWeight: 700 }}>{alerta.texto}</Typography>
+            </CajaDeAlerta>
+          )}
+          <CampoMonto
+            id={ids.monto}
+            etiqueta="Monto"
+            placeholder="$0.00"
+            autoFocus
+            valor={monto}
+            onCambio={(c) => { setMonto(c); editar('monto') }}
+            error={!!errores.monto}
+            helperText={errores.monto}
+          />
+          <Campo
+            id={ids.concepto}
+            etiqueta="Concepto"
+            value={concepto}
+            placeholder="Por ejemplo: garrafones de agua"
+            onChange={(e) => { setConcepto(e.target.value.slice(0, LARGO_CONCEPTO)); editar('concepto') }}
+            slotProps={{ htmlInput: { maxLength: LARGO_CONCEPTO } }}
+            error={!!errores.concepto}
+            helperText={<Ayuda error={errores.concepto} n={concepto.length} max={LARGO_CONCEPTO} />}
+          />
+          <Campo
+            id={ids.autorizo}
+            etiqueta="Autorizó (opcional)"
+            value={autorizo}
+            placeholder="Quién aprobó el gasto"
+            onChange={(e) => { setAutorizo(e.target.value.slice(0, LARGO_AUTORIZO)); editar('autorizo') }}
+            slotProps={{ htmlInput: { maxLength: LARGO_AUTORIZO } }}
+            error={!!errores.autorizo}
+            helperText={<Ayuda error={errores.autorizo} n={autorizo.length} max={LARGO_AUTORIZO} />}
+          />
+          {/* H-1: todo gasto es en efectivo; no hay selector de método. */}
+          <Typography id={idNota} variant="body2" color="text.secondary">Sale del efectivo de la caja.</Typography>
+        </Box>
+      </DialogContent>
+      <DialogActions sx={pieDeFormulario}>
+        <Button variant="outlined" onClick={cerrar} sx={{ minHeight: 44 }}>Volver</Button>
+        <Button type="submit" form={idForma} variant="contained" disabled={registrar.isPending} aria-describedby={idNota} sx={{ minHeight: 44 }}>
+          {registrar.isPending ? <CircularProgress size={18} color="inherit" aria-label="Agregando" /> : 'Agregar gasto'}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
