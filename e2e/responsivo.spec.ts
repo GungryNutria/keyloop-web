@@ -650,6 +650,22 @@ test.describe('axe (AC-UX-90)', () => {
   })
 })
 
+// SCRUM-33: sin solicitudes, el contador del botón llevaba un «0» invisible que no estaba en su nombre accesible.
+for (const [pendientes, nombre, contador] of [[0, 'Abrir menú', ''], [1, 'Abrir menú, 1 solicitud por autorizar', '1'], [120, 'Abrir menú, 120 solicitudes por autorizar', '120']] as const) {
+  test(`SCRUM-33: supervisor con ${pendientes} por autorizar: el botón del menú dice «${nombre}» y axe no lo marca`, async ({ page }) => {
+    soloEn('movil')
+    const api = await arrancar(page)
+    api.solicitudesPendientes = pendientes
+    await entrarComo(page, 'super.norte')
+    await expect(menu(page)).toHaveAccessibleName(nombre)
+    await expect(menu(page)).toHaveText(contador)
+    await sinViolacionesGraves(page, 'Caja')
+    await page.goto('/corte')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await sinViolacionesGraves(page, 'Corte')
+  })
+}
+
 test.describe('Escritorio sin regresión (AC-UX-91)', () => {
   test('1024 x 768: riel fijo y cobro de dos columnas sin scroll horizontal', async ({ page }) => {
     soloEn('chromium')
