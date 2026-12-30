@@ -66,7 +66,7 @@ vi.mock('../../api/cliente', async (original) => {
   }
   return { ...m, api: m.crearCliente('http://localhost', falsa as typeof fetch) }
 })
-afterEach(() => { cleanup(); focusManager.setFocused(undefined); onlineManager.setOnline(true); Object.assign(api, inicial()) })
+afterEach(() => { cleanup(); sessionStorage.clear(); focusManager.setFocused(undefined); onlineManager.setOnline(true); Object.assign(api, inicial()) })
 
 function montar(state: object | null = null, ruta = '/titular/maria/cobrar') {
   render(

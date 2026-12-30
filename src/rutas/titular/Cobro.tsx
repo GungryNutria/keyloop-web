@@ -38,6 +38,8 @@ import { actualizarAltaEnCurso, borrarAltaEnCurso, borrarDelHistorial, guardarDe
 import { useAnchoMinimo, useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { exigir, useSesion } from '../../sesion/sesion'
+import { borrarDudas, deQuienEs, esDudoso, estadoDelTicket, guardarDuda, leerDudas, quitarDuda, sigueEnDuda, SIN_SABER, type Duda, type Envio } from './duda'
+import { DudaPendiente } from './DudaPendiente'
 import { SalidaEnDuda } from './SalidaEnDuda'
 import { AvisoSuspendido, tituloCasaSuspendida, tituloTagSuspendido } from './AvisoSuspendido'
 import { esSinTarifa, mensajeDe, useAccesoPadres, useCicloActual, useConfiguracion, useTarifa, type MetodoPago, type MetodosPromoCaja } from '../configuracion/datos'
@@ -157,9 +159,6 @@ const filasDe = (renglones: Propuesta['renglones'], reponer?: string): Fila[] =>
       return DEBEN.includes(r.estadoActual) ? fila : { ...fila, esquema: 'mensual', meses: 0 }
     })
 
-/** Sin respuesta, o un 5xx: no se sabe si el ticket se guardó. */
-const esDudoso = (e: ErrorDeApi | null) => e !== null && (e.estado === 0 || e.estado >= 500)
-const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se hizo, se abre ese mismo y no se cobra dos veces.'
 /** Spec 050: 422 `DOCUMENTOS_REQUERIDOS`, con lo que falta; `null` si es otro error. */
 const textoDeDocumentos = (e: Error) => { const f = faltanAlDarDeAlta(e); return f ? rechazoDelCobro(f) : yaGuardadaEn(e) !== null ? YA_SE_GUARDO : null }
 
@@ -380,8 +379,6 @@ interface EntradaCobro {
 }
 
 const vehiculoDeTag = (v: { descripcion: string | null; placas: string | null } | null | undefined) => [v?.descripcion, v?.placas].filter(Boolean).join(' · ')
-/** Un ticket tal como se mandó: para reintentarlo igual. */
-interface Envio { borrador: Borrador; total: number; clave: string }
 
 /** El primer mes por cobrar ya no es el que se ve: otra caja lo cobró, o se anuló un ticket y quedó un hueco. */
 const NO_COINCIDE = new Set(['MES_YA_PAGADO', 'MESES_CAMBIARON', 'ESQUEMA_INVALIDO'])
@@ -475,6 +472,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const claveAlta = useClaveDeAlta()
   const ref = (useLocation().state as EstadoDelCobro | null)?.ref
   const enAlta = !!alta?.titular
+  const deLaDuda = deQuienEs(titularId, ref)
   // Lo guardado es de esta alta si coincide el nombre y los TAGs; si es de otra, ni se lee ni se le escribe encima.
   const [guardada] = useState(() => {
     const g = enAlta && alta?.borrador ? leerAltaGuardada<BorradorAlta>(claveAlta) : null
@@ -666,6 +664,12 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     return v
   }
   const seGuardo = useRef(false) // solo se lee al navegar
+  // Spec 008 (P-7): un ticket que solo vende plástico no trae `casa`; la Confirmación necesita cómo queda la casa para decir si el TAG entra en la carga.
+  // Si se quitó la casa que se iba a reanudar, el plástico nace suspendido con ella: tampoco entra (como en Moroso).
+  const llegada = (): Duda['llegada'] => ({
+    casa: vista?.casa ? { estadoNuevo: casaQuitada ? 'SUSPENDER' : vista.casa.estadoNuevo, pagadoHastaNuevo: vista.casa.pagadoHastaNuevo } : null,
+    ...(alta?.titular ? { alta: entrega ? 'Entrega' as const : 'Cobro' as const } : {}),
+  })
   const confirmar = useMutation({
     // Sin red también se intenta (y falla): en pausa, TanStack lo mandaría solo al volver la red, aunque la cajera ya hubiera salido.
     networkMode: 'always',
@@ -673,18 +677,16 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       body: { ...borrador, totalEsperadoCentavos: total },
       headers: { 'Idempotency-Key': clave },
     })),
-    onSuccess: (t) => {
+    onSuccess: (t, envio) => {
       seGuardo.current = true
       if (enAlta) borrarAltaEnCurso(claveAlta)
       borrarDelHistorial(claveAlta, ref)
+      borrarDudas(claveAlta, deLaDuda, envio.clave)
       if (titularId) void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
       void clientes.invalidateQueries({ queryKey: ['busqueda'] })
       if (casa) void clientes.invalidateQueries({ queryKey: ['unidad'] })
       if (sustitucion) void clientes.invalidateQueries({ queryKey: ['ticket', sustitucion.ticketId] })
-      // Spec 008 (P-7): un ticket que solo vende plástico no trae `casa`; la Confirmación necesita cómo queda la casa para decir si el TAG entra en la carga.
-      // Si se quitó la casa que se iba a reanudar, el plástico nace suspendido con ella: tampoco entra (como en Moroso).
-      const quedaLaCasa = vista?.casa ? { estadoNuevo: casaQuitada ? 'SUSPENDER' : vista.casa.estadoNuevo, pagadoHastaNuevo: vista.casa.pagadoHastaNuevo } : null
-      navegar(`/ticket/${t.id}`, { replace: true, state: { tagsCreados: t.tagsCreados, solicitudDescuentoId: t.solicitudDescuentoId, solicitudDescuentoEstado: t.solicitudDescuentoEstado, casa: quedaLaCasa, ...(alta?.titular ? { alta: entrega ? 'Entrega' : 'Cobro' } : {}) } })
+      navegar(`/ticket/${t.id}`, { replace: true, state: estadoDelTicket(t, llegada()) })
     },
     // Si salió bien no se suelta: la pantalla ya va al ticket y otro clic no debe mandar nada.
     onSettled: (_, e) => { if (e) candado.soltar() },
@@ -692,7 +694,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       setEnCamino(null)
       // Spec 052: quién pidió la anulación que lo impide lo dice el ticket releído.
       if (sustitucion?.anula && e instanceof ErrorDeApi && e.error.codigo === 'SOLICITUD_PENDIENTE') void clientes.invalidateQueries({ queryKey: ['ticket', sustitucion.ticketId] })
-      onDudoso(envio, e instanceof ErrorDeApi && esDudoso(e))
+      const enDuda = sigueEnDuda(e, dudoso?.clave === envio.clave)
+      if (!enDuda) quitarDuda(claveAlta, deLaDuda, envio.clave)
+      onDudoso(envio, enDuda)
       if (yaNoCoincide(e) && !aReanudar) onPagadoCambio(e)
       // Otra caja se llevó el número, o lo bloquearon: el campo lo dice.
       if (esDeSusTags(e)) void clientes.invalidateQueries({ queryKey: [CLAVE_DISPONIBILIDAD] })
@@ -712,6 +716,8 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const reintento = esDudoso(errorConfirmar) ? enviado : null
   const mandar = (envio: Envio) => {
     if (!candado.tomar()) return
+    // Antes de mandarlo: si sale o recarga sin respuesta, al regresar se reintenta este mismo (SCRUM-76).
+    guardarDuda(claveAlta, deLaDuda, { envio, nombre, llegada: llegada() })
     setEnCamino(envio)
     confirmar.mutate(envio)
   }
@@ -844,7 +850,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Spec 050: la ancla ya se ligó a un alta guardada (p. ej. se fue la red al confirmar y se volvió a mandar). No se abre otra: se va a su ficha.
   const guardadaEn = enAlta ? yaGuardadaEn(errorConfirmar) : null
   const accionDelError = aLoQueFalta ? { texto: `Volver a ${pasoFaltante}`, onClick: aLoQueFalta }
-    : guardadaEn ? { texto: VER_AL_TITULAR, onClick: () => { borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref); navegar(`/titular/${guardadaEn}`, { replace: true }) } } : null
+    : guardadaEn ? { texto: VER_AL_TITULAR, onClick: () => { borrarDudas(claveAlta, deLaDuda); borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref); navegar(`/titular/${guardadaEn}`, { replace: true }) } } : null
 
   // Enter confirma y Esc cancela, salvo que el foco esté en un campo o un botón que ya hace lo suyo.
   // Un Enter que se deja oprimido no cuenta: tras un 409 confirmaría el total nuevo sin que se lea.
@@ -981,8 +987,12 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const botonVolver = <Button id="volver-a-agregar" variant="outlined" onClick={volverAAgregar} sx={{ mt: 2, minHeight: { xs: 44, md: 36 }, ...FOCO_MOVIDO }}>Volver a agregar</Button>
   return (
     <>
-    <SalidaEnDuda activa={sinRespuesta} enviando={confirmar.isPending} nombre={nombre} pasa={() => seGuardo.current}
-      onSalir={() => { if (enAlta && cancelando.current) { borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref) } }} onSeguir={() => { cancelando.current = false }} />
+    <SalidaEnDuda activa={sinRespuesta && !guardadaEn} enviando={confirmar.isPending} nombre={nombre} pasa={() => seGuardo.current}
+      onSalir={() => {
+        if (!cancelando.current) return
+        borrarDudas(claveAlta, deLaDuda)
+        if (enAlta) { borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref) }
+      }} onSeguir={() => { cancelando.current = false }} />
     {dudoso && !reintento && !(confirmar.isPending && enviado) && (
       // Pegado arriba: en el teléfono la cajera está abajo, junto a Confirmar, y no lo vería.
       <Box role="alert" sx={{ position: 'sticky', top: 0, zIndex: 3, display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', border: 1, borderColor: 'error.main', borderRadius: 1.5, bgcolor: 'background.paper', p: 3, mb: 3 }}>
@@ -1375,9 +1385,34 @@ function useConservado<T>(dato: T | undefined, de: string | undefined, conservar
   return usar ? dato : x.dato
 }
 
+/** SCRUM-76: si de este cobro quedó un envío del que no se supo, primero se resuelve; hasta entonces no se arma otro. */
+export function Cobro() {
+  const { id } = useParams()
+  const ref = (useLocation().state as EstadoDelCobro | null)?.ref
+  const de = deQuienEs(id, ref)
+  return <SinDudas key={de} de={de} historial={ref} />
+}
+
+function SinDudas({ de, historial }: { de: string | null; historial: string | undefined }) {
+  const clave = useClaveDeAlta()
+  const [dudas, setDudas] = useState(() => leerDudas(clave, de))
+  const [noSeHizo, setNoSeHizo] = useState<string | null>(null)
+  const resuelta = (e: ErrorDeApi) => {
+    setNoSeHizo(textoDeDocumentos(e) ?? (e.error.codigo === 'VALIDACION' ? mensajeDe(e) : e.message))
+    setDudas(leerDudas(clave, de))
+  }
+  if (de && dudas[0]) return <DudaPendiente key={dudas[0].envio.clave} duda={dudas[0]} clave={clave} de={de} historial={historial} onResuelta={resuelta} />
+  return (
+    <>
+      {noSeHizo && <Typography role="alert" color="error" sx={{ mb: 3, fontWeight: 600 }}>El ticket no se guardó. {noSeHizo}</Typography>}
+      <CobroPorHacer />
+    </>
+  )
+}
+
 // FX-8 y capturas 13 a 15: un ticket es de un solo titular; ya trae sus TAGs que deben con los meses propuestos.
 // También cobra el alta (REQ-54): llega del alta guiada o de "Agregar TAG". Lo que trae datos de una persona llega por referencia (`PorCobrar`).
-export function Cobro() {
+function CobroPorHacer() {
   const { id } = useParams()
   const state = useLocation().state as EstadoDelCobro | null
   const clave = useClaveDeAlta()
