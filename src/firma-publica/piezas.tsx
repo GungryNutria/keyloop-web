@@ -1,0 +1,40 @@
+import CheckCircleIcon from '@mui/icons-material/CheckCircleOutlined'
+import ErrorIcon from '@mui/icons-material/Error'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import CircularProgress from '@mui/material/CircularProgress'
+import Typography from '@mui/material/Typography'
+import { useEffect, useState, type ReactNode } from 'react'
+import { AvisoDeError, TOCA } from '../rutas/documentos/piezas'
+import { cobranza, colores } from '../tema/tokens'
+
+// El marco y los finales de las páginas públicas: la firma (spec 045) y el pre-registro (spec 051).
+
+export const Marco = ({ titulo, accion, children }: { titulo: string; accion?: ReactNode; children: ReactNode }) => (
+  <Box sx={{ height: '100vh', '@supports (height: 100dvh)': { height: '100dvh' }, display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
+    <Box component="header" sx={{ bgcolor: colores.rail, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3, px: 4, py: 1, minHeight: 56, boxSizing: 'border-box', flexShrink: 0, fontWeight: 700, fontSize: 17, lineHeight: 1.25 }}><span>{titulo}</span>{accion}</Box>
+    <Box component="main" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>{children}</Box>
+  </Box>
+)
+
+/** Un botón en la barra de arriba. */
+export const EnLaBarra = ({ apagado, onClick, children }: { apagado?: boolean; onClick: () => void; children: ReactNode }) => (
+  <Button variant="outlined" disabled={apagado} onClick={onClick} sx={{ ...TOCA, color: '#fff', borderColor: '#fff', flexShrink: 0, '&.Mui-disabled': { color: 'rgba(255,255,255,.6)', borderColor: 'rgba(255,255,255,.4)' } }}>{children}</Button>
+)
+
+export const Final = ({ icono, titulo, children }: { icono: 'listo' | 'falta'; titulo: string; children: ReactNode }) => (
+  <Box sx={{ flex: 1, overflowY: 'auto', p: 4, pt: 10, textAlign: 'center', display: 'grid', alignContent: 'start', justifyItems: 'center', gap: 2 }}>
+    {icono === 'listo' ? <CheckCircleIcon aria-hidden="true" sx={{ color: cobranza.ok.ink, fontSize: 64 }} /> : <ErrorIcon aria-hidden="true" sx={{ color: colores.faltaDato, fontSize: 64 }} />}
+    <Typography component="h1" tabIndex={-1} ref={(e: HTMLElement | null) => e?.focus()} sx={{ fontSize: 24, fontWeight: 700, outline: 'none' }}>{titulo}</Typography>
+    <Box sx={{ maxWidth: 440 }}>{children}</Box>
+  </Box>
+)
+export const Esperando = () => <Box role="status" sx={{ flex: 1, display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 2 }}><CircularProgress aria-hidden="true" />Abriendo…</Box>
+export const Problema = ({ titulo, onReintentar, children }: { titulo: string; onReintentar: () => void; children: ReactNode }) => (
+  <Box sx={{ p: 4 }}><AvisoDeError titulo={titulo} accion={<Button variant="outlined" onClick={onReintentar} sx={TOCA}>Reintentar</Button>}>{children}</AvisoDeError></Box>
+)
+export function Espera({ segundos, texto, onReintentar }: { segundos: number; texto: string; onReintentar: () => void }) {
+  const [ya, setYa] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setYa(true), segundos * 1000); return () => clearTimeout(t) }, [segundos])
+  return <Final icono="falta" titulo="Demasiados intentos"><div>{texto}</div><Button variant="contained" disabled={!ya} onClick={onReintentar} sx={{ ...TOCA, mt: 4 }}>Volver a intentar</Button></Final>
+}

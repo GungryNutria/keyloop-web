@@ -23,15 +23,18 @@ const enfocar = (...ids: string[]) => setTimeout(() => {
 }, 0)
 
 /** Frame 09: las fotos de un documento, en el orden en que quedan en el PDF. Nada se manda hasta «Subir». */
-export function Fotos({ el, del, mandar, iniciales, onCerrar, onSubido, onFallo }: {
-  /** «la INE» */ el: string; /** «de la INE» */ del: string; mandar: (fotos: Blob[], x: Seguimiento) => Promise<ListaDeDocumentos>; iniciales: File[]
-  onCerrar: () => void; onSubido: (d: ListaDeDocumentos) => void
+export function Fotos<L = ListaDeDocumentos>({ el, del, mandar, iniciales, onCerrar, onSubido, onFallo, falloDe = falloDeSubida }: {
+  /** «la INE» */ el: string; /** «de la INE» */ del: string; mandar: (fotos: Blob[], x: Seguimiento) => Promise<L>; iniciales: File[]
+  onCerrar: () => void; onSubido: (d: L) => void
   /** No se subió, o se canceló: la lista pudo cambiar. */
   onFallo: () => void
+  /** Cómo se explica cada error. */
+  falloDe?: typeof falloDeSubida
 }) {
   const id = useId()
   const { fotos, agregar, repetir, quitar, mover, marcarMala } = useFotos(iniciales)
   const [avance, setAvance] = useState<number | null>(null)
+  const [espera, setEspera] = useState<string | null>(null)
   const [fallo, setFallo] = useState<Fallo | null>(null)
   const [saliendo, setSaliendo] = useState(false)
   const [anuncio, setAnuncio] = useState('')
@@ -68,12 +71,12 @@ export function Fotos({ el, del, mandar, iniciales, onCerrar, onSubido, onFallo 
     setFallo(null)
     setAvance(0)
     try {
-      const d = await mandar(fotos.map((f) => f.foto!), { onAvance: setAvance, senal: c.signal })
+      const d = await mandar(fotos.map((f) => f.foto!), { onAvance: setAvance, onEspera: setEspera, senal: c.signal })
       terminado.current = true
       onSubido(d)
     } catch (e) {
       if (!c.signal.aborted) {
-        const f = falloDeSubida(e, 'fotos')
+        const f = falloDe(e, 'fotos')
         if (f.foto !== null) marcarMala(f.foto)
         setFallo(f)
       }
@@ -81,6 +84,7 @@ export function Fotos({ el, del, mandar, iniciales, onCerrar, onSubido, onFallo 
     } finally {
       control.current = null
       setAvance(null)
+      setEspera(null)
     }
   }
   const alMover = (x: number, i: number, d: -1 | 1) => {
@@ -104,7 +108,7 @@ export function Fotos({ el, del, mandar, iniciales, onCerrar, onSubido, onFallo 
         <DialogContent sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', alignContent: 'start', gap: 3 }}>
           <div>{n === 0 ? 'No hay fotos. Toma otra para seguir.' : `${cuantas}. Quedan en un solo PDF, en este orden.`}</div>
           <Box role="status" sx={SOLO_LECTOR}>{anuncio}</Box>
-          <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))' }, gap: 3 }}>
+          <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))' }, gap: 3, '@media (max-width: 319.95px)': { gridTemplateColumns: 'minmax(0, 1fr)' } }}>
             {fotos.map((f, i) => (
               <Box component="li" key={f.id} sx={{ border: f.estado === 'mala' ? 2 : 1, borderColor: f.estado === 'mala' ? 'error.main' : 'hairline', borderRadius: 1.5, overflow: 'hidden', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' }}>
                 <Box sx={{ position: 'relative', height: 132, bgcolor: '#7F838A', display: 'grid', placeItems: 'center' }}>
@@ -123,7 +127,7 @@ export function Fotos({ el, del, mandar, iniciales, onCerrar, onSubido, onFallo 
               </Box>
             ))}
           </Box>
-          {subiendo ? <Avance que={el} parte={avance} onCancelar={() => control.current?.abort()} />
+          {subiendo ? <Avance que={el} parte={avance} espera={espera} onCancelar={() => control.current?.abort()} />
             : error && <AvisoDeError titulo={fallo && error === fallo.texto ? tituloDelFallo(fallo, el) : undefined}
               accion={fallo?.reintenta && error === fallo.texto && <Button variant="outlined" onClick={() => void subir()} sx={TOCA}>Reintentar</Button>}>{error}</AvisoDeError>}
           <SelectorDeArchivo ref={otra} etiqueta="Más fotos del documento" que="fotos" onElegir={(a) => { setFallo(null); agregar(a) }} />

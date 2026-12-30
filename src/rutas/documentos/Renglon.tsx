@@ -27,7 +27,7 @@ export function Renglon({ nombre, idFoco, titulo, nota, listo, falta, enFicha, d
             <Box sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>{detalle}</Box>
           </Box>
         </Box>
-        {acciones && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: enFicha ? 0 : 2, alignItems: 'center', flexShrink: 0, ...(enFicha ? { ml: 6, [TARJETA_ANCHA]: { ml: 0, flexWrap: 'nowrap' } } : { '& .MuiButton-root': { flex: { xs: 1, sm: 'none' }, whiteSpace: 'nowrap' } }) }}>{acciones}</Box>}
+        {acciones && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: enFicha ? 0 : 2, alignItems: 'center', flexShrink: 0, ...(enFicha ? { ml: 6, [TARJETA_ANCHA]: { ml: 0, flexWrap: 'nowrap' } } : { '& .MuiButton-root': { flex: { xs: 1, sm: 'none' }, minWidth: 'max-content', whiteSpace: 'nowrap' } }) }}>{acciones}</Box>}
       </Box>
       {children}
     </Box>

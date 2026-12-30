@@ -28,12 +28,12 @@ export const AvisoDeError = ({ titulo, children, accion }: { titulo?: string; ch
   </Box>
 )
 
-/** `parte` en 1: ya se mandó todo y la API arma el PDF. */
-export const Avance = ({ que, parte, onCancelar }: { que: string; parte: number; onCancelar: () => void }) => (
+/** `parte` en 1: ya se mandó todo y la API arma el PDF. `espera`: todavía no le toca; se dice por qué. */
+export const Avance = ({ que, parte, espera, onCancelar }: { que: string; parte: number; espera?: string | null; onCancelar: () => void }) => (
   <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
     <Box sx={{ flex: 1, minWidth: 0 }}>
-      <Box sx={{ mb: 1 }}>{parte < 1 ? 'Subiendo…' : 'Guardando…'}</Box>
-      <LinearProgress aria-label={`Subiendo ${que}`} {...(parte < 1 ? { variant: 'determinate' as const, value: Math.round(parte * 100) } : {})} />
+      <Box role={espera ? 'status' : undefined} sx={{ mb: 1 }}>{espera ?? (parte < 1 ? 'Subiendo…' : 'Guardando…')}</Box>
+      <LinearProgress aria-label={`Subiendo ${que}`} {...(parte < 1 && !espera ? { variant: 'determinate' as const, value: Math.round(parte * 100) } : {})} />
     </Box>
     <Button variant="outlined" onClick={onCancelar} sx={{ ...TOCA, flexShrink: 0 }}>Cancelar</Button>
   </Box>
