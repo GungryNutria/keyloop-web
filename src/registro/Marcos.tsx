@@ -12,8 +12,9 @@ import { pasosDe, TITULO } from './textos'
 const ANCHO = { maxWidth: 640, width: '100%', mx: 'auto', boxSizing: 'border-box' } as const
 export const HOJA = { bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5 } as const
 export const UNA_COLUMNA = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' } as const
-/** Con letra grande no se parte la palabra: si no caben los dos, van uno abajo del otro. */
-const GRANDE = { minHeight: 52, height: 'auto', fontSize: 17, flex: 1, px: 2, minWidth: 'max-content', whiteSpace: 'nowrap' } as const
+/** Con letra grande no se parte la palabra: si no caben los dos, van uno abajo del otro. El `&&` es porque en el celular el tema pone su propio mínimo.
+ * A menos de 360, menos margen a los lados para que sigan juntos: en dos renglones, con la letra al 200 %, el pie se come la pantalla. */
+const GRANDE = { height: 'auto', fontSize: 17, flex: 1, px: 2, '@media (min-width: 360px)': { px: 4 }, whiteSpace: 'nowrap', '&&': { minHeight: 52, minWidth: 'max-content' } } as const
 
 export interface Fallo { titulo: string; texto: string }
 

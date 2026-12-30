@@ -12,7 +12,7 @@ export function useDialogoCompleto() {
 export function TituloDeDialogo({ id, onCerrar, children }: { id: string; onCerrar: () => void; children: ReactNode }) {
   const completo = useBajoSm()
   return (
-    <DialogTitle id={id} sx={{ fontWeight: 700, ...(completo ? { display: 'flex', alignItems: 'center', gap: 1, minHeight: 56, py: 0, pl: 1 } : {}) }}>
+    <DialogTitle id={id} sx={{ fontWeight: 700, ...(completo ? { display: 'flex', alignItems: 'center', gap: 1, minHeight: 56, py: 2, pl: 1 } : {}) }}>
       {completo && (
         <IconButton aria-label="Cerrar" onClick={onCerrar}>
           <CloseIcon aria-hidden="true" />

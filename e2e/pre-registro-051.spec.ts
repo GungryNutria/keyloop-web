@@ -3,7 +3,7 @@ import { AnclasConFirmas } from './firmas-alta-falsas'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { hoja, MEDIDAS, PDF, renglon, revisar as revisarPantalla } from './documentos-falsos'
 import { elegirMetodo } from './metodo'
-import { CODIGO, DATOS, PreRegistrosFalsos } from './pre-registros-falsos'
+import { CODIGO, DATOS, esPrincipal, PreRegistrosFalsos } from './pre-registros-falsos'
 
 // Spec 051 (T-2), el pre-registro en la caja (docs/diseno/051, frames 01 a 19). API simulada con las reglas de keyloop-api; personas, códigos y archivos
 // inventados. Con CAPTURAS_051=<carpeta> guarda las pantallas con el número de su frame.
@@ -201,14 +201,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await expect(page.getByText('Todavía no lo abre.')).toBeVisible()
       const [p] = [...a.pres.values()]
       const qr = page.getByRole('img', { name: /^QR/ })
-      /** El principal es el relleno; va a la derecha, o arriba en el celular. */
-      const principal = async (este: string, otro: string) => {
-        await expect(boton(page, este)).toHaveClass(/MuiButton-contained/)
-        await expect(boton(page, otro)).toHaveClass(/MuiButton-outlined/)
-        const [x, y] = [(await boton(page, este).boundingBox())!, (await boton(page, otro).boundingBox())!]
-        if (ancho < 600) expect(x.y).toBeLessThan(y.y)
-        else expect(x.x).toBeGreaterThan(y.x)
-      }
+      const principal = (este: string, otro: string) => esPrincipal(page, este, otro)
       await page.reload()
       await expect(page.getByRole('heading', { name: 'El QR ya no está a la vista' })).toBeVisible()
       await expect(page.getByText('Si no, crea un QR nuevo: el de antes deja de servir. Lo que ya llenó se conserva.')).toBeVisible()

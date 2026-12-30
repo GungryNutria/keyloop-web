@@ -149,7 +149,8 @@ function ElQr({ creado, onRenovado, onOtro, onRetomar }: AlQr & { creado: EnPant
   const sinQr = qrEnDuda || noVigente || creado.token === null
   // Sin el QR a la vista, pero ya lo abrió o no se sabe: otro le quitaría el enlace a quien lo está llenando.
   const puedeSeguir = creado.token === null && !qrEnDuda && (estado === 'abierto' || isError)
-  const urgeOtro = sinQr && !puedeSeguir
+  // Con `noVigente` igual: el nuevo ya puede estar en uso.
+  const urgeOtro = sinQr && !puedeSeguir && (qrEnDuda || !noVigente)
   // Solo con `true`: una API sin el campo o con el correo apagado no lo ofrece.
   const conCorreo = (data ? data.correoDisponible : creado.correoDisponible) === true
 

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { MEDIDAS, revisar as revisarPantalla } from './documentos-falsos'
-import { PreRegistrosFalsos } from './pre-registros-falsos'
+import { esPrincipal, PreRegistrosFalsos } from './pre-registros-falsos'
 
 // Spec 051 (E4, SCRUM-61): el enlace del QR por correo (docs/diseno/051, frames 44 a 46). API simulada; correos inventados. Con CAPTURAS_051=<carpeta>
 // guarda las pantallas con el número de su frame.
@@ -103,6 +103,8 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await expect(page.getByRole('alert')).toHaveText('Este QR ya no sirve.Se creó otro en su lugar y no se envió el correo. Si la persona ya tiene el nuevo, puede seguir. Si no, crea otro.')
       await expect(qr(page)).toHaveCount(0)
       await expect(bloque(page)).toHaveCount(0)
+      // El nuevo ya puede estar en uso: otro más le quitaría el enlace.
+      await esPrincipal(page, 'Volver a Caja', 'QR nuevo')
       await revisar(page, '46b-hay-otro-qr')
       await qrNuevo(page)
       await expect(page.getByText('Este QR ya no sirve.')).toHaveCount(0)

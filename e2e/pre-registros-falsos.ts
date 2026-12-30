@@ -1,10 +1,20 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import type { components } from '../src/api/tipos'
 import { doc, PDF } from './documentos-falsos'
 import { AnclasConFirmas } from './firmas-alta-falsas'
 
 // Spec 051 (D1): el pre-registro en la caja con las reglas de keyloop-api, simulado. Es una ancla más de `AnclasConFirmas` que solo toca quien la tiene
 // tomada: `tomado` lo dice, y las demás rutas responden 409 `PRE_REGISTRO_PERDIDO`. Personas, códigos y tokens inventados.
+
+/** El principal es el relleno; va a la derecha, o arriba en el celular. */
+export async function esPrincipal(page: Page, este: string, otro: string) {
+  const [x, y] = [este, otro].map((name) => page.getByRole('button', { name, exact: true }))
+  await expect(x!).toHaveClass(/MuiButton-contained/)
+  await expect(y!).toHaveClass(/MuiButton-outlined/)
+  const [a, b] = [(await x!.boundingBox())!, (await y!.boundingBox())!]
+  if (page.viewportSize()!.width < 600) expect(a.y).toBeLessThan(b.y)
+  else expect(a.x).toBeGreaterThan(b.x)
+}
 
 type S = components['schemas']
 type Guardar = S['GuardarPreRegistroDto']

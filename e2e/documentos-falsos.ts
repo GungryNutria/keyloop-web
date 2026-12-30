@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
 import type { ListaDeDocumentos } from '../src/rutas/documentos/textos'
 import { ApiFalsa, CONTRASENA, fichaDeMaria } from './api-falsa'
+import { quieto } from './quieto'
 
 // Spec 045: la API de documentos y de la firma, simulada. Fotos, textos y firmas inventados. Con CAPTURAS_045=<carpeta>, `revisar` guarda cada pantalla
 // con el número de su frame.
@@ -196,7 +197,7 @@ export const inquilino = (_: DocumentosFalsos, api: ApiFalsa) => { api.titulares
 
 /** Sin violaciones graves de axe, nada fuera de la pantalla y botones de 44 px a cualquier ancho en lo de documentos. */
 export async function revisar(page: Page, nombre: string, donde = 'main') {
-  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running' && !((x.effect as KeyframeEffect).target as Element).closest('.MuiTouchRipple-root')).length)).toBe(0)
+  await quieto(page)
   const r = await new AxeBuilder({ page }).exclude('button[aria-controls="cajon-principal"]').analyze()
   const graves = r.violations.filter((v) => (v.impact === 'serious' || v.impact === 'critical') && !(v.id === 'scrollable-region-focusable' && v.nodes.every((n) => n.target.join() === 'main')))
   expect(graves.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join()).join(' | ')}`), nombre).toEqual([])

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { hoja, PDF, renglon } from './documentos-falsos'
+import { quieto } from './quieto'
 import { RegistroFalso, TOKEN } from './registro-falso'
 
 // Spec 051 (T-3), frames 20 a 43: el pre-registro en el celular de la persona. API simulada; todo inventado. Con CAPTURAS_051=<carpeta> guarda cada
@@ -21,7 +22,7 @@ async function abrir(page: Page, preparar?: (r: RegistroFalso) => void) {
 /** Sin violaciones graves de axe, nada fuera de la pantalla y todo lo que se toca de 44 px. */
 async function revisar(page: Page, nombre: string) {
   await page.waitForTimeout(350)
-  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running' && !((x.effect as KeyframeEffect).target as Element).closest('.MuiTouchRipple-root, [role=progressbar], .MuiCircularProgress-root')).length)).toBe(0)
+  await quieto(page)
   const { violations } = await new AxeBuilder({ page }).analyze()
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join()).join(' | ')}`), nombre).toEqual([])
   expect(await page.evaluate(() => [document.documentElement, ...Array.from(document.querySelectorAll('main, main *'))].filter((e) => e.scrollWidth - e.clientWidth > 1 && getComputedStyle(e).overflowX !== 'visible' && !e.matches('input, span') && e.clientWidth > 1).map((e) => `${e.tagName}.${e.className}`)), `${nombre}: desborde`).toEqual([])
@@ -50,6 +51,14 @@ async function firmar(page: Page, cual: string) {
   await rubrica(page)
   await boton(page, 'Aceptar y firmar').click()
 }
+/** Solo el texto, al doble de su tamaño calculado, como lo agranda el teléfono. */
+const agrandar = (page: Page) => page.evaluate(() => {
+  const t = Array.from(document.querySelectorAll<HTMLElement>('body, body *:not(svg):not(svg *)'))
+  t.forEach((e) => e.style.removeProperty('font-size'))
+  const m = t.map((e) => parseFloat(getComputedStyle(e).fontSize))
+  t.forEach((e, i) => e.style.setProperty('font-size', `${m[i]! * 2}px`, 'important'))
+})
+const PRIVADA_LARGA = 'Fraccionamiento Residencial Ejemplo del Norte'
 const guardado = (page: Page) => page.evaluate(() => ({ local: { ...localStorage }, sesion: { ...sessionStorage } }))
 
 const MEDIDAS = [['celular', 360, 740, true], ['texto grande', 240, 493, true], ['iPad', 820, 1180, true], ['escritorio', 1366, 768, true]] as const
@@ -250,6 +259,10 @@ for (const [donde, width, height, hasTouch] of MEDIDAS) {
       await boton(page, 'Reintentar').click()
       await expect(page.getByText('No hay conexión.')).toBeVisible()
       await expect(page.getByText('No sabemos si se subió.')).toHaveCount(0)
+      api.sigue.abrir = [{ estado: 429, codigo: 'DEMASIADOS_INTENTOS', detalles: { reintentarEn: 290 } }]
+      await boton(page, 'Reintentar').click()
+      await expect(page.getByText('Demasiados intentos.', { exact: true })).toBeVisible()
+      await revisar(page, '30b-demasiados-intentos')
       await boton(page, 'Reintentar').click()
       await expect(boton(page, 'Subir PDF del comprobante de domicilio')).toBeEnabled()
       await expect(page.locator('#documento-comprobante_domicilio')).toBeFocused()
@@ -268,17 +281,10 @@ test.describe('en el celular', () => {
     test(`letra al 200 % y una privada de nombre largo, a ${ancho}: nada se corta, se encima ni se parte`, async ({ page }) => {
       test.slow()
       await page.setViewportSize({ width: ancho, height: alto })
-      const privada = 'Fraccionamiento Residencial Ejemplo del Norte'
+      const privada = PRIVADA_LARGA
       const api = await abrir(page, (r) => { r.privada = privada; r.hasta('vehiculos') })
-      /** Solo el texto, al doble de su tamaño calculado, como lo agranda el teléfono. */
-      const agrandar = () => page.evaluate(() => {
-        const t = Array.from(document.querySelectorAll<HTMLElement>('body, body *:not(svg):not(svg *)'))
-        t.forEach((e) => e.style.removeProperty('font-size'))
-        const m = t.map((e) => parseFloat(getComputedStyle(e).fontSize))
-        t.forEach((e, i) => e.style.setProperty('font-size', `${m[i]! * 2}px`, 'important'))
-      })
       const ver = async (nombre: string) => {
-        await agrandar()
+        await agrandar(page)
         await page.waitForTimeout(200)
         const mal = await page.evaluate(() => {
           const visto = (e: Element) => e.getClientRects().length > 0 && !e.closest('[aria-hidden=true]') && getComputedStyle(e).position !== 'absolute'
@@ -293,7 +299,7 @@ test.describe('en el celular', () => {
               if (new Set(Array.from(g.getClientRects()).map((c) => Math.round(c.top))).size > 1) partidas.push(x[0])
             }
           }
-          const botones = Array.from(document.querySelectorAll('button')).filter((b) => visto(b)).filter((b) => { const g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect(); const c = b.getBoundingClientRect(); return t.height > c.height + 1 || t.width > c.width + 1 || c.right > innerWidth }).map((b) => b.textContent)
+          const botones = Array.from(document.querySelectorAll('button')).filter((b) => visto(b)).filter((b) => { const g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect(); const c = b.getBoundingClientRect(); return t.height > c.height + 1 || t.width > c.width + 1 || c.right > innerWidth || (b.closest('form > :last-child') && c.width - t.width < 24) }).map((b) => b.textContent)
           const barra = document.querySelector('header')!
           return { partidas, botones, desborda: document.documentElement.scrollWidth - innerWidth, barra: barra.scrollWidth - barra.clientWidth, alta: barra.getBoundingClientRect().height > innerHeight / 2 }
         })
@@ -345,9 +351,50 @@ test.describe('en el celular', () => {
       await page.reload()
       await boton(page, 'Atrás').click()
       await expect(titulo(page, 'Tus datos')).toBeVisible()
-      await boton(page, 'Inquilino').scrollIntoViewIfNeeded()
       await ver('datos')
+      await boton(page, 'Inquilino').evaluate((e) => e.scrollIntoView({ block: 'center' }))
+      if (process.env.CAPTURAS_051) await page.screenshot({ path: `${process.env.CAPTURAS_051}/200-datos-tenencia-${ancho}.png` })
     })
+  }
+
+  // Con la letra al 200 %, lo que recibe el foco con el teclado no queda debajo de la barra ni del pie.
+  for (const [ancho, alto] of [[360, 740], [320, 568], [740, 360]] as const) {
+    for (const paso of ['datos', 'vehiculos', 'documentos', 'firmas'] as const) {
+      test(`letra al 200 %, a ${ancho} × ${alto}, en ${paso}: el foco siempre se ve`, async ({ page }) => {
+        await page.setViewportSize({ width: ancho, height: alto })
+        await abrir(page, (r) => { r.privada = PRIVADA_LARGA; if (paso !== 'datos') r.hasta(paso); if (paso === 'vehiculos') r.sigue.vehiculos = ['sin red'] })
+        await expect(page.getByRole('button', { name: /^(Siguiente|Terminar)$/ })).toBeVisible()
+        // Con sus errores a la vista el pie y los campos son más altos.
+        if (paso === 'datos') { await boton(page, 'Siguiente').click(); await expect(page.getByText('Falta tu nombre.')).toBeVisible() }
+        if (paso === 'vehiculos') { await boton(page, 'Siguiente').click(); await expect(page.getByText('No se guardó.')).toBeVisible() }
+        await agrandar(page)
+        // Con la barra así de alta, la pantalla cambia a desplazarse completa: se mide ya acomodada.
+        await expect.poll(() => page.evaluate(() => { const b = document.querySelector('header')!; return (b.offsetHeight > innerHeight / 5) === (getComputedStyle(b.parentElement!).overflowY === 'auto') })).toBe(true)
+        await quieto(page)
+        const tapados: unknown[] = []
+        const vistos = new Set<string>()
+        for (const tecla of ['Tab', 'Shift+Tab']) {
+          for (let i = 0; i < 26; i++) {
+            await page.keyboard.press(tecla)
+            // La página se acomoda en el siguiente cuadro.
+            const f = await page.evaluate(() => new Promise<{ que: string; visto: number } | null>((listo) => requestAnimationFrame(() => requestAnimationFrame(() => {
+              const e = document.activeElement
+              if (!e || e === document.body) { listo(null); return }
+              const c = e.getBoundingClientRect()
+              const x = Math.min(Math.max(c.left + c.width / 2, 1), innerWidth - 1)
+              const puntos = Array.from({ length: 12 }, (_, k) => c.top + (c.height * (k + 0.5)) / 12)
+              const visto = puntos.filter((y) => { const q = y >= 0 && y <= innerHeight ? document.elementFromPoint(x, y) : null; return !!q && (e.contains(q) || !!q.closest('label, .MuiInputBase-root')?.contains(e)) }).length / puntos.length
+              listo({ que: `${e.getAttribute('aria-label') ?? e.id}|${(e.textContent ?? '').slice(0, 24)}`, visto })
+            }))))
+            if (!f) continue
+            vistos.add(f.que)
+            if (f.visto < 0.5) tapados.push({ tecla, ...f })
+          }
+        }
+        expect(vistos.size, 'el teclado recorre la pantalla').toBeGreaterThan(paso === 'firmas' ? 2 : 3)
+        expect(tapados).toEqual([])
+      })
+    }
   }
   test('con el celular acostado se puede llenar y seguir', async ({ page }) => {
     await page.setViewportSize({ width: 740, height: 360 })
