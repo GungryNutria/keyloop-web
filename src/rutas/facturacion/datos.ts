@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
+import { useRef } from 'react'
 import { api } from '../../api/cliente'
 import type { components } from '../../api/tipos'
 import { ErrorDeApi } from '../../api/errores'
@@ -14,7 +15,7 @@ export type DatosFiscales = components['schemas']['DatosFiscalesDto']
 export type CampoFiscal = keyof DatosFiscales
 
 /** `datosFiscales[]` de la ficha. Pueden estar a medias: los de antes de la 044 no tienen correo, y una API anterior solo manda el RFC y el nombre. */
-export type DatosFiscalesGuardados = Pick<DatosFiscales, 'rfc' | 'razonSocial'> & { id?: string } & { [K in Exclude<CampoFiscal, 'rfc' | 'razonSocial'>]?: string | null }
+export type DatosFiscalesGuardados = Pick<DatosFiscales, 'rfc' | 'razonSocial'> & { id?: string | null } & { [K in Exclude<CampoFiscal, 'rfc' | 'razonSocial'>]?: string | null }
 
 export type Persona = 'fisica' | 'moral'
 export type Regimen = components['schemas']['RegimenFiscalDto']
@@ -60,19 +61,54 @@ export function useFacturacion(habilitado: boolean): Facturacion {
 }
 
 /** Sirven para pedir una factura: no falta ninguno. Si no van entre sí, lo dice la API al calcular. */
-export const estanCompletos = (d: DatosFiscalesGuardados | DatosFiscales | null | undefined): d is DatosFiscales & { id?: string } =>
+export const estanCompletos = (d: DatosFiscalesGuardados | DatosFiscales | null | undefined): d is DatosFiscales & { id?: string | null } =>
   !!d && [d.rfc, d.razonSocial, d.regimenFiscal, d.codigoPostal, d.usoCfdi, d.correo].every(texto)
 
+type Vistos = NonNullable<components['schemas']['GuardarDatosFiscalesDto']['visto']>
+const CAMPOS = ['rfc', 'razonSocial', 'regimenFiscal', 'codigoPostal', 'usoCfdi', 'correo'] as const satisfies readonly CampoFiscal[]
+const comoVistos = (d: DatosFiscalesGuardados | null | undefined): Vistos => Object.fromEntries(CAMPOS.map((c) => [c, d?.[c] ?? null]))
+/** El 409 de quien guardó antes: cada campo que cambió dice cómo quedó, y lo escrito se conserva. */
+function conSuCampo(e: ErrorDeApi, vigentes: DatosFiscalesGuardados | null): ErrorDeApi {
+  const cambiados = e.error.detalles?.campos
+  if (!vigentes || !Array.isArray(cambiados)) return e
+  const campos = CAMPOS.filter((c) => cambiados.includes(c)).map((campo) => ({ campo, codigo: 'cambio', mensaje: `Otra persona lo cambió. Ahora dice: ${vigentes[campo] || 'nada'}. Revísalo y vuelve a guardar.` }))
+  return campos.length > 0 ? new ErrorDeApi(e.estado, { ...e.error, campos }) : e
+}
+
+/**
+ * `reset` va al abrir el diálogo: anota los datos que la persona tiene en pantalla, y con ellos la API avisa si otra los cambió mientras tanto
+ * (SCRUM-85). Una lectura de fondo con el diálogo abierto no cuenta: el formulario sigue con los de antes.
+ */
 export function useGuardarDatosFiscales(titularId: string, alGuardar: () => void) {
   const clientes = useQueryClient()
-  return useMutation({
-    mutationFn: (datos: DatosFiscales) => exigir(api.PUT('/api/v1/titulares/{id}/datos-fiscales', { params: { path: { id: titularId } }, body: datos })),
+  const vistos = useRef<Vistos | undefined>(undefined)
+  const m = useMutation({
+    mutationFn: async (datos: DatosFiscales) => {
+      try {
+        return await exigir(api.PUT('/api/v1/titulares/{id}/datos-fiscales', { params: { path: { id: titularId } }, body: { ...datos, ...(vistos.current ? { visto: vistos.current } : {}) } }))
+      } catch (e) {
+        if (!(e instanceof ErrorDeApi) || e.error.codigo !== 'TITULAR_CAMBIO') throw e
+        const vigentes = (e.error.detalles?.vigentes ?? null) as DatosFiscalesGuardados | null
+        // Ya se le dijo cuáles son: si vuelve a guardar, los vio.
+        vistos.current = comoVistos(vigentes)
+        void clientes.invalidateQueries({ queryKey: ['titular', titularId] })
+        throw conSuCampo(e, vigentes)
+      }
+    },
     // Se espera a la ficha nueva: al cerrar el diálogo ya se ve lo guardado.
     onSuccess: async () => {
+      // Sus facturas pendientes usan siempre los vigentes: en la bandeja y en el ticket.
+      for (const clave of ['facturas', 'ticket']) void clientes.invalidateQueries({ queryKey: [clave] })
       await clientes.invalidateQueries({ queryKey: ['titular', titularId] })
       alGuardar()
     },
   })
+  const reset = () => {
+    const ficha = clientes.getQueryData<components['schemas']['TitularFichaDto']>(['titular', titularId])
+    vistos.current = ficha && comoVistos(ficha.datosFiscales[0])
+    m.reset()
+  }
+  return { ...m, reset }
 }
 
 /** El alta con sus datos de facturación (`datosFiscales`). Sin ellos, el cuerpo es el de siempre. */

@@ -14,7 +14,7 @@ import { Confirmacion } from '../titular/Confirmacion'
 
 // Spec 044 (F5, frames 15 y 17 a 20): la pestaña Facturas y el bloque del ticket. API simulada; personas, RFC y folios inventados.
 type Factura = components['schemas']['FacturaDto']
-const DATOS = { rfc: 'EEMA800101AB1', razonSocial: 'MARIA EJEMPLO DEMO', regimenFiscal: '612', codigoPostal: '64000', usoCfdi: 'G03', correo: 'facturas@ejemplo.test' }
+const DATOS = { id: 'v1', actualizadoEn: '2026-11-02T16:00:00.000Z', rfc: 'EEMA800101AB1', razonSocial: 'MARIA EJEMPLO DEMO', regimenFiscal: '612', codigoPostal: '64000', usoCfdi: 'G03', correo: 'facturas@ejemplo.test' as string | null }
 const FOLIO = '11111111-2222-4333-8444-555555555555'
 const factura = (folio: number, estado: Factura['estado'], x: Partial<Factura> = {}): Factura => ({
   id: `f${folio}`, estado, solicitadaEn: '2026-12-27T17:20:00.000Z', ticket: { id: `t${folio}`, folio, estado: 'vigente', metodo: 'efectivo' }, titular: { id: 'maria', nombre: `Persona ${folio}`, tipo: 'residente' }, datosFiscales: DATOS,
@@ -23,7 +23,7 @@ const factura = (folio: number, estado: Factura['estado'], x: Partial<Factura> =
 const TICKET = {
   id: 't125', folio: 125, estado: 'vigente', metodo: 'efectivo', fecha: '2026-12-27T17:20:00.000Z', titular: { id: 'maria', nombre: 'María Ejemplo' }, tags: [], descuentoCentavos: 0, ajusteCentavos: 0, totalSinIvaCentavos: 9000, ivaBp: 1600, ivaCentavos: 1440, totalCentavos: 10440,
   renglones: [{ tipo: 'mensual', tagId: 'tm1', numero: '10000001', sinNumero: false, desdeMes: '2026-12', hastaMes: '2026-12', mesesCubiertos: 1, mesesCobrados: 1, mesesRegalo: 0, cantidadRegalo: 0, vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: 9000, importeCentavos: 9000 }],
-  requiereFactura: true, factura: { id: 'f125', estado: 'pendiente', datosFiscales: DATOS, folioFiscal: null, motivo: null } as object | null, plazoAnular: { hasta: '2026-12-29T17:20:00.000Z', vencido: false }, sustituyeA: null, tagsReutilizables: [],
+  requiereFactura: true, factura: { id: 'f125', estado: 'pendiente', datosFiscales: DATOS, cambiaronDespuesDelCobro: false, folioFiscal: null, motivo: null } as object | null, plazoAnular: { hasta: '2026-12-29T17:20:00.000Z', vencido: false }, sustituyeA: null, tagsReutilizables: [],
 }
 const inicial = () => ({ rol: 'supervisor', facturas: [factura(125, 'pendiente'), factura(112, 'por_cancelar', { folioFiscal: FOLIO })], ticket: TICKET as object, listas: [] as string[], posts: [] as { ruta: string; cuerpo: unknown }[], fallo: null as { estado: number; cuerpo: object } | null, conCatalogo: true, falloCatalogo: null as number | null })
 const api = inicial()
@@ -66,11 +66,13 @@ vi.mock('../../api/cliente', async (original) => {
 })
 afterEach(() => { cleanup(); Object.assign(api, inicial()) })
 
+let clientes: QueryClient
 function montar(ruta: string, state: object | null = null) {
+  clientes = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const sesion = { usuario: { id: 'u', nombre: 'Demo', rol: api.rol }, privadas: [], privadaActiva: { id: 'p1', nombre: 'Demo Norte' } } as unknown as SesionVista
   const [pathname, search = ''] = ruta.split('?')
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={clientes}>
       <ThemeProvider theme={tema}><AvisosProvider><DatosSinGuardarProvider>
         <MemoryRouter initialEntries={[{ pathname, search, state }]}><Routes><Route path="/solicitudes" element={<Solicitudes sesion={sesion} />} /><Route path="/ticket/:id" element={<Confirmacion />} /></Routes></MemoryRouter>
       </DatosSinGuardarProvider></AvisosProvider></ThemeProvider>
@@ -119,7 +121,7 @@ describe('la pestaña Facturas', () => {
     fireEvent.change(campo, { target: { value: FOLIO.replaceAll('-', '') } })
     clic(d.getByRole('button', { name: 'Guardar como hecha' }))
     await waitFor(() => expect(within(lista()).getAllByRole('button')).toHaveLength(1))
-    expect(api.posts).toEqual([{ ruta: '/facturas/f125/hecha', cuerpo: { folioFiscal: FOLIO } }])
+    expect(api.posts).toEqual([{ ruta: '/facturas/f125/hecha', cuerpo: { folioFiscal: FOLIO, datosFiscalesId: 'v1' } }])
     const queda = within(await detalle(125))
     expect(queda.getByText('Hecha')).toBeTruthy()
     expect(queda.getByText(FOLIO)).toBeTruthy()
@@ -168,10 +170,83 @@ describe('la pestaña Facturas', () => {
     clic(d.getByRole('button', { name: 'Marcar hecha' }))
     fireEvent.change(d.getByRole('textbox'), { target: { value: FOLIO } })
     api.ticket = { ...TICKET, factura: { ...TICKET.factura, estado: 'hecha', folioFiscal: 'AAAAAAAA-2222-4333-8444-555555555555' } }
+    api.facturas = [factura(125, 'hecha', { folioFiscal: 'AAAAAAAA-2222-4333-8444-555555555555' })]
     clic(d.getByRole('button', { name: 'Guardar como hecha' }))
     const queda = within(await detalle(125))
     expect(await queda.findByText('AAAAAAAA-2222-4333-8444-555555555555')).toBeTruthy()
     expect(queda.getByRole('alert').textContent).toBe('Otra persona ya la atendió. Así quedó.')
+  })
+
+  const V2 = { ...DATOS, id: 'v2', rfc: 'EEMA800101CD2', actualizadoEn: '2026-12-27T18:00:00.000Z' }
+  const cambiaron = { estado: 409, cuerpo: { codigo: 'DATOS_FISCALES_CAMBIARON', mensaje: 'Los datos de facturación cambiaron: revisa con cuáles se hizo la factura.', detalles: { anteriores: DATOS, vigentes: V2 } } }
+  /** Corrigen los datos con la factura abierta, y la lista se vuelve a leer. */
+  async function corregidos() {
+    montar('/solicitudes?vista=facturas')
+    await detalle(125)
+    api.facturas = api.facturas.map((f) => (f.id === 'f125' ? { ...f, datosFiscales: V2 } : f))
+    await act(() => clientes.invalidateQueries({ queryKey: ['facturas'] }))
+    const d = within(await detalle(125))
+    await d.findByText('EEMA800101CD2')
+    clic(d.getByRole('button', { name: 'Marcar hecha' }))
+    fireEvent.change(d.getByRole('textbox'), { target: { value: FOLIO } })
+    api.fallo = cambiaron
+    clic(d.getByRole('button', { name: 'Guardar como hecha' }))
+    const g = within(await d.findByRole('group', { name: 'Los datos de facturación cambiaron' }))
+    return { d, g }
+  }
+  it('la elegida muestra los datos nuevos al releer la lista, pero manda los que se vieron: 409 con las dos versiones', async () => {
+    const { g } = await corregidos()
+    expect(api.posts.map((x) => x.cuerpo)).toEqual([{ folioFiscal: FOLIO, datosFiscalesId: 'v1' }])
+    expect(g.getByText('Antes:', { exact: false }).textContent).toBe('Antes: EEMA800101AB1')
+    expect(g.getByText('Ahora:', { exact: false }).textContent).toBe('Ahora: EEMA800101CD2')
+    expect(document.activeElement).toBe(g.getByRole('heading'))
+  })
+  it.each([
+    ['Ya salió con los de antes', { folioFiscal: FOLIO, datosFiscalesId: 'v1', usarAnteriores: true }],
+    ['La hice con los de ahora', { folioFiscal: FOLIO, datosFiscalesId: 'v2' }],
+  ])('«%s» la guarda con esa versión', async (boton, cuerpo) => {
+    const { g } = await corregidos()
+    api.fallo = null
+    clic(g.getByRole('button', { name: boton }))
+    expect(await within(await detalle(125)).findByText('Hecha')).toBeTruthy()
+    expect(api.posts.at(-1)!.cuerpo).toEqual(cuerpo)
+  })
+  it('«Todavía no la hago» no guarda nada, y la próxima vez manda los que ya vio', async () => {
+    const { d, g } = await corregidos()
+    clic(g.getByRole('button', { name: 'Todavía no la hago' }))
+    expect(api.posts).toHaveLength(1)
+    api.fallo = null
+    clic(d.getByRole('button', { name: 'Marcar hecha' }))
+    fireEvent.change(d.getByRole('textbox'), { target: { value: FOLIO } })
+    clic(d.getByRole('button', { name: 'Guardar como hecha' }))
+    expect(await within(await detalle(125)).findByText('Hecha')).toBeTruthy()
+    expect(api.posts.at(-1)!.cuerpo).toEqual({ folioFiscal: FOLIO, datosFiscalesId: 'v2' })
+  })
+  it('elegir y que el folio esté repetido regresa al campo, con lo escrito', async () => {
+    const { d, g } = await corregidos()
+    api.fallo = { estado: 409, cuerpo: { codigo: 'FOLIO_FISCAL_REPETIDO', mensaje: 'Ese folio fiscal ya está en el ticket 104.' } }
+    clic(g.getByRole('button', { name: 'La hice con los de ahora' }))
+    expect(await d.findByText('Ese folio fiscal ya está en el ticket 104.')).toBeTruthy()
+    expect(d.getByRole<HTMLInputElement>('textbox').value).toBe(FOLIO)
+  })
+  it('sin datos de facturación no se puede marcar hecha, y sí rechazar', async () => {
+    api.facturas = [factura(125, 'pendiente', { datosFiscales: null })]
+    montar('/solicitudes?vista=facturas')
+    const d = within(await detalle(125))
+    expect(d.getByText('Faltan los datos de facturación')).toBeTruthy()
+    expect(d.getByRole('link', { name: 'la ficha de Persona 125' }).getAttribute('href')).toBe('/titular/maria')
+    expect(d.queryByRole('button', { name: 'Marcar hecha' })).toBeNull()
+    expect(d.getByRole('button', { name: 'Rechazar' })).toBeTruthy()
+    expect(within(lista()).getByRole('button').textContent).toContain('Faltan datos · pedida')
+  })
+  it('con la API anterior a las versiones manda solo el folio', async () => {
+    api.facturas = [factura(125, 'pendiente', { datosFiscales: { ...DATOS, id: undefined, actualizadoEn: undefined } as unknown as typeof DATOS })]
+    montar('/solicitudes?vista=facturas')
+    const d = within(await detalle(125))
+    clic(d.getByRole('button', { name: 'Marcar hecha' }))
+    fireEvent.change(d.getByRole('textbox'), { target: { value: FOLIO } })
+    clic(d.getByRole('button', { name: 'Guardar como hecha' }))
+    await waitFor(() => expect(api.posts).toEqual([{ ruta: '/facturas/f125/hecha', cuerpo: { folioFiscal: FOLIO } }]))
   })
   it.each([['un 500', 500], ['la red', 0]])('%s no apaga la facturación: lo dice y deja reintentar', async (_, estado) => {
     api.falloCatalogo = estado
@@ -208,6 +283,15 @@ describe('el ticket', () => {
     expect((await hoja({ factura: { ...TICKET.factura, estado: 'hecha', folioFiscal: FOLIO } })).textContent).toContain(`Folio fiscal: ${FOLIO}`)
     cleanup()
     expect((await hoja({ factura: { ...TICKET.factura, estado: 'rechazada', motivo: 'El RFC no coincide' } })).textContent).toContain('Motivo: El RFC no coincide')
+  })
+  it('dice si los datos cambiaron después del cobro, y si faltan', async () => {
+    expect((await hoja({})).textContent).not.toContain('Cambiaron')
+    cleanup()
+    expect((await hoja({ factura: { ...TICKET.factura, cambiaronDespuesDelCobro: true } })).textContent).toContain('Cambiaron después del cobro. El ticket impreso conserva los anteriores.')
+    cleanup()
+    const sin = (await hoja({ factura: { ...TICKET.factura, datosFiscales: null, cambiaronDespuesDelCobro: true } })).textContent
+    expect(sin).toContain('Faltan los datos de facturación.')
+    expect(sin).not.toContain('Cambiaron')
   })
   it('sin factura queda como hoy', async () => {
     const h = await hoja({ requiereFactura: false, factura: null, ivaBp: 0, ivaCentavos: 0, totalCentavos: 9000 })
