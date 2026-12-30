@@ -364,7 +364,8 @@ test.describe('Spec 053: el cajero (AC-6 y D9)', () => {
     await revisar(page)
     api.hoyPrivada = MANANA
     await cerrar(page)
-    await expect(page.getByRole('status').filter({ hasText: 'Un día atrasado lo cierra un supervisor o un administrador.' })).toBeVisible()
+    await expect(page.getByRole('alert')).toContainText('Cambió el día mientras contabas.')
+    await expect(page.getByRole('alert')).toContainText('Un día atrasado lo cierra un supervisor o un administrador.')
     await expect(page).toHaveURL('/corte')
     await expect(panel(page)).toContainText('último cierre más 1 día sin cerrar')
     expect(api.cierres.some((c) => c.fecha === HOY)).toBe(false)
@@ -390,7 +391,8 @@ test.describe('Spec 053: cambia el día a medianoche con la pantalla abierta', (
     await contar(page, [2, 10])
     api.hoyPrivada = MANANA
     await volverALaVentana(page)
-    await expect(page.getByRole('status').filter({ hasText: 'Un día atrasado lo cierra un supervisor o un administrador.' })).toBeVisible()
+    await expect(page.getByRole('alert')).toContainText('Cambió el día mientras contabas.')
+    await expect(page.getByRole('alert')).toContainText('Un día atrasado lo cierra un supervisor o un administrador.')
     await expect(page).toHaveURL('/corte')
     await expect.poll(() => conteosGuardados(page)).toEqual([])
   })
@@ -406,6 +408,57 @@ test.describe('Spec 053: cambia el día a medianoche con la pantalla abierta', (
     await cerrar(page)
     await expect(panel(page)).toContainText('Solo lectura.')
     expect(api.cierresRecibidos).toEqual([CUERPO])
+  })
+
+  test('al cajero se le explica aunque la configuración conteste antes que el corte', async ({ page }) => {
+    const api = await entrar(page, 'caja.norte')
+    await page.goto('/corte/contar')
+    await contar(page, [2, 10, 6])
+    api.hoyPrivada = MANANA
+    await page.route('**/api/v1/cierres/dia*', async (r) => { await new Promise((s) => setTimeout(s, 700)); await r.fallback() })
+    await page.context().setOffline(true)
+    await page.waitForTimeout(200)
+    await page.context().setOffline(false)
+    await expect(page.getByRole('alert')).toHaveText('Cambió el día mientras contabas.Tu conteo del mar 29 dic 2026 no se guardó. Un día atrasado lo cierra un supervisor o un administrador.')
+    await expect(page).toHaveURL('/corte')
+    await sinViolacionesGraves(page)
+    await page.reload()
+    await expect(panel(page)).toContainText('Esperado en caja')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  for (const seGuardo of [true, false]) {
+    test(`se perdió la respuesta y pasó la medianoche (${seGuardo ? 'sí' : 'no'} se guardó): no se afirma que quedó sin cerrar`, async ({ page }) => {
+      const api = await entrar(page, 'caja.norte')
+      await contarTodo(page)
+      await revisar(page)
+      if (seGuardo) api.pierdeRespuesta = /cierres/
+      else api.sinRed = /cierres/
+      await cerrar(page)
+      await expect(dialogo(page).getByRole('button', { name: 'Reintentar' })).toBeVisible()
+      api.hoyPrivada = MANANA
+      api.pierdeRespuesta = null
+      api.sinRed = null
+      await dialogo(page).getByRole('button', { name: 'Reintentar' }).click()
+      await expect(page).toHaveURL('/corte')
+      await expect(page.getByRole('alert')).toHaveText(seGuardo
+        ? 'El mar 29 dic 2026 ya quedó cerrado.Se perdió la conexión al cerrarlo y cambió el día, pero ese día ya tiene su cierre.'
+        : 'No sabemos si el mar 29 dic 2026 quedó cerrado.Se perdió la conexión al cerrarlo y cambió el día. Pide a un supervisor o a un administrador que lo revise.')
+      expect(api.cierres.filter((c) => c.fecha === HOY)).toHaveLength(seGuardo ? 1 : 0)
+    })
+  }
+
+  test('el conteo que retoma un supervisor sigue guardado aunque no lo toque', async ({ page }) => {
+    const api = await entrar(page, 'super.norte')
+    await contarTodo(page)
+    await page.reload()
+    await expect(casilla(page, 500)).toHaveValue('11')
+    api.hoyPrivada = MANANA
+    await volverALaVentana(page)
+    await expect(cuenta(page)).toContainText('Para el día siguiente')
+    expect(await conteosGuardados(page)).toHaveLength(1)
+    await page.reload()
+    await expect(casilla(page, 500)).toHaveValue('11')
   })
 })
 
@@ -457,6 +510,240 @@ test.describe('Spec 053: ajuste por piezas y su solicitud', () => {
     expect(api.ajustesRecibidos[1]!.cuerpo).toEqual({ ajusteCentavos: 10000, ajusteDesglose: filas([0, 0, 0, 0, 2]), motivo: MOTIVO })
     await autorizar(['ajuste total +$100.00', 'Saldo a continuar $2,040.00 → $2,090.00', 'Cambia: +1 billete de $50.'])
     await contexto.close()
+  })
+})
+
+test.describe('Spec 053: día atrasado', () => {
+  const volverALaVentana = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  /** Hoy es 30 y el 29 quedó sin cerrar. */
+  const atrasado = (centavos: number, gastado = 0) => {
+    const api = escenario()
+    api.hoyPrivada = MANANA
+    if (centavos) api.cobrosEfectivo[MANANA] = { centavos, tickets: 1 }
+    if (gastado) api.gastos.push({ ...gasto(44, gastado, 'Focos', 'super.norte'), dia: MANANA })
+    return api
+  }
+
+  for (const [caso, api, texto] of [
+    ['entró dinero después', atrasado(120000, 20000), 'Después de este día entraron $1,000.00 en efectivo. Sepáralos y no los cuentes aquí.'],
+    ['salió dinero después', atrasado(0, 30000), 'Después de este día salieron $300.00 en efectivo. Ya no están en la caja, pero ese día sí estaban: súmalos a lo que cuentes aquí.'],
+  ] as const) {
+    test(`${caso}: se avisa antes de contar y al confirmar, y nada dice «mañana»`, async ({ page }) => {
+      await entrar(page, 'super.norte', api)
+      await page.goto(`/corte/contar?dia=${HOY}`)
+      await expect(page.getByRole('note')).toHaveText(texto)
+      await contar(page)
+      await retirar(page)
+      await observaciones(page).fill('Faltan $50.')
+      await expect(cuenta(page)).toContainText('Saldo a continuarPara el día siguiente$1,990.00')
+      await expect(page.getByRole('main')).not.toContainText(/mañana/i)
+      await sinViolacionesGraves(page)
+      await revisar(page)
+      await expect(dialogo(page).getByRole('note')).toHaveText(texto)
+      await expect(dialogo(page)).toContainText('El día siguiente arranca con $1,990.00 de saldo inicial.')
+      await expect(dialogo(page)).not.toContainText(/mañana/i)
+      await sinViolacionesGraves(page)
+      await cerrar(page)
+      await expect(panel(page)).toContainText('Solo lectura.')
+    })
+  }
+
+  test('sin movimientos después, o contando hoy, no hay aviso; el cambio de día lo hace aparecer', async ({ page }) => {
+    await entrar(page, 'super.norte', atrasado(0))
+    await page.goto(`/corte/contar?dia=${HOY}`)
+    await expect(cuenta(page)).toContainText('Para el día siguiente')
+    await expect(page.getByRole('note')).toHaveCount(0)
+  })
+
+  test('contando hoy no hay aviso; si pasa la medianoche y entra dinero, aparece', async ({ page }) => {
+    const api = await entrar(page, 'super.norte')
+    await page.goto('/corte/contar')
+    await expect(cuenta(page)).toContainText('Para mañana')
+    await expect(page.getByRole('note')).toHaveCount(0)
+    api.hoyPrivada = MANANA
+    api.cobrosEfectivo[MANANA] = { centavos: 70000, tickets: 1 }
+    await volverALaVentana(page)
+    await expect(page.getByRole('note')).toContainText('entraron $700.00')
+    await expect(cuenta(page)).toContainText('Para el día siguiente')
+  })
+})
+
+test.describe('Spec 053: movimientos después de un cierre con desglose', () => {
+  test('ni el corte ni el ajuste sugieren un saldo', async ({ page }) => {
+    const api = escenario()
+    api.cierres.push(cierreDeHoy())
+    api.movimientos[HOY] = [{ tipo: 'ticket_anulado', folio: 120, metodo: 'efectivo', en: '2026-12-30T04:10:00.000Z', hora: '22:10', efectoCentavos: -30000 }]
+    await entrar(page, 'admin.demo', api)
+    await page.goto('/corte')
+    await expect(panel(page).getByRole('note')).toContainText('Hubo cambios después del cierre. El saldo sale de lo que se contó: ajústalo solo si en la caja hay otra cantidad.')
+    await expect(panel(page)).not.toContainText('$1,690.00')
+    await panel(page).getByRole('button', { name: 'Ajustar saldo' }).click()
+    await expect(dialogo(page)).toContainText('Saldo a continuar actual$1,990.00')
+    await expect(dialogo(page)).not.toContainText(/movimientos posteriores|1,690/)
+  })
+})
+
+test.describe('Spec 053: el aviso de «Tu conteo no se guardó»', () => {
+  const OTRAS = [2, 10, 6, 7, 6, 4, 8, 11, 8, 7, 4]
+  const salir = async (page: Page) => {
+    await page.getByRole('button', { name: /salir|cerrar sesión/i }).first().click()
+    await expect(page).toHaveURL('/entrar')
+  }
+
+  test('es de quien contó: otra persona no lo ve con Atrás', async ({ page }) => {
+    const api = await entrar(page, 'super.norte')
+    await contarTodo(page)
+    await revisar(page)
+    api.cierres.push(cierreDeHoy({ cerradoPor: quien('admin.demo'), contadoCentavos: 944000, contadoDesglose: filas(OTRAS) }))
+    await cerrar(page)
+    await expect(page.getByRole('alert')).toContainText('Tu conteo no se guardó. Contaste $9,390.00')
+    await page.getByRole('navigation').getByRole('link', { name: 'Caja' }).first().click()
+    await expect(page).toHaveURL('/')
+    await salir(page)
+    // En la misma pestaña y sin recargar: el historial sigue ahí.
+    await page.getByLabel('Usuario').fill('caja.norte')
+    await page.getByLabel('Contraseña').fill(CONTRASENA)
+    await page.getByRole('button', { name: /^Entrar/ }).click()
+    await expect(page).toHaveURL('/')
+    await page.goBack()
+    await expect(page).toHaveURL(/\/corte/)
+    await expect(panel(page)).toContainText('Solo lectura.')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.locator('body')).not.toContainText('$9,390.00')
+  })
+
+  test('al recargar ya no está', async ({ page }) => {
+    const api = await entrar(page, 'super.norte')
+    await contarTodo(page)
+    await revisar(page)
+    api.cierres.push(cierreDeHoy({ cerradoPor: quien('admin.demo'), contadoCentavos: 944000, contadoDesglose: filas(OTRAS) }))
+    await cerrar(page)
+    await expect(page.getByRole('alert')).toContainText('Tu conteo no se guardó.')
+    await page.reload()
+    await expect(panel(page)).toContainText('Solo lectura.')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  for (const [caso, extra, texto] of [
+    ['otro total y otro retiro', { contadoCentavos: 944000, contadoDesglose: filas(OTRAS), retiroBancoCentavos: 0, retiroDesglose: undefined, retiroRecibe: undefined },
+      'Contaste $9,390.00 y el cierre dice $9,440.00. También cambia el retiro: tú, $7,400.00; el cierre, sin retiro.'],
+    ['el mismo total y otro retiro', { retiroBancoCentavos: 200000, retiroDesglose: filas([2]) }, 'El total contado es el mismo, pero cambia el retiro: tú, $7,400.00; el cierre, $2,000.00.'],
+    ['los mismos totales con otras piezas', { contadoDesglose: filas([2, 10, 6, 6, 7, 4, 8, 11, 8, 7, 4]) }, 'Los totales son los mismos, pero cambian los billetes y las monedas.'],
+  ] as const) {
+    test(`la misma persona cerró en otro equipo con ${caso}`, async ({ page }) => {
+      const api = await entrar(page, 'super.norte')
+      await contarTodo(page)
+      await revisar(page)
+      api.cierres.push(cierreDeHoy(extra))
+      await cerrar(page)
+      await expect(page.getByRole('alert')).toHaveText(`Este día ya se había cerrado con tu usuario.Tu conteo no se guardó. ${texto}`)
+      await expect(page.getByRole('status').filter({ hasText: 'cerrado. Saldo' })).toHaveCount(0)
+      expect(api.cierres.filter((c) => c.fecha === HOY)).toHaveLength(1)
+    })
+  }
+
+  test('el conteo guardado se borra al salir', async ({ page }) => {
+    await entrar(page, 'super.norte')
+    await page.goto('/corte/contar')
+    await contar(page, [2, 10])
+    expect(await conteosGuardados(page)).toHaveLength(1)
+    await page.goto('/')
+    await salir(page)
+    expect(await conteosGuardados(page)).toEqual([])
+  })
+
+  test('al cambiar de privada se borra, pero solo si el cambio funcionó', async ({ page }) => {
+    const api = await entrar(page, 'admin.demo')
+    await page.goto('/corte/contar')
+    await contar(page, [2, 10])
+    const aSur = async () => {
+      await page.goto('/privada')
+      await page.getByText('Demo Sur').first().click()
+      await page.getByRole('button', { name: /^Entrar a Demo Sur/ }).click()
+    }
+    api.sinRed = /PUT .*\/sesion\/privada$/
+    await aSur()
+    await expect(page.getByRole('alert')).toBeVisible()
+    expect(await conteosGuardados(page)).toHaveLength(1)
+    api.sinRed = null
+    await aSur()
+    await expect(page).toHaveURL('/')
+    expect(await conteosGuardados(page)).toEqual([])
+    await page.goto('/corte/contar')
+    await expect(casilla(page, 100000)).toHaveValue('')
+  })
+})
+
+test.describe('Spec 053: un solo envío y topes', () => {
+  /** Los clics seguidos, sin dejar que la pantalla se vuelva a pintar entre uno y otro. */
+  const tresClics = (page: Page, nombre: string) => dialogo(page).getByRole('button', { name: nombre }).evaluate((b: HTMLElement) => { b.click(); b.click(); b.click() })
+
+  test('doble clic en «Cerrar el día»', async ({ page }) => {
+    const api = await entrar(page, 'super.norte')
+    await contarTodo(page)
+    await revisar(page)
+    await tresClics(page, 'Cerrar el día')
+    await expect(panel(page)).toContainText('Solo lectura.')
+    expect(api.cierresRecibidos).toEqual([CUERPO])
+  })
+
+  test('doble clic al ajustar por piezas', async ({ page }) => {
+    const api = escenario()
+    api.cierres.push(cierreDeHoy())
+    await entrar(page, 'admin.demo', api)
+    await page.goto('/corte')
+    await panel(page).getByRole('button', { name: 'Ajustar saldo' }).click()
+    await page.locator('#ajuste-5000').fill('6')
+    await page.getByLabel('Motivo (obligatorio)').fill(MOTIVO)
+    await tresClics(page, 'Aplicar ajuste')
+    await expect(panel(page)).toContainText('$2,040.00')
+    expect(api.ajustesRecibidos).toHaveLength(1)
+  })
+
+  test('doble clic al ajustar en pesos un cierre de antes', async ({ page }) => {
+    const api = await entrar(page, 'admin.demo')
+    await page.goto(`/corte?dia=${AYER}`)
+    await panel(page).getByRole('button', { name: 'Ajustar saldo' }).click()
+    await page.getByLabel('Saldo a continuar correcto').fill('1200')
+    await page.getByLabel('Motivo (obligatorio)').fill(MOTIVO)
+    await tresClics(page, 'Aplicar ajuste')
+    await expect(panel(page)).toContainText('$1,200.00')
+    expect(api.ajustesRecibidos).toHaveLength(1)
+  })
+
+  test('hay 5 billetes de $50 y se quieren retirar 6: no pasa', async ({ page }) => {
+    const api = await entrar(page, 'super.norte')
+    await page.goto('/corte/contar')
+    await contar(page)
+    await observaciones(page).fill(OBS)
+    await page.getByRole('button', { name: 'Agregar retiro' }).click()
+    await page.getByLabel('Nombre de quien lo recibe').fill(RECIBE)
+    await sale(page, 5000).fill('6')
+    await expect(retiro(page).getByRole('alert')).toHaveText('Solo hay 5')
+    await revisar(page)
+    await expect(dialogo(page)).toHaveCount(0)
+    await expect(sale(page, 5000)).toBeFocused()
+    await sale(page, 5000).fill('5')
+    await expect(retiro(page).getByRole('alert')).toHaveCount(0)
+    await revisar(page)
+    await expect(dialogo(page)).toContainText('$250.00')
+    expect(api.cierresRecibidos).toEqual([])
+  })
+
+  test('a 390 px el error del ajuste queda junto a su grupo y «0/300» en un renglón', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const api = escenario()
+    api.cierres.push(cierreDeHoy())
+    await entrar(page, 'admin.demo', api)
+    await page.goto('/corte')
+    await panel(page).getByRole('button', { name: 'Ajustar saldo' }).click()
+    await page.locator('#ajuste-100000').fill('')
+    await dialogo(page).getByRole('button', { name: 'Aplicar ajuste' }).click()
+    const error = dialogo(page).getByRole('group', { name: 'Billetes' }).getByRole('alert')
+    await expect(error).toHaveText('Hay casillas vacías: escribe 0 donde no deba haber piezas.')
+    await expect(error).toBeInViewport()
+    expect((await dialogo(page).getByText('0/300', { exact: true }).boundingBox())!.height).toBeLessThan(24)
+    await sinViolacionesGraves(page)
   })
 })
 

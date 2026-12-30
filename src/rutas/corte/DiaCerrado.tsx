@@ -8,7 +8,7 @@ import { formatoFechaHora, formatoMoneda } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
 import { AjustePorPiezas } from './AjustePorPiezas'
 import { conSigno } from './AnuladosSinAutorizacion'
-import { NOTA_SOLO_EN_LINEA, origenDelSaldo, soloPagosEnLinea, textoDeMovimiento, type CierreDia, type CierreHecho } from './cierre'
+import { estaAjustado, NOTA_SOLO_EN_LINEA, origenDelSaldo, soloPagosEnLinea, textoDeMovimiento, textosDeOtroConteo, type CierreDia, type CierreHecho, type TrasContar } from './cierre'
 import { piezasDe } from './denominaciones'
 import { DialogoAjuste } from './DialogoAjuste'
 import { AjustePendiente, AVISO, MONO, TEXTO_EN_CIFRA } from './Etiquetas'
@@ -19,8 +19,6 @@ import { TablaDePiezas } from './TablaDePiezas'
 interface Fila { operador?: '+' | '−' | '=' | '±'; concepto: string; sub?: ReactNode; valor: ReactNode; total?: boolean }
 
 const conDesglose = (c: CierreHecho) => !!c.contadoDesglose
-/** También cuenta el que cambió piezas sin mover el saldo. */
-const estaAjustado = (c: CierreHecho) => c.ajusteSaldoCentavos !== 0 || !!c.ajuste || !!c.ajusteDesglose?.length
 
 /**
  * La cuenta del cierre, que depende de cómo se hizo (spec 053, D5): con desglose, saldo = contado − retiro ± ajuste; sin él, la de antes, que parte
@@ -45,7 +43,7 @@ function filasDe(d: CierreDia, c: CierreHecho, cajero: boolean): Fila[] {
   if (!con) filas.push({ concepto: 'Saldo calculado', sub: 'Esperado − retiro', valor: formatoMoneda(c.saldoCalculadoCentavos) })
   if (!cajero && (ajustado || !con)) {
     filas.push({
-      operador: '±', concepto: 'Ajuste de saldo', valor: conSigno(c.ajusteSaldoCentavos),
+      operador: '±', concepto: 'Ajuste de saldo', valor: conSigno(c.ajusteSaldoCentavos ?? 0),
       sub: c.ajuste ? `Motivo: ${c.ajuste.motivo} · Autorizó ${c.ajuste.autorizoPor.nombre}` : undefined,
     })
   }
@@ -54,7 +52,10 @@ function filasDe(d: CierreDia, c: CierreHecho, cajero: boolean): Fila[] {
   return filas
 }
 
-/** D-12, R-7: lo que pasó después del cierre, con su efecto en la caja; el cierre no cambia. */
+/**
+ * D-12, R-7: lo que pasó después del cierre, con su efecto en la caja; el cierre no cambia. Con desglose no se sugiere otro saldo (spec 053): sale
+ * de lo que se contó, y ese dinero pudo entrar o salir antes de contar.
+ */
 function Movimientos({ d, rol }: { d: CierreDia; rol: SesionVista['usuario']['rol'] }) {
   const idTitulo = useId()
   const fila = { display: 'flex', justifyContent: 'space-between', gap: 2, py: 1, borderBottom: 1, borderColor: 'hairline' } as const
@@ -71,7 +72,11 @@ function Movimientos({ d, rol }: { d: CierreDia; rol: SesionVista['usuario']['ro
         <Typography sx={{ fontWeight: 700 }}>Efecto en la caja</Typography>
         <Typography sx={{ ...MONO, fontWeight: 700, whiteSpace: 'nowrap' }}>{conSigno(d.efectoPosteriorCentavos)}</Typography>
       </Box>
-      {soloPagosEnLinea(d.movimientosPosteriores) ? <Typography variant="body2" sx={{ mt: 1.5 }}>{NOTA_SOLO_EN_LINEA}</Typography> : (
+      {soloPagosEnLinea(d.movimientosPosteriores) ? <Typography variant="body2" sx={{ mt: 1.5 }}>{NOTA_SOLO_EN_LINEA}</Typography> : conDesglose(d.cierre!) ? (
+      <Typography variant="body2" sx={{ mt: 1.5 }}>
+        Hubo cambios después del cierre. El saldo sale de lo que se contó: {rol === 'cajero' ? 'avisa a un supervisor' : 'ajústalo'} solo si en la caja hay otra cantidad.
+      </Typography>
+      ) : (
       <Typography variant="body2" sx={{ mt: 1.5 }}>
         {/* Saldo calculado + efecto (no el saldo a continuar actual): un ajuste anterior no se suma dos veces. */}
         El cierre no cambia. Con estos movimientos, el saldo a continuar sería <Box component="b" sx={MONO}>{formatoMoneda(d.saldoConMovimientosCentavos ?? 0)}</Box>;{' '}
@@ -86,29 +91,30 @@ function Movimientos({ d, rol }: { d: CierreDia; rol: SesionVista['usuario']['ro
  * Día cerrado en solo lectura (frame 08): las cifras del snapshot, quién cerró, los movimientos posteriores y el ajuste de saldo,
  * que solo aplica al último cierre (D-6). El supervisor lo pide (solicitud `cierre_ajuste`) y el administrador lo aplica; el cajero no.
  */
-export function DiaCerrado({ d, privadaId, rol, zona, sinGuardar }: {
+export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
   d: CierreDia
   privadaId: string | undefined
   rol: SesionVista['usuario']['rol']
   zona: string
   /** Lo que contó quien mira, si el día lo cerró otro conteo. */
-  sinGuardar: number | null
+  otroConteo: Extract<TrasContar, { paso: 'otroConteo' }> | null
 }) {
   const c = d.cierre!
   const admin = rol === 'administrador'
   const cajero = rol === 'cajero'
   const con = conDesglose(c)
   const ajustado = estaAjustado(c)
+  const noGuardado = otroConteo && textosDeOtroConteo(otroConteo, c)
   const [ajustando, setAjustando] = useState(false)
   const aviso = useRef<HTMLDivElement>(null)
   useEffect(() => { aviso.current?.focus() }, [])
   const Ajuste = con ? AjustePorPiezas : DialogoAjuste
   return (
     <>
-      {sinGuardar !== null && (
+      {noGuardado && (
         <Box ref={aviso} tabIndex={-1} role="alert" sx={{ ...AVISO, mb: 5, outline: 'none' }}>
-          <Typography sx={{ fontWeight: 700 }}>{c.cerradoPor.nombre} cerró este día mientras contabas.</Typography>
-          <Typography>Tu conteo no se guardó. Contaste {formatoMoneda(sinGuardar)} y el cierre dice {formatoMoneda(c.contadoCentavos)}.</Typography>
+          <Typography sx={{ fontWeight: 700 }}>{noGuardado.titulo}</Typography>
+          <Typography>{noGuardado.detalle}</Typography>
         </Box>
       )}
       <Typography sx={{ mt: -2, mb: 2, color: 'text.secondary' }}>

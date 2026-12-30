@@ -117,7 +117,8 @@ export function useCerrarDia({ dia, privadaId, alTerminar, alFallar }: {
 /** `POST /cierres/:id/ajuste` (D-6): el admin lo aplica; el supervisor crea una solicitud `cierre_ajuste`. */
 export function useAjustarCierre(privadaId: string | undefined) {
   const clientes = useQueryClient()
-  return useMutation({
+  const ocupado = useRef(false)
+  const ajustar = useMutation({
     mutationFn: ({ id, cuerpo }: { id: string; cuerpo: CuerpoAjuste }) =>
       exigir(api.POST('/api/v1/cierres/{id}/ajuste', { params: { path: { id } }, body: cuerpo })),
     onSuccess: (d) => clientes.setQueryData(claveDelDia(d.fecha, privadaId), d),
@@ -126,4 +127,17 @@ export function useAjustarCierre(privadaId: string | undefined) {
       void clientes.invalidateQueries({ queryKey: ['solicitudes'] })
     },
   })
+  return {
+    enviando: ajustar.isPending,
+    /** Un segundo clic antes de que el botón se deshabilite no manda otro: `null`. */
+    enviar: async (datos: { id: string; cuerpo: CuerpoAjuste }) => {
+      if (ocupado.current) return null
+      ocupado.current = true
+      try {
+        return await ajustar.mutateAsync(datos)
+      } finally {
+        ocupado.current = false
+      }
+    },
+  }
 }

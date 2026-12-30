@@ -55,10 +55,12 @@ export const entrar = async (usuario: string, contrasena: string) => {
 }
 
 // Un alta a medio cobrar o un conteo de la caja no pasa a otra privada ni a otra sesión.
-export const elegirPrivada = (privadaId: string) => {
+export const elegirPrivada = async (privadaId: string) => {
   borrarAltaEnCurso()
+  const vista = await exigir(api.PUT('/api/v1/sesion/privada', { body: { privadaId } }))
+  // Hasta que el cambio funcionó: si falla, se sigue en la misma privada y el conteo de su caja también.
   borrarConteos({ privadaId })
-  return exigir(api.PUT('/api/v1/sesion/privada', { body: { privadaId } }))
+  return vista
 }
 
 export const cambiarContrasena = (actual: string, nueva: string) =>

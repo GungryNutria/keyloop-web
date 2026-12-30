@@ -14,16 +14,18 @@ import { Panel } from '../../componentes/Panel'
 import { Ruta } from '../../componentes/Ruta'
 import { Tecla } from '../../componentes/Tecla'
 import { borrarConteo, claveDeConteo, guardarConteo, leerConteo } from '../../lib/conteoEnCurso'
+import { esSinConexion } from '../../lib/accionDirecta'
 import { formatoFecha, formatoFechaConDia, formatoHora, formatoMoneda } from '../../lib/formato'
 import { useAnchoMinimo } from '../../lib/medidas'
 import type { SesionVista } from '../../sesion/sesion'
 import {
-  cuentaDe, cuerpoDelCierre, errorAlCerrar, esMiCierre, esperadoDe, ID_CAMPO, LARGO_OBSERVACIONES, pideObservaciones, retiroDeMas, rutaDeContar, rutaDelCorte, sinContar, textoSinContar,
-  validarConteo, type CampoCierre, type CierreDia, type Conteo, type ConteoGuardado, type ErroresCierre, type TrasContar,
+  cuentaDe, cuerpoDelCierre, errorAlCerrar, esAtrasado, esMiCierre, esperadoDe, ID_CAMPO, LARGO_OBSERVACIONES, pideObservaciones, retiroDeMas, rutaDeContar, rutaDelCorte, sinContar,
+  textoDeEfectivoPosterior, textoSinContar, validarConteo, type CampoCierre, type CierreDia, type Conteo, type ConteoGuardado, type ErroresCierre, type TrasContar,
 } from './cierre'
+import { ConContador } from './ConContador'
 import { ConfirmarCierre } from './ConfirmarCierre'
 import { sinCorteParaElCajero, useCerrarDia, yaEsOtroDia } from './datos'
-import { BILLETES, calcularCaptura, MONEDAS, SIN_CONTAR, TODAS } from './denominaciones'
+import { BILLETES, calcularCaptura, MONEDAS, piezasEscritas, SIN_CONTAR, TODAS } from './denominaciones'
 import { AVISO, MONO, TEXTO_EN_CIFRA } from './Etiquetas'
 import { GrupoDePiezas } from './GrupoDePiezas'
 import { Diferencia, Renglon } from './Renglon'
@@ -42,12 +44,20 @@ export function ContarLaCaja({ sesion }: { sesion: SesionVista }) {
   const navegar = useNavigate()
   const avisar = useAviso()
   // Pasó la medianoche con la pantalla abierta: este conteo ya no lo puede cerrar el cajero. Se dice, en vez de vaciar las casillas sin más.
-  const vencido = cajero && yaEsOtroDia(cierre.error) ? cierre.error!.message : null
-  const alVencer = useEffectEvent((mensaje: string) => {
-    avisar(mensaje)
-    void navegar('/corte', { replace: true })
+  // Se entera por el corte (403) o por la configuración, la que conteste primero.
+  const alAbrir = useRef('')
+  const enCurso = useRef<EnCurso>({ empezo: false, enDuda: false })
+  const vencido = cajero && yaEsOtroDia(cierre.error)
+  const alCambiarElDia = useEffectEvent(() => {
+    if (!cajero || !dia) return
+    alAbrir.current ||= dia
+    if (!vencido && dia === alAbrir.current) return
+    const { empezo, enDuda } = enCurso.current
+    const trasContar: TrasContar | null = empezo || enDuda ? { usuarioId: sesion.usuario.id, privadaId: sesion.privadaActiva?.id, dia: alAbrir.current, paso: 'cambioElDia', enDuda } : null
+    if (!trasContar) avisar('Cambió el día: solo puedes cerrar el de hoy.')
+    void navegar('/corte', { replace: true, state: { trasContar } })
   })
-  useEffect(() => { if (vencido) alVencer(vencido) }, [vencido])
+  useEffect(() => { alCambiarElDia() }, [dia, vencido])
   if (config.isError && !config.data) return <ErrorConReintento error={config.error} onReintentar={() => void config.refetch()} />
   const d = cierre.data
   // Con datos se sigue contando aunque una relectura falle: desmontar la captura la cortaría a la mitad.
@@ -58,7 +68,14 @@ export function ContarLaCaja({ sesion }: { sesion: SesionVista }) {
   // Con el día en la URL, a la medianoche quien supervisa sigue en el que estaba contando.
   if (!cajero && !params.get('dia')) return <Navigate to={rutaDeContar(dia)} replace />
   if (d.estado === 'fueraDeOrden' || d.ajustePendiente || (d.requiereSaldoInicial && sesion.usuario.rol !== 'administrador')) return <Navigate to={rutaDelCorte(dia)} replace />
-  return <Captura key={d.fecha} d={d} sesion={sesion} zona={config.data.zonaHoraria} refrescar={async () => (await cierre.refetch()).data} />
+  return <Captura key={d.fecha} d={d} sesion={sesion} zona={config.data.zonaHoraria} refrescar={async () => (await cierre.refetch()).data} onEnCurso={(e) => { Object.assign(enCurso.current, e) }} />
+}
+
+/** Lo que hay que saber del conteo cuando ya no está su pantalla. */
+interface EnCurso {
+  empezo: boolean
+  /** Se mandó el cierre y no se sabe si se guardó. */
+  enDuda: boolean
 }
 
 function mensajeDelRechazo(e: unknown): string {
@@ -66,12 +83,19 @@ function mensajeDelRechazo(e: unknown): string {
   return r.tipo === 'campos' ? '' : r.mensaje
 }
 
-function Captura({ d, sesion, zona, refrescar }: { d: CierreDia; sesion: SesionVista; zona: string; refrescar: () => Promise<CierreDia | undefined> }) {
+function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
+  d: CierreDia
+  sesion: SesionVista
+  zona: string
+  refrescar: () => Promise<CierreDia | undefined>
+  onEnCurso: (e: Partial<EnCurso>) => void
+}) {
   const navegar = useNavigate()
   const avisar = useAviso()
   const privadaId = sesion.privadaActiva?.id
   const clave = claveDeConteo(sesion.usuario.id, privadaId ?? '', d.fecha)
   const [guardado] = useState(() => leerConteo<ConteoGuardado>(clave, d.hoy))
+  const [hoyAlAbrir] = useState(d.hoy)
   const [conteo, setConteo] = useState<Conteo>(guardado ?? VACIO)
   const [errores, setErrores] = useState<ErroresCierre>({})
   // D-11: con la confirmación abierta, lo que se ve y lo que se manda sale del día como estaba al pulsar «Revisar cierre»; un refresco lo
@@ -90,6 +114,9 @@ function Captura({ d, sesion, zona, refrescar }: { d: CierreDia; sesion: SesionV
   const listo = falta.length === 0
   const empezo = falta.length < TODAS.length
   const cuenta = cuentaDe(conteo)
+  const posterior = textoDeEfectivoPosterior(d)
+  const alEmpezar = useEffectEvent(() => onEnCurso({ empezo }))
+  useEffect(() => { alEmpezar() }, [empezo])
   const esperado = esperadoDe(d, inicial)
   const deMas = retiroDeMas(conteo).length > 0
   const hayDiferencia = listo && esperado !== null && cuenta.contado !== esperado
@@ -102,7 +129,9 @@ function Captura({ d, sesion, zona, refrescar }: { d: CierreDia; sesion: SesionV
     borrarConteo(clave)
     const mio = esMiCierre(hecho.cierre, sesion.usuario.id, conteo)
     if (mio) avisar(`Día ${formatoFecha(hecho.fecha)} cerrado. Saldo a continuar: ${formatoMoneda(hecho.cierre.saldoAContinuarCentavos)}.`)
-    const trasContar: TrasContar | null = mio || empezo ? { dia: hecho.fecha, sinGuardar: mio ? null : cuenta.contado } : null
+    const quien = { usuarioId: sesion.usuario.id, privadaId, dia: hecho.fecha }
+    const trasContar: TrasContar | null = mio ? { ...quien, paso: 'cerrado' }
+      : empezo ? { ...quien, paso: 'otroConteo', contado: piezasEscritas(piezas), retiro: piezasEscritas(retiro?.piezas ?? SIN_CONTAR) } : null
     void navegar(rutaDelCorte(hecho.fecha), { replace: true, state: { trasContar } })
   }
 
@@ -125,6 +154,8 @@ function Captura({ d, sesion, zona, refrescar }: { d: CierreDia; sesion: SesionV
   const cerrar = useCerrarDia({
     dia: d.fecha, privadaId, alTerminar: terminar,
     alFallar: (err) => {
+      // El rechazo por cambio de día no dice si el envío anterior se guardó; cualquier otro, que no.
+      if (!yaEsOtroDia(err)) onEnCurso({ enDuda: esSinConexion(err) })
       const r = errorAlCerrar(err)
       if (r.tipo === 'cifras') void cifrasNuevas(err, r.mensaje)
       else if (r.tipo === 'campos') {
@@ -136,10 +167,11 @@ function Captura({ d, sesion, zona, refrescar }: { d: CierreDia; sesion: SesionV
   })
 
   useEffect(() => {
-    if (terminado.current || conteo === guardado || d.estado !== 'abierto') return
+    // Uno retomado y sin tocar se guarda otra vez si cambió el día: con el hoy de antes ya no vale.
+    if (terminado.current || (conteo === guardado && d.hoy === hoyAlAbrir) || d.estado !== 'abierto') return
     if (conteo.inicial === null && !conteo.retiro && !conteo.observaciones && sinContar(conteo.piezas).length === TODAS.length) borrarConteo(clave)
     else guardarConteo<ConteoGuardado>(clave, d.hoy, { ...conteo, hora: formatoHora(new Date(), zona) })
-  }, [clave, conteo, guardado, d.estado, d.hoy, zona])
+  }, [clave, conteo, guardado, hoyAlAbrir, d.estado, d.hoy, zona])
 
   // Lo cerró alguien más mientras se contaba (o se abrió esta pantalla con el día ya cerrado).
   const alEncontrarCerrado = useEffectEvent(() => terminar(d))
@@ -177,7 +209,7 @@ function Captura({ d, sesion, zona, refrescar }: { d: CierreDia; sesion: SesionV
         {listo ? <Diferencia contado={cuenta.contado} esperado={esperado} /> : <Box component="span" sx={TEXTO_EN_CIFRA}>{empezo ? `${falta.length} sin contar` : '—'}</Box>}
       </Renglon>
       {retiro && <Renglon op="−" etiqueta="Retiro para corte">{formatoMoneda(cuenta.retiro)}</Renglon>}
-      <Renglon etiqueta="Saldo a continuar" sub="Para mañana" fuerte>{listo && !deMas ? formatoMoneda(cuenta.saldo) : '—'}</Renglon>
+      <Renglon etiqueta="Saldo a continuar" sub={esAtrasado(d) ? 'Para el día siguiente' : 'Para mañana'} fuerte>{listo && !deMas ? formatoMoneda(cuenta.saldo) : '—'}</Renglon>
     </Box>
   )
   const boton = <Button variant="contained" onClick={revisar} sx={{ minHeight: 44, width: 1 }}>Revisar cierre</Button>
@@ -191,6 +223,7 @@ function Captura({ d, sesion, zona, refrescar }: { d: CierreDia; sesion: SesionV
           <Typography sx={{ fontWeight: 700 }}>{cambio}</Typography>
         </Box>
       )}
+      {posterior && <Box role="note" sx={{ ...AVISO, mb: 3 }}><Typography sx={{ fontWeight: 700 }}>{posterior}</Typography></Box>}
       <Box sx={{ display: 'grid', gridTemplateColumns: dosColumnas ? 'minmax(0, 1fr) 300px' : 'minmax(0, 1fr)', gap: 4, alignItems: 'start' }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
           {d.requiereSaldoInicial && (
@@ -226,12 +259,7 @@ function Captura({ d, sesion, zona, refrescar }: { d: CierreDia; sesion: SesionV
               id={ID_CAMPO.observaciones} etiqueta={etiquetaDeObservaciones} multiline minRows={2} placeholder="Qué pasó con la diferencia" value={observaciones}
               onChange={(e) => cambiar({ observaciones: e.target.value.slice(0, LARGO_OBSERVACIONES) }, 'observaciones')}
               slotProps={{ htmlInput: { maxLength: LARGO_OBSERVACIONES } }} error={!!errores.observaciones}
-              helperText={
-                <Box component="span" sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
-                  <span>{errores.observaciones}</span>
-                  <span>{observaciones.length}/{LARGO_OBSERVACIONES}</span>
-                </Box>
-              }
+              helperText={<ConContador largo={observaciones.length} maximo={LARGO_OBSERVACIONES}>{errores.observaciones}</ConContador>}
             />
           </Panel>
           {!dosColumnas && <Panel aria-label="Cuenta del corte">{renglones}</Panel>}

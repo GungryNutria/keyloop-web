@@ -1,7 +1,7 @@
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
-import { useEffect, useState } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { useEffect, useEffectEvent, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Ruta } from '../../componentes/Ruta'
@@ -31,8 +31,16 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
   const [resaltado, setResaltado] = useState<string | null>(null)
   const supervisa = !cajero
   const sinCorte = cajero && sinCorteParaElCajero(cierre.error)
-  const tras = (useLocation().state as { trasContar?: TrasContar | null } | null)?.trasContar
   const privadaId = sesion.privadaActiva?.id
+  // Del historial pasa a la pantalla y se quita de ahí: ni recargar ni volver con Atrás lo muestran otra vez, y menos a otra persona.
+  const navegar = useNavigate()
+  const { pathname, search, state } = useLocation()
+  const recibido = (state as { trasContar?: TrasContar | null } | null)?.trasContar ?? null
+  const [guardado] = useState(recibido)
+  const olvidar = useEffectEvent(() => void navegar({ pathname, search }, { replace: true, state: null }))
+  useEffect(() => { if (recibido) olvidar() }, [recibido])
+  const mio = guardado?.usuarioId === sesion.usuario.id && guardado.privadaId === privadaId ? guardado : null
+  const tras = mio && (mio.paso === 'cambioElDia' || mio.dia === dia) ? mio : null
   useEffect(() => {
     if (!resaltado) return
     const t = setTimeout(() => setResaltado(null), 3000)
@@ -91,7 +99,7 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
       {!sinCorte ? (
         // UX-D3: Cierre (1.1fr) | Gastos (1fr) desde lg; por debajo, una columna con el Cierre primero.
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.1fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
-          <CierreDelDia consulta={cierre} sesion={sesion} zona={zona} trasContar={tras?.dia === dia ? tras : null} />
+          <CierreDelDia consulta={cierre} sesion={sesion} zona={zona} trasContar={tras} />
           {/* `minmax(0, 1fr)`: sin él, una tabla ancha estira la columna y a 360 px se corta todo lo demás. */}
           <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4, minWidth: 0 }}>
             {gastos}
