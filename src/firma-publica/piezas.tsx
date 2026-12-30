@@ -12,7 +12,7 @@ import { cobranza, colores } from '../tema/tokens'
 
 export const Marco = ({ titulo, accion, children }: { titulo: string; accion?: ReactNode; children: ReactNode }) => (
   <Box sx={{ height: '100vh', '@supports (height: 100dvh)': { height: '100dvh' }, display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
-    <Box component="header" sx={{ bgcolor: colores.rail, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3, px: 4, py: 1, minHeight: 56, boxSizing: 'border-box', flexShrink: 0, fontWeight: 700, fontSize: 17, lineHeight: 1.25 }}><span>{titulo}</span>{accion}</Box>
+    <Box component="header" sx={{ bgcolor: colores.rail, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3, px: 4, py: 1, minHeight: 56, boxSizing: 'border-box', flexShrink: 0, fontWeight: 700, fontSize: 17, lineHeight: 1.25, hyphens: 'auto' }}><span>{titulo}</span>{accion}</Box>
     <Box component="main" sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>{children}</Box>
   </Box>
 )

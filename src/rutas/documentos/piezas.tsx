@@ -9,6 +9,8 @@ import { cobranza } from '../../tema/tokens'
 export const FALTA = { color: cobranza.avisar.ink, fontWeight: 600 } as const
 /** En todo lo de documentos los botones miden 44 px a cualquier ancho: se toca con el dedo en el iPad. */
 export const TOCA = { minHeight: 44 } as const
+/** En el pie de un diálogo: con letra grande el texto va en dos renglones y el botón crece con él. */
+export const TOCA_EN_EL_PIE = { ...TOCA, height: 'auto', lineHeight: 1.3, py: 2 } as const
 
 /** Se toca con el dedo (iPad y celular). */
 export const conDedo = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Campo } from '../componentes/Campo'
 import { pieDeFormulario, TituloDeDialogo } from '../componentes/TituloDeDialogo'
 import { formatoFechaHora } from '../lib/formato'
-import { TOCA } from '../rutas/documentos/piezas'
+import { TOCA_EN_EL_PIE } from '../rutas/documentos/piezas'
 import { cobranza } from '../tema/tokens'
 import { direccionDe } from './enlace'
 import type { Registro } from './registro'
@@ -31,7 +31,7 @@ export function SeguirDespues({ registro: { token, vista }, sinGuardar, onCerrar
         {copia === 'a mano' && <Campo etiqueta="Mantén presionado tu enlace para copiarlo" value={direccionDe(token)} inputRef={campo} slotProps={{ htmlInput: { readOnly: true } }} />}
         <Box role="status" sx={{ color: cobranza.ok.ink, fontWeight: 600 }}>{copia === 'si' ? 'Enlace copiado.' : ''}</Box>
       </DialogContent>
-      <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA }}>
+      <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA_EN_EL_PIE }}>
         <Button variant="outlined" onClick={onCerrar}>Seguir aquí</Button>
         <Button variant="contained" autoFocus onClick={() => void copiar()}>Copiar enlace</Button>
       </DialogActions>

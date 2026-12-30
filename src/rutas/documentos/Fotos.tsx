@@ -14,7 +14,7 @@ import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../comp
 import { colores } from '../../tema/tokens'
 import { SelectorDeArchivo, tomar } from './SelectorDeArchivo'
 import type { Seguimiento } from './datos'
-import { Avance, AvisoDeError, SOLO_LECTOR, TOCA } from './piezas'
+import { Avance, AvisoDeError, SOLO_LECTOR, TOCA, TOCA_EN_EL_PIE } from './piezas'
 import { falloDeSubida, fotoIlegible, tituloDelFallo, DEMASIADAS, MAX_FOTOS, type Fallo, type ListaDeDocumentos } from './textos'
 import { useFotos } from './useFotos'
 
@@ -133,7 +133,7 @@ export function Fotos<L = ListaDeDocumentos>({ el, del, mandar, iniciales, onCer
           <SelectorDeArchivo ref={otra} etiqueta="Más fotos del documento" que="fotos" onElegir={(a) => { setFallo(null); agregar(a) }} />
           <SelectorDeArchivo ref={repeticion} etiqueta="Repetir la foto" que="fotos" una onElegir={(a) => { if (porRepetir.current !== null && a[0]) { setFallo(null); repetir(porRepetir.current, a[0]) } }} />
         </DialogContent>
-        <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA }}>
+        <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA_EN_EL_PIE }}>
           <Button variant="outlined" disabled={subiendo} onClick={cerrar} sx={{ mr: { sm: 'auto' }, display: { xs: 'none', sm: 'inline-flex' } }}>Cancelar</Button>
           <Button id={`${id}-otra`} variant="outlined" disabled={subiendo} onClick={() => tomar(otra)}>Tomar otra</Button>
           <Button variant="contained" autoFocus disabled={subiendo || !listas} onClick={() => void subir()}>Subir {cuantas}</Button>
@@ -143,7 +143,7 @@ export function Fotos<L = ListaDeDocumentos>({ el, del, mandar, iniciales, onCer
         <Dialog open aria-labelledby={`${id}-salir`} onClose={quedarse}>
           <TituloDeDialogo id={`${id}-salir`} onCerrar={quedarse}>¿Salir sin subir?</TituloDeDialogo>
           <DialogContent>{n === 1 ? 'Se pierde la foto que tomaste.' : `Se pierden las ${n} fotos que tomaste.`}</DialogContent>
-          <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA }}>
+          <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA_EN_EL_PIE }}>
             <Button variant="outlined" color="error" onClick={salir}>Salir sin subir</Button>
             <Button variant="contained" autoFocus onClick={quedarse}>Seguir aquí</Button>
           </DialogActions>
