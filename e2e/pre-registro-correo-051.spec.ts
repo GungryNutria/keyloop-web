@@ -23,7 +23,7 @@ async function revisar(page: Page, frame: string) {
   await page.screenshot({ path: `${carpeta}/${frame}-${width}.png` })
   await page.setViewportSize({ width, height })
 }
-async function conQr(page: Page, correo: boolean | 'sin campo' = true, tipo?: 'Proveedor') {
+async function conQr(page: Page, correo: boolean | 'sin campo' = true, tipo?: 'Proveedor' | 'Escolar') {
   const a = new PreRegistrosFalsos()
   a.correo = correo === 'sin campo' ? undefined : correo
   const api = new ApiFalsa()
@@ -67,7 +67,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await revisar(page, '44-correo')
       a.sigue.correo = { estado: 502, codigo: 'CORREO_NO_ENVIADO' }
       await boton(page, 'Enviar enlace').click()
-      await expect(bloque(page).getByRole('alert')).toHaveText('No pudimos confirmar el envío.Usa el QR o intenta otra vez.')
+      await expect(bloque(page).getByRole('alert')).toHaveText('No pudimos confirmar el envío.Pregúntale si le llegó. Si no, revisa que el correo esté bien escrito e intenta otra vez, o usa el QR.')
       await expect(page.getByText('No se envió')).toHaveCount(0)
       await expect(qr(page)).toBeVisible()
       await revisar(page, '46-correo-sin-confirmar')
@@ -92,6 +92,38 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await revisar(page, '44b-recargado')
       await qrNuevo(page)
       await expect(bloque(page)).toBeVisible()
+    })
+
+    test('otra caja hizo un QR nuevo: el de esta pantalla ya no se enseña', async ({ page }) => {
+      const a = await conQr(page)
+      a.tokens.push('de-otra-caja')
+      await campo(page).fill(CORREO)
+      await boton(page, 'Enviar enlace').click()
+      await expect(page.getByRole('heading', { name: 'Hay un QR más reciente' })).toBeVisible()
+      await expect(page.getByRole('alert')).toHaveText('Este QR ya no sirve.Se creó otro en su lugar y no se envió el correo. Si la persona ya tiene el nuevo, puede seguir. Si no, crea otro.')
+      await expect(qr(page)).toHaveCount(0)
+      await expect(bloque(page)).toHaveCount(0)
+      await revisar(page, '46b-hay-otro-qr')
+      await qrNuevo(page)
+      await expect(page.getByText('Este QR ya no sirve.')).toHaveCount(0)
+    })
+
+    test('envíos agotados: se dice con el QR nuevo y al confirmarlo', async ({ page }) => {
+      const a = await conQr(page)
+      await campo(page).fill(CORREO)
+      await boton(page, 'Enviar enlace').click()
+      for (let i = 2; i <= 3; i++) { await boton(page, 'Enviar otra vez').click(); await expect.poll(() => a.correos.length).toBe(i) }
+      await expect(page.getByText('Ya no se puede enviar más veces. También puede usar el QR.')).toBeVisible()
+      await boton(page, 'QR nuevo').click()
+      await expect(page.getByText('Ya no quedan envíos por correo: tendrá que escanearlo.')).toBeVisible()
+      if (process.env.CAPTURAS_051) await page.waitForTimeout(400)
+      if (process.env.CAPTURAS_051) await page.screenshot({ path: `${process.env.CAPTURAS_051}/09c-qr-nuevo-sin-envios-${ancho}.png` })
+      await boton(page, 'Crear QR nuevo').click()
+      await expect(page.getByText('Ya no se puede enviar por correo. Usa el QR.')).toBeVisible()
+      await expect(page.getByText(/^Ya no se puede enviar más/)).toHaveCount(0)
+      await expect(campo(page)).toBeDisabled()
+      await expect(qr(page)).toBeVisible()
+      await revisar(page, '45b-envios-agotados')
     })
   })
 }
@@ -144,6 +176,10 @@ test('QR nuevo: lo enviado ya no se dice, el siguiente lleva el token nuevo y lo
   await boton(page, 'Enviar enlace').click()
   await expect(bloque(page).getByRole('alert')).toContainText('Ya se mandó este enlace las veces permitidas.')
   await expect(bloque(page).getByRole('button')).toBeDisabled()
+  await boton(page, 'QR nuevo').click()
+  await boton(page, 'Crear QR nuevo').click()
+  await expect(bloque(page)).toContainText('Ya no se puede enviar por correo. Usa el QR.')
+  await expect(bloque(page).getByRole('alert')).toHaveCount(0)
   await expect(qr(page)).toBeVisible()
 })
 
@@ -174,21 +210,9 @@ test('sin conexión no se afirma que no salió', async ({ page }) => {
   await expect(bloque(page).getByRole('alert')).toContainText('No pudimos confirmar el envío.')
 })
 
-test('otra caja hizo un QR nuevo: el de esta pantalla ya no se enseña', async ({ page }) => {
-  const a = await conQr(page)
-  a.tokens.push('de-otra-caja')
-  await campo(page).fill(CORREO)
-  await boton(page, 'Enviar enlace').click()
-  await expect(page.getByText('Este QR ya no sirve.')).toBeVisible()
-  await expect(qr(page)).toHaveCount(0)
-  await expect(bloque(page)).toHaveCount(0)
-  await qrNuevo(page)
-  await expect(page.getByText('Este QR ya no sirve.')).toHaveCount(0)
-})
-
 for (const [que, codigo, estado, titulo, cambia] of [
   ['terminó', 'PRE_REGISTRO_TERMINADO', 409, 'Ya terminó', (a: PreRegistrosFalsos, id: string) => { a.terminar('residente', { id }) }],
-  ['venció', 'ALTA_VENCIDA', 410, 'Este QR ya venció', (a: PreRegistrosFalsos, id: string) => { a.pres.get(id)!.cancelado = true }],
+  ['venció', 'ALTA_VENCIDA', 410, 'Este pre-registro ya no sirve', (a: PreRegistrosFalsos, id: string) => { a.pres.get(id)!.cancelado = true }],
 ] as const) {
   test(`${que} mientras tanto: la pantalla se pone al día sin esperar`, async ({ page }) => {
     const a = await conQr(page)
@@ -204,6 +228,11 @@ for (const [que, codigo, estado, titulo, cambia] of [
 test('a un proveedor se le nombra como lo que es', async ({ page }) => {
   await conQr(page, true, 'Proveedor')
   await expect(page.getByLabel('Correo del proveedor')).toBeVisible()
+})
+
+test('en un escolar no se dice de quién es: puede ser la madre o el padre', async ({ page }) => {
+  await conQr(page, true, 'Escolar')
+  await expect(page.getByLabel('Correo de quien se registra')).toBeVisible()
 })
 
 for (const [que, correo] of [['apagado', false], ['una API sin el campo', 'sin campo']] as const) {

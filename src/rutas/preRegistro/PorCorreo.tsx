@@ -12,25 +12,23 @@ import { AvisoDeError, IconoDeEstado, TOCA } from '../documentos/piezas'
 import { enviarPorCorreo } from './datos'
 import { porQueNoSeEnvio, type TipoPre } from './textos'
 
-const ETIQUETA: Record<TipoPre, string> = { residente: 'Correo del residente', proveedor: 'Correo del proveedor', escolar: 'Correo del escolar' }
+const ETIQUETA: Record<TipoPre, string> = { residente: 'Correo del residente', proveedor: 'Correo del proveedor', escolar: 'Correo de quien se registra' }
 
 /**
  * Spec 051 E4 (frames 44 a 46): el mismo enlace del QR, por correo. El correo y el token viven solo aquí, en memoria. `onNoVigente`: la API dice que el QR
- * de la pantalla ya no sirve; `onRechazo`: pudo cambiar cómo va el pre-registro. Un envío a la vez: mientras tanto, `onEnviando` apaga «QR nuevo».
+ * de la pantalla ya no sirve; `onRechazo`: pudo cambiar cómo va el pre-registro. Los envíos que quedan son del pre-registro: un QR nuevo no los reinicia. Un envío a la vez: mientras tanto, `onEnviando` apaga «QR nuevo».
  */
-export function PorCorreo({ id, token, tipo, zona, enviando, onEnviando, onRechazo, onNoVigente }: {
-  id: string; token: string; tipo: TipoPre; zona: string | undefined; enviando: boolean; onEnviando: (x: boolean) => void; onRechazo: () => void; onNoVigente: () => void
+export function PorCorreo({ id, token, tipo, zona, enviando, agotados, onEnviando, onAgotados, onRechazo, onNoVigente }: {
+  id: string; token: string; tipo: TipoPre; zona: string | undefined; enviando: boolean; agotados: boolean; onEnviando: (x: boolean) => void; onAgotados: (x: boolean) => void; onRechazo: () => void; onNoVigente: () => void
 }) {
   const [correo, setCorreo] = useState('')
   const [mal, setMal] = useState(false)
-  const [error, setError] = useState<unknown>(null)
-  // Con el token con el que salió: el de un QR anterior ya no sirve y no se dice.
+  // El fallo y lo enviado, con el token con el que salieron: los de un QR anterior ya no se dicen.
+  const [fallido, setFallido] = useState<{ error: unknown; token: string } | null>(null)
   const [enviado, setEnviado] = useState<{ a: string; en: string; token: string } | null>(null)
-  // Los que quedan son del pre-registro: un QR nuevo no los reinicia.
-  const [agotados, setAgotados] = useState(false)
   const [candado] = useState(crearCandado)
   const vigente = enviado?.token === token ? enviado : null
-  const fallo = error === null ? null : porQueNoSeEnvio(error)
+  const fallo = fallido?.token === token ? porQueNoSeEnvio(fallido.error) : null
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault()
@@ -38,17 +36,17 @@ export function PorCorreo({ id, token, tipo, zona, enviando, onEnviando, onRecha
     const a = normalizarCorreo(correo)
     if (!a) { setMal(true); document.getElementById('pre-correo')?.focus(); return }
     if (!candado.tomar()) return
-    setError(null)
+    setFallido(null)
     onEnviando(true)
     try {
       const r = await enviarPorCorreo(id, { correo: a, token })
       setEnviado({ a, en: r.enviadoEn, token })
-      setAgotados(r.restantes <= 0)
+      onAgotados(r.restantes <= 0)
     } catch (x) {
       const codigo = x instanceof ErrorDeApi ? x.error.codigo : ''
       if (codigo === 'ENLACE_NO_VIGENTE') onNoVigente()
       else if (codigo === 'VALIDACION') setMal(true)
-      else { setError(x); setAgotados(codigo === 'CORREOS_AGOTADOS'); onRechazo() }
+      else { setFallido({ error: x, token }); onAgotados(codigo === 'CORREOS_AGOTADOS'); onRechazo() }
     } finally { onEnviando(false); candado.soltar() }
   }
 
@@ -58,7 +56,7 @@ export function PorCorreo({ id, token, tipo, zona, enviando, onEnviando, onRecha
       <Typography id="pre-correo-titulo" component="h3" sx={{ fontSize: 15, fontWeight: 700 }}>O envíalo por correo</Typography>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) auto' }, gap: 2, alignItems: 'start' }}>
         <Campo etiqueta={ETIQUETA[tipo]} id="pre-correo" value={correo} disabled={enviando || agotados} error={mal} helperText={mal ? MSG_CORREO : undefined} slotProps={{ htmlInput: { inputMode: 'email', autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, maxLength: 254 } }}
-          onChange={(e) => { setCorreo(e.target.value); setMal(false); setError(null) }} />
+          onChange={(e) => { setCorreo(e.target.value); setMal(false); setFallido(null) }} />
         <Button type="submit" variant="outlined" loading={enviando} disabled={enviando || agotados} sx={{ ...TOCA, mt: { sm: '18px' } }}>{vigente && vigente.a === normalizarCorreo(correo) ? 'Enviar otra vez' : 'Enviar enlace'}</Button>
       </Box>
       <Box role="status">
@@ -67,7 +65,7 @@ export function PorCorreo({ id, token, tipo, zona, enviando, onEnviando, onRecha
             <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>Enviado a {vigente.a}, {formatoHora(vigente.en, zona)}. Si no le llega, que revise su correo no deseado.</Box>
           </Box>
         )}
-        {agotados && !fallo && <Box sx={{ color: 'text.secondary' }}>Ya no se puede enviar más veces. También puede usar el QR.</Box>}
+        {agotados && !fallo && <Box sx={{ color: 'text.secondary' }}>{vigente ? 'Ya no se puede enviar más veces. También puede usar el QR.' : 'Ya no se puede enviar por correo. Usa el QR.'}</Box>}
       </Box>
       {fallo && <AvisoDeError titulo={fallo.titulo}>{fallo.texto}</AvisoDeError>}
     </Box>

@@ -140,6 +140,7 @@ function ElQr({ creado, onRenovado, onOtro, onRetomar }: AlQr & { creado: EnPant
   const [qrEnDuda, setQrEnDuda] = useState(false)
   const [noVigente, setNoVigente] = useState(false)
   const [enviando, setEnviando] = useState(false)
+  const [agotados, setAgotados] = useState(false)
   const { data, isError, refetch } = useEstado(creado.id, vuelta)
   const estado = data?.estado ?? 'sin_abrir'
   const vencido = estado === 'vencido'
@@ -175,13 +176,13 @@ function ElQr({ creado, onRenovado, onOtro, onRetomar }: AlQr & { creado: EnPant
       <Panel>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
           <Box>
-            <Typography variant="h2" component="h2" sx={{ fontSize: 17, fontWeight: 700 }}>{vencido ? 'Este pre-registro ya no sirve' : estado === 'registrado' ? 'Ya se dio de alta' : yaTermino ? 'Ya terminó' : qrEnDuda || noVigente ? 'Falta crear el QR nuevo' : sinQr ? 'El QR ya no está a la vista' : 'Que escanee este QR'}</Typography>
+            <Typography variant="h2" component="h2" sx={{ fontSize: 17, fontWeight: 700 }}>{vencido ? 'Este pre-registro ya no sirve' : estado === 'registrado' ? 'Ya se dio de alta' : yaTermino ? 'Ya terminó' : qrEnDuda ? 'Falta crear el QR nuevo' : noVigente ? 'Hay un QR más reciente' : sinQr ? 'El QR ya no está a la vista' : 'Que escanee este QR'}</Typography>
             <div>{TIPO_TITULAR[creado.tipo]}{creado.unidad ? ` · ${creado.unidad.clave}` : ''}{conQr || yaTermino ? ` · Sirve hasta el ${formatoFechaHora(creado.venceEn, zona)}` : ''}</div>
           </Box>
           {conQr && qrEnDuda ? (
             <AvisoDeError titulo="No sabemos si el QR de antes todavía sirve.">Se perdió la conexión al crear el nuevo. Créalo otra vez: lo que ya llenó se conserva.</AvisoDeError>
           ) : conQr && noVigente ? (
-            <AvisoDeError titulo="Este QR ya no sirve.">Se creó otro en su lugar y no se envió el correo. Crea un QR nuevo: lo que ya llenó se conserva.</AvisoDeError>
+            <AvisoDeError titulo="Este QR ya no sirve.">Se creó otro en su lugar y no se envió el correo. Si la persona ya tiene el nuevo, puede seguir. Si no, crea otro.</AvisoDeError>
           ) : conQr && creado.token === null ? (
             <Box sx={{ display: 'grid', gap: 2 }}>
               {siYaAbrio}
@@ -206,7 +207,7 @@ function ElQr({ creado, onRenovado, onOtro, onRetomar }: AlQr & { creado: EnPant
           ) : estado === 'terminado' ? <Box role="status" sx={VERDE}><IconoDeEstado listo />Pídele su código de 6 dígitos para seguir con los TAGs y el cobro.</Box>
             : estado === 'tomado' ? <Box role="status">Lo está atendiendo {data?.tomadoPor?.nombre || 'otra caja'}{desdeCuando(data?.tomadoEn ?? null, zona)}.</Box>
               : <Box role="status">{vencido ? 'Pasaron 48 horas o se canceló. Lo que se llenó se borra. Crea otro para empezar de nuevo.' : 'Ya quedó registrado. Búscalo por su nombre.'}</Box>}
-          {conQr && !sinQr && conCorreo && creado.token !== null && <PorCorreo id={creado.id} token={creado.token} tipo={creado.tipo} zona={zona} enviando={enviando} onEnviando={setEnviando} onRechazo={() => void refetch()} onNoVigente={() => setNoVigente(true)} />}
+          {conQr && !sinQr && conCorreo && creado.token !== null && <PorCorreo id={creado.id} token={creado.token} tipo={creado.tipo} zona={zona} enviando={enviando} agotados={agotados} onEnviando={setEnviando} onAgotados={setAgotados} onRechazo={() => void refetch()} onNoVigente={() => setNoVigente(true)} />}
           <Box sx={{ display: 'flex', flexDirection: { xs: 'column-reverse', sm: 'row' }, justifyContent: 'flex-end', gap: 3, '& .MuiButton-root': TOCA }}>
             {(conQr || estado === 'terminado') && <Button variant="outlined" color="error" onClick={() => abrirConfirmar('cancelar')} sx={{ mr: { sm: 'auto' } }}>Cancelar pre-registro</Button>}
             {/* El principal, al final: a la derecha, y arriba en el celular. */}
@@ -223,6 +224,7 @@ function ElQr({ creado, onRenovado, onOtro, onRetomar }: AlQr & { creado: EnPant
           <TituloDeDialogo id={id} onCerrar={cerrar}>{confirmando === 'cancelar' ? '¿Cancelar el pre-registro?' : '¿Crear un QR nuevo?'}</TituloDeDialogo>
           <DialogContent sx={{ display: 'grid', gap: 3 }}>
             <div>{confirmando === 'cancelar' ? `${estado === 'terminado' ? 'Su código' : 'El enlace'} deja de servir y se borra lo que ya llenó.` : conCorreo ? 'El QR de antes y los correos enviados dejan de servir. Lo que ya llenó se conserva: sigue con el nuevo.' : 'El enlace de antes deja de servir. Lo que ya llenó se conserva: sigue con el nuevo.'}</div>
+            {confirmando === 'nuevo' && conCorreo && agotados && <div>Ya no quedan envíos por correo: tendrá que escanearlo.</div>}
             {error !== null && <AvisoDeError titulo={confirmando === 'cancelar' ? 'No se canceló.' : qrEnDuda ? 'No sabemos si se creó el QR nuevo.' : 'No se creó el QR nuevo.'}>{porQueNo(error)}</AvisoDeError>}
           </DialogContent>
           <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA }}>

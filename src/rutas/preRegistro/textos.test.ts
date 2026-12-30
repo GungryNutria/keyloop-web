@@ -78,7 +78,7 @@ it('lo que subió la persona en su celular nunca dice quién hizo el QR', () => 
 
 describe('el enlace por correo', () => {
   it('sin respuesta o con un 502 no se afirma que no salió; con un rechazo, sí', () => {
-    for (const x of [e(502, 'CORREO_NO_ENVIADO'), e(0, 'SIN_CONEXION'), new Error('x')]) expect(porQueNoSeEnvio(x)).toEqual({ titulo: 'No pudimos confirmar el envío.', texto: 'Usa el QR o intenta otra vez.' })
+    for (const x of [e(502, 'CORREO_NO_ENVIADO'), e(0, 'SIN_CONEXION'), new Error('x')]) expect(porQueNoSeEnvio(x)).toEqual({ titulo: 'No pudimos confirmar el envío.', texto: 'Pregúntale si le llegó. Si no, revisa que el correo esté bien escrito e intenta otra vez, o usa el QR.' })
     expect(porQueNoSeEnvio(e(429, 'CORREOS_AGOTADOS', { reintentarEn: 90000 }))).toEqual({ titulo: 'No se envió el correo.', texto: 'De la API.' })
   })
   it('en el historial solo va el id', () => expect([{ qr: 'pre-1' }, { qr: 3 }, { retomada: 'x' }, null].map(qrDe)).toEqual(['pre-1', null, null, null]))

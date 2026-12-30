@@ -76,7 +76,7 @@ export function porQueNo(e: unknown): string {
 
 /** Spec 051 E4: por qué no salió el correo. Sin respuesta, o con un 502, pudo llegar: no se afirma que no. */
 export function porQueNoSeEnvio(e: unknown): { titulo: string; texto: string } {
-  if (!(e instanceof ErrorDeApi) || enDuda(e)) return { titulo: 'No pudimos confirmar el envío.', texto: 'Usa el QR o intenta otra vez.' }
+  if (!(e instanceof ErrorDeApi) || enDuda(e)) return { titulo: 'No pudimos confirmar el envío.', texto: 'Pregúntale si le llegó. Si no, revisa que el correo esté bien escrito e intenta otra vez, o usa el QR.' }
   return { titulo: 'No se envió el correo.', texto: porQueNo(e) }
 }
 
