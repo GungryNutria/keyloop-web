@@ -2292,6 +2292,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/altas-en-espera/{altaId}/firmas/{clase}/texto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FirmasAltaController_texto_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/altas-en-espera/{altaId}/firmas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmasAltaController_firmar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/altas-en-espera/{altaId}/firmas/impresion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmasAltaController_imprimir_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/altas-en-espera/{altaId}/firmas/papel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FirmasAltaController_papel_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/altas-en-espera/{altaId}/enlaces-firma": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EnlacesFirmaAltaController_crear_v1"];
+        delete: operations["EnlacesFirmaAltaController_cancelar_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/firma/abrir": {
         parameters: {
             query?: never;
@@ -5210,6 +5290,8 @@ export interface components {
             version: string;
             borrador: boolean;
             volverAFirmar: boolean;
+            /** @enum {string} */
+            motivo: "SIN_FIRMAR" | "VERSION_NUEVA" | "DATOS_CAMBIARON";
             faltanDatos: ("fraccionamientoNombre" | "casetaResidentes" | "casetaVisitas" | "asociacionColonos")[];
             impreso: components["schemas"]["ImpresionFirmaDto"] | null;
         };
@@ -9074,6 +9156,145 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FirmasAltaController_texto_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                altaId: string;
+                clase: "aviso_privacidad" | "reglamento";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextoFirmaCajaDto"];
+                };
+            };
+        };
+    };
+    FirmasAltaController_firmar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                altaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirmarDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosAltaDto"];
+                };
+            };
+        };
+    };
+    FirmasAltaController_imprimir_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                altaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImprimirFirmaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FirmasAltaController_papel_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                altaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FirmaEnPapelDto"] & {
+                    /** Format: binary */
+                    archivo?: string;
+                    fotos?: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentosAltaDto"];
+                };
+            };
+        };
+    };
+    EnlacesFirmaAltaController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                altaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnlaceCreadoDto"];
+                };
+            };
+        };
+    };
+    EnlacesFirmaAltaController_cancelar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                altaId: string;
             };
             cookie?: never;
         };

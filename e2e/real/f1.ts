@@ -143,10 +143,11 @@ export async function suspender(page: Page, nombre: string) {
 
 /**
  * Spec 050: tras los TAGs, el paso «Documentos» si la API guarda documentos (`DOCUMENTOS_ALMACEN=memoria`, README); sin almacén el alta va directo al
- * Resumen. Al residente se le suben INE y comprobante (un PDF inventado); a los demás no se les pide nada. Deja la pantalla en el Resumen.
+ * Resumen. Al residente se le suben INE y comprobante (un PDF inventado); a los demás no se les pide nada. Con las
+ * firmas del alta (F2), residente, proveedor y escolar firman en la caja, con una rúbrica inventada. Deja la pantalla en el Resumen.
  */
 export async function pasarDocumentos(page: Page, residente = true) {
-  const documentos = page.getByText(/^Paso 4 de 5 · Documentos/)
+  const documentos = page.getByText(/^Paso 4 de [56] · Documentos/)
   const resumen = page.getByRole('heading', { name: 'Resumen antes de guardar' })
   await expect(documentos.or(resumen)).toBeVisible()
   if (await resumen.isVisible()) return
@@ -158,6 +159,22 @@ export async function pasarDocumentos(page: Page, residente = true) {
       await (await elegir).setFiles({ name: 'documento.pdf', mimeType: 'application/pdf', buffer: PDF })
       await expect(renglon.getByRole('button', { name: /^Reemplazar/ })).toBeVisible()
     }
+  }
+  await page.getByRole('button', { name: /^Siguiente/ }).click()
+  await expect(page.getByText(/^Paso 5 de 6 · Firmas/).or(resumen)).toBeVisible()
+  if (await resumen.isVisible()) return
+  for (const cual of ['el aviso de privacidad', 'el reglamento']) {
+    await page.getByRole('button', { name: `Leer y firmar ${cual}`, exact: true }).click()
+    await page.getByRole('region', { name: /^Texto de/ }).evaluate((r) => { r.scrollTop = r.scrollHeight })
+    await page.getByRole('button', { name: 'Firmar', exact: true }).click()
+    const c = (await page.getByRole('img', { name: /^Recuadro para firmar/ }).boundingBox())!
+    await page.mouse.move(c.x + c.width * 0.2, c.y + c.height * 0.5)
+    await page.mouse.down()
+    for (let i = 1; i <= 50; i++) await page.mouse.move(c.x + c.width * (0.2 + 0.011 * i), c.y + c.height * (0.5 + 0.25 * Math.sin(i / 3)))
+    await page.mouse.up()
+    await page.getByRole('button', { name: 'Aceptar y firmar', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Firmado', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Volver a Firmas', exact: true }).click()
   }
   await page.getByRole('button', { name: /^Siguiente/ }).click()
   await expect(resumen).toBeVisible()
