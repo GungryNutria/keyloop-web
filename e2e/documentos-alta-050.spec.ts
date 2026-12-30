@@ -3,6 +3,7 @@ import { AnclasFalsas } from './altas-en-espera-falsas'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { hoja, PDF, revisar, tomar } from './documentos-falsos'
 import { elegirMetodo } from './metodo'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // Spec 050 (F1), paso 4 «Documentos» del alta (docs/diseno/050). API simulada; personas y archivos inventados. Con CAPTURAS_050=<carpeta> guarda las
 // pantallas con el número de su frame, a 1180 (iPad horizontal) y 390 (celular).
@@ -52,8 +53,7 @@ async function residenteHastaDocumentos(page: Page, conTag = true) {
   await page.goto('/alta')
   await page.getByLabel('Nombre', { exact: true }).fill('Rosa Ejemplo')
   await page.getByLabel('Teléfono').fill('5555550102')
-  await page.getByLabel('Unidad (obligatoria)').fill('uno')
-  await page.getByRole('option', { name: /UNO-A-102/ }).click()
+  await elegirDomicilio(page)
   await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
   await page.getByRole('option', { name: 'Propietario' }).click()
   await siguiente(page).click()

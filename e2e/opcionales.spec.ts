@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeRosa } from './api-falsa'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // Campos opcionales (T-54, T-55, T-57; AC-UX-11, AC-UX-77 a AC-UX-79) contra la API simulada, que repite
 // las reglas de keyloop-api: lo vacío se completa, lo capturado da 409 y un vehículo vacío da 400.
@@ -136,8 +137,7 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
     await expect(page.getByRole('combobox', { name: 'Tipo de residente' })).toHaveText('Propietario')
-    await page.getByLabel('Unidad (obligatoria)').fill('uno')
-    await page.getByRole('option', { name: /UNO-A-102/ }).click()
+    await elegirDomicilio(page)
     await expect(page.getByRole('button', { name: /^Siguiente/ })).toBeFocused()
     await sinViolacionesGraves(page)
     await page.keyboard.press('Enter')
@@ -180,8 +180,8 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
     await page.getByLabel('Teléfono').fill('5555550102')
     await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
     await page.getByRole('option', { name: 'Propietario' }).click()
-    await page.getByLabel('Unidad (obligatoria)').fill('uno')
-    await page.getByRole('option', { name: /UNO-A-102/ }).click()
+    await elegirDomicilio(page)
+    await expect(page.getByRole('button', { name: /^Siguiente/ })).toBeFocused()
     await page.keyboard.press('Enter')
     await page.keyboard.press('Enter') // Agregar vehículo
     await expect(page.getByLabel(/^Marca y modelo del vehículo 1/)).toBeFocused()
@@ -209,13 +209,18 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
     await expect(page.getByRole('list', { name: 'Vehículos' })).toContainText('Placas: Falta dato')
   })
 
-  test('Q-43: crear la unidad sin edificio da error junto al campo y no llama a la API', async ({ page }) => {
-    await entrar(page)
+  test('Q-43: agregar un departamento sin su edificio da error junto al campo y no llama a la API', async ({ page }) => {
+    const api = await entrar(page)
     await page.goto('/alta')
-    await page.getByLabel('Depto o casa').fill('102')
-    await page.getByRole('button', { name: 'Crear unidad' }).click()
-    await expect(page.getByText('Escribe el edificio o torre.')).toBeVisible()
-    await expect(page.getByLabel('Edificio o torre')).toBeFocused()
+    await page.getByLabel('Edificio o torre').fill('Torre B')
+    await page.getByRole('option', { name: 'No está en la lista: agregar «Torre B»' }).click()
+    const dialogo = page.getByRole('dialog', { name: 'Agregar un edificio' })
+    await dialogo.getByLabel('Edificio o torre').fill('')
+    await dialogo.getByLabel('Departamento o casa').fill('102')
+    await dialogo.getByRole('button', { name: 'Agregar y usar' }).click()
+    await expect(dialogo.getByText('Escribe el edificio o torre.')).toBeVisible()
+    await expect(dialogo.getByLabel('Edificio o torre')).toBeFocused()
+    expect(api.domicilios!.creadas).toEqual([])
   })
 
   test('un teléfono de 9 dígitos y un correo sin formato se rechazan junto al campo', async ({ page }) => {
@@ -226,8 +231,7 @@ test.describe('alta con opcionales (AC-UX-11, AC-UX-78, AC-120)', () => {
     await page.getByLabel('Correo (opcional)').fill('rosa@')
     await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
     await page.getByRole('option', { name: 'Propietario' }).click()
-    await page.getByLabel('Unidad (obligatoria)').fill('uno')
-    await page.getByRole('option', { name: /UNO-A-102/ }).click()
+    await elegirDomicilio(page)
     await page.getByRole('button', { name: /^Siguiente/ }).click()
     await expect(page.getByText('Escriba un teléfono de 10 dígitos')).toBeVisible()
     await expect(page.getByText('Escribe un correo como nombre@correo.example.')).toBeVisible()

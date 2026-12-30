@@ -51,6 +51,25 @@ export async function elegirTipoResidente(page: Page, tipo = 'Propietario') {
   await page.getByRole('option', { name: tipo }).click()
 }
 
+/** Agrega (o encuentra) una casa en la Calle Uno: escribe la torre en la lista y lo que falte en el diálogo. */
+export async function agregarDomicilio(page: Page, torre: string, interior: string) {
+  await page.getByLabel('Calle', { exact: true }).fill('Uno')
+  await page.getByRole('option', { name: /^Calle Uno/ }).click()
+  await page.getByLabel('Edificio o torre').fill(torre)
+  const lista = page.getByRole('listbox', { name: 'Edificio o torre' })
+  const existe = lista.getByRole('option', { name: new RegExp(`^(Torre |Edificio )?${torre}\\s*\\d+ deptos?$`) })
+  await expect(lista.getByRole('option', { name: /^No está en la lista/ })).toBeVisible()
+  if (await existe.count()) {
+    await existe.click()
+    await page.getByRole('combobox', { name: 'Departamento o casa', exact: true }).fill(interior)
+    await page.getByRole('listbox', { name: 'Departamento o casa' }).getByRole('option').first().click()
+  } else await lista.getByRole('option', { name: /^No está en la lista/ }).click()
+  const dialogo = page.getByRole('dialog', { name: /^Agregar un/ })
+  if (!(await dialogo.isVisible())) return
+  await dialogo.getByLabel('Departamento o casa').fill(interior)
+  await dialogo.getByRole('button', { name: 'Agregar y usar' }).click()
+}
+
 export async function altaCobrada(page: Page) {
   const nombre = `Bandeja ${sufijo()}`
   const tag = numeroTag('7')
@@ -59,10 +78,8 @@ export async function altaCobrada(page: Page) {
   await page.getByLabel('Nombre', { exact: true }).fill(nombre)
   await page.getByLabel('Teléfono').fill('5555500301')
   await elegirTipoResidente(page)
-  await page.getByLabel('Edificio o torre').fill('T26')
-  await page.getByLabel('Depto o casa').fill(sufijo())
-  await page.getByRole('button', { name: 'Crear unidad' }).click()
-  await expect(page.getByRole('status').filter({ hasText: /UNO-T26-/ })).toBeVisible()
+  await agregarDomicilio(page, 'T26', sufijo())
+  await expect(page.getByRole('status').filter({ hasText: 'Agregado a las listas.' })).toBeVisible()
   await page.keyboard.press('Enter')
   await page.getByRole('button', { name: 'Agregar vehículo' }).click()
   await page.getByLabel(/^Marca y modelo del vehículo 1/).fill('Sedán gris')

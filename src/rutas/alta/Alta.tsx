@@ -23,6 +23,8 @@ import { textoDeRelacion } from '../../lib/accesoPadres'
 import { useBajoMd, useBajoSm } from '../../lib/medidas'
 import { errorCelular, limpiarCelular, MSG_CELULAR, MSG_CORREO, normalizarCorreo } from '../../lib/validar'
 import { useSesion } from '../../sesion/sesion'
+import type { UnidadElegida } from '../domicilio/datos'
+import { ElegirDomicilio, FALTA_DOMICILIO } from '../domicilio/ElegirDomicilio'
 import { conDatosFiscales, llevaFactura, useFacturacion, type DatosFiscales } from '../facturacion/datos'
 import { AvisoDeError, FALTA, TOCA } from '../documentos/piezas'
 import { esAlmacenCaido, type Clase } from '../documentos/textos'
@@ -44,6 +46,7 @@ import { ayudaDeNumero, hayQueNoSirve, REPETIDO, TAG_QUE_NO_SIRVE, useDisponibil
 import { CampoNumeroDeTag } from '../titular/CampoNumeroDeTag'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
+import { useEnfocar } from '../inventario/useEnfocar'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
 import { borrarDelHistorial, leerDelHistorial } from '../../lib/altaEnCurso'
 import { useAltaEnCurso, useClaveDeAlta, type RegresoAlAlta } from './altaEnCurso'
@@ -54,7 +57,6 @@ import { PasoDocumentos } from './PasoDocumentos'
 import { FirmasCaidas, PasoFirmas } from './PasoFirmas'
 import { firmaEnElAlta, HORAS_ALTA, HORAS_PRE_REGISTRO, motivoDeBloqueo, motivoSinFirmas, pasoQueFalta, rechazoSinTag, vanALaFicha, VER_AL_TITULAR, YA_SE_GUARDO } from './reglasDocumentos'
 import { ID_RELACION, MSG_RELACION } from './relacion'
-import { CrearUnidad, SelectorUnidad, type UnidadElegida } from './Unidad'
 import { CamposVehiculoNuevo, MAX_MARCA_MODELO, SelectorVehiculo } from './VehiculoDelTag'
 import { crearCandado } from '../../lib/candado'
 
@@ -238,10 +240,11 @@ function FormularioDelAlta() {
     vehiculos: vehiculosLlenos.map((v) => ({ ...(v.marcaModelo.trim() ? { marcaModelo: v.marcaModelo.trim() } : {}), ...(v.placas.trim() ? { placas: v.placas.trim() } : {}) })),
     tags: tagsLlenos.map((t) => ({ numero: t.numero.trim(), ...(t.vehiculo !== '' ? { vehiculoIndice: Number(t.vehiculo) } : {}) })),
   })
-  // Al elegir o crear la unidad, el foco pasa a Siguiente: Enter avanza y no vuelve a crear la unidad.
+  // Al elegir o agregar el domicilio, el foco pasa a Siguiente y Enter avanza.
+  const enfocar = useEnfocar()
   const elegirUnidad = (u: UnidadElegida | null) => {
     setUnidad(u)
-    if (u) setTimeout(() => document.getElementById('alta-siguiente')?.focus(), 0)
+    if (u) enfocar('alta-siguiente')
   }
   const lleno = !!pre && vehiculos.length >= MAX_VEHICULOS
   const agregarVehiculo = () => {
@@ -387,7 +390,7 @@ function FormularioDelAlta() {
       // Solo en el alta: en la API y la importación sigue opcional.
       if (tipo === 'residente' && !d.tenencia) nuevos['alta-tenencia'] = 'Elige el tipo de residente.'
       if (tipo === 'personal_especial' && !d.dependenciaMotivo.trim()) nuevos['alta-dependencia'] = 'Falta la dependencia o el motivo.'
-      if (tipo === 'residente' && !unidad) nuevos['alta-unidad'] = 'Elige la unidad o crea una.'
+      if (tipo === 'residente' && !unidad) nuevos['alta-unidad'] = FALTA_DOMICILIO
       if (Object.keys(nuevos).length === 0) {
         // Casi siempre ya se sabe; solo espera a la consulta que va en camino.
         const ocupado = enUso ?? (celularPorSaber ? await revisarCelular() : null)
@@ -503,7 +506,7 @@ function FormularioDelAlta() {
     <>
     {noSirve && <Typography id="tag-no-sirve" sx={{ color: 'text.secondary', mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{TAG_QUE_NO_SIRVE}</Typography>}
     {bloqueo && <Typography id="docs-bloqueo" role="status" sx={{ ...FALTA, mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{bloqueo}</Typography>}
-    <Box sx={bajoMd ? { display: 'flex', flexDirection: 'row-reverse', gap: 3 } : { display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
+    <Box data-sin-tapar sx={bajoMd ? { display: 'flex', flexDirection: 'row-reverse', gap: 3 } : { display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
       {actual !== 'Resumen' ? (
         <Button id="alta-siguiente" disabled={noSirve || !!bloqueo || esperando || detenido || (pre && yaGuardada !== null) || ((actual === 'Documentos' || actual === 'Firmas') && yaGuardada !== null)} aria-describedby={noSirve ? 'tag-no-sirve' : bloqueo ? 'docs-bloqueo' : undefined}
           {...(actual === 'Documentos' || actual === 'Firmas' ? { type: 'button' as const, onClick: () => void seguirDeLaAncla() } : { type: 'submit' as const, form: 'alta-form' })} variant="contained" sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
@@ -549,7 +552,7 @@ function FormularioDelAlta() {
       </Box>}
       {pre && actual !== 'Resumen' && <DelPreRegistro unidad={residente ? unidad?.clave ?? null : null} />}
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: actual === 'Titular' && tipo === 'residente' ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' } : 'minmax(0, 1fr)', gap: 4, alignItems: 'start' }}
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4, alignItems: 'start' }}
         onKeyDown={(e) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[role=listbox]')) cancelar() }}>
         <Panel>
           <Box component="form" id="alta-form" noValidate onSubmit={(e) => void siguiente(e)} sx={{ display: 'grid', gap: 3 }}>
@@ -593,7 +596,7 @@ function FormularioDelAlta() {
                     </Box>
                   )}
                 </Box>
-                {tipo === 'residente' && <SelectorUnidad elegida={unidad} onElegir={elegirUnidad} error={errores['alta-unidad']} />}
+                {tipo === 'residente' && <ElegirDomicilio id="alta-unidad" elegida={unidad} onElegir={elegirUnidad} error={errores['alta-unidad']} />}
                 {falloFacturacion && <SinSaberFacturacion titulo="No se pudo abrir la facturación" texto="Los datos también se pueden agregar después, en su ficha." onReintentar={saberFacturacion} />}
                 {catalogo && <FacturacionDelAlta datos={fiscales} onAbrir={() => setCapturandoFiscales(true)} onQuitar={() => { setFiscales(null); alBotonFiscal() }} />}
                 <CampoNota etiqueta="Nota (opcional)" id="alta-nota" ayuda="La ve la caja al cobrar." valor={d.nota} onCambio={(nota) => setD({ ...d, nota })} />
@@ -682,7 +685,6 @@ function FormularioDelAlta() {
             {!bajoMd && botones}
           </Box>
         </Panel>
-        {actual === 'Titular' && tipo === 'residente' && <CrearUnidad onCreada={elegirUnidad} />}
       </Box>
     </Box>
     {bajoMd && <BarraDeAccion aria-label="Atrás y Siguiente">{botones}</BarraDeAccion>}

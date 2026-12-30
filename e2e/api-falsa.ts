@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test'
+import { DomiciliosFalsos } from './domicilios-falsos'
 import { InventarioFalso } from './inventario-falso'
 import type { components } from '../src/api/tipos'
 import { filasDeCorrida, historialF1, proyeccionNorte, proyeccionTodas } from './proyeccion-f1'
@@ -433,6 +434,8 @@ export class ApiFalsa {
   aprobadas: string[] = []
   /** Calles activas (SPEC 004): GET /calles solo devuelve estas; la baja las quita. */
   calles: { id: string; nombre: string; claveCorta: string; /** Fija el conteo de GET /calles (lista vieja). */ unidades?: number }[] = [{ id: 'c1', nombre: 'Calle Uno', claveCorta: 'UNO' }]
+  /** Spec 058: las listas del domicilio y `POST /unidades`; `null`, una API de antes (404). */
+  domicilios: DomiciliosFalsos | null = new DomiciliosFalsos()
   /** Unidades activas por calle: con alguna, la baja y el cambio de clave corta dan 409 CALLE_CON_UNIDADES. */
   unidadesPorCalle: Record<string, number> = {}
   /** Si es true, el 409 CALLE_CON_UNIDADES llega sin `detalles.unidades` (la web usa el `mensaje`). */
@@ -827,6 +830,8 @@ export class ApiFalsa {
       if (inventario) return inventario
       const acceso = this.acceso028(ruta, url, metodo)
       if (acceso) return acceso
+      const domicilio = await this.domicilios?.responder(metodo, url, () => req.postDataJSON())
+      if (domicilio) return this.json(ruta, domicilio.estado, domicilio.cuerpo)
       const titulares = this.titularesApi(ruta, url.pathname, metodo)
       if (titulares) return titulares
       const autoaprobacion = this.autoaprobacionApi(ruta, url, metodo)

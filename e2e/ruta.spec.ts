@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { quieto } from './quieto'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // T-16 (spec 003, FX-1 y UX-D10): ruta y título en todas las pantallas (AC-20, AC-UX-1, AC-UX-2).
 
@@ -94,8 +95,7 @@ test.describe('Cobro del alta, agregar TAG y confirmación', () => {
     await page.getByLabel('Teléfono (WhatsApp)', { exact: true }).fill('8711234567')
     await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
     await page.getByRole('option', { name: 'Propietario' }).click()
-    await page.getByLabel('Unidad (obligatoria)').fill('uno')
-    await page.getByRole('option', { name: /UNO-A-102/ }).click()
+    await elegirDomicilio(page)
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: /^Siguiente/ }).click()
     await page.getByRole('button', { name: 'Agregar TAG' }).click()

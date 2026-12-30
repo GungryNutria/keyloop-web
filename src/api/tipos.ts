@@ -356,6 +356,54 @@ export interface paths {
         patch: operations["CallesController_editar_v1"];
         trace?: never;
     };
+    "/api/v1/calles/{id}/edificios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CallesController_edificios_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calles/{id}/unidades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CallesController_unidades_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/colonias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ColoniasController_listar_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/calles/{id}/baja": {
         parameters: {
             query?: never;
@@ -3142,6 +3190,36 @@ export interface components {
             claveCorta: string;
             unidades: number;
         };
+        CalleListaDto: {
+            edificios?: number;
+            coloniaId?: string | null;
+            colonia?: string | null;
+            id: string;
+            nombre: string;
+            claveCorta: string;
+            unidades: number;
+        };
+        EdificioDto: {
+            id: string;
+            nombre: string;
+            dentroFraccionamiento: boolean | null;
+            unidades: number;
+        };
+        EdificiosDeCalleDto: {
+            edificios: components["schemas"]["EdificioDto"][];
+            sinEdificio: number;
+        };
+        UnidadDeCalleDto: {
+            id: string;
+            interior: string;
+            clave: string;
+            conResidentes: boolean;
+        };
+        ColoniaDto: {
+            id: string;
+            nombre: string;
+            calles: number;
+        };
         CrearCalleDto: {
             nombre: string;
             claveCorta: string;
@@ -3168,8 +3246,14 @@ export interface components {
         };
         CrearUnidadDto: {
             /** Format: uuid */
-            calleId: string;
-            edificio: string;
+            coloniaId?: string;
+            colonia?: string;
+            /** Format: uuid */
+            calleId?: string;
+            calle?: string;
+            /** Format: uuid */
+            edificioId?: string;
+            edificio?: string;
             interior: string;
         };
         UnidadCreadaDto: {
@@ -3257,6 +3341,8 @@ export interface components {
         EditarUnidadDto: {
             /** Format: uuid */
             calleId?: string;
+            /** Format: uuid */
+            edificioId?: string;
             edificio?: string;
             interior?: string;
         };
@@ -7055,7 +7141,10 @@ export interface operations {
     };
     CallesController_listar_v1: {
         parameters: {
-            query?: never;
+            query?: {
+                coloniaId?: string;
+                detalle?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7067,7 +7156,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CalleDto"][];
+                    "application/json": components["schemas"]["CalleListaDto"][];
                 };
             };
         };
@@ -7116,6 +7205,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalleDto"];
+                };
+            };
+        };
+    };
+    CallesController_edificios_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EdificiosDeCalleDto"];
+                };
+            };
+        };
+    };
+    CallesController_unidades_v1: {
+        parameters: {
+            query?: {
+                edificioId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnidadDeCalleDto"][];
+                };
+            };
+        };
+    };
+    ColoniasController_listar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ColoniaDto"][];
                 };
             };
         };

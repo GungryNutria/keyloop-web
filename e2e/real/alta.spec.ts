@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { abrirCancelar, abrirFicha, altaCobrada, cambiarA, elegirTipoResidente, entrarComo, importarTitular, numeroTag, pasarDocumentos, sinViolacionesGraves, sufijo } from './f1'
+import { abrirCancelar, abrirFicha, agregarDomicilio, altaCobrada, cambiarA, elegirTipoResidente, entrarComo, importarTitular, numeroTag, pasarDocumentos, sinViolacionesGraves, sufijo } from './f1'
 import { elegirMetodo } from '../metodo'
 
 // T-25 contra la API real con F1: alta guiada que termina en el cobro, unidad, reposición y estado de TAG.
@@ -14,10 +14,8 @@ async function abrirAlta(page: Page) {
 }
 
 async function crearUnidadNueva(page: Page, interior: string) {
-  await page.getByLabel('Edificio o torre').fill('T25')
-  await page.getByLabel('Depto o casa').fill(interior)
-  await page.getByRole('button', { name: 'Crear unidad' }).click()
-  await expect(page.getByRole('status').filter({ hasText: /UNO-T25-/ })).toBeVisible()
+  await agregarDomicilio(page, 'T25', interior)
+  await expect(page.getByRole('status').filter({ hasText: 'Agregado a las listas.' })).toBeVisible()
 }
 
 test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () => {
@@ -125,15 +123,12 @@ test.describe('T-25: alta, unidad, reposición y estado de TAG (API real)', () =
     await sinViolacionesGraves(page)
   })
 
-  test('AC-UX-61/62: si la unidad ya existe se avisa y se ofrece usarla', async ({ page }) => {
+  test('AC-UX-61/62: la casa que ya existe se elige de la lista', async ({ page }) => {
     await entrarComo(page, 'caja.norte')
     await abrirAlta(page)
-    await page.getByLabel('Edificio o torre').fill('A')
-    await page.getByLabel('Depto o casa').fill('101')
-    await page.getByRole('button', { name: 'Crear unidad' }).click()
-    await expect(page.getByRole('alert').filter({ hasText: 'La unidad UNO-A-101 ya existe.' })).toBeVisible()
-    await page.getByRole('button', { name: 'Usar esa unidad' }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'UNO-A-101' })).toBeVisible()
+    await agregarDomicilio(page, 'A', '101')
+    await expect(page.getByText(/, depto 101$/)).toBeVisible()
+    await expect(page.getByText('Agregado a las listas.')).toHaveCount(0)
   })
 
   test('AC-UX-57/36: el supervisor da de alta personal especial con su entrega en $0 (spec 042), cancela y reactiva un TAG con motivo (spec 017: sin Sacar ni Reintegrar)', async ({ page }) => {

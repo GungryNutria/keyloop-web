@@ -3,6 +3,7 @@ import { fichaDeMaria } from './api-falsa'
 import { doc, entrar, hoja, ILEGIBLE, inquilino, jpeg, MEDIDAS, PDF, renglon, revisar, SECCION, tomar } from './documentos-falsos'
 import { abrirAltaPorCobrar } from './alta-por-cobrar'
 import { elegirMetodo } from './metodo'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // Spec 045, primera parte (docs/diseno/045): subir documentos. API simulada; las fotos se dibujan aquí y no son de nadie.
 
@@ -126,8 +127,7 @@ test('alta sin TAG: sigue con documentos y, al terminar, la ficha con el foco en
   await page.getByLabel('Teléfono (WhatsApp)').fill('5555550100')
   await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
   await page.getByRole('option', { name: 'Propietario' }).click()
-  await page.getByLabel('Unidad (obligatoria)').fill('uno')
-  await page.getByRole('option', { name: /UNO-A-102/ }).click()
+  await elegirDomicilio(page)
   for (const paso of [2, 3, 4]) {
     await page.getByRole('button', { name: /^Siguiente/ }).click()
     await expect(page.getByRole('status').filter({ hasText: `Paso ${paso} de 4` })).toBeVisible()
