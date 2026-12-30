@@ -52,7 +52,7 @@ function filasDe(d: CierreDia, c: CierreHecho, cajero: boolean, zona: string): F
   if (!cajero && (ajustado || !con)) {
     filas.push({
       operador: '±', concepto: 'Ajuste acumulado', valor: conSigno(c.ajusteSaldoCentavos ?? 0),
-      sub: c.ajuste ? `Lo que se ha metido y quitado, sumado. ${c.ajuste.movimientoCentavos == null ? 'Último motivo' : `Lo último: ${accionDe(c.ajuste.movimientoCentavos)}. Motivo`}: ${c.ajuste.motivo} · Autorizó ${c.ajuste.autorizoPor.nombre} · Se hizo el ${formatoFechaConDia(diaEn(new Date(c.ajuste.en), zona))}.` : undefined,
+      sub: c.ajuste ? `Lo que se ha metido y quitado, sumado. ${c.ajuste.movimientoCentavos == null ? 'Último motivo' : `Lo último: ${accionDe(c.ajuste.movimientoCentavos, c.ajuste.movimientoDesglose)}. Motivo`}: ${c.ajuste.motivo} · Autorizó ${c.ajuste.autorizoPor.nombre} · Se hizo el ${formatoFechaConDia(diaEn(new Date(c.ajuste.en), zona))}.` : undefined,
     })
   }
   if (corregido) {

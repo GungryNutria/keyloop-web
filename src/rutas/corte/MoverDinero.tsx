@@ -144,7 +144,7 @@ export function MoverDinero({ d, privadaId, usuarioId, admin, onCerrar }: { d: C
             {visto.enDuda ? (
               <>
                 <Typography>No lo repitas sin revisar: se podría guardar dos veces. Mira cuánto hay ahora en la caja.</Typography>
-                {c.ajuste && <Typography sx={{ mt: 1, overflowWrap: 'anywhere' }}><b>Último movimiento guardado:</b> {c.ajuste.movimientoCentavos != null && `${accionDe(c.ajuste.movimientoCentavos)} · `}{c.ajuste.motivo} · {c.ajuste.solicitadoPor.nombre}</Typography>}
+                {c.ajuste && <Typography sx={{ mt: 1, overflowWrap: 'anywhere' }}><b>Último movimiento guardado:</b> {c.ajuste.movimientoCentavos != null && `${accionDe(c.ajuste.movimientoCentavos, c.ajuste.movimientoDesglose)} · `}{c.ajuste.motivo} · {c.ajuste.solicitadoPor.nombre}</Typography>}
                 <FormControlLabel
                   control={<Checkbox checked={revisado} onChange={(_, v) => setRevisado(v)} />} sx={{ mt: 1, minHeight: 44 }}
                   label="Ya revisé y mi movimiento no se guardó."
