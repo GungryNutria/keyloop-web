@@ -361,13 +361,3 @@ export function errorAlCerrar(e: unknown): ErrorAlCerrar {
   if (['CIERRE_FUERA_DE_ORDEN', 'FECHA_FUTURA', 'AJUSTE_PENDIENTE', 'SIN_PERMISO', 'CAJA_SIN_CONFIGURAR', 'SOLO_DIA_DE_HOY'].includes(codigo)) return { tipo: 'refrescar', mensaje: e.message }
   return { tipo: 'general', mensaje: e.message }
 }
-
-/**
- * UX-D6: se captura el saldo a continuar correcto y el ajuste es el total del cierre (`correcto − saldoCalculado`, lo que fija
- * `ajustarSaldo`), no un incremento sobre un ajuste anterior. `sinCambio`: igual al saldo a continuar actual (la API daría
- * `AJUSTE_SIN_CAMBIO`); un ajuste total de 0 sí es un cambio si había uno previo.
- */
-export function ajusteDe(correcto: number | null, cierre: { saldoCalculadoCentavos: number; saldoAContinuarCentavos: number | null }) {
-  if (correcto === null) return null
-  return { ajusteCentavos: correcto - cierre.saldoCalculadoCentavos, sinCambio: correcto === cierre.saldoAContinuarCentavos }
-}

@@ -4,11 +4,12 @@ import { api } from '../../api/cliente'
 import { ErrorDeApi, noSeGuardo } from '../../api/errores'
 import type { Cabeceras } from '../../api/sondeo'
 import type { components } from '../../api/tipos'
-import { enDuda, useAccionDirecta } from '../../lib/accionDirecta'
+import { enDuda, esSinConexion, useAccionDirecta } from '../../lib/accionDirecta'
 import { exigir } from '../../sesion/sesion'
 import { claveReportePeriodo } from '../reportes/periodo/datos'
-import type { CierreDia, CuerpoCierre } from './cierre'
+import type { CierreDia, CierreHecho, CuerpoCierre } from './cierre'
 import { gastoQueSeGuardo, type Gasto } from './gastos'
+import { seGuardo } from './movimiento'
 
 export type CuerpoGasto = components['schemas']['CrearGastoDto']
 
@@ -163,38 +164,68 @@ export function useCerrarDia({ dia, privadaId, alTerminar, alFallar }: {
   })
 }
 
-/** `POST /cierres/:id/ajuste` (D-6): el admin lo aplica; el supervisor crea una solicitud `cierre_ajuste`. */
-export function useAjustarCierre(privadaId: string | undefined) {
+/** Alguien movió el corte después de verlo: no se mandó nada, o la API no lo aceptó. Trae el corte de ahora. */
+export class CorteCambio extends Error {
+  readonly ahora: CierreDia
+  constructor(ahora: CierreDia) {
+    super('CIFRAS_CAMBIARON')
+    this.ahora = ahora
+  }
+}
+
+/**
+ * `POST /cierres/:id/ajuste` (D-6): el administrador lo aplica; el supervisor crea una solicitud `cierre_ajuste`. A la API va el ajuste acumulado, así que
+ * mandarlo contra un corte viejo borraría lo que otra persona movió, y la API solo revisa `versionVista` si el corte tiene correcciones: por eso se relee
+ * el corte justo antes de mandar. Entre esa lectura y el envío queda un instante que solo la API puede cerrar.
+ */
+export function useMoverDinero({ visto, privadaId, usuarioId, alTerminar, alFallar }: {
+  visto: CierreHecho
+  privadaId: string | undefined
+  usuarioId: string
+  alTerminar: () => void
+  /** `mandado`: salió hacia la API; si no hubo respuesta, no se sabe si se guardó. */
+  alFallar: (e: unknown, mandado: boolean) => void
+}) {
   const clientes = useQueryClient()
-  const ocupado = useRef(false)
-  const ajustar = useMutation({
-    mutationFn: ({ id, cuerpo }: { id: string; fecha: string; cuerpo: CuerpoAjuste }) =>
-      exigir(api.POST('/api/v1/cierres/{id}/ajuste', { params: { path: { id } }, body: cuerpo })),
-    onSuccess: (d) => clientes.setQueryData(claveDelDia(d.fecha, privadaId), d),
-    onSettled: () => {
-      void clientes.invalidateQueries({ queryKey: claveCierre })
-      void clientes.invalidateQueries({ queryKey: ['solicitudes'] })
-    },
-  })
-  return {
-    enviando: ajustar.isPending,
-    /**
-     * Un segundo clic antes de que el botón se deshabilite no manda otro: `null`. `cambio`: alguien movió el corte después de verlo; no se guardó y trae
-     * el corte de ahora, para capturar otra vez.
-     */
-    enviar: async (datos: { id: string; fecha: string; cuerpo: CuerpoAjuste }): Promise<{ hecho: CierreDia } | { cambio: CierreDia } | null> => {
-      if (ocupado.current) return null
-      ocupado.current = true
+  /** Lo que se mandó y todavía no se sabe si quedó. */
+  const mandado = useRef<CuerpoAjuste | null>(null)
+  const refrescar = () => {
+    void clientes.invalidateQueries({ queryKey: claveCierre })
+    void clientes.invalidateQueries({ queryKey: ['solicitudes'] })
+  }
+  const accion = useAccionDirecta({
+    enviar: async (cuerpo: CuerpoAjuste) => {
+      const ahora = await pedirDia(visto.fecha)
+      if (ahora.cierre?.version !== visto.version) throw new CorteCambio(ahora)
+      mandado.current = cuerpo
       try {
-        return { hecho: await ajustar.mutateAsync(datos) }
+        return await exigir(api.POST('/api/v1/cierres/{id}/ajuste', { params: { path: { id: visto.id } }, body: cuerpo }))
       } catch (e) {
-        if (codigoDe(e) !== 'CIFRAS_CAMBIARON') throw e
-        return { cambio: await clientes.fetchQuery({ queryKey: claveDelDia(datos.fecha, privadaId), queryFn: () => pedirDia(datos.fecha) }) }
-      } finally {
-        ocupado.current = false
+        if (codigoDe(e) === 'CIFRAS_CAMBIARON') throw new CorteCambio(await pedirDia(visto.fecha))
+        throw e
       }
     },
-  }
+    releer: async (cabeceras) => {
+      const d = await pedirDia(visto.fecha, cabeceras)
+      return mandado.current && seGuardo(d, visto, mandado.current, usuarioId) ? d : null
+    },
+    // El primer envío llegó tarde: ya quedó el mismo ajuste.
+    yaHecha: ['AJUSTE_SIN_CAMBIO'],
+    alTerminar: (d) => {
+      clientes.setQueryData(claveDelDia(d.fecha, privadaId), d)
+      refrescar()
+      alTerminar()
+    },
+    alFallar: (e) => {
+      const salio = mandado.current !== null
+      if (!esSinConexion(e)) {
+        mandado.current = null
+        refrescar()
+      }
+      alFallar(e, salio)
+    },
+  })
+  return { enviando: accion.enviando, enviar: accion.enviar, refrescar }
 }
 
 /**

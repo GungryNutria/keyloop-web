@@ -7,15 +7,14 @@ import { Link as RouterLink } from 'react-router-dom'
 import { diaEn } from '../../lib/anulacion'
 import { formatoFechaConDia, formatoFechaHora, formatoMoneda } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
-import { AjustePorPiezas } from './AjustePorPiezas'
 import { conSigno } from './AnuladosSinAutorizacion'
 import { estaAjustado, NOTA_SOLO_EN_LINEA, origenDelSaldo, rutaDelCorte, soloPagosEnLinea, textoDeMovimiento, textosDeOtroConteo, type CierreDia, type CierreHecho, type TrasContar } from './cierre'
 import { CorregirCorte } from './CorregirCorte'
 import { antesDeCorregir, avisosAlCajero, comoQuedo, pesosORaya } from './correccion'
 import { ListaDeCorrecciones, MeterOQuitar } from './Correcciones'
 import { piezasDe } from './denominaciones'
-import { DialogoAjuste } from './DialogoAjuste'
 import { AjustePendiente, AVISO, MONO, TEXTO_EN_CIFRA } from './Etiquetas'
+import { MoverDinero } from './MoverDinero'
 import { Diferencia } from './Renglon'
 import { ChipNeutro } from './reporte/piezas'
 import { TablaDePiezas } from './TablaDePiezas'
@@ -106,9 +105,10 @@ function Movimientos({ d, rol }: { d: CierreDia; rol: SesionVista['usuario']['ro
  * solo aplica al último cierre (D-6): el supervisor lo pide (solicitud `cierre_ajuste`) y el administrador lo aplica. La corrección (spec 057) es dinero de
  * ese día, en cualquier corte con desglose, y es solo del administrador. El cajero no cambia nada y solo se entera de que hubo una corrección.
  */
-export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
+export function DiaCerrado({ d, privadaId, usuarioId, rol, zona, otroConteo }: {
   d: CierreDia
   privadaId: string | undefined
+  usuarioId: string
   rol: SesionVista['usuario']['rol']
   zona: string
   /** Lo que contó quien mira, si el día lo cerró otro conteo. */
@@ -127,7 +127,6 @@ export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
   const [abierto, setAbierto] = useState<'hoy' | 'corregir' | null>(null)
   const aviso = useRef<HTMLDivElement>(null)
   useEffect(() => { aviso.current?.focus() }, [])
-  const Ajuste = con ? AjustePorPiezas : DialogoAjuste
   return (
     <>
       {noGuardado && (
@@ -192,7 +191,7 @@ export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
             : <Typography sx={{ color: 'text.secondary' }}>Este corte solo lo corrige un administrador.</Typography>}
         </Box>
       )}
-      {abierto === 'hoy' && <Ajuste d={d} privadaId={privadaId} admin={admin} onCerrar={() => setAbierto(null)} />}
+      {abierto === 'hoy' && <MoverDinero d={d} privadaId={privadaId} usuarioId={usuarioId} admin={admin} onCerrar={() => setAbierto(null)} />}
       {abierto === 'corregir' && <CorregirCorte d={d} privadaId={privadaId} onCerrar={() => setAbierto(null)} />}
     </>
   )

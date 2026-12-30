@@ -32,7 +32,7 @@ const dia = (c: Partial<CierreHecho> = {}): CierreDia => ({
 })
 const pintar = (d: CierreDia, rol: 'cajero' | 'supervisor' = 'supervisor') => render(
   <ThemeProvider theme={tema}><QueryClientProvider client={new QueryClient()}><MemoryRouter><AvisosProvider>
-    <DiaCerrado d={d} privadaId="p1" rol={rol} zona="America/Monterrey" otroConteo={null} />
+    <DiaCerrado d={d} privadaId="p1" usuarioId="u3" rol={rol} zona="America/Monterrey" otroConteo={null} />
   </AvisosProvider></MemoryRouter></QueryClientProvider></ThemeProvider>,
 )
 const texto = () => document.body.textContent!
