@@ -48,6 +48,8 @@ interface EnvioDeGasto {
 export function useRegistrarGasto({ dia, privadaId, usuarioId, alSaberse }: { dia: string; privadaId: string | undefined; usuarioId: string; alSaberse: (g: Gasto, cuerpo: string) => void }) {
   const clientes = useQueryClient()
   const envio = useRef<EnvioDeGasto | null>(null)
+  /** Los que la API ya devolvió: con la lista sin releer, `antes` no los trae, y uno idéntico que no llegó se confundiría con ellos. */
+  const devueltos = useRef(new Set<string>())
   const registrar = useMutation({
     // Sin red se intenta y falla: en pausa, TanStack lo mandaría solo al volver la conexión, sin nadie enfrente.
     networkMode: 'always',
@@ -59,7 +61,7 @@ export function useRegistrarGasto({ dia, privadaId, usuarioId, alSaberse }: { di
       }
       return exigir(api.POST('/api/v1/gastos', { body: cuerpo, headers: { 'Idempotency-Key': envio.current.clave } }))
     },
-    onSuccess: () => { envio.current = null },
+    onSuccess: (g) => { devueltos.current.add(g.id); envio.current = null },
     onError: (e) => {
       if (!envio.current || !(e instanceof ErrorDeApi)) return
       if (enDuda(e)) envio.current.enDuda = true
@@ -72,8 +74,9 @@ export function useRegistrarGasto({ dia, privadaId, usuarioId, alSaberse }: { di
     const x = envio.current
     // Con otro intento en camino, lo dice su respuesta.
     if (!x?.enDuda || registrar.isPending || !x.antes || x.antes.dia !== dia || x.antes.privadaId !== privadaId) return
-    const gasto = gastoQueSeGuardo(items, x.antes.ids, JSON.parse(x.cuerpo) as CuerpoGasto, usuarioId)
+    const gasto = gastoQueSeGuardo(items, new Set([...x.antes.ids, ...devueltos.current]), JSON.parse(x.cuerpo) as CuerpoGasto, usuarioId)
     if (!gasto) return
+    devueltos.current.add(gasto.id)
     envio.current = null
     alSaberse(gasto, x.cuerpo)
   })

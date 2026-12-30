@@ -139,7 +139,8 @@ export function ListaDeGastos({ dia, esHoy, privadaId, usuarioId, zona, deSuperv
           <Box sx={{ display: 'flex', gap: 2, width: { xs: 1, sm: 'auto' }, '& > *': { minHeight: 44, flex: { xs: '1 1 0', sm: 'none' }, px: { xs: 1, sm: 4 }, whiteSpace: 'nowrap' } }}>
             {agrega && (
               <Button
-                ref={botonAgregar} variant="outlined" onClick={abrirVentana}
+                // Sin la lista leída no se sabría, al perderse una respuesta, si el gasto quedó.
+                ref={botonAgregar} variant="outlined" disabled={!consulta.data} onClick={abrirVentana}
                 // Con Enter sostenido al guardar, el foco regresa aquí y la ventana se abriría otra vez.
                 onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault() }}
               >
