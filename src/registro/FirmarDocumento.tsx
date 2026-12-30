@@ -27,7 +27,7 @@ const hayQueReleer = (e: unknown) => e instanceof ErrorDeApi && POR_RELEER.has(e
 
 /** Frames 33 y 34: las mismas pantallas de `/firma`. Al firmar, `onFirmado`: el registro ya trae la firma. */
 export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado }: { registro: Registro; clase: ClaseFirma; permiso: PermisoDeFirma; onCerrar: () => void; onFirmado: () => void }) {
-  const { vista, releer, falla } = registro
+  const { vista, releerDeNuevo, falla } = registro
   const [texto, setTexto] = useState<Texto | null>(null)
   const [sinTexto, setSinTexto] = useState<unknown>(null)
   const [fase, setFase] = useState<'leer' | 'firmar'>('leer')
@@ -39,24 +39,24 @@ export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado 
   const [error, setError] = useState<string | null>(null)
   const candado = useRef(crearCandado())
   const saliendo = useRef(false)
-  /** Con qué datos se leyó lo que está en pantalla. */
-  const mostrado = useRef(vista)
+  /** El registro con que se leyó el texto que está en pantalla. De aquí salen el nombre y la unidad que se ven: `vista` puede cambiar después. */
+  const [mostrado, setMostrado] = useState(vista)
   /** Falta comparar: un enlace nuevo ya pudo leer el texto, y firmar así guardaría algo que la persona no vio. */
   const porComparar = useRef(false)
-  const lleva = loQueLleva(vista.unidad)
+  const lleva = loQueLleva(mostrado.unidad)
 
-  // El orden importa: la API anota el nombre al leer el texto, así que el registro se pide después y antes de mostrar nada. Si no contesta, no hay texto
+  // El orden importa: la API anota el nombre al leer el texto, así que el registro se pide después (`releerDeNuevo`: uno en curso traería lo de antes) y antes de mostrar nada. Si no contesta, no hay texto
   // que firmar: pudo cambiar en otra pestaña u otro celular.
   const pedirTexto = useCallback(() => permiso((enlace) => leerTexto(enlace, clase)).then(async (t) => {
-    mostrado.current = await releer()
+    setMostrado(await releerDeNuevo())
     porComparar.current = false
     setTexto(t)
   }).catch(async (e: unknown) => {
     if (e instanceof RegistroNoVigente) { await falla(e, ''); return }
     // Si ya no hay nada que firmar, el paso se vuelve a pintar con lo de ahora.
-    if (hayQueReleer(e)) { try { await releer(); onCerrar(); return } catch { /* se dice abajo */ } }
+    if (hayQueReleer(e)) { try { await releerDeNuevo(); onCerrar(); return } catch { /* se dice abajo */ } }
     setSinTexto(e)
-  }), [permiso, clase, falla, releer, onCerrar])
+  }), [permiso, clase, falla, releerDeNuevo, onCerrar])
   const primera = useRef(true)
   useEffect(() => { if (primera.current) { primera.current = false; void pedirTexto() } }, [pedirTexto])
 
@@ -77,7 +77,7 @@ export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado 
 
   /** El registro de ahora, si esta firma sigue pendiente. Con la firma hecha, sale. Rechaza si no se pudo preguntar. */
   const seguiaPendiente = async (): Promise<Vista | null> => {
-    const v = await releer()
+    const v = await releerDeNuevo()
     if (v.estado !== 'terminado' && v.firmasPendientes.some((p) => p.clase === clase)) return v
     saliendo.current = true
     onFirmado()
@@ -103,9 +103,9 @@ export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado 
     if (!v) return
     if (!ahora) { saliendo.current = true; onFirmado(); return }
     porComparar.current = false
-    const { datos: { nombre }, unidad } = mostrado.current
+    const { datos: { nombre }, unidad } = mostrado
     if (ahora.version === antes.version && ahora.huella === antes.huella && v.datos.nombre === nombre && v.unidad === unidad) { setError(PASO_TIEMPO); return }
-    mostrado.current = v
+    setMostrado(v)
     setTexto(ahora)
     setLeido(false)
     setDibujo(SIN_DIBUJO)
@@ -158,7 +158,7 @@ export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado 
   ) : (
     <Marco titulo={`Firma ${del}`} accion={<EnLaBarra apagado={guardando} onClick={() => setFase('leer')}>Volver a leer</EnLaBarra>}>
       <PantallaDeFirma clase={clase} dibujo={dibujo} onDibujo={setDibujo} error={error} onSinError={() => setError(null)} guardando={guardando} onGuardar={() => void guardar()}
-        datos={<><Dato k="Nombre completo">{vista.datos.nombre}</Dato><Box sx={{ color: 'text.secondary' }}>{lleva}</Box></>} />
+        datos={<><Dato k="Nombre completo">{mostrado.datos.nombre}</Dato><Box sx={{ color: 'text.secondary' }}>{lleva}</Box></>} />
     </Marco>
   )
 }

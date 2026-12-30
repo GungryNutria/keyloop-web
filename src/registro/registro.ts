@@ -10,6 +10,8 @@ export interface Registro {
   poner: (v: Vista) => void
   /** `abrir` otra vez. Rechaza si no se pudo; si el enlace murió, además pone el final. */
   releer: () => Promise<Vista>
+  /** Igual, pero nunca con una petición que ya iba en camino: para cuando importa que sea posterior a otra cosa. */
+  releerDeNuevo: () => Promise<Vista>
   /** Qué decir de un error, después de hacer lo que le toca; `null` si la pantalla ya cambió. `luego`: el botón que hay que volver a tocar. */
   falla: (e: unknown, luego: string) => Promise<string | null>
 }

@@ -474,6 +474,51 @@ test.describe('en el celular', () => {
     expect(api.de('firma/firmar')).toHaveLength(1)
   })
 
+  test('un `abrir` pedido antes de cambiar el nombre llega tarde: no se muestra ese nombre, sino el que se firma', async ({ page }) => {
+    const api = await abrir(page, (r) => { r.hasta('firmas') })
+    await expect(titulo(page, 'Tus firmas')).toBeVisible()
+    let soltar!: () => void
+    const suelta = new Promise<void>((ok) => { soltar = ok })
+    let retenidas = 0
+    // La respuesta lleva los datos de cuando se pidió.
+    await page.route(/\/api\/v1\/registro\/abrir$/, async (r) => {
+      if (retenidas++ > 0) return r.fallback()
+      const foto = JSON.stringify(api.vista())
+      await suelta
+      return r.fulfill({ status: 200, contentType: 'application/json', body: foto })
+    })
+    await boton(page, 'Leer y firmar el aviso de privacidad').click()
+    await expect.poll(() => retenidas).toBe(1)
+    await boton(page, 'Cerrar').click()
+    await expect(titulo(page, 'Tus firmas')).toBeVisible()
+    api.datos = { ...api.datos, nombre: 'María Ejemplo Corregida' }
+    const leida = page.waitForResponse(/\/firma\/texto$/)
+    await boton(page, 'Leer y firmar el aviso de privacidad').click()
+    await (await leida).finished()
+    await expect(page.getByRole('region', { name: /^Texto de/ })).toHaveCount(0)
+    soltar()
+    await page.getByRole('region', { name: /^Texto de/ }).evaluate((r) => { r.scrollTop = r.scrollHeight })
+    await boton(page, 'Firmar').click()
+    await expect(page.getByText('Nombre completo: María Ejemplo Corregida')).toBeVisible()
+    await rubrica(page)
+    await boton(page, 'Aceptar y firmar').click()
+    await expect(renglon(page, 'Aviso de privacidad')).toContainText('Firmado el')
+    expect(api.firmadas).toMatchObject([{ clase: 'aviso_privacidad', nombre: 'María Ejemplo Corregida' }])
+  })
+  test('se pierde la respuesta y cambian el nombre: el que se ve no cambia solo, y se lee y se firma otra vez', async ({ page }) => {
+    const api = await abrir(page, (r) => { r.hasta('firmas') })
+    await hastaElRecuadro(page, 'el aviso de privacidad')
+    await rubrica(page)
+    api.sigue['firma/firmar'] = ['sin red']
+    api.datos = { ...api.datos, nombre: 'María Ejemplo Corregida' }
+    await boton(page, 'Aceptar y firmar').click()
+    await expect(page.getByText('No se guardó tu firma. Reintenta: no se guarda dos veces.')).toBeVisible()
+    await expect(page.getByText('Nombre completo: María Ejemplo', { exact: true })).toBeVisible()
+    await boton(page, 'Aceptar y firmar').click()
+    await expect(page.getByText('El documento o tus datos cambiaron. Léelo y fírmalo otra vez.')).toBeVisible()
+    expect(api.firmadas).toEqual([])
+  })
+
   // El enlace de firma dura 30 minutos: quien tarda más firma con uno que ya no sirve.
   test.describe('más de 30 minutos en «Leer y firmar»', () => {
     async function tardarse(page: Page) {

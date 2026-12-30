@@ -4,6 +4,7 @@ import { ErrorDeApi, errorDeRed } from '../api/errores'
 import { RegistroNoVigente, type Vista } from './api'
 import { borrarEnlace, tomarEnlace } from './enlace'
 import { crearPermisoDeFirma } from './firma'
+import { crearLector } from './lector'
 import { esTope, ESPERA_MS, falloDelRegistro, NoSeSubio, subirConCuidado, VUELTAS } from './subida'
 import { bloqueoDeDocumentos, entradasHasta, erroresDeLaApi, pasoVisible, porGuardar, revisarDatos, type Datos } from './textos'
 
@@ -185,5 +186,42 @@ describe('tus datos', () => {
     const e = new ErrorDeApi(400, { codigo: 'VALIDACION', mensaje: '', campos: [{ campo: 'puesto', codigo: 'requerido', mensaje: 'x' }, { campo: 'celular', codigo: 'invalido', mensaje: 'x' }] })
     expect(Object.keys(erroresDeLaApi(e))).toEqual(['celular', 'alta-relacion'])
     expect(erroresDeLaApi(errorDeRed())).toEqual({})
+  })
+})
+
+describe('releer y releerDeNuevo', () => {
+  /** Cada petición se contesta a mano y trae su número. */
+  const lector = () => {
+    const pedidas: { bien: () => void; mal: () => void }[] = []
+    const l = crearLector(() => new Promise<number>((ok, no) => { const n = pedidas.length + 1; pedidas.push({ bien: () => ok(n), mal: () => no(new Error('sin red')) }) }))
+    return { ...l, pedidas }
+  }
+  it('`releer` comparte la que está en curso; `releerDeNuevo` espera y pide otra, aunque la primera falle', async () => {
+    for (const como of ['bien', 'mal'] as const) {
+      const { releer, releerDeNuevo, pedidas } = lector()
+      const a = releer().catch(() => 'falló')
+      const b = releer().catch(() => 'falló')
+      const nueva = releerDeNuevo()
+      expect(pedidas).toHaveLength(1)
+      pedidas[0]![como]()
+      expect(await a).toBe(await b)
+      await vi.waitFor(() => expect(pedidas).toHaveLength(2))
+      pedidas[1]!.bien()
+      expect(await nueva).toBe(2)
+    }
+  })
+  it('dos que esperan a la vez comparten la siguiente; quien llega con esa en camino pide otra', async () => {
+    const { releer, releerDeNuevo, pedidas } = lector()
+    void releer()
+    const b = releerDeNuevo()
+    const c = releerDeNuevo()
+    pedidas[0]!.bien()
+    await vi.waitFor(() => expect(pedidas).toHaveLength(2))
+    const d = releerDeNuevo()
+    pedidas[1]!.bien()
+    expect(await Promise.all([b, c])).toEqual([2, 2])
+    await vi.waitFor(() => expect(pedidas).toHaveLength(3))
+    pedidas[2]!.bien()
+    expect(await d).toBe(3)
   })
 })

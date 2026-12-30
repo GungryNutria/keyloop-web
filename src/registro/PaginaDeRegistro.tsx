@@ -8,6 +8,7 @@ import { borrarEnlace, guardarEnlace, type Enlace } from './enlace'
 import { crearPermisoDeFirma } from './firma'
 import { FirmarDocumento } from './FirmarDocumento'
 import { LeerAviso } from './Leer'
+import { crearLector } from './lector'
 import { Listo } from './Listo'
 import { LIGA_AVISO, PasoDatos } from './PasoDatos'
 import { PasoDocumentos } from './PasoDocumentos'
@@ -51,11 +52,9 @@ export function PaginaDeRegistro({ enlace }: { enlace: Enlace }) {
 
   const poner = useCallback((v: Vista) => { if (!viva()) return; guardarEnlace(token, v.venceEn); setVista(v) }, [token, viva])
   const morir = useCallback(() => { if (!viva()) return; borrarEnlace(); setVista(null); setEstado({ en: 'no vigente' }) }, [viva])
-  const enCurso = useRef<Promise<Vista> | null>(null)
-  const releer = useCallback(() => {
-    enCurso.current ??= abrir(token).then((v) => { poner(v); return v }, (e: unknown) => { if (e instanceof RegistroNoVigente) morir(); throw e }).finally(() => { enCurso.current = null })
-    return enCurso.current
-  }, [token, poner, morir])
+  const { releer, releerDeNuevo } = useMemo(
+    () => crearLector(() => abrir(token).then((v) => { poner(v); return v }, (e: unknown) => { if (e instanceof RegistroNoVigente) morir(); throw e })), [token, poner, morir],
+  )
 
   const entrar = useCallback(() => releer().then(
     // Siempre al primer paso incompleto, también al recargar.
@@ -105,7 +104,7 @@ export function PaginaDeRegistro({ enlace }: { enlace: Enlace }) {
   }
   if (vista.estado === 'terminado') return <Listo vista={vista} />
 
-  const registro: Registro = { token, vista, poner, releer, falla }
+  const registro: Registro = { token, vista, poner, releer, releerDeNuevo, falla }
   const paso = pasoVisible(vista, lugar.paso)
   const pasos = pasosDe(vista.tipo)
   const ir = (a: Paso) => { setFoco(null); void navegar(RUTA, { state: { paso: a, desde: paso } satisfies Lugar }) }
