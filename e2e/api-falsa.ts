@@ -431,6 +431,9 @@ export class ApiFalsa {
   unidadesPorCalle: Record<string, number> = {}
   /** Si es true, el 409 CALLE_CON_UNIDADES llega sin `detalles.unidades` (la web usa el `mensaje`). */
   sinDetalleUnidades = false
+  /** SCRUM-84: qué pasa con la cuenta al conservarla en `PATCH /titulares/:id`; `fallaEditar` responde ese error en vez de guardar. */
+  cambioDePortal: 'movida' | 'separada' | 'ya_tenia' = 'movida'
+  fallaEditar: { estado: number; cuerpo: unknown } | null = null
   /** Cuerpos recibidos por PATCH /calles/:id y los ids de POST /calles/:id/baja, en orden. */
   callesEditadas: { id: string; cuerpo: Record<string, unknown> }[] = []
   callesDeBaja: string[] = []
@@ -1075,13 +1078,24 @@ export class ApiFalsa {
       if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
       const b = cuerpo()
       this.editados.push(b)
+      if (this.fallaEditar) return this.json(ruta, this.fallaEditar.estado, this.fallaEditar.cuerpo)
       // Como la API (003/REQ-14): sin `celular` en el cuerpo se valida el que ya tiene; el provisional cuenta como ausente.
       const falla = this.errorDeTelefono('celular' in b ? b.celular : f.celular, String(f.tipo))
       if (falla) return this.error400(ruta, 'celular', falla)
+      const { cuentaPortal, ...datos } = b
+      const cambiaPortal = f.tipo === 'residente' && 'celular' in b && b.celular !== f.celular
+      const activado = !!(f.portal as { activadoEn: string | null } | undefined)?.activadoEn
+      // SCRUM-84: quien ya usa el portal no cambia de número sin decir si es la misma persona; no se guarda nada.
+      if (cambiaPortal && activado && !cuentaPortal) {
+        const mensaje = 'Indica si es la misma persona.'
+        return this.json(ruta, 422, { codigo: 'CUENTA_PORTAL_SIN_DECIDIR', mensaje, campos: [{ campo: 'cuentaPortal', codigo: 'requerido', mensaje }] })
+      }
       // Spec 021 (AC-14): la aceptación vale para el celular con que se dio; con otro, ya no cuenta.
       if ('celular' in b && b.celular !== f.celular) f.avisosWhatsapp = { acepta: false, actualizadoEn: null, origen: null }
-      Object.assign(f, b, { telefonoProvisional: false })
-      return this.json(ruta, 200, this.conAcceso(f))
+      if (cambiaPortal && cuentaPortal === 'retirar') f.portal = { activadoEn: null }
+      Object.assign(f, datos, { telefonoProvisional: false })
+      const portalCambio = !activado ? 'sin_cuenta' : cuentaPortal === 'retirar' ? 'retirada' : this.cambioDePortal
+      return this.json(ruta, 200, { ...this.conAcceso(f), ...(cambiaPortal ? { portalCambio } : {}) })
     }
     return undefined
   }
