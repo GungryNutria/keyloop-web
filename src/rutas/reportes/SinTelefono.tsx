@@ -10,7 +10,6 @@ import { Link as EnlaceRuta } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { Cargando, ErrorConReintento, SinPermiso } from '../../componentes/Estados'
 import { Panel } from '../../componentes/Panel'
-import { Ruta } from '../../componentes/Ruta'
 import { ListaDeTarjetas, TarjetaDeLista } from '../../componentes/Tarjetas'
 import { useBajoSm } from '../../lib/medidas'
 import { exigir, type SesionVista } from '../../sesion/sesion'
@@ -27,7 +26,6 @@ export function SinTelefono({ sesion }: { sesion: SesionVista }) {
 
   return (
     <>
-      <Ruta tramos={[{ etiqueta: 'Reportes', a: '/reportes' }, { etiqueta: 'Titulares sin teléfono' }]} />
       <Typography variant="h1" component="h1">Titulares sin teléfono</Typography>
       {lista.data && <Typography role="status" variant="body2" color="text.secondary" sx={{ mb: 3 }}>{n === 0 ? `Todos los titulares de ${privada} tienen teléfono` : `${n} ${n === 1 ? 'titular sin teléfono' : 'titulares sin teléfono'}`}</Typography>}
       {lista.isPending && <Cargando />}

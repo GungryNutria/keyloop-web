@@ -193,7 +193,7 @@ for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
     })
 
     test('la lista de tickets dice «Sin cobro»', async ({ page }) => {
-      await entrar(page, 'super.norte', '/reportes', (api) => {
+      await entrar(page, 'super.norte', '/reportes/tickets', (api) => {
         const fila = { estado: 'vigente', fecha: '2026-12-05T17:05:00.000Z', cajeroId: 'u3', cajeroNombre: 'super.norte', autor: 'usuario', metodo: 'efectivo', privada: { id: 'p1', nombre: 'Demo Norte' } }
         api.filasDeTickets = [{ ...fila, id: 't200', folio: 200, titular: 'Pedro Prueba', totalCentavos: 0, entroCentavos: 0 }, { ...fila, id: 't1', folio: 101, titular: 'María Ejemplo', totalCentavos: 18000, entroCentavos: 18000 }] as never
       })
