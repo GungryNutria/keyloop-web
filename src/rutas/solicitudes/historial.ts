@@ -37,7 +37,8 @@ export interface Filtros {
   auto: boolean
 }
 
-function esDia(x: string): boolean {
+/** Un día que existe, `AAAA-MM-DD`: 2026-99-99 y 2026-02-30 no. */
+export function esDia(x: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(x)) return false
   const d = new Date(`${x}T00:00:00Z`)
   return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(x)

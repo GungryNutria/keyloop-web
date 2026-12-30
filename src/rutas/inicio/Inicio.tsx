@@ -11,13 +11,15 @@ import { claveReportePeriodo } from '../reportes/periodo/datos'
 import { useShell } from '../shell/Shell'
 import { CorteDeHoy } from './CorteDeHoy'
 import { fraseDeReserva } from './frases'
+import { MiRitmo } from './MiRitmo'
+import { MisTickets } from './MisTickets'
 import { PorAtender } from './PorAtender'
 import { Resumen } from './Resumen'
 
 const Columna = ({ children }: { children: ReactNode }) => <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>{children}</Box>
 
 /**
- * `/inicio` (spec 056, E2a; diseño docs/diseno/056): cómo va el día, según el rol. El cajero ve solo el corte de hoy: no se monta nada que pida
+ * `/inicio` (spec 056, E2a y E3; diseño docs/diseno/056): cómo va el día, según el rol. El cajero ve el corte de hoy y lo suyo: no se monta nada que pida
  * `/reportes` ni `/pagos-en-linea`. Cada tarjeta carga y falla por su cuenta.
  */
 export function Inicio({ sesion }: { sesion: SesionVista }) {
@@ -51,15 +53,19 @@ export function Inicio({ sesion }: { sesion: SesionVista }) {
         <Typography sx={{ color: 'text.secondary' }}>{sesion.privadaActiva?.nombre}{hoy && ` · ${formatoFechaConDia(hoy)}`}</Typography>
       </Box>
       <Typography sx={{ fontSize: { xs: 18, md: 20 }, lineHeight: 1.35, minHeight: '1.35em', color: 'primary.dark', mt: 2, mb: 5, maxWidth: '64ch', textWrap: 'balance' }}>{frase}</Typography>
-      {cajero ? (
-        // Una sola columna: a todo el ancho, las cifras quedarían lejos de sus nombres.
-        <Box sx={{ maxWidth: { md: 480 } }}><Columna><CorteDeHoy sesion={sesion} zona={zona} /><TarjetaDeAvisos sesion={sesion} hoy={hoy} zona={zona} /></Columna></Box>
-      ) : (
-        <Box sx={{ display: 'grid', gap: 4, alignItems: 'start', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1.7fr)' } }}>
-          <Columna><PorAtender sesion={sesion} /><CorteDeHoy sesion={sesion} zona={zona} /></Columna>
-          <Columna><Resumen sesion={sesion} config={config} /><TarjetaDeAvisos sesion={sesion} hoy={hoy} zona={zona} /></Columna>
-        </Box>
-      )}
+      <Box sx={{ display: 'grid', gap: 4, alignItems: 'start', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1.7fr)' } }}>
+        {cajero ? (
+          <>
+            <Columna><CorteDeHoy sesion={sesion} zona={zona} /><TarjetaDeAvisos sesion={sesion} hoy={hoy} zona={zona} /></Columna>
+            <Columna><MisTickets sesion={sesion} hoy={hoy} /><MiRitmo sesion={sesion} hoy={hoy} /></Columna>
+          </>
+        ) : (
+          <>
+            <Columna><PorAtender sesion={sesion} /><CorteDeHoy sesion={sesion} zona={zona} /></Columna>
+            <Columna><Resumen sesion={sesion} config={config} /><TarjetaDeAvisos sesion={sesion} hoy={hoy} zona={zona} /></Columna>
+          </>
+        )}
+      </Box>
     </Box>
   )
 }
