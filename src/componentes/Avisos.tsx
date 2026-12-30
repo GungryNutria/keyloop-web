@@ -48,7 +48,8 @@ export function AvisosProvider({ children, privada }: { children: ReactNode; pri
         onClose={(_, motivo) => { if (!enlace || motivo !== 'clickaway') setAviso(null) }}
         action={enlace && <Button component={Link} to={enlace.a} onClick={() => setAviso(null)} sx={{ minHeight: 44, color: 'inherit', textDecoration: 'underline' }}>{enlace.texto}</Button>}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        sx={{ bottom: { xs: `calc(8px + var(${ALTO_DE_LA_BARRA}, 0px))`, sm: `calc(24px + var(${ALTO_DE_LA_BARRA}, 0px))` } }}
+        // El que lleva un enlace sale solo, a destiempo: debajo de un diálogo, para no tapar su pregunta.
+        sx={{ zIndex: (t) => (enlace ? t.zIndex.modal - 1 : t.zIndex.snackbar), bottom: { xs: `calc(8px + var(${ALTO_DE_LA_BARRA}, 0px))`, sm: `calc(24px + var(${ALTO_DE_LA_BARRA}, 0px))` } }}
         // El contenedor es un estado en vivo; el texto cambia, el foco no.
         message={
           texto && (
