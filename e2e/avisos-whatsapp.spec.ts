@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeMaria } from './api-falsa'
 import { CELULARES, CODIGO, CONTRASENA_R, ResidenteFalso } from './residente-falsa'
+import { quieto } from './quieto'
 
 // Spec 021 (T-5): avisos de pago por WhatsApp en la web, con la API simulada (contrato keyloop-api@5ca2e5b). Datos ficticios de las
 // maquetas de docs/diseno/021/: Demo Norte, día 15, 9 días para pagar, periodo dic 2026. Solo local (el e2e no corre en Actions).
@@ -25,6 +26,7 @@ async function entrar(page: Page, usuario: string, preparar?: (api: ApiFalsa) =>
 }
 
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page)
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }

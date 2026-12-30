@@ -427,7 +427,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["TitularesController_listar_v1"];
         put?: never;
         post: operations["AltasController_crear_v1"];
         delete?: never;
@@ -782,6 +782,22 @@ export interface paths {
         get: operations["TicketsController_listar_v1"];
         put?: never;
         post: operations["TicketsController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/mi-resumen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TicketsController_miResumen_v1"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5410,6 +5426,56 @@ export interface components {
             trazo: components["schemas"]["TrazoDto"];
             token: string;
         };
+        TitularFilaDto: {
+            id: string;
+            nombre: string;
+            /** @enum {string} */
+            tipo: "residente" | "proveedor" | "escolar" | "visita_programada" | "personal_especial";
+            unidad: string | null;
+            tags: string[];
+            tagsTotal: number;
+            tagsActivos: number;
+            tagsMorosos: number;
+            tagsSuspendidos: number;
+            accesoPadresSuspendido: boolean;
+            /** @enum {string} */
+            estado: "moroso" | "suspendido" | "sin_pagos" | "al_corriente" | "sin_tag";
+        };
+        PaginaTitularesDto: {
+            items: components["schemas"]["TitularFilaDto"][];
+            total: number;
+            morosos: number;
+            suspendidos: number;
+            pagina: number;
+            tamano: number;
+        };
+        MetodoMiResumenDto: {
+            /** @enum {string} */
+            metodo: "tarjeta" | "efectivo" | "transferencia" | "en_linea";
+            tickets: number;
+            entroCentavos: number;
+        };
+        MisTicketsDto: {
+            tickets: number;
+            entroCentavos: number;
+            metodos: components["schemas"]["MetodoMiResumenDto"][];
+            sinCobro: number;
+        };
+        DiaRitmoDto: {
+            fecha: string;
+            atenciones: number;
+        };
+        MiRitmoDto: {
+            hoy: number;
+            dias: components["schemas"]["DiaRitmoDto"][];
+            promedio: number | null;
+            diasDelPromedio: number;
+        };
+        MiResumenDto: {
+            hoy: components["schemas"]["MisTicketsDto"];
+            mes: components["schemas"]["MisTicketsDto"];
+            ritmo: components["schemas"]["MiRitmoDto"];
+        };
     };
     responses: never;
     parameters: never;
@@ -6525,6 +6591,33 @@ export interface operations {
             };
         };
     };
+    TitularesController_listar_v1: {
+        parameters: {
+            query?: {
+                q?: string;
+                estado?: "moroso" | "suspendido";
+                tipo?: "residente" | "proveedor" | "escolar" | "visita_programada" | "personal_especial";
+                orden?: "nombre" | "unidad" | "estado";
+                direccion?: "asc" | "desc";
+                pagina?: number;
+                tamano?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaTitularesDto"];
+                };
+            };
+        };
+    };
     TitularesController_crearVehiculo_v1: {
         parameters: {
             query?: never;
@@ -6861,6 +6954,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TicketCreadoDto"];
+                };
+            };
+        };
+    };
+    TicketsController_miResumen_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiResumenDto"];
                 };
             };
         };
