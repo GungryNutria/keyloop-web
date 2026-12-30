@@ -178,16 +178,25 @@ describe('respuesta perdida de un ticket que entrega un TAG', () => {
     expect(api.tickets).toHaveLength(1)
   })
 
-  it('si la cajera cambia algo más, lo que sigue es el aviso de Reintentar, no pedir otro TAG', async () => {
+  it('en duda no se cambia nada ni se cobra con otra llave: ni los campos, ni Enter, ni los atajos', async () => {
     const u = montar()
     await agregar(u)
+    await listo()
+    expect(screen.getByRole('button', { name: 'Un porta tag más' }).closest('[inert]')).toBeNull()
     await confirmar(u)
     await screen.findByRole('button', { name: /^Reintentar/ })
+    for (const x of [screen.getByRole('button', { name: 'Un porta tag más' }), screen.getByRole('combobox', { name: /^Número del TAG nuevo/ })]) expect(x.closest('[inert]')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Confirmar/ })).toBeNull()
+    // Un navegador sin `inert` dejaría cambiar el formulario: aun así, lo que se manda es lo mismo.
     await u.click(screen.getByRole('button', { name: 'Un porta tag más' }))
     await volver()
     nadaPideOtro()
     expect(screen.getByText(/^No sabemos si el ticket se guardó/)).toBeTruthy()
-    await reintentar(u)
+    api.recibe = 'bien'
+    act(() => { (document.activeElement as HTMLElement).blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+    await screen.findByText('Ticket guardado')
+    expect(api.tickets).toHaveLength(2)
+    expect(api.tickets[1]).toEqual(api.tickets[0])
   })
 
   it('si entretanto la API empieza a facturar, la pregunta no aparece a medio cobro ni apaga «Reintentar»', async () => {
@@ -213,16 +222,27 @@ describe('respuesta perdida de un ticket que entrega un TAG', () => {
     await reintentar(u)
   })
 
-  it('otro número que escriba después sí se revisa', async () => {
+  it('si la API contesta que no se guardó, se desbloquea y lo corregido lleva otra llave', async () => {
     const u = montar()
     await agregar(u)
     await confirmar(u)
     await screen.findByRole('button', { name: /^Reintentar/ })
+    api.vendido = false
+    api.recibe = 'rechaza'
+    await u.click(screen.getByRole('button', { name: /^Reintentar/ }))
+    await screen.findByText(/está bloqueado \(robado\)/)
     const campo = screen.getByRole('combobox', { name: /^Número del TAG nuevo/ })
+    expect(campo.closest('[inert]')).toBeNull()
     await u.clear(campo)
     await u.type(campo, '10000888')
     expect(await screen.findByText('Libre')).toBeTruthy()
-    expect(screen.getByText(/^No sabemos si el ticket se guardó/)).toBeTruthy()
+    api.recibe = 'bien'
+    await confirmar(u)
+    await screen.findByText('Ticket guardado')
+    expect(api.tickets).toHaveLength(3)
+    expect(api.tickets[1]).toEqual(api.tickets[0])
+    expect(api.tickets[2]!.llave).not.toBe(api.tickets[0]!.llave)
+    expect(api.tickets[2]!.cuerpo.alta!.tags[0]!.numero).toBe('10000888')
   })
 
   it('si la API contesta que ese TAG no se vende, se dice y se vuelve a revisar', async () => {

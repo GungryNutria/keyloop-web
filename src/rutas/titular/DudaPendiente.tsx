@@ -17,7 +17,7 @@ import { exigir } from '../../sesion/sesion'
 import { yaGuardadaEn } from '../alta/documentosDelAlta'
 import { VER_AL_TITULAR, YA_SE_GUARDO } from '../alta/reglasDocumentos'
 import { TOCA } from '../documentos/piezas'
-import { borrarDudas, esDudoso, estadoDelTicket, leerDudas, quitarDuda, sigueEnDuda, SIN_SABER, type Duda } from './duda'
+import { borrarDuda, esDudoso, estadoDelTicket, leerDuda, sigueEnDuda, SIN_SABER, type Duda } from './duda'
 import { SalidaEnDuda } from './SalidaEnDuda'
 
 /**
@@ -32,8 +32,8 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
   const [candado] = useState(crearCandado)
   const cancelando = useRef(false)
   const [guardadaEn, setGuardadaEn] = useState<string | null>(null)
-  const olvidar = (hasta?: string) => {
-    borrarDudas(clave, de, hasta)
+  const olvidar = (llave?: string) => {
+    borrarDuda(clave, de, llave)
     if (llegada.alta) borrarAltaEnCurso(clave)
     borrarDelHistorial(clave, historial)
   }
@@ -49,8 +49,8 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
       candado.soltar()
       if (!(e instanceof ErrorDeApi) || sigueEnDuda(e, true)) return
       const titular = llegada.alta ? yaGuardadaEn(e) : null
-      if (titular) { borrarDudas(clave, de); setGuardadaEn(titular); return }
-      quitarDuda(clave, de, envio.clave)
+      if (titular) { borrarDuda(clave, de); setGuardadaEn(titular); return }
+      borrarDuda(clave, de, envio.clave)
       onResuelta(e)
     },
   })
@@ -73,7 +73,7 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
   return (
     <Box sx={{ maxWidth: 640, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
       {/* Si lo que iba en camino al salir contesta después, ya no hay duda guardada y se abre su ticket sin preguntar. */}
-      <SalidaEnDuda activa={enDuda} enviando={reintento.isPending} nombre={nombre} pasa={() => leerDudas(clave, de).every((d) => d.envio.clave !== envio.clave)}
+      <SalidaEnDuda activa={enDuda} enviando={reintento.isPending} nombre={nombre} pasa={() => leerDuda(clave, de)?.envio.clave !== envio.clave}
         onSalir={() => { if (cancelando.current) olvidar() }} onSeguir={() => { cancelando.current = false }} />
       <Box>
         <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, ...(titularId ? [{ etiqueta: nombre, a: `/titular/${titularId}` }] : []), { etiqueta: 'Cobro' }]} />
