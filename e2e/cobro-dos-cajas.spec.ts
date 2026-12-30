@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { abrirAltaPorCobrar } from './alta-por-cobrar'
 import { elegirMetodo } from './metodo'
 
 // Dos cajas cobran al mismo titular: la segunda confirma lo que vio, o nada. El cobro dice desde qué mes; si ya se pagó, la API responde
@@ -222,12 +223,7 @@ for (const anual of [false, true]) {
 
 test('spec 036: por casa, también en el alta de un residente en una casa sin pagos', async ({ page }) => {
   const api = await entrar(page, (a) => { a.api036 = true; a.modalidad = 'por_unidad'; a.pagadoCasa = null })
-  // Como llega del alta guiada: el titular nuevo va en el estado de la ruta.
-  await page.evaluate((numero) => {
-    const titular = { tipo: 'residente', nombre: 'Nora Ejemplo', celular: '5555500320', unidadId: 'u101' }
-    history.replaceState({ usr: { alta: { nombre: titular.nombre, titular, tags: [{ numero }] } }, key: 'prueba', idx: 0 }, '', '/alta/cobrar')
-  }, NUEVO)
-  await page.reload()
+  await abrirAltaPorCobrar(page, 'Nora Ejemplo', NUEVO)
   await expect(page.getByRole('heading', { level: 1, name: 'Alta y cobro de Nora Ejemplo' })).toBeVisible()
   await elegirMetodo(page)
   await expect(confirmar(page)).toBeEnabled()

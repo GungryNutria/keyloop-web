@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { abrirAltaPorCobrar } from './alta-por-cobrar'
+import { ApiFalsa, CONTRASENA, PERSONAS } from './api-falsa'
 import { elegirMetodo } from './metodo'
 
 // SCRUM-54: con el ticket en camino, o sin saber si se guardó, salir del cobro pregunta antes. API simulada y datos ficticios.
@@ -160,4 +161,46 @@ test('en el celular, «Salir» del menú en duda también pregunta', async ({ pa
   await expect(pregunta(page)).toHaveCount(0)
   await expect(page.getByRole('group', { name: 'Total y confirmar' }).getByRole('button', { name: /^Reintentar/ })).toBeEnabled()
   expect(cierres(api)).toBe(0)
+})
+
+// Con SCRUM-74 lo capturado se guarda aparte y el historial lleva solo una referencia.
+const guardado = (page: Page) => page.evaluate(() => ({ historial: JSON.stringify(history.state), pestana: JSON.stringify({ ...sessionStorage }) }))
+
+test('un alta en duda: «Seguir aquí» conserva lo capturado, «Salir del cobro» lo borra y el historial nunca trae a la persona', async ({ page }) => {
+  const api = new ApiFalsa()
+  await api.instalar(page)
+  await page.goto('/entrar')
+  await page.getByLabel('Usuario').fill('caja.norte')
+  await page.getByLabel('Contraseña').fill(CONTRASENA)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
+  await abrirAltaPorCobrar(page, 'Rosa Ficticia', '10000777')
+  await elegirMetodo(page)
+  await perder(page, api)
+  const cancelar = page.getByRole('button', { name: 'Cancelar', exact: true })
+  await cancelar.click()
+  await expect(pregunta(page)).toContainText('revisa los tickets de Rosa Ficticia')
+  await seguir(page).click()
+  await expect(pregunta(page)).toHaveCount(0)
+  const antes = await guardado(page)
+  expect(antes.pestana).toContain('Rosa Ficticia')
+  expect(antes.historial).not.toContain('Rosa Ficticia')
+  await cancelar.click()
+  await pregunta(page).getByRole('button', { name: 'Salir del cobro' }).click()
+  await expect(page).toHaveURL('/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
+  const despues = await guardado(page)
+  expect(despues.pestana).not.toContain('Rosa Ficticia')
+  expect(despues.historial).not.toContain('Rosa Ficticia')
+})
+
+test('en duda y en otra pestaña entra otra persona en la misma privada: esta va a Caja sin detenerse', async ({ page }) => {
+  const { api } = await abrir(page, 'caja.norte')
+  await perder(page, api)
+  api.persona = PERSONAS['super.norte']!
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page).toHaveURL('/')
+  await expect(page.getByText('super.norte').first()).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^(Confirmar|Reintentar)/ })).toHaveCount(0)
 })

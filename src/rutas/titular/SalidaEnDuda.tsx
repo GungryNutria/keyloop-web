@@ -23,11 +23,11 @@ export function SalidaEnDuda({ activa, enviando, nombre, pasa, onSalir, onSeguir
 }) {
   const id = useId()
   const clientes = useQueryClient()
-  const privada = () => clientes.getQueryData<SesionVista | null>(claveSesion)?.privadaActiva?.id
-  // Si la sesión terminó o ya se cambió de privada, este cobro ya no existe: no se detiene la salida.
-  const deCual = useRef<string | undefined>(undefined)
-  useEffect(() => { deCual.current = clientes.getQueryData<SesionVista | null>(claveSesion)?.privadaActiva?.id }, [clientes])
-  const detener: BlockerFunction = () => activa && !pasa() && privada() === deCual.current
+  // Si la sesión terminó, ya es de otra persona (entró en otra pestaña) o ya se cambió de privada, este cobro ya no existe: no se detiene la salida.
+  const deQuien = useCallback(() => { const s = clientes.getQueryData<SesionVista | null>(claveSesion); return s ? `${s.usuario.id}.${s.privadaActiva?.id}` : null }, [clientes])
+  const alAbrir = useRef<string | null>(null)
+  useEffect(() => { alAbrir.current = deQuien() }, [deQuien])
+  const detener: BlockerFunction = () => activa && !pasa() && deQuien() === alAbrir.current
   const bloqueo = useBlocker(detener)
   // «Salir» del menú: se pregunta antes de cerrar la sesión, no al cambiar de pantalla, cuando ya no habría vuelta atrás.
   const [cerrarSesion, setCerrarSesion] = useState<(() => void) | null>(null)

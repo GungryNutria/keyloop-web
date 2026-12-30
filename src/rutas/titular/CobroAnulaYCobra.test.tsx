@@ -9,6 +9,7 @@ import { AvisosProvider } from '../../componentes/Avisos'
 import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
 import { tema } from '../../tema/tema'
 import { Cobro } from './Cobro'
+import { estadoDelCobro } from './porCobrar.pruebas'
 
 // Spec 052 (docs/diseno/052, frames 05 a 12): el ticket 98, vigente, se cobró en $500.00 (5 meses de $100.00). «Anular y cobrar de nuevo» lo
 // anula al confirmar el cobro nuevo, en el mismo POST. API simulada: las cuentas las hace ella, con todo el total a favor. Datos ficticios.
@@ -75,7 +76,7 @@ function montar(meses = 2) {
         <RouterProvider router={createMemoryRouter(createRoutesFromElements(<>
             <Route path="/titular/:id/cobrar" element={<Cobro />} />
             <Route path="/ticket/:id" element={<p>Ticket abierto</p>} />
-              </>), { initialEntries: [{ pathname: '/titular/maria/cobrar', state: { anula: 't98', motivo: `  ${MOTIVO} ` } }] })} />
+              </>), { initialEntries: [{ pathname: '/titular/maria/cobrar', state: estadoDelCobro({ anula: 't98', motivo: `  ${MOTIVO} ` }) }] })} />
       </DatosSinGuardarProvider></AvisosProvider></ThemeProvider>
     </QueryClientProvider>,
   )
