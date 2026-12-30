@@ -56,6 +56,7 @@ async function elegirTipo(page: Page, tipo: string) {
 }
 
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page) // un diálogo a medio aparecer es translúcido
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }
