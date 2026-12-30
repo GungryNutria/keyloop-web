@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { ThemeProvider } from '@mui/material/styles'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
@@ -13,11 +14,12 @@ afterEach(cleanup)
 
 // Dos datos vacíos y una acción principal: lo que la ficha le da al foco cuando se guarda.
 function Ficha({ guardar, conflicto }: { guardar: (c: string, v: string) => Promise<unknown>; conflicto?: () => void }) {
+  const [clientes] = useState(() => new QueryClient())
   const [celular, setCelular] = useState<string | null>(null)
   const [tenencia, setTenencia] = useState<string | null>(null)
   return (
     <ThemeProvider theme={tema}>
-      <AvisosProvider>
+      <QueryClientProvider client={clientes}><AvisosProvider>
         <dl>
           <dt>Teléfono</dt>
           <dd>
@@ -31,7 +33,7 @@ function Ficha({ guardar, conflicto }: { guardar: (c: string, v: string) => Prom
           </dd>
         </dl>
         <button data-accion-principal>Agregar TAG</button>
-      </AvisosProvider>
+      </AvisosProvider></QueryClientProvider>
     </ThemeProvider>
   )
 }
@@ -90,5 +92,18 @@ describe('Completar en línea', () => {
     await userEvent.keyboard('8710000060{Enter}')
     await waitFor(() => expect(conflicto).toHaveBeenCalled())
     expect(screen.getByRole('alert').textContent).toContain('ya está capturado')
+  })
+  it('409 de un número en uso: se queda en el campo con lo escrito, el foco y de quién es', async () => {
+    const conflicto = vi.fn()
+    const guardar = vi.fn().mockRejectedValue(new ErrorDeApi(409, { codigo: 'CELULAR_EN_USO', mensaje: 'Ese número ya está en uso.', detalles: { titularId: 'rosa', titular: 'Rosa Prueba' } }))
+    render(<Ficha guardar={guardar} conflicto={conflicto} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Completar teléfono' }))
+    await userEvent.keyboard('8710000060{Enter}')
+    expect((await screen.findByRole('link', { name: 'Ver ficha de Rosa Prueba' })).getAttribute('href')).toBe('/titular/rosa')
+    expect(screen.getByRole('alert').textContent).toContain('Ese número ya está en uso.')
+    const campo = screen.getByRole('textbox') as HTMLInputElement
+    expect(campo.value).toBe('8710000060')
+    expect(document.activeElement).toBe(campo)
+    expect(conflicto).not.toHaveBeenCalled()
   })
 })

@@ -3,6 +3,7 @@ import type { Suspension } from '../../lib/estadoCobranza'
 import { formatoMes } from '../../lib/formato'
 import { aIndice, sumarMeses } from '../../lib/meses'
 import { textoDe } from './campos'
+import { PIERDE_EL_PORTAL, usaElPortal } from './cuentaPortal'
 import { TIPO_TITULAR, type Ficha } from './datos'
 
 // SPEC 005 (R-9, D5-9): reglas del diálogo "Cambiar tipo" sin DOM, para probarlas aparte.
@@ -26,7 +27,7 @@ export function cobraComo(tipo: TipoTitular, mensualPersonalEspecial: number | n
   return true
 }
 
-type FichaParaEfectos = Pick<Ficha, 'tipo' | 'tenencia' | 'telefonoProvisional' | 'tags'> & Partial<Pick<Ficha, 'puesto'>>
+type FichaParaEfectos = Pick<Ficha, 'tipo' | 'tenencia' | 'telefonoProvisional' | 'tags'> & Partial<Pick<Ficha, 'puesto' | 'portal'>>
 
 /** Una casa en una privada por casa (spec 008, P-15): su clave, lo pagado y su estado de cobranza. */
 /** `suspension` llega de la API, pero ya no cambia el texto: toda casa en SUSPENDER está "en Moroso" (spec 017, decisión del Chief del 2026-12-18). */
@@ -70,7 +71,7 @@ export function efectosDelCambio(f: FichaParaEfectos, destino: TipoTitular, mens
     if (sale.otrosResidentes) lineas.push(`La cuota de la casa sigue cubriendo a los demás residentes de ${sale.clave}.`)
     lineas.push(sinAcceso ?? grupo)
   } else if (n === 0) {
-    lineas.push('No tiene TAGs: solo cambia su tipo.')
+    lineas.push(pierdePortal(f, destino) ? 'No tiene TAGs: nada cambia en el cobro ni en la carga al panel.' : 'No tiene TAGs: solo cambia su tipo.')
   } else if (despues === null) {
     lineas.push(`Si la mensualidad de Personal especial está en $0, ${v('deja', 'dejan')} de cobrarse desde hoy; si no, se ${v('cobra', 'cobran')} a ese precio.`)
     lineas.push(`En la carga al panel ${v('pasa', 'pasan')} al grupo de ${T}.`)
@@ -105,9 +106,12 @@ export function efectosDelCambio(f: FichaParaEfectos, destino: TipoTitular, mens
   return lineas
 }
 
-/** Lo que se le quita al titular con el cambio: el tipo de residente y el teléfono provisional. */
+const pierdePortal = (f: FichaParaEfectos, destino: TipoTitular) => destino !== 'residente' && usaElPortal(f)
+
+/** Lo que se le quita al titular con el cambio: el acceso al portal, el tipo de residente y el teléfono provisional. */
 function quitados(f: FichaParaEfectos, destino: TipoTitular): string[] {
   return [
+    ...(pierdePortal(f, destino) ? [`${PIERDE_EL_PORTAL} Si vuelve a ser residente, es posible que tenga que crear su contraseña otra vez.`] : []),
     ...(destino !== 'residente' && f.tenencia ? [`Se quita el tipo de residente (${textoDe('tenencia', f.tenencia)}).`] : []),
     ...(f.telefonoProvisional && !exigeTelefono(destino) ? ['Se quita el teléfono provisional.'] : []),
   ]

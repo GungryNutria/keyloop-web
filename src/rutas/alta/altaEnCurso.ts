@@ -10,6 +10,7 @@ export interface RegresoAlAlta {
   restaurar?: string
   aDocumentos?: boolean
   aFirmas?: boolean
+  aTitular?: boolean
   /** El id de un pre-registro retomado (spec 051): el alta empieza de nuevo con él, aunque ya se estuviera en ella. Si lo capturado ya no está, dice cómo va. */
   retomada?: string
 }
@@ -44,7 +45,7 @@ export function useAltaEnCurso() {
     const regreso = state as RegresoAlAlta | null
     const dato = leerDelHistorial<PorCobrar>(clave, regreso?.restaurar)
     const borrador = dato?.corregida ?? dato?.alta?.borrador
-    return borrador && { ...borrador, ...(regreso?.aDocumentos ? { aDocumentos: true } : {}), ...(regreso?.aFirmas ? { aFirmas: true } : {}) }
+    return borrador && { ...borrador, ...(regreso?.aDocumentos ? { aDocumentos: true } : {}), ...(regreso?.aFirmas ? { aFirmas: true } : {}), ...(regreso?.aTitular ? { aTitular: true } : {}) }
   })
   // Una entrada de antes de guardar solo la referencia traía los datos: se ignoran y se quitan del historial.
   const conDatos = typeof (state as { restaurar?: unknown } | null)?.restaurar === 'object'

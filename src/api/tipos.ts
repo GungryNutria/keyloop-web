@@ -3344,6 +3344,8 @@ export interface components {
             accesoPadresSuspendido: boolean;
             casa?: components["schemas"]["CasaVistaDto"];
             portal?: components["schemas"]["PortalVistaDto"];
+            /** @enum {string} */
+            portalCambio?: "movida" | "separada" | "ya_tenia" | "sin_cuenta" | "retirada";
         };
         TitularSinTelefonoDto: {
             id: string;
@@ -3390,6 +3392,8 @@ export interface components {
             nivel?: string | null;
             dependenciaMotivo?: string | null;
             comentarios?: string | null;
+            /** @enum {string} */
+            cuentaPortal?: "conservar" | "retirar";
         };
         CompletarTitularDto: {
             celular?: string | null;

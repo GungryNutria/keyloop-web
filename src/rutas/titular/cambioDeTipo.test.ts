@@ -156,3 +156,19 @@ describe('efectosDelCambio en una privada por casa (spec 008, P-15)', () => {
     ])
   })
 })
+
+describe('SCRUM-84: el residente que usa el portal lo pierde al cambiar de tipo', () => {
+  const PIERDE = 'Pierde su acceso al portal. Si vuelve a ser residente, es posible que tenga que crear su contraseña otra vez.'
+  const ACTIVADO = { portal: { activadoEn: '2026-12-04T01:21:00.000Z' } }
+  it('con TAGs, se suma a lo que ya cambia', () => {
+    const lineas = efectosDelCambio(ficha('residente', [tag('2026-11')], ACTIVADO), 'proveedor', 0, HOY)
+    expect(lineas).toContain(PIERDE)
+    expect(lineas.filter((l) => l !== PIERDE)).toEqual(efectosDelCambio(ficha('residente', [tag('2026-11')]), 'proveedor', 0, HOY))
+  })
+  it('sin TAGs, no dice que solo cambia su tipo', () => {
+    expect(efectosDelCambio(ficha('residente', [], ACTIVADO), 'proveedor', 0, HOY)).toEqual(['No tiene TAGs: nada cambia en el cobro ni en la carga al panel.', PIERDE])
+  })
+  it('sin el portal activado, no lo dice', () => {
+    for (const portal of [undefined, { activadoEn: null }]) expect(efectosDelCambio(ficha('residente', [], { portal }), 'proveedor', 0, HOY)).toEqual(['No tiene TAGs: solo cambia su tipo.'])
+  })
+})
