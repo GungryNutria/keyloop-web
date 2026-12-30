@@ -5,7 +5,7 @@ import { ApiFalsa, CONTRASENA } from './api-falsa'
 // Con CAPTURAS_REPORTES=<carpeta> guarda las capturas a 1366, 1180 y 390.
 
 const HOY = '2026-12-14'
-const DE_SUPERVISION = ['Día', 'Proyección', 'Tickets', 'Titulares sin teléfono']
+const DE_SUPERVISION = ['Día', 'Mes', 'Año', 'Proyección', 'Tickets', 'Titulares sin teléfono']
 const CIERRE = {
   id: 'cie-14', fecha: HOY, saldoInicial: { centavos: 421530, origen: 'arrastre', desdeCierre: '2026-12-13', diasSinCerrar: [] },
   efectivoCobradoCentavos: 685000, gastosEfectivoCentavos: 232550, ticketsEfectivo: 9, gastosRegistrados: 3, gastosCancelados: 0,
@@ -46,7 +46,7 @@ const ruta = (page: Page) => page.getByRole('navigation', { name: 'Ruta' })
 const alReporte = (page: Page) => page.getByRole('main').getByRole('link', { name: /reporte/i })
 
 for (const usuario of ['super.norte', 'admin.demo']) {
-  // La lista exacta también prueba que «Mes» y «Año» no salen antes de tener pantalla (SCRUM-45).
+  // Mes y Año se recorren en reportes-periodo.spec.ts.
   test(`${usuario}: Reportes abre en Día y las pestañas llevan a cada sección`, async ({ page }) => {
     await entrar(page, usuario)
     await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: /^Reportes/ }).click()

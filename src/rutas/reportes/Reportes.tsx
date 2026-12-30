@@ -9,10 +9,12 @@ const SA: readonly Rol[] = ['supervisor', 'administrador']
 
 /**
  * Las secciones de Reportes, en orden (SCRUM-46): de aquí salen las pestañas y a dónde lleva `/reportes` según el rol. Para agregar una,
- * su renglón aquí y su ruta `reportes/<id>` en `router.tsx`. «Mes» y «Año» (SCRUM-45) van entre Día y Proyección cuando exista su pantalla.
+ * su renglón aquí y su ruta `reportes/<id>` en `router.tsx`.
  */
 const PESTANAS = [
   { id: 'dia', etiqueta: 'Día', roles: SA },
+  { id: 'mes', etiqueta: 'Mes', roles: SA },
+  { id: 'anio', etiqueta: 'Año', roles: SA },
   { id: 'proyeccion', etiqueta: 'Proyección', roles: SA },
   { id: 'tickets', etiqueta: 'Tickets', roles: ['cajero', ...SA] },
   { id: 'sin-telefono', etiqueta: 'Titulares sin teléfono', roles: SA },
