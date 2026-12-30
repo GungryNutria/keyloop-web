@@ -5,8 +5,8 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { CampoNota } from '../../componentes/CampoNota'
@@ -36,10 +36,12 @@ import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
 import { useConfiguracion, useTarifa } from '../configuracion/datos'
 import { ayudaDeNumero, hayQueNoSirve, REPETIDO, TAG_QUE_NO_SIRVE, useDisponibilidad, useRevisarNumero } from '../titular/disponibilidad'
 import { CampoNumeroDeTag } from '../titular/CampoNumeroDeTag'
-import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type CrearTitular, type TagConVehiculo } from './datos'
+import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
-import { useAltaEnCurso } from './altaEnCurso'
+import { leerDelHistorial } from '../../lib/altaEnCurso'
+import { useAltaEnCurso, useClaveDeAlta, type RegresoAlAlta } from './altaEnCurso'
+import { usePorCobrar, type PorCobrar } from '../titular/porCobrar'
 import { anclaAjena, useAlmacenDelAlta, useDocumentosDelAlta, yaGuardadaEn } from './documentosDelAlta'
 import { PasoDocumentos } from './PasoDocumentos'
 import { FirmasCaidas, PasoFirmas } from './PasoFirmas'
@@ -75,10 +77,12 @@ export function Alta() {
   const bajoSm = useBajoSm()
   const rol = sesion?.usuario.rol
   // Al volver del cobro (ruta, «Atrás», flecha del navegador o recarga), el alta regresa con lo capturado, en el Resumen.
-  const { restaurado, recordar, descartar, actualizar } = useAltaEnCurso()
+  const { restaurado, recordar, corregir, descartar, actualizar } = useAltaEnCurso()
+  const porCobrar = usePorCobrar()
+  const [ref] = useState(() => restaurado?.ref ?? crypto.randomUUID())
   const cancelar = () => { descartar(); navegar('/') }
-  // «Volver a Documentos» o «Volver a Firmas» del cobro (422) regresa a ese paso; «Atrás», al Resumen.
-  const [paso, setPaso] = useState<Paso>(restaurado ? (restaurado.aDocumentos ? 'Documentos' : restaurado.aFirmas ? 'Firmas' : 'Resumen') : 'Titular')
+  // «Volver a Documentos» o «Volver a Firmas» del cobro (422) regresa a ese paso; «Atrás», al Resumen; lo que se estaba corrigiendo, a su paso.
+  const [paso, setPaso] = useState<Paso>(restaurado ? (restaurado.aDocumentos ? 'Documentos' : restaurado.aFirmas ? 'Firmas' : (restaurado.paso as Paso | undefined) ?? 'Resumen') : 'Titular')
   const [tipo, setTipo] = useState<Tipo>((restaurado?.tipo as Tipo | undefined) ?? 'residente')
   const [d, setD] = useState({ nombre: '', celular: '', correo: '', tenencia: '', razonSocial: '', puesto: '', escuela: '', alumno: '', nivel: '', dependenciaMotivo: '', nota: '', ...restaurado?.d })
   const [unidad, setUnidad] = useState<UnidadElegida | null>(restaurado?.unidad ?? null)
@@ -107,6 +111,16 @@ export function Alta() {
   const [reiniciadaDesde, setReiniciadaDesde] = useState<string | null>(null)
   // Un 404 al preparar la ancla (unidad o ancla de otra privada) estrena otra una sola vez; si se repite, queda el error con Reintentar.
   const [estrenadaPorAjena, setEstrenadaPorAjena] = useState(false)
+
+  // Con algo corregido después de ir al cobro, ese cobro ya no vale: sin esto, la flecha del navegador lo abriría con lo de antes.
+  const capturado = JSON.stringify({ tipo, d, unidad, vehiculos, tags, fiscales, altaId, ref } satisfies BorradorAlta)
+  const [alAbrir] = useState(capturado)
+  const corregida = useRef(!!restaurado?.paso)
+  useEffect(() => {
+    if (!restaurado || (capturado === alAbrir && !corregida.current)) return
+    corregida.current = true
+    corregir({ ...(JSON.parse(capturado) as BorradorAlta), paso }, ref)
+  }, [restaurado, capturado, alAbrir, paso, corregir, ref])
 
   useDeclararSinGuardar(d.nombre.trim() ? `El alta en curso se descarta: ${d.nombre.trim()}.` : null)
   useEffect(() => enfocarPrimero(errores), [errores])
@@ -376,9 +390,9 @@ export function Alta() {
   const antesALoQueFalta = () => { if (!faltanAlResidente && !faltaFirmar) return false; setPaso(faltanAlResidente ? 'Documentos' : 'Firmas'); return true }
   const aCobro = () => {
     if (antesALoQueFalta()) return
-    const borrador = { tipo, d, unidad, vehiculos, tags, fiscales, altaId }
+    const borrador = { tipo, d, unidad, vehiculos, tags, fiscales, altaId, ref }
     recordar(borrador)
-    navegar('/alta/cobrar', { state: { alta: { ...alta(), borrador } } })
+    navegar('/alta/cobrar', { state: { ref: porCobrar({ alta: { ...alta(), borrador } }, ref) } })
   }
   // En un escolar el correo va al final (frame 16): la relación queda junto a los datos de la escuela.
   const correo = (
@@ -563,7 +577,15 @@ export function AgregarTag() {
   const navegar = useNavigate()
   const ficha = useFicha(id)
   const tarifa = useTarifa(ficha.data?.tipo === 'personal_especial')
-  const [tags, setTags] = useState<TagConVehiculo[]>([TAG_VACIO])
+  const porCobrar = usePorCobrar()
+  // Cada entrada del historial lleva su referencia, también al recargar: así se sabe a qué cobro corresponde lo que se escriba.
+  const restaurar = (useLocation().state as RegresoAlAlta | null)?.restaurar
+  const clave = useClaveDeAlta()
+  const [ref] = useState(() => restaurar ?? crypto.randomUUID())
+  useEffect(() => { if (restaurar !== ref) navegar(`/titular/${id}/agregar-tag`, { replace: true, state: { restaurar: ref } satisfies RegresoAlAlta }) }, [restaurar, ref, navegar, id])
+  const [tags, ponerTags] = useState<TagConVehiculo[]>(() => leerDelHistorial<PorCobrar>(clave, ref)?.tagsCorregidos ?? [TAG_VACIO])
+  // Lo que se escribe al regresar del cobro lo deja sin nada que cobrar, como en el alta.
+  const setTags = (nuevos: TagConVehiculo[]) => { ponerTags(nuevos); if (leerDelHistorial(clave, ref)) porCobrar({ tagsCorregidos: nuevos }, ref) }
   const [errores, setErrores] = useState<Errores>({})
   useEffect(() => enfocarPrimero(errores), [errores])
   const disponibilidad = useDisponibilidad(tags.map((t) => t.numero))
@@ -593,7 +615,7 @@ export function AgregarTag() {
     // El vehículo nuevo viaja en el borrador del ticket (`alta.vehiculos` + `vehiculoIndice`): se crea con el cobro.
     const { vehiculos, tags: tagsDelAlta } = tagsConVehiculos(llenos)
     const alta: AltaPayload = { nombre: ficha.data!.nombre, titularId: id, ...(vehiculos.length ? { vehiculos } : {}), tags: tagsDelAlta }
-    navegar(`/titular/${id}/cobrar`, { state: { alta } })
+    navegar(`/titular/${id}/cobrar`, { state: { ref: porCobrar({ alta }, ref) } })
   }
 
   return (

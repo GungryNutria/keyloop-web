@@ -3,6 +3,7 @@ import { api } from '../api/cliente'
 import { comoErrorDeApi, errorDeRed } from '../api/errores'
 import type { components } from '../api/tipos'
 import { borrarAltaEnCurso } from '../lib/altaEnCurso'
+import { borrarConteos } from '../lib/conteoEnCurso'
 
 export type SesionVista = components['schemas']['SesionVistaDto']
 export type Rol = SesionVista['usuario']['rol']
@@ -46,13 +47,20 @@ export async function pedirSesion(): Promise<SesionVista | null> {
   return r.data as SesionVista
 }
 
-export const entrar = (usuario: string, contrasena: string) =>
-  exigir(api.POST('/api/v1/sesion', { body: { usuario, contrasena } }))
+/** El conteo de la caja (spec 053) aguanta que venza la sesión, pero solo lo recupera quien lo hizo. */
+export const entrar = async (usuario: string, contrasena: string) => {
+  const vista = await exigir(api.POST('/api/v1/sesion', { body: { usuario, contrasena } }))
+  borrarConteos({ usuarioId: vista.usuario.id })
+  return vista
+}
 
-// Un alta a medio cobrar no pasa a otra privada ni a otra sesión.
-export const elegirPrivada = (privadaId: string) => {
+// Un alta a medio cobrar o un conteo de la caja no pasa a otra privada ni a otra sesión.
+export const elegirPrivada = async (privadaId: string) => {
   borrarAltaEnCurso()
-  return exigir(api.PUT('/api/v1/sesion/privada', { body: { privadaId } }))
+  const vista = await exigir(api.PUT('/api/v1/sesion/privada', { body: { privadaId } }))
+  // Hasta que el cambio funcionó: si falla, se sigue en la misma privada y el conteo de su caja también.
+  borrarConteos({ privadaId })
+  return vista
 }
 
 export const cambiarContrasena = (actual: string, nueva: string) =>
@@ -60,6 +68,7 @@ export const cambiarContrasena = (actual: string, nueva: string) =>
 
 export const salir = () => {
   borrarAltaEnCurso()
+  borrarConteos()
   return exigir(api.DELETE('/api/v1/sesion'))
 }
 

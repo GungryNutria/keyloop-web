@@ -28,6 +28,10 @@ export interface BorradorAlta {
   fiscales?: DatosFiscales | null
   /** Spec 050: la ancla de lo subido y lo firmado. Solo el id: se vuelve a leer de la API. */
   altaId?: string
+  /** La referencia con la que viaja al cobro (`usePorCobrar`): volver a cobrar esta alta reemplaza lo que llevaba. */
+  ref?: string
+  /** El paso en el que se estaba corrigiendo: ahí se vuelve a abrir, porque lo de adelante todavía no se revisa. */
+  paso?: string
   /** Al regresar del cobro con «Volver a Documentos» (422): el alta abre en ese paso. */
   aDocumentos?: boolean
   /** Lo mismo con «Volver a Firmas». */

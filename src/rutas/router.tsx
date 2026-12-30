@@ -12,6 +12,7 @@ import { ElegirPrivada } from './ElegirPrivada'
 import { Entrar } from './Entrar'
 import { Configuracion } from './configuracion/Configuracion'
 import { Carga } from './carga/Carga'
+import { ContarLaCaja } from './corte/ContarLaCaja'
 import { Corte } from './corte/Corte'
 import { ReporteCierre } from './corte/reporte/ReporteCierre'
 import { AgregarTags } from './inventario/AgregarTags'
@@ -132,6 +133,7 @@ export const router = createBrowserRouter([
           { path: 'unidad/:id', element: <FichaUnidad /> },
           { path: 'solicitudes', element: <Pantalla id="solicitudes" pantalla={(s) => <Solicitudes sesion={s} />} /> },
           { path: 'corte', element: <Pantalla id="corte" pantalla={(s) => <Corte sesion={s} />} /> },
+          { path: 'corte/contar', element: <Pantalla id="corte" pantalla={(s) => <ContarLaCaja sesion={s} />} /> },
           { path: 'corte/reporte', element: <ReporteMudado /> },
           { path: 'pagos-en-linea', element: <Pantalla id="pagos-en-linea" pantalla={(s) => <PagosEnLinea sesion={s} />} /> },
           { path: 'carga', element: <Pantalla id="carga" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La carga al panel"><Carga sesion={s} /></SoloEscritorio>} /> },

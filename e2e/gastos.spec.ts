@@ -76,8 +76,8 @@ test.describe('Spec 010: gastos del día en /corte', () => {
   test('AC-8: el cajero ve solo sus gastos de hoy, con folio, y captura uno con Idempotency-Key', async ({ page }) => {
     const api = await entrar(page, 'caja.norte')
     await page.goto('/corte')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gastos del día')
-    await expect(page.getByText('Gastos en efectivo que salen de la caja hoy, lun 14 dic 2026. Solo ves los que registraste tú.')).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Corte de caja')
+    await expect(page.getByText('Cierre de la caja de Demo Norte y gastos en efectivo de hoy, lun 14 dic 2026. El cierre cuenta los gastos de todos; en la lista solo ves los tuyos.')).toBeVisible()
     await expect(panelRegistrar(page).getByLabel('Monto')).toBeFocused()
     await expect(page.getByRole('heading', { name: 'Mis gastos de hoy (3)' })).toBeVisible()
     await expect(page.getByText('Total del día $825.50 · 2 gastos')).toBeVisible()

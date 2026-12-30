@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { abrirAltaPorCobrar } from './alta-por-cobrar'
 import { elegirMetodo } from './metodo'
 
 // Un doble clic o un doble Enter manda UN envío. Se cuentan los POST que salen y sus llaves, no solo los tickets: la API que frena el
@@ -36,12 +37,7 @@ const COBROS: Record<string, (page: Page) => Promise<void>> = {
     await tarjeta(page, '10000002').getByRole('button', { name: 'Anualidad' }).click()
   },
   alta: async (page) => {
-    // Como llega del alta guiada: el titular nuevo va en el estado de la ruta.
-    await page.evaluate((numero) => {
-      const titular = { tipo: 'residente', nombre: 'Nora Ejemplo', celular: '5555500320', unidadId: 'u101' }
-      history.replaceState({ usr: { alta: { nombre: titular.nombre, titular, tags: [{ numero }] } }, key: 'prueba', idx: 0 }, '', '/alta/cobrar')
-    }, NUEVO)
-    await page.reload()
+    await abrirAltaPorCobrar(page, 'Nora Ejemplo', NUEVO)
     await expect(page.getByRole('heading', { level: 1, name: 'Alta y cobro de Nora Ejemplo' })).toBeVisible()
   },
   'ficha → Agregar TAG': async (page) => {
