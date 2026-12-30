@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { elegirMetodo } from './metodo'
+import { quieto } from './quieto'
 
 // Spec 033 (T-2, AC-15 a AC-23): promo «Porta TAG gratis» en Configuración y en la caja, con la API simulada (contrato keyloop-api
 // PR #127, 674b13d). Datos ficticios; precios: mes $90, TAG $200, porta TAG $30. Solo local (el e2e no corre en Actions).
@@ -28,6 +29,7 @@ async function entrar(page: Page, usuario: string, preparar?: (api: ApiFalsa) =>
  * chica ya falla `label-content-name-mismatch` en cualquier pantalla (previo; ver cierre.spec).
  */
 async function revisarPantalla(page: Page) {
+  await quieto(page)
   const r = await new AxeBuilder({ page }).exclude('button[aria-controls="cajon-principal"]').analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
