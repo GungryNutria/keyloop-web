@@ -1,0 +1,97 @@
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Typography from '@mui/material/Typography'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { api } from '../../api/cliente'
+import { ErrorDeApi } from '../../api/errores'
+import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
+import { Ruta } from '../../componentes/Ruta'
+import { Tecla } from '../../componentes/Tecla'
+import { borrarAltaEnCurso, borrarDelHistorial } from '../../lib/altaEnCurso'
+import { crearCandado } from '../../lib/candado'
+import { formatoMoneda } from '../../lib/formato'
+import { etiquetaDeMetodo } from '../../lib/metodoPago'
+import { exigir } from '../../sesion/sesion'
+import { yaGuardadaEn } from '../alta/documentosDelAlta'
+import { VER_AL_TITULAR, YA_SE_GUARDO } from '../alta/reglasDocumentos'
+import { TOCA } from '../documentos/piezas'
+import { borrarDudas, esDudoso, estadoDelTicket, leerDudas, quitarDuda, sigueEnDuda, SIN_SABER, type Duda } from './duda'
+import { SalidaEnDuda } from './SalidaEnDuda'
+
+/**
+ * SCRUM-76: se regresó a un cobro del que no se supo si se guardó. No se arma otro: solo se reintenta ese mismo envío, con su llave y su cuerpo, o se
+ * cancela. `onResuelta`: la API contestó que no se hizo, y por qué; ya se puede cobrar.
+ */
+export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda: Duda; clave: string; de: string; /** La referencia de lo que se cobra. */ historial: string | undefined; onResuelta: (e: ErrorDeApi) => void }) {
+  const { envio, nombre, llegada } = duda
+  const { titularId, anulaTicketId } = envio.borrador
+  const navegar = useNavigate()
+  const clientes = useQueryClient()
+  const [candado] = useState(crearCandado)
+  const cancelando = useRef(false)
+  const [guardadaEn, setGuardadaEn] = useState<string | null>(null)
+  const olvidar = (hasta?: string) => {
+    borrarDudas(clave, de, hasta)
+    if (llegada.alta) borrarAltaEnCurso(clave)
+    borrarDelHistorial(clave, historial)
+  }
+  const reintento = useMutation({
+    networkMode: 'always',
+    mutationFn: () => exigir(api.POST('/api/v1/tickets', { body: { ...envio.borrador, totalEsperadoCentavos: envio.total }, headers: { 'Idempotency-Key': envio.clave } })),
+    onSuccess: (t) => {
+      olvidar(envio.clave)
+      for (const queryKey of [['titular', titularId], ['busqueda'], ['unidad'], ['ticket', anulaTicketId ?? envio.borrador.sustituyeTicketId]]) void clientes.invalidateQueries({ queryKey })
+      navegar(`/ticket/${t.id}`, { replace: true, state: estadoDelTicket(t, llegada) })
+    },
+    onError: (e) => {
+      candado.soltar()
+      if (!(e instanceof ErrorDeApi) || sigueEnDuda(e, true)) return
+      const titular = llegada.alta ? yaGuardadaEn(e) : null
+      if (titular) { borrarDudas(clave, de); setGuardadaEn(titular); return }
+      quitarDuda(clave, de, envio.clave)
+      onResuelta(e)
+    },
+  })
+  const reintentar = () => { if (candado.tomar()) reintento.mutate() }
+  const cancelar = () => {
+    cancelando.current = true
+    navegar(anulaTicketId ? `/ticket/${anulaTicketId}` : titularId ? `/titular/${titularId}` : '/')
+  }
+  const enDuda = guardadaEn === null
+  useDeclararSinGuardar(enDuda ? `No sabemos si el ticket de ${nombre} se guardó. Si sales, revisa sus tickets antes de volver a cobrar.` : null)
+  const alCancelar = useRef(cancelar)
+  useEffect(() => { alCancelar.current = cancelar })
+  useEffect(() => {
+    if (!enDuda) return
+    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"]')) { e.preventDefault(); alCancelar.current() } }
+    window.addEventListener('keydown', alTeclear)
+    return () => window.removeEventListener('keydown', alTeclear)
+  }, [enDuda])
+  const error = reintento.error instanceof ErrorDeApi ? reintento.error : null
+  return (
+    <Box sx={{ maxWidth: 640, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
+      {/* Si lo que iba en camino al salir contesta después, ya no hay duda guardada y se abre su ticket sin preguntar. */}
+      <SalidaEnDuda activa={enDuda} enviando={reintento.isPending} nombre={nombre} pasa={() => leerDudas(clave, de).every((d) => d.envio.clave !== envio.clave)}
+        onSalir={() => { if (cancelando.current) olvidar() }} onSeguir={() => { cancelando.current = false }} />
+      <Box>
+        <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, ...(titularId ? [{ etiqueta: nombre, a: `/titular/${titularId}` }] : []), { etiqueta: 'Cobro' }]} />
+        <Typography variant="h1" component="h1" sx={{ overflowWrap: 'anywhere' }}>{llegada.alta ? `Alta y cobro de ${nombre}` : `Cobro de ${nombre}`}</Typography>
+      </Box>
+      <Box sx={{ border: 1, borderColor: 'error.main', borderRadius: 1.5, bgcolor: 'background.paper', p: 4, display: 'grid', gap: 3 }}>
+        <Box role="alert">{enDuda ? SIN_SABER : YA_SE_GUARDO}</Box>
+        {enDuda && <Box sx={{ color: 'text.secondary' }}>Total {formatoMoneda(envio.total)} · {etiquetaDeMetodo(envio.borrador.metodo)}</Box>}
+        <Box role="status" sx={{ '&:empty': { display: 'none' } }}>{reintento.isPending ? 'Guardando el ticket…' : error && enDuda ? (esDudoso(error) ? 'Sigue sin respuesta. Revisa la conexión y reintenta.' : error.message) : ''}</Box>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, '& .MuiButton-root': TOCA }}>
+          {enDuda ? (
+            <>
+              <Button variant="contained" autoFocus loading={reintento.isPending} onClick={reintentar}>Reintentar</Button>
+              <Button variant="outlined" onClick={cancelar} sx={{ gap: 2 }}>Cancelar <Tecla>Esc</Tecla></Button>
+            </>
+          ) : <Button variant="contained" autoFocus onClick={() => { olvidar(); navegar(`/titular/${guardadaEn}`, { replace: true }) }}>{VER_AL_TITULAR}</Button>}
+        </Box>
+      </Box>
+    </Box>
+  )
+}
