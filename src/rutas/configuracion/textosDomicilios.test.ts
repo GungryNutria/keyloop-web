@@ -4,24 +4,25 @@ import { cambiosDeDomicilios, erroresAparte, motivosDe, muestraDeClaves, quienEn
 
 type Resumen = components['schemas']['ResumenImportacionDto']
 const error = (hoja: string, fila: number, columna: string) => ({ hoja, fila, columna, motivo: 'Motivo' })
-const resumen = (x: object) => ({ errores: [], noNormalizadas: [], ...x }) as unknown as Resumen
+const resumen = (x: object) => ({ errores: [], noNormalizadas: [], tags: [], ...x }) as unknown as Resumen
 
 describe('quién entra y quién queda fuera', () => {
   it('cuenta personas por fila de Titulares, no por error, y sus TAGs aparte', () => {
     const q = quienEntra(resumen({
+      tags: Array.from({ length: 9 }, () => ({})),
       porHoja: { Titulares: { nuevas: 3, actualizadas: 2, sinCambios: 1, conError: 2 }, Tags: { nuevas: 9, actualizadas: 0, sinCambios: 0, conError: 3 } },
       errores: [error('Titulares', 4, 'calle'), error('Titulares', 4, 'tipo'), error('Titulares', 5, 'calle'), error('Tags', 7, 'titular'), error('Tags', 8, 'titular'), error('Tags', 9, 'titular'), error('Vehiculos', 4, 'titular')],
     }))
-    expect(q).toEqual({ entran: 6, fuera: 2, tagsFuera: 3 })
+    expect(q).toEqual({ entran: 6, fuera: 2, tagsEntran: 9, tagsFuera: 3 })
     expect(textoFuera(q)).toBe('2 personas y 3 TAGs')
   })
   it('sin `porHoja` no inventa cuántas entran', () => {
-    expect(quienEntra(resumen({ errores: [error('Titulares', 4, 'calle')] }))).toEqual({ entran: null, fuera: 1, tagsFuera: 0 })
+    expect(quienEntra(resumen({ errores: [error('Titulares', 4, 'calle')] }))).toEqual({ entran: null, fuera: 1, tagsEntran: 0, tagsFuera: 0 })
   })
   it('singular, solo TAGs y nada fuera', () => {
-    expect(textoFuera({ entran: 1, fuera: 1, tagsFuera: 1 })).toBe('1 persona y 1 TAG')
-    expect(textoFuera({ entran: 1, fuera: 0, tagsFuera: 2 })).toBe('2 TAGs')
-    expect(textoFuera({ entran: 1, fuera: 0, tagsFuera: 0 })).toBe('')
+    expect(textoFuera({ fuera: 1, tagsFuera: 1 })).toBe('1 persona y 1 TAG')
+    expect(textoFuera({ fuera: 0, tagsFuera: 2 })).toBe('2 TAGs')
+    expect(textoFuera({ fuera: 0, tagsFuera: 0 })).toBe('')
   })
 })
 

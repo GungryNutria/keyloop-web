@@ -4374,6 +4374,7 @@ export interface components {
             fila: number;
             direccion: string;
             motivo: string;
+            nombre?: string;
         };
         DomiciliosResumenDto: {
             coloniasNuevas: number;
@@ -4426,6 +4427,9 @@ export interface components {
             tagsInexistentesTotal: number;
         };
         ResumenImportacionDto: {
+            porHoja?: {
+                [key: string]: components["schemas"]["ConteosDto"];
+            };
             id: string;
             conteos: components["schemas"]["ConteosDto"];
             errores: components["schemas"]["ErrorFilaDto"][];

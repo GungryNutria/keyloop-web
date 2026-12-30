@@ -7,9 +7,6 @@ type Resumen = components['schemas']['ResumenImportacionDto']
 type FilaConError = Resumen['errores'][number]
 type NoNormalizada = Resumen['noNormalizadas'][number]
 
-/** La API lo manda desde antes de la E2, pero no lo declara en su `openapi.json`: si un día falta, no se dice cuántas personas entran. */
-interface ConPorHoja { porHoja?: Partial<Record<string, { nuevas: number; actualizadas: number; sinCambios: number }>> }
-
 const cuantos = (n: number, uno: string, varios: string) => `${formatoNumero(n)} ${n === 1 ? uno : varios}`
 const filasDe = (errores: FilaConError[], hoja: string) => new Set(errores.filter((e) => e.hoja === hoja).map((e) => e.fila)).size
 
@@ -17,18 +14,19 @@ export interface QuienEntra {
   /** Nulo: la API no lo dijo. */
   entran: number | null
   fuera: number
+  tagsEntran: number
   tagsFuera: number
 }
 
 /** Las personas son las filas de Titulares. Una fila puede traer varios errores y se cuenta una vez. */
 export function quienEntra(r: Resumen): QuienEntra {
-  const { porHoja } = r as Resumen & ConPorHoja
+  const { porHoja } = r
   const t = porHoja?.Titulares ?? { nuevas: 0, actualizadas: 0, sinCambios: 0 }
-  return { entran: porHoja ? t.nuevas + t.actualizadas + t.sinCambios : null, fuera: filasDe(r.errores, 'Titulares'), tagsFuera: filasDe(r.errores, 'Tags') }
+  return { entran: porHoja ? t.nuevas + t.actualizadas + t.sinCambios : null, fuera: filasDe(r.errores, 'Titulares'), tagsEntran: r.tags.length, tagsFuera: filasDe(r.errores, 'Tags') }
 }
 
 /** "5 personas y 7 TAGs"; vacío si todo entra. */
-export const textoFuera = ({ fuera, tagsFuera }: QuienEntra) =>
+export const textoFuera = ({ fuera, tagsFuera }: Pick<QuienEntra, 'fuera' | 'tagsFuera'>) =>
   [fuera > 0 && cuantos(fuera, 'persona', 'personas'), tagsFuera > 0 && cuantos(tagsFuera, 'TAG', 'TAGs')].filter(Boolean).join(' y ')
 
 export const tituloNoCoinciden = (n: number) => cuantos(n, 'domicilio no coincide', 'domicilios no coinciden')
