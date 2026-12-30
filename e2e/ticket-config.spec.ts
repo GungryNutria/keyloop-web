@@ -124,7 +124,7 @@ test('Teclear no pide una vista previa por letra (debounce)', async ({ page }) =
   await page.goto('/configuracion/ticket')
   await expect.poll(() => api.vistasPrevias.length).toBe(1)
   await publicidad(page).click()
-  await page.keyboard.press('Control+A')
+  await page.keyboard.press('ControlOrMeta+A')
   await page.keyboard.type('HOLA MUNDO', { delay: 20 })
   await expect.poll(() => ultima(api)?.textoPublicitario).toBe('HOLA MUNDO')
   expect(api.vistasPrevias.length).toBeLessThanOrEqual(3)

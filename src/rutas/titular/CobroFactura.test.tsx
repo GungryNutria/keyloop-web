@@ -197,7 +197,7 @@ describe('sin datos guardados', () => {
     expect(boton(/^Confirmar/).disabled).toBe(true)
     await escribirDatos(u)
     await queda('Total $139.20')
-    expect(api.guardados).toEqual([DATOS])
+    expect(api.guardados).toEqual([{ ...DATOS, visto: { rfc: null, razonSocial: null, regimenFiscal: null, codigoPostal: null, usoCfdi: null, correo: null } }])
     await confirmar(u)
     expect(api.tickets).toMatchObject([{ requiereFactura: true, extras: { portaTag: 1 }, metodo: 'efectivo', totalEsperadoCentavos: 13920 }])
   }, 15_000)
