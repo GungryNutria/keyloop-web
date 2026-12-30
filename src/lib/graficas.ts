@@ -101,14 +101,15 @@ export const centroDelDia = (dia: number, izquierda: number, paso: number): numb
 
 /**
  * Columnas apiladas por día del mes (spec 037, R-1 y R-4): el eje reserva lugar para todos los días del mes, la escala es lineal sobre el
- * día más alto y la barra mide el 62 % del paso. `arriba` es el espacio de la etiqueta girada sobre la columna más alta.
+ * día más alto (o sobre `maximo`, el tope de un eje de montos) y la barra mide el 62 % del paso. `arriba` es el espacio que queda sobre la
+ * columna más alta.
  */
 export function columnasPorDia<K extends string>(
   dias: readonly DiaDeEntrada<K>[],
-  { ancho, base, izquierda, arriba, diasDelMes }: { ancho: number; base: number; izquierda: number; arriba: number; diasDelMes: number },
+  { ancho, base, izquierda, arriba, diasDelMes, maximo = Math.max(0, ...dias.map((d) => d.segmentos.reduce((s, x) => s + x.centavos, 0))) }:
+    { ancho: number; base: number; izquierda: number; arriba: number; diasDelMes: number; maximo?: number },
 ): GeometriaPorDia<K> {
   const paso = (ancho - izquierda) / diasDelMes
-  const maximo = Math.max(0, ...dias.map((d) => d.segmentos.reduce((s, x) => s + x.centavos, 0)))
   return {
     paso,
     anchoBarra: redondo(paso * 0.62),
@@ -122,4 +123,12 @@ export function columnasPorDia<K extends string>(
       return { dia: d.dia, cx: centroDelDia(d.dia, izquierda, paso), tope: redondo(y), segmentos }
     }),
   }
+}
+
+/** Eje de montos (spec 054): hasta 4 marcas en números redondos (1, 2, 2.5 o 5 por una potencia de 10, desde $100); `tope` cubre el máximo. */
+export function ejeDeMontos(maximoCentavos: number): { tope: number; marcas: number[] } {
+  let paso = 10_000
+  for (let base = 10_000; maximoCentavos / paso > 4; base *= 10) paso = [1, 2, 2.5, 5, 10].map((x) => x * base).find((x) => maximoCentavos / x <= 4) ?? paso
+  const n = Math.max(1, Math.ceil(maximoCentavos / paso))
+  return { tope: n * paso, marcas: Array.from({ length: n }, (_, i) => (i + 1) * paso) }
 }
