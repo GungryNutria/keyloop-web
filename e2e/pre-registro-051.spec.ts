@@ -341,6 +341,29 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await limpio([CODIGO])
     })
 
+    test('retomado con un teléfono en uso (SCRUM-84): lo dice al retomarlo, no avanza y se corrige sin perder nada', async ({ page }) => {
+      const { api, anclas: a } = await conPre(page)
+      api.celularesEnUso['5555550100'] = { titularId: 'rosa', titular: 'Rosa Prueba' }
+      await retomado(page, a)
+      await expect(page.getByText('El teléfono ya está en uso.')).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Ver ficha de Rosa Prueba' })).toHaveAttribute('target', '_blank')
+      await revisar(page, '15b-retomado-telefono-en-uso', '#nada')
+      await conTag(page)
+      await siguiente(page).click()
+      await paso(page, '1 de 6 · Titular')
+      const telefono = page.getByLabel('Teléfono')
+      await expect(telefono).toBeFocused()
+      await expect(telefono).toHaveValue('5555550100')
+      await expect(page.getByRole('alert')).toContainText('Ese número ya está en uso.')
+      expect(a.guardados).toEqual([])
+      await telefono.fill('5555550177')
+      await expect(page.getByText('Ese número ya está en uso.')).toHaveCount(0)
+      await siguiente(page).click()
+      await siguiente(page).click()
+      await expect(page.getByLabel(/^Número de TAG 1/)).toHaveValue(TAG)
+      expect(a.guardados.at(-1)!.cuerpo).toMatchObject({ celular: '5555550177' })
+    })
+
     test('salir pregunta y lo suelta; otra caja o el mismo usuario en otro equipo detienen el alta', async ({ page }) => {
       const { anclas: a } = await conPre(page)
       const p = await retomado(page, a)

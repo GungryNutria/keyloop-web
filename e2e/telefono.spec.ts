@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeJose } from './api-falsa'
+import { quieto } from './quieto'
 
 // Teléfono obligatorio (spec 003, T-22; AC-9, AC-12, AC-13, AC-UX-11) contra la API simulada, que repite las
 // reglas de keyloop-api (T-19): 10 dígitos y sin provisional. En el alta es obligatorio en todos los tipos (spec 040, A4 a A6).
@@ -19,6 +20,7 @@ async function entrar(page: Page, usuario = 'caja.norte') {
 const dd = (page: Page, termino: string) => page.locator(`dt:text-is("${termino}") + dd`)
 
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page) // un diálogo a medio aparecer es translúcido
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }
@@ -89,8 +91,8 @@ test.describe('alta (AC-9, AC-UX-11)', () => {
     const pegar = async (texto: string) => {
       await page.evaluate((t) => navigator.clipboard.writeText(t), texto)
       await campo.focus()
-      await page.keyboard.press('Control+A')
-      await page.keyboard.press('Control+V')
+      await page.keyboard.press('ControlOrMeta+A')
+      await page.keyboard.press('ControlOrMeta+V')
     }
     await campo.click()
     await page.keyboard.type('81a1b0 0000-012345')
