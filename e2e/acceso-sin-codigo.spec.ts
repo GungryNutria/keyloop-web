@@ -41,6 +41,7 @@ async function miden44(zona: Locator) {
 
 const contrasena = (page: Page) => page.getByLabel('Contraseña', { exact: true })
 const repetida = (page: Page) => page.getByLabel('Repite la contraseña', { exact: true })
+const terminos = (page: Page) => page.getByRole('checkbox', { name: /^Acepto los términos y condiciones/ })
 const crear = (page: Page) => page.getByRole('button', { name: 'Crear contraseña y entrar' })
 const titulo = (page: Page, nombre: string) => page.getByRole('heading', { level: 1, name: nombre, exact: true })
 
@@ -79,6 +80,9 @@ for (const [px, viewport] of MEDIDAS) {
       await contrasena(page).fill(NUEVA)
       await repetida(page).fill('Nueva-cl')
       await page.getByRole('checkbox', { name: /^He leído y acepto el aviso de privacidad/ }).check()
+      await expect(crear(page)).toBeDisabled() // falta la de los términos (spec 025)
+      await captura(page, `11-terminos-pendiente-${px}`)
+      await terminos(page).check()
       await expect(page.getByText('Las contraseñas no coinciden.')).toBeVisible()
       await crear(page).click()
       await expect(repetida(page)).toBeFocused()
@@ -96,8 +100,38 @@ for (const [px, viewport] of MEDIDAS) {
       await captura(page, `07-crear-lista-${px}`)
       await crear(page).click()
       await expect(titulo(page, 'Hola, Ana')).toBeVisible()
-      expect(api.llamadas.find((l) => l.ruta === '/acceso/crear')?.cuerpo).toEqual({ celular: CELULARES.nuevo, contrasena: NUEVA, avisoPrivacidad: api.avisoVigente })
+      expect(api.llamadas.find((l) => l.ruta === '/acceso/crear')?.cuerpo).toEqual({ celular: CELULARES.nuevo, contrasena: NUEVA, avisoPrivacidad: api.avisoVigente, terminos: api.terminosCondiciones })
       expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain(NUEVA)
+    })
+
+    test('spec 055: el tope por red de hasta 24 horas no se dice en minutos ni con cuenta regresiva, ni al escribir el celular ni al crear', async ({ page }) => {
+      const tope: [number, string, string, object] = [429, 'DEMASIADOS_INTENTOS', 'Demasiados intentos. Espera 1440 minutos.', { detalles: { reintentarEnSegundos: 86_400 } }]
+      const dice = async () => {
+        await expect(page.getByRole('alert')).toHaveText('Demasiados intentos.Intenta de nuevo más tarde o pide ayuda en la caja.')
+        await expect(page.locator('main')).not.toContainText(/1440|minutos|\d{1,2}:\d{2}/)
+        await revisar(page)
+      }
+      api.fallas.set('POST /acceso/celular', tope)
+      await page.goto('/residente/entrar')
+      await page.getByLabel('Celular').fill(CELULARES.nuevo)
+      await page.getByRole('button', { name: 'Continuar' }).click()
+      await dice()
+      await captura(page, `055-celular-tope-${px}`)
+      // Puede volver a intentar, por ejemplo con sus datos en vez del WiFi.
+      await page.getByRole('button', { name: 'Continuar' }).click()
+      await expect(titulo(page, 'Crea tu contraseña')).toBeVisible()
+      await contrasena(page).fill(NUEVA)
+      await repetida(page).fill(NUEVA)
+      await page.getByRole('checkbox', { name: /^He leído y acepto/ }).check()
+      await terminos(page).check()
+      api.fallas.set('POST /acceso/crear', tope)
+      await crear(page).click()
+      await dice()
+      await captura(page, `055-crear-tope-${px}`)
+      await expect(crear(page)).toBeEnabled()
+      await expect(contrasena(page)).toHaveValue(NUEVA)
+      await crear(page).click()
+      await expect(titulo(page, 'Hola, Ana')).toBeVisible()
     })
 
     test('AC-14: demasiados intentos al crear, y la cuenta que ya existe', async ({ page }) => {
@@ -105,6 +139,7 @@ for (const [px, viewport] of MEDIDAS) {
       await contrasena(page).fill(NUEVA)
       await repetida(page).fill(NUEVA)
       await page.getByRole('checkbox', { name: /^He leído y acepto/ }).check()
+      await terminos(page).check()
       api.fallas.set('POST /acceso/crear', [429, 'DEMASIADOS_INTENTOS', 'Demasiados intentos. Espera unos minutos.', { detalles: { reintentarEnSegundos: 5 } }])
       await crear(page).click()
       await expect(page.getByRole('alert')).toContainText(/Demasiados intentos\.\s*Podrás intentar de nuevo a las \d{2}:\d{2}\./)

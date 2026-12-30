@@ -14,10 +14,10 @@ import { useCaptura } from '../../lib/useCaptura'
 import { colores, fuentes } from '../../tema/tokens'
 import { acceso, celularRecordado, claves, sesionAbierta, type SesionResidente } from '../api'
 import { destinoDe } from '../Shell'
-import { AvisoDesactualizado, esAvisoDesactualizado } from '../aviso-privacidad/AvisoDesactualizado'
-import { CampoContrasena, ReglasDeContrasena } from '../contrasena'
+import { DocumentoDesactualizado, esDocumentoDesactualizado } from '../aviso-privacidad/AvisoDesactualizado'
+import { AlertaDeLimite, CampoContrasena, ReglasDeContrasena, useLimiteDeIntentos } from '../contrasena'
 import { Alerta, ErrorEnLinea } from '../piezas'
-import { cuentaRegresiva, errorDeCampo, estadoDelCodigo, mensajeDe, normalizarCelular, reglasDeContrasena, type EstadoDelCodigo } from '../textos'
+import { cuentaRegresiva, errorDeCampo, esLimiteDeIntentos, estadoDelCodigo, mensajeDe, normalizarCelular, reglasDeContrasena, type EstadoDelCodigo } from '../textos'
 import { CampoCodigo } from './CampoCodigo'
 import { CasillasDeLaCuenta, obligatoriasMarcadas, SIN_MARCAR } from './CasillasDeLaCuenta'
 import { CrearCuenta } from './CrearCuenta'
@@ -71,12 +71,14 @@ export function EntrarResidente() {
   const alEntrar = (s: SesionResidente) => {
     sesionAbierta(celular)
     clientes.removeQueries({ queryKey: claves.todo })
-    clientes.setQueryData(claves.yo, { celular: s.celular, titulares: s.titulares, titularActivoId: s.titularActivoId, avisoPrivacidad: s.avisoPrivacidad })
+    clientes.setQueryData(claves.yo, { celular: s.celular, titulares: s.titulares, titularActivoId: s.titularActivoId, avisoPrivacidad: s.avisoPrivacidad, terminos: s.terminos })
     navegar(destinoDe(s), { replace: true })
   }
 
+  const limiteDelCelular = useLimiteDeIntentos()
   const consultar = useMutation({
     mutationFn: (c: string) => acceso.celular(c),
+    onError: limiteDelCelular.alFallar,
     onSuccess: (r) => {
       if (r.siguiente === 'contrasena') setPaso(r.recuperacion === 'caja' ? { paso: 'contrasenaCaja', yaExiste: false } : { paso: 'contrasena' })
       else if (r.siguiente === 'crear') setPaso({ paso: 'crearCuenta' })
@@ -135,6 +137,7 @@ export function EntrarResidente() {
       }
       setErrorCelular(null)
       setCelular(n)
+      limiteDelCelular.quitar()
       consultar.mutate(n)
     }
     const error = errorCelular ?? errorDeCampo(consultar.error, 'celular') ?? null
@@ -166,7 +169,8 @@ export function EntrarResidente() {
               </Box>
             </Box>
           )}
-          {consultar.isError && !errorDeCampo(consultar.error, 'celular') && <ErrorEnLinea>{mensajeDe(consultar.error)}</ErrorEnLinea>}
+          {limiteDelCelular.limite && <AlertaDeLimite limite={limiteDelCelular.limite} />}
+          {consultar.isError && !errorDeCampo(consultar.error, 'celular') && !esLimiteDeIntentos(consultar.error) && <ErrorEnLinea>{mensajeDe(consultar.error)}</ErrorEnLinea>}
           <Button type="submit" variant="contained" size="large" fullWidth loading={consultar.isPending}>Continuar</Button>
         </Box>
       </MarcoEntrada>
@@ -249,7 +253,7 @@ export function EntrarResidente() {
 
   const reglas = reglasDeContrasena(contrasena)
   const recuperar = paso.proposito === 'recuperar'
-  const desactualizado = esAvisoDesactualizado(crear.error)
+  const desactualizado = esDocumentoDesactualizado(crear.error)
   const listo = reglas.largo && reglas.numero && (recuperar || obligatoriasMarcadas(casillas))
   const errCrear = crear.isError && !desactualizado ? errorDeCampo(crear.error, 'contrasena') ?? mensajeDe(crear.error) : undefined
   return (
@@ -268,9 +272,9 @@ export function EntrarResidente() {
         </Titulo>
         <CampoContrasena valor={contrasena} onCambio={setContrasena} autoComplete="new-password" autoFocus error={errCrear} />
         <ReglasDeContrasena contrasena={contrasena} />
-        {!recuperar && <CasillasDeLaCuenta valor={casillas} onCambio={setCasillas} ayudaWhatsapp="Te escribimos antes de que venza tu pago. Lo quitas cuando quieras en Perfil." />}
+        {!recuperar && <CasillasDeLaCuenta valor={casillas} onCambio={setCasillas} />}
         {desactualizado ? (
-          <AvisoDesactualizado />
+          <DocumentoDesactualizado error={crear.error} />
         ) : (
           <Button type="submit" variant="contained" size="large" fullWidth loading={crear.isPending} disabled={!listo}>
             {recuperar ? 'Guardar contraseña y entrar' : 'Crear contraseña y entrar'}

@@ -1,4 +1,4 @@
-// Spec 020 F2 (T-7): cómo se dice cada método de pago en el panel. «En línea» (`en_linea`) es el pago con tarjeta desde el portal
+// Spec 020 F2 (T-7): cómo se dice cada método de pago en el panel. «En línea» (`en_linea`) es el pago (SPEI; antes, tarjeta) desde el portal
 // del residente (Openpay); se distingue de «Tarjeta», que es la terminal de la caja.
 
 export const METODO_PAGO: Readonly<Record<string, string>> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', en_linea: 'En línea' }

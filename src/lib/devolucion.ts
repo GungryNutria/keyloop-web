@@ -1,7 +1,8 @@
 import { formatoFechaCorta, formatoFechaHora } from './formato'
 import { METODO_REEMBOLSO, type MetodoReembolso } from './suspension'
 
-// T-0 019 (diseño 019-devoluciones, frames 04 a 07): las devoluciones a la tarjeta por suspensión, sin DOM. La API las crea `pendiente`
+// T-0 019 (diseño 019-devoluciones, frames 04 a 07): las devoluciones de lo pagado en línea por suspensión, sin DOM. Con tarjeta van por
+// Openpay; por SPEI (spec 025) las hace la oficina a mano. `DevolucionEnLineaSolicitudDto` no dice cuál es: aquí los textos sirven para las dos. La API las crea `pendiente`
 // al aprobar; el barrido las hace (`hecha`) o las retiene (`retenida`, con `motivo` = la alerta: CONTRACARGO, REEMBOLSADO_FUERA o
 // REEMBOLSO_FALLIDO). Se resuelven fuera del sistema y nunca en efectivo.
 
@@ -24,7 +25,7 @@ export const estadoDeLaCaja = (metodo: MetodoReembolso): string => (metodo === '
 /** Lo que va bajo la píldora de una devolución en «Mis solicitudes»: cuándo se hizo, que se reintenta sola o por qué se retuvo. */
 export function notaDeDevolucion(d: { estado: EstadoDevolucion; motivo: string | null; hechaEn: string | null }, zona?: string): string | null {
   if (d.estado === 'hecha') return d.hechaEn ? formatoFechaHora(d.hechaEn, zona) : null
-  if (d.estado === 'pendiente') return 'El sistema la pide a Openpay; se reintenta sola.'
+  if (d.estado === 'pendiente') return 'Falta que se haga. Un supervisor la sigue en Pagos en línea.'
   const porque = {
     CONTRACARGO: 'El banco abrió un contracargo de este cobro',
     REEMBOLSADO_FUERA: 'Openpay muestra una devolución de este cobro que no hizo el sistema',
@@ -33,11 +34,11 @@ export function notaDeDevolucion(d: { estado: EstadoDevolucion; motivo: string |
   return `${porque}, así que no se devolvió por el sistema. Lo resuelve un supervisor con Openpay; no se devuelve en efectivo.`
 }
 
-/** El total del bloque «Reembolso aprobado»: lo que salió de la caja más las devoluciones a la tarjeta. */
+/** El total del bloque «Reembolso aprobado»: lo que salió de la caja más las devoluciones de lo pagado en línea. */
 export const totalReembolsado = (caja: number, devoluciones: readonly { montoCentavos: number }[]): number =>
   devoluciones.reduce((t, d) => t + d.montoCentavos, caja)
 
-export const NOTA_DEVOLUCION = 'Openpay la devuelve a la misma tarjeta con la que se pagó. Si el residente pregunta: su banco puede tardar unos días en mostrarla en el estado de cuenta.'
+export const NOTA_DEVOLUCION = 'Si el residente pregunta: lo pagado por SPEI se lo transfiere la oficina; lo pagado con tarjeta vuelve a la misma tarjeta y su banco puede tardar unos días en mostrarlo.'
 
 // ---------- «Pagos en línea» (frames 06 y 07) ----------
 

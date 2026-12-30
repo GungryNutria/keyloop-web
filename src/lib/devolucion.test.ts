@@ -21,13 +21,14 @@ describe('«Mis solicitudes»: el bloque del reembolso aprobado', () => {
   it('nota bajo cada estado', () => {
     expect(notaDeDevolucion({ estado: 'hecha', motivo: null, hechaEn: '2026-12-20T22:25:00.000Z' })).toBe('20 dic 2026, 16:25')
     expect(notaDeDevolucion({ estado: 'hecha', motivo: null, hechaEn: null })).toBeNull()
-    expect(notaDeDevolucion({ estado: 'pendiente', motivo: null, hechaEn: null })).toBe('El sistema la pide a Openpay; se reintenta sola.')
+    expect(notaDeDevolucion({ estado: 'pendiente', motivo: null, hechaEn: null })).toBe('Falta que se haga. Un supervisor la sigue en Pagos en línea.')
     const fin = ', así que no se devolvió por el sistema. Lo resuelve un supervisor con Openpay; no se devuelve en efectivo.'
     expect(notaDeDevolucion({ estado: 'retenida', motivo: 'CONTRACARGO', hechaEn: null })).toBe(`El banco abrió un contracargo de este cobro${fin}`)
     expect(notaDeDevolucion({ estado: 'retenida', motivo: 'REEMBOLSADO_FUERA', hechaEn: null })).toBe(`Openpay muestra una devolución de este cobro que no hizo el sistema${fin}`)
     expect(notaDeDevolucion({ estado: 'retenida', motivo: 'REEMBOLSO_FALLIDO', hechaEn: null })).toBe(`Openpay no aceptó la devolución${fin}`)
     expect(notaDeDevolucion({ estado: 'retenida', motivo: null, hechaEn: null })).toBe(`Algo no cuadró en Openpay${fin}`)
-    expect(NOTA_DEVOLUCION).toMatch(/misma tarjeta con la que se pagó/)
+    // Sirve para los dos medios: la solicitud no dice con cuál se pagó.
+    expect(NOTA_DEVOLUCION).toMatch(/por SPEI se lo transfiere la oficina; lo pagado con tarjeta vuelve a la misma tarjeta/)
   })
 })
 

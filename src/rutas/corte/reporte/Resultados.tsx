@@ -47,6 +47,8 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
   // Spec 019 (frame 25): la API manda la fila en los 3 periodos solo si hubo reembolsos en el año; sin ella la tabla queda igual. T-0 019
   // (frame 08): «En línea» (devoluciones a la tarjeta) va con efectivo y transferencia, en los mismos 3 periodos.
   const conReembolsos = PERIODOS.some((p) => !!reporte.resultados[p].reembolsos)
+  // Spec 025: la API manda `cargoServicio` solo si hubo pagos SPEI en el año.
+  const conCargo = PERIODOS.some((p) => !!reporte.resultados[p].cargoServicio)
 
   // Spec 044: la API lo manda en los 3 periodos solo si hubo en el año.
   const conIva = PERIODOS.some((p) => !!reporte.resultados[p].ivaIncluido)
@@ -129,10 +131,13 @@ export function Resultados({ reporte }: { reporte: Reporte }) {
               })}
             </Box>
             {conIva && <Informativo titulo="IVA incluido" centavos={(p) => reporte.resultados[p].ivaIncluido?.centavos} />}
+            {/* Spec 025 (frame 20, ADR 0008 §3): lo cobra InnovAccess. */}
+            {conCargo && <Informativo titulo="Cargo por servicio en línea" centavos={(p) => reporte.resultados[p].cargoServicio?.centavos} />}
           </tbody>
         </Box>
       </Desplazable>
       {conIva && <Nota>{NOTA_IVA}</Nota>}
+      {conCargo && <Nota>El cargo por servicio en línea (por cada pago SPEI) lo cobra InnovAccess: no es ingreso de la privada, no entra al total ni al corte.</Nota>}
       <Nota>{notaDeResultados(conReembolsos, reporte.metodos.includes('en_linea'), PERIODOS.some((p) => reporte.resultados[p].reembolsos?.porMetodo.some((x) => x.metodo === 'en_linea')))}</Nota>
     </Panel>
   )
