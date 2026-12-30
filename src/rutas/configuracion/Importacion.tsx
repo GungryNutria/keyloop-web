@@ -268,8 +268,8 @@ export function Importacion({ privada }: { privada: string }) {
   // SPEC 015 (D-9): confirmar también con solo celdas del historial que entran (`validas > 0 || historialEntra`).
   const quien = resumen ? quienEntra(resumen) : null
   const fuera = quien ? textoFuera(quien) : ''
-  // 409: algo cambió desde la vista previa. Reintentar daría lo mismo, hay que volver a subirlo.
-  const hayQueSubirOtraVez = confirmar.error instanceof ErrorDeApi && confirmar.error.estado === 409
+  // 409: algo cambió desde la vista previa. Reintentar daría lo mismo, hay que volver a subirlo; menos con `TITULAR_CAMBIO`, que fue un cruce del momento.
+  const hayQueSubirOtraVez = confirmar.error instanceof ErrorDeApi && confirmar.error.estado === 409 && confirmar.error.error.codigo !== 'TITULAR_CAMBIO'
   const mensajeAlConfirmar = mensajeDe(confirmar.error) ?? ''
   const queHacer = enDuda ? ' No sabemos si se guardó. Reintenta: si ya se guardó, no se repite.'
     : !hayQueSubirOtraVez ? ' No se guardó nada: puedes reintentar.'
