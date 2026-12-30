@@ -346,6 +346,10 @@ export class ApiFalsa {
   catalogoFiscal: { regimenes: { clave: string; nombre: string; fisica: boolean; moral: boolean }[]; usos: { clave: string; nombre: string; regimenes: string[] }[] } | null = null
   /** Cuerpos de `PUT /titulares/:id/datos-fiscales`. */
   readonly fiscalesGuardados: Record<string, unknown>[] = []
+  /** Su `visto` (SCRUM-85): lo que la persona tenía en pantalla. */
+  readonly fiscalesVistos: unknown[] = []
+  /** SCRUM-85: los datos de la factura de t1 ya no son los del cobro. */
+  fiscalesCambiaron = false
   fallaFiscal: { estado: number; cuerpo: unknown } | null = null
   /** Los renglones de la propuesta tal cual (tm1, tm2, tm3), con su primer mes sin pagar; manda sobre `estadosDePropuesta`. */
   deudaDePropuesta: { tagId: string; estado: string; desde: string; meses: number }[] | null = null
@@ -1038,9 +1042,11 @@ export class ApiFalsa {
     if (fiscales && metodo === 'PUT') {
       const f = this.titulares.get(fiscales[1]!)
       if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
-      this.fiscalesGuardados.push(cuerpo())
+      const { visto, ...datos } = cuerpo()
+      this.fiscalesGuardados.push(datos)
+      this.fiscalesVistos.push(visto)
       if (this.fallaFiscal) return this.json(ruta, this.fallaFiscal.estado, this.fallaFiscal.cuerpo)
-      f.datosFiscales = [{ id: 'df1', ...cuerpo() }]
+      f.datosFiscales = [{ id: 'df1', ...datos }]
       return this.json(ruta, 200, this.conAcceso(f))
     }
     if (ruta_ === '/api/v1/titulares' && metodo === 'GET') return this.json(ruta, 200, this.paginaDeTitulares(new URL(req.url())))
@@ -2635,10 +2641,10 @@ export class ApiFalsa {
       devolucionSobrante: s && vista.porDevolverCentavos > 0 ? { montoCentavos: vista.porDevolverCentavos, metodo: this.cobrado!.devolucionMetodo!, en: `${this.hoyPrivada}T18:00:00.000Z`, autorizo: { id: 'u1', nombre: 'caja.norte' } } : null,
       plazoAnular: { hasta: '2026-12-31T16:00:00.000Z', vencido: false }, plazoCobrarDeNuevo: null,
     }
-    // Spec 044: los datos del momento del cobro.
+    // Spec 044 y SCRUM-85: pendiente, los vigentes.
     const pide = id === 't1' && !!this.cobrado?.requiereFactura
     const fiscales = pide ? (this.cobrado!.alta?.titular as { datosFiscales?: object } | undefined)?.datosFiscales ?? (this.titulares.get(this.cobrado!.titularId ?? '')?.datosFiscales as object[] | undefined)?.[0] : null
-    const de044 = { requiereFactura: pide, factura: pide ? { id: 'f101', estado: 'pendiente', datosFiscales: fiscales, folioFiscal: null, motivo: null } : null }
+    const de044 = { requiereFactura: pide, factura: pide ? { id: 'f101', estado: 'pendiente', datosFiscales: fiscales, cambiaronDespuesDelCobro: this.fiscalesCambiaron, folioFiscal: null, motivo: null } : null }
     return {
       ...vista, ...de043, ...de044, ...(casa && cuerpo.cuotaCasa ? { casa } : {}), id, folio, estado: 'vigente', fecha: id === 't1' && this.vistaCobrada ? `${this.hoyPrivada}T17:05:00.000Z` : '2026-11-28T16:00:00.000Z',
       titular: (id === 't1' && this.titularDelTicket) || { id: 'maria', nombre: 'María Ejemplo' }, cajero: { id: 'u1', nombre: 'caja.norte' }, autor: 'usuario', metodo: (id === 't1' && this.cobrado?.metodo) || 'efectivo', referencia: null, observaciones: null, anuladoEn: null, anuladoMotivo: null,

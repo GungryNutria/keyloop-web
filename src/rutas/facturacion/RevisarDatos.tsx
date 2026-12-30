@@ -66,7 +66,7 @@ export function RevisarDatos({ idForma, catalogo, inicial, regimenesLeidos, orig
   )
   const DOS = { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 3, alignItems: 'start' } as const
   return (
-    <Box component="form" id={idForma} noValidate onSubmit={enviar} sx={{ display: 'grid', gap: 3 }}>
+    <Box component="form" id={idForma} noValidate onSubmit={enviar} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 3 }}>
       {origen === 'pdf' && (
         <AvisoFiscal tono="verde">
           Revisa que todo sea igual a la constancia. {faltaban.length > 1 ? 'Faltan' : 'Falta'} {enLista(faltaban.map((c) => LO_QUE_FALTA[c]))}. <strong>El archivo no se guarda.</strong>
