@@ -25,7 +25,7 @@ const TICKET = {
   renglones: [{ tipo: 'mensual', tagId: 'tm1', numero: '10000001', sinNumero: false, desdeMes: '2026-12', hastaMes: '2026-12', mesesCubiertos: 1, mesesCobrados: 1, mesesRegalo: 0, cantidadRegalo: 0, vigenteHasta: null, cantidad: 1, precioUnitarioCentavos: 9000, importeCentavos: 9000 }],
   requiereFactura: true, factura: { id: 'f125', estado: 'pendiente', datosFiscales: DATOS, cambiaronDespuesDelCobro: false, folioFiscal: null, motivo: null } as object | null, plazoAnular: { hasta: '2026-12-29T17:20:00.000Z', vencido: false }, sustituyeA: null, tagsReutilizables: [],
 }
-const inicial = () => ({ rol: 'supervisor', facturas: [factura(125, 'pendiente'), factura(112, 'por_cancelar', { folioFiscal: FOLIO })], ticket: TICKET as object, listas: [] as string[], posts: [] as { ruta: string; cuerpo: unknown }[], fallo: null as { estado: number; cuerpo: object } | null, conCatalogo: true, falloCatalogo: null as number | null })
+const inicial = () => ({ rol: 'supervisor', facturas: [factura(125, 'pendiente'), factura(112, 'por_cancelar', { folioFiscal: FOLIO })], ticket: TICKET as object, listas: [] as string[], posts: [] as { ruta: string; cuerpo: unknown }[], fallo: null as { estado: number; cuerpo: object } | null, conCatalogo: true, falloCatalogo: null as number | null, falloLista: false })
 const api = inicial()
 
 vi.mock('../../lib/impresion', () => ({ imprimirTicket: () => Promise.resolve() }))
@@ -45,6 +45,7 @@ vi.mock('../../api/cliente', async (original) => {
     if (ruta === '/catalogos/fiscales' && api.conCatalogo) return json(200, { regimenes: [{ clave: '612', nombre: 'Actividades empresariales', fisica: true, moral: false }], usos: [{ clave: 'G03', nombre: 'Gastos en general', regimenes: ['612'] }] })
     if (ruta === '/facturas') {
       api.listas.push(url.search)
+      if (api.falloLista) return json(500, { codigo: 'ERROR_INTERNO', mensaje: 'Ocurrió un error inesperado.' })
       const estado = url.searchParams.get('estado') ?? 'por_atender'
       const items = api.facturas.filter((f) => estado === 'todas' || (estado === 'por_atender' ? ['pendiente', 'por_cancelar'].includes(f.estado) : f.estado === estado))
       return json(200, { items, total: items.length, pagina: 1, tamano: 25, porAtender: 1 })
@@ -209,8 +210,8 @@ describe('la pestaña Facturas', () => {
     expect(document.activeElement).toBe(g.getByRole('heading'))
   })
   it.each([
-    ['Ya salió con los de antes', { folioFiscal: FOLIO, datosFiscalesId: 'v1', usarAnteriores: true }],
-    ['La hice con los de ahora', { folioFiscal: FOLIO, datosFiscalesId: 'v2' }],
+    ['La hice con los datos de antes', { folioFiscal: FOLIO, datosFiscalesId: 'v1', usarAnteriores: true }],
+    ['La hice con los datos de ahora', { folioFiscal: FOLIO, datosFiscalesId: 'v2' }],
   ])('«%s» la guarda con esa versión', async (boton, cuerpo) => {
     const { g } = await corregidos()
     api.fallo = null
@@ -218,9 +219,9 @@ describe('la pestaña Facturas', () => {
     expect(await within(await detalle(125)).findByText('Hecha')).toBeTruthy()
     expect(api.posts.at(-1)!.cuerpo).toEqual(cuerpo)
   })
-  it('«Todavía no la hago» no guarda nada, y la próxima vez manda los que ya vio', async () => {
+  it('«Volver sin guardar» no guarda nada, y la próxima vez manda los que ya vio', async () => {
     const { d, g } = await corregidos()
-    clic(g.getByRole('button', { name: 'Todavía no la hago' }))
+    clic(g.getByRole('button', { name: 'Volver sin guardar' }))
     expect(api.posts).toHaveLength(1)
     api.fallo = null
     clic(d.getByRole('button', { name: 'Marcar hecha' }))
@@ -229,10 +230,28 @@ describe('la pestaña Facturas', () => {
     expect(await within(await detalle(125)).findByText('Hecha')).toBeTruthy()
     expect(api.posts.at(-1)!.cuerpo).toEqual({ folioFiscal: FOLIO, datosFiscalesId: 'v2' })
   })
+  it('si tras el 409 falla la relectura de la lista, siguen las dos versiones y el folio', async () => {
+    api.facturas = [factura(125, 'pendiente')]
+    montar('/solicitudes?vista=facturas')
+    const d = within(await detalle(125))
+    clic(d.getByRole('button', { name: 'Marcar hecha' }))
+    fireEvent.change(d.getByRole('textbox'), { target: { value: FOLIO } })
+    Object.assign(api, { fallo: cambiaron, falloLista: true })
+    const leidas = api.listas.length
+    clic(d.getByRole('button', { name: 'Guardar como hecha' }))
+    await waitFor(() => expect(api.listas.length).toBeGreaterThan(leidas))
+    await waitFor(() => expect(clientes.getQueryCache().findAll({ queryKey: ['facturas'] })[0]!.state.status).toBe('error'))
+    const g = within(d.getByRole('group', { name: 'Los datos de facturación cambiaron' }))
+    expect([g.getByText('Antes:', { exact: false }).textContent, g.getByText('Ahora:', { exact: false }).textContent]).toEqual(['Antes: EEMA800101AB1', 'Ahora: EEMA800101CD2'])
+    // El folio no se perdió: se manda con la versión elegida.
+    api.fallo = null
+    clic(g.getByRole('button', { name: 'La hice con los datos de antes' }))
+    await waitFor(() => expect(api.posts.at(-1)!.cuerpo).toEqual({ folioFiscal: FOLIO, datosFiscalesId: 'v1', usarAnteriores: true }))
+  })
   it('elegir y que el folio esté repetido regresa al campo, con lo escrito', async () => {
     const { d, g } = await corregidos()
     api.fallo = { estado: 409, cuerpo: { codigo: 'FOLIO_FISCAL_REPETIDO', mensaje: 'Ese folio fiscal ya está en el ticket 104.' } }
-    clic(g.getByRole('button', { name: 'La hice con los de ahora' }))
+    clic(g.getByRole('button', { name: 'La hice con los datos de ahora' }))
     expect(await d.findByText('Ese folio fiscal ya está en el ticket 104.')).toBeTruthy()
     expect(d.getByRole<HTMLInputElement>('textbox').value).toBe(FOLIO)
   })
@@ -246,6 +265,7 @@ describe('la pestaña Facturas', () => {
       expect(dialogo.getByRole('button', { name: /^Escribir los datos/ })).toBeTruthy()
       return
     }
+    expect(dialogo.getByText('Se usarán en todas sus facturas pendientes.')).toBeTruthy()
     fireEvent.change(dialogo.getByLabelText('Código postal'), { target: { value: '64010' } })
     clic(dialogo.getByRole('button', { name: 'Guardar datos' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -314,13 +334,13 @@ describe('el ticket', () => {
     expect((await hoja({ factura: { ...TICKET.factura, estado: 'rechazada', motivo: 'El RFC no coincide' } })).textContent).toContain('Motivo: El RFC no coincide')
   })
   it('dice si los datos cambiaron después del cobro, y si faltan', async () => {
-    expect((await hoja({})).textContent).not.toContain('Cambiaron')
+    expect((await hoja({})).textContent).not.toContain('cambiaron')
     cleanup()
-    expect((await hoja({ factura: { ...TICKET.factura, cambiaronDespuesDelCobro: true } })).textContent).toContain('Cambiaron después del cobro. El ticket impreso conserva los anteriores.')
+    expect((await hoja({ factura: { ...TICKET.factura, cambiaronDespuesDelCobro: true } })).textContent).toContain('Los datos cambiaron después del cobro. El ticket impreso conserva los anteriores.')
     cleanup()
     const sin = (await hoja({ factura: { ...TICKET.factura, datosFiscales: null, cambiaronDespuesDelCobro: true } })).textContent
     expect(sin).toContain('Faltan los datos de facturación.')
-    expect(sin).not.toContain('Cambiaron')
+    expect(sin).not.toContain('cambiaron')
   })
   it('sin factura queda como hoy', async () => {
     const h = await hoja({ requiereFactura: false, factura: null, ivaBp: 0, ivaCentavos: 0, totalCentavos: 9000 })

@@ -16,7 +16,7 @@ export function FacturaDelTicket({ factura: f }: { factura: NonNullable<TicketDe
           <Typography sx={{ color: 'text.secondary' }}>Correo: {f.datosFiscales.correo}</Typography>
         </>
       ) : <Typography color="error" sx={{ fontWeight: 600 }}>Faltan los datos de facturación.</Typography>}
-      {f.datosFiscales && f.cambiaronDespuesDelCobro && <Typography><strong>Cambiaron después del cobro.</strong> El ticket impreso conserva los anteriores.</Typography>}
+      {f.datosFiscales && f.cambiaronDespuesDelCobro && <Typography><strong>Los datos cambiaron después del cobro.</strong> El ticket impreso conserva los anteriores.</Typography>}
       {f.folioFiscal && <Typography>Folio fiscal: <span style={MONO}>{f.folioFiscal}</span></Typography>}
       {f.motivo && <Typography>Motivo: {f.motivo}</Typography>}
     </Box>

@@ -85,7 +85,8 @@ export function Facturas({ catalogo }: { catalogo: CatalogoFiscal }) {
         </Button>
       </Box>
       {exportar.error && <Typography role="alert" color="error" sx={{ mb: 3 }}>{mensajeDe(exportar.error)}</Typography>}
-      {lista.isError ? <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} />
+      {/* Si solo falla la relectura, el detalle sigue: ahí están el folio escrito y los datos que la persona vio. */}
+      {lista.isError && !d ? <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} />
         : !d || (ultima !== null && pagina > ultima) ? <Cargando filas={5} />
         : (
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: { xs: 3, md: 4 }, alignItems: 'start' }}>
@@ -217,9 +218,9 @@ function Detalle({ f, catalogo, onCambio }: { f: Factura; catalogo: CatalogoFisc
         <AvisoFiscal tono="rojo" titulo="Faltan los datos de facturación">Sin ellos no se puede marcar como hecha.</AvisoFiscal>
       )}
       {f.estado === 'pendiente' && !modo && (
-        <Button variant={f.datosFiscales ? 'text' : 'outlined'} onClick={() => { datos.reset(f.datosFiscales); setCorrigiendo(true) }} sx={{ minHeight: { xs: 44, md: 36 }, justifySelf: { md: 'start' } }}>{f.datosFiscales ? 'Corregir datos' : 'Agregar datos'}</Button>
+        <Button variant={f.datosFiscales ? 'text' : 'outlined'} onClick={() => { datos.reset(f.datosFiscales); setCorrigiendo(true) }} sx={{ minHeight: { xs: 44, md: 36 }, justifySelf: { md: 'start' }, ml: { md: f.datosFiscales ? -4 : 0 } }}>{f.datosFiscales ? 'Corregir datos' : 'Agregar datos'}</Button>
       )}
-      {corrigiendo && <DialogoFacturacion catalogo={catalogo} inicial={f.datosFiscales && paraEditar(f.datosFiscales)} guardando={datos.isPending} error={datos.error} onGuardar={(d) => { if (!datos.isPending) datos.mutate(d) }} onCerrar={() => setCorrigiendo(false)} />}
+      {corrigiendo && <DialogoFacturacion nota="Se usarán en todas sus facturas pendientes." catalogo={catalogo} inicial={f.datosFiscales && paraEditar(f.datosFiscales)} guardando={datos.isPending} error={datos.error} onGuardar={(d) => { if (!datos.isPending) datos.mutate(d) }} onCerrar={() => setCorrigiendo(false)} />}
       <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, display: 'grid', gap: 1 }}>
         {ticket?.renglones.map((r, i) => <div key={i}>{textoDeRenglon(r)}</div>)}
         {linea('Subtotal', formatoMoneda(f.subtotalCentavos))}

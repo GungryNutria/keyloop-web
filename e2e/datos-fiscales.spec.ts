@@ -57,7 +57,9 @@ async function revisar(page: Page, nombre: string) {
   await page.waitForTimeout(350) // el diálogo termina de aparecer
   const r = await new AxeBuilder({ page }).exclude('button[aria-controls="cajon-principal"]').analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id), nombre).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), nombre).toBeLessThanOrEqual(0)
+  // También el diálogo: se desplaza por dentro, y la página no lo nota.
+  const desborde = await page.evaluate(() => [document.documentElement, ...Array.from(document.querySelectorAll('.MuiDialogContent-root'))].map((e) => e.scrollWidth - e.clientWidth))
+  expect(Math.max(...desborde), `${nombre}: desborde`).toBeLessThanOrEqual(0)
   const carpeta = process.env.CAPTURAS_044
   if (!carpeta) return
   const antes = page.viewportSize()!

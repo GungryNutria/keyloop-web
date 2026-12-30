@@ -226,9 +226,9 @@ for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
       await expect(cambio).toContainText('Antes: 64000Ahora: 64010')
       await expect(cambio).toContainText('Antes: MARIA EJEMPLO DEMOAhora: MARIA EJEMPLO MUESTRA')
       await expect(cambio.getByRole('heading')).toBeFocused()
-      await expect(cambio.getByRole('button', { name: 'Ya salió con los de antes' })).toBeInViewport()
+      await expect(cambio.getByRole('button', { name: 'La hice con los datos de antes' })).toBeInViewport()
       await revisar(page, '22-datos-cambiaron')
-      await cambio.getByRole('button', { name: 'Ya salió con los de antes' }).click()
+      await cambio.getByRole('button', { name: 'La hice con los datos de antes' }).click()
       await expect(d).toContainText('Hecha')
       await expect(d).toContainText('64000')
       expect(b.hechas).toEqual([{ folioFiscal: FOLIO, datosFiscalesId: V1.id }, { folioFiscal: FOLIO, datosFiscalesId: V1.id, usarAnteriores: true }])
@@ -255,6 +255,8 @@ for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
       await revisar(page, '25-corregir-datos')
       await detalle(page, 125).getByRole('button', { name: 'Corregir datos' }).click()
       const d = page.getByRole('dialog', { name: 'Datos de facturación' })
+      await expect(d).toContainText('Se usarán en todas sus facturas pendientes.')
+      await revisar(page, '26-dialogo-bandeja')
       await d.getByLabel('Código postal').fill('64010')
       b.items[0]!.datosFiscales = { ...V2, razonSocial: DATOS.razonSocial }
       await d.getByRole('button', { name: 'Guardar datos' }).click()
@@ -265,7 +267,7 @@ for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
 
     test('SCRUM-85 · el ticket dice si los datos cambiaron después del cobro', async ({ page }) => {
       await entrar(page, 'super.norte', '/ticket/t1', (a) => { conDatos(a); a.fiscalesCambiaron = true; a.cobrado = { titularId: 'maria', requiereFactura: true, renglones: [{ tagId: 'tm1', meses: 1 }] } })
-      await expect(page.getByRole('group', { name: 'Factura' })).toContainText('Cambiaron después del cobro. El ticket impreso conserva los anteriores.')
+      await expect(page.getByRole('group', { name: 'Factura' })).toContainText('Los datos cambiaron después del cobro. El ticket impreso conserva los anteriores.')
       await revisar(page, '24-ticket-cambiaron')
     })
 
