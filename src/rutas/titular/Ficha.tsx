@@ -20,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
+import { ErrorDeApi } from '../../api/errores'
 import type { components } from '../../api/tipos'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
@@ -53,6 +54,9 @@ import { camposDeEscolar, type CampoCompletable } from './campos'
 import { entraEnLaCarga, TIPO_TITULAR, useFicha, type TagVista } from './datos'
 import { CuotaDeLaCasa, titularesCubiertos } from './CuotaDeLaCasa'
 import { textoReactivar } from './reactivar'
+import { AvisoEnUso, rechazoPorCelular, useCelularEnUso } from './celularEnUso'
+import { avisoDelPortal, MSG_SIN_DECIDIR, PIERDE_EL_PORTAL, preguntaPorLaCuenta, usaElPortal, type CuentaPortal } from './cuentaPortal'
+import { PreguntaCuentaPortal } from './PreguntaCuentaPortal'
 import { DialogoRestablecerPortal, PortalDelTitular } from './PortalDelTitular'
 import { RelacionEscolar } from './RelacionEscolar'
 import { BotonDadosDeBaja, CuerpoDadosDeBaja, TagsDadosDeBaja } from './TagsDadosDeBaja'
@@ -625,7 +629,7 @@ export function FichaTitular() {
         />
       )}
       {accion === 'baja' && (
-        <DialogoMotivo titulo={`Dar de baja a ${f.nombre}`} texto="El titular deja de aparecer en la búsqueda normal; su historial se conserva." etiquetaAccion="Dar de baja"
+        <DialogoMotivo titulo={`Dar de baja a ${f.nombre}`} texto={`El titular deja de aparecer en la búsqueda normal; su historial se conserva.${usaElPortal(f) ? ` ${PIERDE_EL_PORTAL}` : ''}`} etiquetaAccion="Dar de baja"
           placeholder="Por qué se da de baja" cargando={baja.isPending} error={mensajeDe(baja.error)} onConfirmar={(m) => baja.mutate(m)} onCerrar={() => setAccion(null)} />
       )}
       {accion === 'tipo' && (
@@ -639,7 +643,8 @@ export function FichaTitular() {
             aMasAcciones()
           }} />
       )}
-      {accion === 'editar' && <EditarTitular ficha={f} onCerrar={() => setAccion(null)} onGuardado={refrescar} />}
+      {accion === 'editar' && <EditarTitular ficha={f} onCerrar={() => setAccion(null)}
+        onGuardado={(nueva, decision) => { refrescar(); const aviso = avisoDelPortal(nueva, decision); if (aviso) avisar(aviso) }} />}
       {accion === 'portal' && <DialogoRestablecerPortal ficha={f} onCerrar={() => setAccion(null)} />}
       {accion === 'nota' && (
         <DialogoNota ficha={f} onCerrar={() => setAccion(null)}
@@ -656,28 +661,52 @@ export function FichaTitular() {
   )
 }
 
-function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<ReturnType<typeof useFicha>['data']>; onCerrar: () => void; onGuardado: () => void }) {
+function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: FichaCargada; onCerrar: () => void; onGuardado: (f: FichaCargada, decision: CuentaPortal | null) => void }) {
+  const clientes = useQueryClient()
   const [nombre, setNombre] = useState(ficha.nombre)
   const [celular, setCelular] = useState(ficha.celular ?? '')
   const [correo, setCorreo] = useState(ficha.correo ?? '')
-  const [errores, setErrores] = useState<{ celular?: string; correo?: string }>({})
+  const [errores, setErrores] = useState<{ celular?: string; correo?: string; cuenta?: string }>({})
+  const [cuenta, setCuenta] = useState<CuentaPortal | null>(null)
+  const [exigida, setExigida] = useState(false)
+  const [vecesMarcada, setVecesMarcada] = useState(0)
+  const { enUso, rechazo } = useCelularEnUso(celular, { excepto: ficha.id, propio: ficha.celular })
+  const enfocarCelular = () => document.getElementById('editar-celular')?.focus()
+  // No se pregunta por un número que se va a rechazar.
+  const pregunta = !enUso && preguntaPorLaCuenta(ficha, celular, exigida)
   // FX-6: en visita programada y personal especial se puede guardar lo demás si ya faltaba (spec 040, A9), pero no borrar el que tiene.
   // Con teléfono provisional se avisa al abrir.
   const exigeTelefono = ficha.tipo !== 'visita_programada' && ficha.tipo !== 'personal_especial'
   const provisional = ficha.telefonoProvisional
   const guardar = useMutation({
     // Vacío es null: la API lo entiende como "quitar el dato" (REQ-52).
-    mutationFn: () => exigir(api.PATCH('/api/v1/titulares/{id}', { params: { path: { id: ficha.id } }, body: { nombre: nombre.trim(), celular: celular.trim() ? limpiarCelular(celular) : null, correo: correo.trim() ? normalizarCorreo(correo) : null } })),
-    onSuccess: onGuardado,
+    mutationFn: () => exigir(api.PATCH('/api/v1/titulares/{id}', { params: { path: { id: ficha.id } }, body: { nombre: nombre.trim(), celular: celular.trim() ? limpiarCelular(celular) : null, correo: correo.trim() ? normalizarCorreo(correo) : null, ...(pregunta && cuenta ? { cuentaPortal: cuenta } : {}) } })),
+    onSuccess: (f) => onGuardado(f, pregunta ? cuenta : null),
+    onError: (e) => {
+      if (!(e instanceof ErrorDeApi)) return
+      if (rechazo(e)) enfocarCelular()
+      // Activó el portal después de abrir la ficha: se pregunta ahora, sin perder lo escrito.
+      if (e.error.codigo === 'CUENTA_PORTAL_SIN_DECIDIR') { setExigida(true); marcarCuenta() }
+      if (e.error.codigo === 'TITULAR_CAMBIO') void clientes.invalidateQueries({ queryKey: ['titular', ficha.id] })
+    },
   })
+  const marcarCuenta = () => {
+    setErrores((x) => ({ ...x, cuenta: MSG_SIN_DECIDIR }))
+    setVecesMarcada((n) => n + 1)
+  }
+  // Tras el 422 la pregunta apenas se va a pintar: el foco espera a que exista.
+  useEffect(() => { if (vecesMarcada) document.getElementById('editar-cuenta-portal')?.focus() }, [vecesMarcada])
+  const error = (exigida && errores.cuenta) || rechazoPorCelular(guardar.error) ? null : mensajeDe(guardar.error)
   const enviar = () => {
     const e: typeof errores = {}
     if (celular.trim()) e.celular = errorCelular(celular) ?? undefined
     else if (exigeTelefono || provisional || ficha.celular) e.celular = MSG_CELULAR
     if (correo.trim() && !normalizarCorreo(correo)) e.correo = MSG_CORREO
     setErrores(e)
-    if (e.celular) document.getElementById('editar-celular')?.focus()
-    else if (!e.correo) guardar.mutate()
+    if (e.celular || enUso) enfocarCelular()
+    else if (e.correo) return
+    else if (pregunta && !cuenta) marcarCuenta()
+    else guardar.mutate()
   }
   const completo = useDialogoCompleto()
   return (
@@ -687,13 +716,14 @@ function EditarTitular({ ficha, onCerrar, onGuardado }: { ficha: NonNullable<Ret
         <Campo etiqueta="Nombre" autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} />
         <Box>
           {provisional && <Typography id="editar-celular-aviso" sx={{ mb: 1.5 }}>Este titular no tiene teléfono registrado. Para guardar cualquier cambio, escriba su teléfono.</Typography>}
-          <CampoTelefono id="editar-celular" valor={celular} onCambio={setCelular} error={errores.celular} descritoPor={provisional ? 'editar-celular-aviso' : undefined} />
-          {cambioQuitaAceptacion(ficha.avisosWhatsapp.acepta, ficha.celular, celular) && (
+          <CampoTelefono id="editar-celular" valor={celular} onCambio={setCelular} error={enUso ? <AvisoEnUso de={enUso} /> : errores.celular} descritoPor={provisional ? 'editar-celular-aviso' : undefined} />
+          {!enUso && cambioQuitaAceptacion(ficha.avisosWhatsapp.acepta, ficha.celular, celular) && (
             <Typography role="status" variant="body2" sx={{ mt: 1.5, px: 2, py: 1.5, border: 1, borderColor: 'text.primary', borderRadius: 1 }}>{AVISO_CAMBIO_DE_TELEFONO}</Typography>
           )}
         </Box>
+        {pregunta && <PreguntaCuentaPortal id="editar-cuenta-portal" valor={cuenta} error={errores.cuenta} onCambio={(v) => { setCuenta(v); setErrores((x) => ({ ...x, cuenta: undefined })); guardar.reset() }} />}
         <Campo etiqueta="Correo (opcional)" value={correo} onChange={(e) => setCorreo(e.target.value)} error={!!errores.correo} helperText={errores.correo} />
-        {mensajeDe(guardar.error) && <Typography role="alert" color="error">{mensajeDe(guardar.error)}</Typography>}
+        {error && <Typography role="alert" color="error">{error}</Typography>}
       </DialogContent>
       <DialogActions sx={pieDeFormulario}>
         <Button variant="outlined" onClick={onCerrar}>Cancelar</Button>

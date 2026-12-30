@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeMaria } from './api-falsa'
+import { quieto } from './quieto'
 
 // SPEC 005, T-3 (AC-10, R-9): el administrador cambia el tipo del titular desde "Más acciones"; el diálogo pide unidad
 // y teléfono según el destino, avisa qué cambia y la Ficha muestra el tipo nuevo y el adeudo anterior. API simulada.
@@ -55,6 +56,7 @@ async function elegirTipo(page: Page, tipo: string) {
 }
 
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page) // un diálogo a medio aparecer es translúcido
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }
@@ -200,6 +202,27 @@ test.describe('AC-10: diálogo "Cambiar tipo"', () => {
     expect(api.conversiones).toEqual([{ id: 'juan', cuerpo: { tipo: 'residente', motivo: 'Compró la casa 102 de la torre A.', unidadId: 'u102', tenencia: 'inquilino', celular: '5555550102' } }])
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Juan Prueba · Residente')
     await expect(page.getByRole('table', { name: 'TAGs del titular' })).not.toContainText('Adeudo anterior')
+  })
+
+  test('SCRUM-84: a un residente que usa el portal se le avisa que lo pierde, al cambiar de tipo y al dar de baja; a los demás no', async ({ page }) => {
+    const pierde = /Pierde su acceso al portal\./
+    const api = await entrar(page)
+    for (const [activadoEn, veces] of [['2026-12-04T01:21:00.000Z', 1], [null, 0]] as const) {
+      await abrirFicha(page, api, maria({ portal: { activadoEn } }))
+      await abrirDialogo(page)
+      await elegirTipo(page, 'Proveedor')
+      await expect(queCambia(page)).toBeVisible()
+      await expect(queCambia(page).getByRole('listitem').filter({ hasText: pierde })).toHaveCount(veces)
+      await quieto(page)
+      await sinViolacionesGraves(page)
+      if (process.env.CAPTURAS && veces) await page.screenshot({ path: `${process.env.CAPTURAS}/cambiar-tipo.png` })
+      await dialogo(page).getByRole('button', { name: 'Cancelar' }).click()
+      await expect(dialogo(page)).toHaveCount(0)
+      await masAcciones(page).click()
+      await page.getByRole('menuitem', { name: 'Dar de baja' }).click()
+      await expect(dialogo(page)).toContainText('su historial se conserva.')
+      await expect(dialogo(page).getByText(pierde)).toHaveCount(veces)
+    }
   })
 
   test('al cambiar de destino se limpian los campos y el motivo se queda', async ({ page }) => {
