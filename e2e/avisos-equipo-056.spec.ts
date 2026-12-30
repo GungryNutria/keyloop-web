@@ -232,6 +232,36 @@ test('en el cobro, si deja de caber con el foco dentro no se esconde: Enter lo c
   expect(api.cobrado).toBeFalsy()
 })
 
+for (const [caso, boton] of [['Confirmar', /^Confirmar/], ['Cancelar', /^Cancelar/]] as const) {
+  for (const modo of ['dos Enter seguidos', 'lo retiran con el foco dentro y llega el Enter']) {
+    test(`en el cobro, viniendo de «${caso}», ${modo}: no pasa nada; después, Enter vuelve a servir`, async ({ page }) => {
+      const { api, f } = await entrar(page, 'caja.norte', (x) => { x.publicar('Uno', 'a') })
+      await page.goto('/titular/maria/cobrar')
+      await cobroListo(page)
+      await elegirMetodo(page)
+      await expect(aviso(page)).toBeVisible()
+      await leer(page)
+      const origen = page.getByRole('main').getByRole('button', { name: boton }).last()
+      await origen.focus()
+      await entendido(page).focus()
+      if (modo === 'dos Enter seguidos') await page.keyboard.press('Enter')
+      else {
+        f.avisos[0]!.retiradoEn = AHORA
+        await page.clock.fastForward(SONDEO + 100)
+      }
+      await expect(aviso(page)).toHaveCount(0)
+      await page.keyboard.press('Enter')
+      await expect(origen).toBeFocused()
+      await page.waitForTimeout(ESPERA + 200)
+      await expect(page).toHaveURL('/titular/maria/cobrar')
+      expect(api.cobrado).toBeFalsy()
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(caso === 'Confirmar' ? '/ticket/t1' : '/titular/maria')
+      expect(!!api.cobrado).toBe(caso === 'Confirmar')
+    })
+  }
+}
+
 test('al volver la red no pide nada por su cuenta: espera a la vuelta del reloj', async ({ page, context }) => {
   const { f } = await entrar(page)
   await page.waitForLoadState('networkidle')

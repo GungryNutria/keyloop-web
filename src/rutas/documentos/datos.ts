@@ -1,3 +1,4 @@
+import type { Cabeceras } from '../../api/sondeo'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { api } from '../../api/cliente'
@@ -13,7 +14,6 @@ import type { Clase, DocumentosAlta, ListaDeDocumentos } from './textos'
 const clave = (titularId: string, segun: string) => ['documentos', titularId, segun] as const
 /** Una API sin firmas no manda esos campos. */
 const completa = (d: ListaDeDocumentos): ListaDeDocumentos => ({ ...d, firmas: d.firmas ?? [], firmasPendientes: d.firmasPendientes ?? [] })
-type Cabeceras = Record<string, string>
 export const leerDocumentos = (id: string, headers?: Cabeceras) => exigir(api.GET('/api/v1/titulares/{id}/documentos', { params: { path: { id } }, headers })).then(completa)
 /** La lista de un alta en espera (spec 050), antes de que exista el titular. */
 export const leerAlta = (altaId: string, headers?: Cabeceras): Promise<DocumentosAlta> => exigir(api.GET('/api/v1/altas-en-espera/{altaId}', { params: { path: { altaId } }, headers }))

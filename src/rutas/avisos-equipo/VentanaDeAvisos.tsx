@@ -49,6 +49,11 @@ export function VentanaDeAvisos({ sesion }: { sesion: SesionVista }) {
     if (hay || !dentro.current) return
     dentro.current = false
     if (document.activeElement === document.body) regreso.current?.focus({ preventScroll: true })
+    // La segunda pulsación, o la que ya iba al aviso que se retiró, caería en la pantalla: en el cobro lo confirmaría o lo cancelaría.
+    const tragar = (e: KeyboardEvent) => { if (['Enter', ' ', 'Escape'].includes(e.key)) { e.preventDefault(); e.stopImmediatePropagation() } }
+    window.addEventListener('keydown', tragar, true)
+    const reloj = setTimeout(() => window.removeEventListener('keydown', tragar, true), ESPERA_MS)
+    return () => { clearTimeout(reloj); window.removeEventListener('keydown', tragar, true) }
   }, [hay])
 
   const Cuerpo = compacto ? AvisoCompacto : CuerpoDelAviso
