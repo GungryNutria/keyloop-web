@@ -84,7 +84,7 @@ const queFalta = (f: Faltantes, horas: number) => {
   return `${varios ? 'faltan' : 'falta'} ${faltan.length ? nombres(faltan) : 'documentos'}. Lo subido se guarda ${horas} horas. Vuelve a Documentos para ${varios ? 'subirlos' : 'subirlo'}.`
 }
 /** En el cobro (frame 13). */
-export const rechazoDelCobro = (faltan: Faltantes, horas = HORAS_ALTA) => `No se guardó el alta y no se cobró nada: ${queFalta(faltan, horas)}`
+export const rechazoDelCobro = (faltan: Faltantes, horas = HORAS_ALTA) => `No se guardó el alta ni el ticket: ${queFalta(faltan, horas)}`
 /** En el Resumen de un alta sin TAG (frame 15), bajo «No se guardó el alta.». */
 export const rechazoSinTag = (faltan: Faltantes, horas = HORAS_ALTA) => {
   const t = queFalta(faltan, horas)
