@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeSofia, tagEscolar } from './api-falsa'
 import { elegirMetodo } from './metodo'
+import { quieto } from './quieto'
 
 // Spec 036 (docs/diseno/036, contrato T2 y T3): «Reanudar» no cambia nada por sí solo; lleva al cobro y el TAG o la casa se reactivan al
 // confirmar el ticket. API simulada y datos ficticios; hoy es 24 dic 2026. Con CAPTURAS_036=<carpeta> guarda cada pantalla a 1366 y 360 px.
@@ -102,6 +103,7 @@ async function revisar(page: Page, nombre: string) {
   // Ni las píldoras salen recortadas.
   expect(await page.evaluate(() => Array.from(document.querySelectorAll('main .MuiChip-label')).filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)), `${nombre}: píldoras recortadas`).toEqual([])
   // «Abrir menú» ya falla `label-content-name-mismatch` a 360 px en cualquier pantalla (previo; ver cierre.spec).
+  await quieto(page)
   const r = await new AxeBuilder({ page }).exclude('[aria-label^="Abrir menú"]').analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
   if (process.env.CAPTURAS_036) {

@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeSofia, tagEscolar } from './api-falsa'
 import { elegirMetodo } from './metodo'
+import { quieto } from './quieto'
 
 // El TAG nuevo de un escolar se cobra por ciclo (REQ-96), nunca por mes, por los tres caminos: ficha → Agregar TAG, Cobrar → Agregar TAG
 // nuevo y el alta. API simulada, que lo rechaza como keyloop-api, y datos ficticios; hoy es 5 dic 2026.
@@ -54,6 +55,7 @@ async function cobrar(page: Page, api: ApiFalsa, centavos: number) {
 }
 async function revisar(page: Page, nombre: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await quieto(page)
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
   if (process.env.CAPTURAS_ESCOLAR) await page.screenshot({ path: `${process.env.CAPTURAS_ESCOLAR}/${nombre}.png` })

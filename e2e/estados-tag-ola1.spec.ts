@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { quieto } from './quieto'
 
 // Spec 017, ola 1: W-1 (días para pagar en Configuración > Cobranza) y W-4 (aviso del día de corte en Caja y Carga al panel).
 // Contrato: keyloop-api PR #59 (merge en develop a7a4585). Diseño: docs/diseno/017/spec/01-ola1.md. Con CAPTURAS_017=<carpeta> guarda las
@@ -20,6 +21,7 @@ async function entrar(page: Page, usuario: string, preparar?: (api: ApiFalsa) =>
 }
 
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page)
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }
