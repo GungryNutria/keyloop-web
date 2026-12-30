@@ -779,7 +779,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   ].join('')
   // Con solo la cuota de la casa no se habla de "0 TAGs" (review F-6).
   const queLleva = [filas.length > 0 ? `${filas.length} ${filas.length === 1 ? 'TAG' : 'TAGs'}` : '', mesesCuota > 0 ? 'la cuota de la casa' : ''].filter(Boolean).join(' y ')
-  useDeclararSinGuardar(sinRespuesta ? `No sabemos si el ticket de ${nombre} se guardó. Si cambias, revisa sus tickets antes de volver a cobrar.` : `${alta ? 'El alta en curso' : 'El cobro en curso'} se descarta: ${nombre}${queLleva ? `, ${queLleva}` : ''}${total !== undefined ? `, ${formatoMoneda(total)}` : ''} sin confirmar.${noSeRegistra}${aReanudar ? ` ${sigueSuspendido(aReanudar)}` : ''}`)
+  useDeclararSinGuardar(sinRespuesta ? `No sabemos si el ticket de ${nombre} se guardó. Si sales, revisa sus tickets antes de volver a cobrar.` : `${alta ? 'El alta en curso' : 'El cobro en curso'} se descarta: ${nombre}${queLleva ? `, ${queLleva}` : ''}${total !== undefined ? `, ${formatoMoneda(total)}` : ''} sin confirmar.${noSeRegistra}${aReanudar ? ` ${sigueSuspendido(aReanudar)}` : ''}`)
 
   // Con un número vacío o inválido no se guarda: el foco va al primer campo pendiente y el mensaje dice qué falta (FX-4 paso 4).
   const intentarConfirmar = () => {
