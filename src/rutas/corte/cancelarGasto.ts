@@ -18,8 +18,8 @@ export function useCancelarGastoDirecto(g: Gasto, dia: string, privadaId: string
   const accion = useAccionDirecta<string, Estado>({
     yaHecha: ['GASTO_NO_CANCELABLE'],
     enviar: async (motivo) => (await exigir(api.POST('/api/v1/gastos/{id}/solicitar-cancelacion', { params: { path: { id: g.id } }, body: { motivo } }))).estado,
-    releer: async () => {
-      const lista = await exigir(api.GET('/api/v1/gastos', { params: { query: { dia } } }))
+    releer: async (headers) => {
+      const lista = await exigir(api.GET('/api/v1/gastos', { params: { query: { dia } }, headers }))
       clientes.setQueryData([...claveGastos, dia, privadaId], lista)
       return lista.items.find((x) => x.id === g.id)?.estado === 'cancelado' ? 'aprobada' : null
     },
