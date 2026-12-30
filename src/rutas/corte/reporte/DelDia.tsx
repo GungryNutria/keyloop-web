@@ -43,7 +43,11 @@ function EfectivoEnCaja({ caja, fecha }: { caja: Caja | null; fecha: string }) {
         <Renglon op="−" etiqueta="Gastos en efectivo" valor={formatoMoneda(caja.gastosEfectivoCentavos)} />
         {/* Specs 019 y 043: solo si el cierre trae devoluciones en efectivo (snapshot v2 con alguno). */}
         {caja.reembolsosEfectivoCentavos !== undefined && <Renglon op="−" etiqueta="Devoluciones en efectivo" valor={formatoMoneda(Math.abs(caja.reembolsosEfectivoCentavos))} />}
-        <Renglon op="−" etiqueta="Retiro al banco" valor={formatoMoneda(caja.retiroBancoCentavos)} />
+        {/* Spec 053: con desglose el saldo sale de lo contado; sin este renglón la suma no llegaría al saldo a continuar. */}
+        {caja.desglose && caja.diferenciaCentavos !== 0 && (
+          <Renglon op={caja.diferenciaCentavos < 0 ? '−' : '+'} etiqueta={caja.diferenciaCentavos < 0 ? 'Faltante' : 'Sobrante'} valor={formatoMoneda(Math.abs(caja.diferenciaCentavos))} />
+        )}
+        <Renglon op="−" etiqueta="Retiro para corte" valor={formatoMoneda(caja.retiroBancoCentavos)} />
         {caja.ajusteSaldoCentavos !== 0 && <Renglon op="±" etiqueta="Ajuste de saldo" valor={formatoMonedaConSigno(caja.ajusteSaldoCentavos)} />}
         <Renglon op="=" etiqueta="Saldo a continuar" valor={formatoMoneda(caja.saldoAContinuarCentavos)} total />
         <Renglon op="" etiqueta="Contado · diferencia" valor={`${formatoMoneda(caja.contadoCentavos)} · ${textoDiferencia(caja.diferenciaCentavos)}`} />
