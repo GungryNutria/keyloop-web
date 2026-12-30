@@ -104,6 +104,36 @@ for (const [px, viewport] of MEDIDAS) {
       expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain(NUEVA)
     })
 
+    test('spec 055: el tope por red de hasta 24 horas no se dice en minutos ni con cuenta regresiva, ni al escribir el celular ni al crear', async ({ page }) => {
+      const tope: [number, string, string, object] = [429, 'DEMASIADOS_INTENTOS', 'Demasiados intentos. Espera 1440 minutos.', { detalles: { reintentarEnSegundos: 86_400 } }]
+      const dice = async () => {
+        await expect(page.getByRole('alert')).toHaveText('Demasiados intentos.Intenta de nuevo más tarde o pide ayuda en la caja.')
+        await expect(page.locator('main')).not.toContainText(/1440|minutos|\d{1,2}:\d{2}/)
+        await revisar(page)
+      }
+      api.fallas.set('POST /acceso/celular', tope)
+      await page.goto('/residente/entrar')
+      await page.getByLabel('Celular').fill(CELULARES.nuevo)
+      await page.getByRole('button', { name: 'Continuar' }).click()
+      await dice()
+      await captura(page, `055-celular-tope-${px}`)
+      // Puede volver a intentar, por ejemplo con sus datos en vez del WiFi.
+      await page.getByRole('button', { name: 'Continuar' }).click()
+      await expect(titulo(page, 'Crea tu contraseña')).toBeVisible()
+      await contrasena(page).fill(NUEVA)
+      await repetida(page).fill(NUEVA)
+      await page.getByRole('checkbox', { name: /^He leído y acepto/ }).check()
+      await terminos(page).check()
+      api.fallas.set('POST /acceso/crear', tope)
+      await crear(page).click()
+      await dice()
+      await captura(page, `055-crear-tope-${px}`)
+      await expect(crear(page)).toBeEnabled()
+      await expect(contrasena(page)).toHaveValue(NUEVA)
+      await crear(page).click()
+      await expect(titulo(page, 'Hola, Ana')).toBeVisible()
+    })
+
     test('AC-14: demasiados intentos al crear, y la cuenta que ya existe', async ({ page }) => {
       await escribirCelular(page, CELULARES.nuevo)
       await contrasena(page).fill(NUEVA)
