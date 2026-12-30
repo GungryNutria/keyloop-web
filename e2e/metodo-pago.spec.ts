@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { elegirMetodo } from './metodo'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // Spec 034 (R1): en la caja el método de pago no viene elegido y sin él no se confirma. API simulada con datos ficticios.
 // Con CAPTURAS_034=<carpeta> guarda las capturas de cada ancho.
@@ -34,8 +35,7 @@ async function abrirAlta(page: Page) {
   await page.getByLabel('Teléfono').fill('5555550102')
   await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
   await page.getByRole('option', { name: 'Propietario' }).click()
-  await page.getByLabel('Unidad (obligatoria)').fill('uno')
-  await page.getByRole('option', { name: /UNO-A-102/ }).click()
+  await elegirDomicilio(page)
   await page.getByRole('button', { name: /^Siguiente/ }).click()
   await expect(page.getByRole('heading', { name: 'Vehículos de Rosa Pendiente' })).toBeVisible()
   await page.getByRole('button', { name: /^Siguiente/ }).click()

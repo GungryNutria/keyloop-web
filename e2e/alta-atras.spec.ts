@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { elegirMetodo } from './metodo'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // Regresar del cobro del alta no pierde lo capturado: con «Atrás», con la flecha del navegador y tras recargar. Confirmar o cancelar lo
 // borra. API simulada con datos ficticios. Con CAPTURAS_ATRAS=<carpeta> guarda la captura del botón.
@@ -23,8 +24,7 @@ async function hastaElCobro(page: Page) {
   await page.getByLabel('Nombre', { exact: true }).fill('Rosa Pendiente')
   await page.getByLabel('Teléfono').fill('5555550102')
   await page.getByLabel('Nota (opcional)').fill(NOTA)
-  await page.getByLabel('Unidad (obligatoria)').fill('uno')
-  await page.getByRole('option', { name: /UNO-A-102/ }).click()
+  await elegirDomicilio(page)
   // Obligatorio en el alta (#158).
   await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
   await page.getByRole('option', { name: 'Propietario' }).click()

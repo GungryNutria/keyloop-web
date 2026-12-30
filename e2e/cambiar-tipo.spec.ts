@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeMaria } from './api-falsa'
 import { quieto } from './quieto'
+import { conColonias, elegirDomicilio } from './domicilios-falsos'
 
 // SPEC 005, T-3 (AC-10, R-9): el administrador cambia el tipo del titular desde "Más acciones"; el diálogo pide unidad
 // y teléfono según el destino, avisa qué cambia y la Ficha muestra el tipo nuevo y el adeudo anterior. API simulada.
@@ -116,7 +117,7 @@ test.describe('AC-10: diálogo "Cambiar tipo"', () => {
     await abrirFicha(page, api)
     await abrirDialogo(page)
     await elegirTipo(page, 'Personal especial')
-    await expect(dialogo(page).getByLabel('Unidad (obligatoria)')).toHaveCount(0)
+    await expect(dialogo(page).getByLabel('Departamento o casa')).toHaveCount(0)
     await expect(dialogo(page).getByLabel('Teléfono')).toHaveCount(0)
     await expect(queCambia(page).getByRole('heading', { level: 3, name: 'Qué cambia' })).toBeVisible()
     await expect(queCambia(page)).toHaveAttribute('aria-live', 'polite')
@@ -158,7 +159,7 @@ test.describe('AC-10: diálogo "Cambiar tipo"', () => {
     await abrirDialogo(page)
     await expect(dialogo(page)).toContainText('Tipo actual: Visita programada')
     await elegirTipo(page, 'Residente')
-    const unidad = dialogo(page).getByLabel('Unidad (obligatoria)')
+    const unidad = dialogo(page).getByLabel('Departamento o casa')
     const telefono = dialogo(page).getByLabel('Teléfono')
     await expect(unidad).toBeVisible()
     await expect(dialogo(page).getByRole('combobox', { name: 'Tipo de residente (opcional)' })).toContainText('Sin indicar')
@@ -175,7 +176,7 @@ test.describe('AC-10: diálogo "Cambiar tipo"', () => {
 
     await dialogo(page).getByLabel('Motivo (obligatorio)').fill('Compró la casa 102 de la torre A.')
     await dialogo(page).getByRole('button', { name: 'Cambiar tipo' }).click()
-    await expect(dialogo(page)).toContainText('Elige la unidad.')
+    await expect(dialogo(page)).toContainText('Falta elegir el domicilio.')
     await expect(dialogo(page)).toContainText('Escriba un teléfono de 10 dígitos')
     await expect(unidad).toBeFocused()
     await telefono.fill('0000000000')
@@ -183,16 +184,15 @@ test.describe('AC-10: diálogo "Cambiar tipo"', () => {
     await expect(dialogo(page)).toContainText('Escriba el teléfono real del titular')
     await sinViolacionesGraves(page)
 
-    // Esc con la lista de unidades abierta la cierra sin cerrar el diálogo.
+    // Esc con la lista abierta la cierra sin cerrar el diálogo.
     await unidad.fill('zzz')
-    await expect(dialogo(page)).toContainText('Ninguna unidad coincide.')
-    await expect(dialogo(page)).not.toContainText('Créala a la derecha')
+    await expect(page.getByRole('option')).toHaveText(['No está en la lista: agregar «zzz»'])
     await page.keyboard.press('Escape')
     await expect(dialogo(page)).toBeVisible()
-    await expect(dialogo(page).getByRole('listbox', { name: 'Unidades' })).toHaveCount(0)
-    await unidad.fill('uno')
-    await dialogo(page).getByRole('option', { name: /UNO-A-102/ }).click()
-    await expect(dialogo(page).getByRole('status')).toContainText('UNO-A-102')
+    await expect(page.getByRole('listbox')).toHaveCount(0)
+    await elegirDomicilio(page)
+    await expect(dialogo(page)).toContainText('Torre A, depto 102')
+    await expect(dialogo(page).getByRole('combobox', { name: 'Tipo de residente (opcional)' })).toBeFocused()
     await dialogo(page).getByRole('combobox', { name: 'Tipo de residente (opcional)' }).click()
     await page.getByRole('option', { name: 'Inquilino' }).click()
     await telefono.fill('555 555 0102')
@@ -241,6 +241,49 @@ test.describe('AC-10: diálogo "Cambiar tipo"', () => {
     await expect(queCambia(page).getByRole('listitem')).toHaveText(['Su TAG sigue sin cobro.', 'En la carga al panel pasa al grupo de Personal especial.', 'Se quita el teléfono provisional.'])
   })
 
+  for (const ancho of [1366, 360]) {
+    test(`a ${ancho}, el domicilio se elige con las mismas listas que en el alta y se puede agregar uno (spec 058)`, async ({ page }) => {
+      const api = await entrar(page, 'admin.demo', (a) => { a.domicilios = conColonias() })
+      await abrirFicha(page, api, juan())
+      await abrirDialogo(page)
+      await page.setViewportSize({ width: ancho, height: 768 })
+      await elegirTipo(page, 'Residente')
+      const nivel = (n: string) => dialogo(page).getByRole('combobox', { name: n, exact: true })
+      await nivel('Colonia').fill('azul')
+      await page.keyboard.press('Enter')
+      // «Usar» una calle desde el diálogo de encima deja abierta solo la lista que sigue.
+      await page.keyboard.type('Veletas')
+      await expect(page.getByRole('option')).toHaveText('No está en la lista: agregar «Veletas»')
+      await page.keyboard.press('Enter')
+      await page.getByRole('button', { name: 'Usar Veleta' }).click()
+      await expect(page.getByRole('dialog', { name: 'Agregar una calle' })).toHaveCount(0)
+      await expect(nivel('Edificio o torre')).toBeFocused()
+      await expect(page.getByRole('listbox')).toHaveCount(1)
+      await expect(nivel('Edificio o torre')).toBeFocused()
+      await page.keyboard.type('Torre 30')
+      await expect(page.getByRole('option')).toBeInViewport()
+      await page.keyboard.press('Enter')
+      const agregar = page.getByRole('dialog', { name: 'Agregar un edificio' })
+      await agregar.getByLabel('Departamento o casa').fill('204')
+      await quieto(page)
+      if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/cambiar-tipo-agregar-${ancho}.png` })
+      // Esc cierra solo el de arriba.
+      await page.keyboard.press('Escape')
+      await expect(agregar).toHaveCount(0)
+      await expect(dialogo(page)).toBeVisible()
+      await nivel('Edificio o torre').fill('Torre 30')
+      await expect(page.getByRole('option')).toHaveText('No está en la lista: agregar «Torre 30»')
+      await page.keyboard.press('Enter')
+      await agregar.getByLabel('Departamento o casa').fill('204')
+      await agregar.getByRole('button', { name: 'Agregar y usar' }).click()
+      await expect(dialogo(page)).toContainText('Torre 30, depto 204')
+      await expect(dialogo(page).getByRole('combobox', { name: 'Tipo de residente (opcional)' })).toBeFocused()
+      await sinViolacionesGraves(page)
+      if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/cambiar-tipo-${ancho}.png` })
+      expect(api.domicilios!.creadas).toEqual([{ calleId: 'veleta', edificio: 'Torre 30', interior: '204' }])
+    })
+  }
+
   test('personal especial → residente: la unidad viene elegida y no se exige; se cobra solo el adeudo anterior', async ({ page }) => {
     const api = await entrar(page)
     const adeudo = { desde: '2026-09', hasta: '2026-11', meses: 3 }
@@ -250,7 +293,7 @@ test.describe('AC-10: diálogo "Cambiar tipo"', () => {
     await expect(page.getByRole('table', { name: 'TAGs del titular' })).toContainText('Adeudo anterior: sep–nov 2026 (3 meses)')
     await abrirDialogo(page)
     await elegirTipo(page, 'Residente')
-    await expect(dialogo(page).getByRole('status')).toContainText('UNO-A-101')
+    await expect(dialogo(page)).toContainText('Torre A, depto 101')
     await expect(dialogo(page).getByLabel('Teléfono')).toHaveCount(0)
     await expect(queCambia(page).getByRole('listitem')).toHaveText([
       'Sus 2 TAGs se vuelven a cobrar como Residente desde este mes.',

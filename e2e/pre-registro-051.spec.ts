@@ -4,6 +4,7 @@ import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { hoja, MEDIDAS, PDF, renglon, revisar as revisarPantalla } from './documentos-falsos'
 import { elegirMetodo } from './metodo'
 import { CODIGO, DATOS, esPrincipal, PreRegistrosFalsos } from './pre-registros-falsos'
+import { conColonias, elegirDomicilio } from './domicilios-falsos'
 
 // Spec 051 (T-2), el pre-registro en la caja (docs/diseno/051, frames 01 a 19). API simulada con las reglas de keyloop-api; personas, códigos y archivos
 // inventados. Con CAPTURAS_051=<carpeta> guarda las pantallas con el número de su frame.
@@ -64,8 +65,7 @@ async function elegirResidente(page: Page) {
   await boton(page, 'Por el residente').click()
 }
 async function elegirUnidad(page: Page) {
-  await page.getByLabel('Unidad (obligatoria)').fill('uno')
-  await page.getByRole('option', { name: /UNO-A-102/ }).click()
+  await elegirDomicilio(page)
 }
 async function retomar(page: Page, codigo = CODIGO) {
   await boton(page, 'Retomar pre-registro').click()
@@ -116,8 +116,8 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       await expect(boton(page, 'Residente')).toHaveAttribute('aria-pressed', 'true')
       await expect(boton(page, 'Visita programada')).toHaveCount(0)
       await boton(page, 'Crear QR').click()
-      await expect(page.getByText('Elige la unidad o crea una.')).toBeVisible()
-      await expect(page.getByLabel('Unidad (obligatoria)')).toBeFocused()
+      await expect(page.getByText('Falta elegir el domicilio.')).toBeVisible()
+      await expect(page.getByRole('combobox', { name: 'Departamento o casa' })).toBeFocused()
       await revisar(page, '03-falta-la-unidad', '#nada')
       expect(a.creados).toEqual([])
       await elegirUnidad(page)
@@ -125,7 +125,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       // Regresar a «Por caja» conserva la unidad y lo escrito.
       await boton(page, 'Por caja').click()
       await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('Rosa Ejemplo')
-      await expect(page.getByText('UNO-A-102')).toBeVisible()
+      await expect(page.getByText('Torre A, depto 102')).toBeVisible()
       await boton(page, 'Por el residente').click()
 
       a.sigue.crear = 'cae'
@@ -179,7 +179,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       const { anclas: a } = await conPre(page)
       await elegirResidente(page)
       await boton(page, 'Proveedor').click()
-      await expect(page.getByLabel('Unidad (obligatoria)')).toHaveCount(0)
+      await expect(page.getByLabel('Departamento o casa')).toHaveCount(0)
       await revisar(page, '04-proveedor', '#nada')
       await boton(page, 'Crear QR').click()
       await expect(page.getByText('En su celular llena sus datos y firma.')).toBeVisible()
@@ -1504,3 +1504,38 @@ test.describe('al recargar con un QR, si no se sabe si hay pre-registro', () => 
     await expect(siguiente(page)).toBeEnabled()
   })
 })
+
+// Spec 058: el QR se crea con el mismo domicilio que el alta.
+for (const width of [1366, 360]) {
+  test(`el domicilio del pre-registro se elige con las listas y se puede agregar, a ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 })
+    const { api } = await conPre(page)
+    api.domicilios = conColonias()
+    await elegirResidente(page)
+    const nivel = (n: string) => page.getByRole('combobox', { name: n, exact: true })
+    await nivel('Colonia').fill('azul')
+    await page.keyboard.press('Enter')
+    await expect(nivel('Calle')).toBeFocused()
+    // «Usar» una calle desde el diálogo deja abierta solo la lista que sigue.
+    await page.keyboard.type('Brisas')
+    await expect(page.getByRole('option')).toHaveText('No está en la lista: agregar «Brisas»')
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Usar Brisa' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByRole('listbox')).toHaveCount(1)
+    await expect(nivel('Departamento o casa')).toBeFocused()
+    await page.keyboard.type('15')
+    await expect(page.getByRole('option')).toHaveText('No está en la lista: agregar «15»')
+    await page.keyboard.press('Enter')
+    const agregar = page.getByRole('dialog')
+    await expect(agregar.getByLabel('Departamento o casa')).toHaveValue('15')
+    // El diálogo está dentro del formulario del pre-registro: agregar no crea también el QR.
+    await agregar.getByRole('button', { name: 'Agregar y usar' }).click()
+    await expect(page.getByText('Casa 15', { exact: true })).toBeVisible()
+    await expect(page.getByRole('img', { name: /QR/ })).toHaveCount(0)
+    expect(api.domicilios.creadas).toEqual([{ calleId: 'brisa', interior: '15' }])
+    if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/pre-registro-${width}.png` })
+    await page.getByRole('button', { name: /^Crear/ }).click()
+    await expect(page.getByRole('img', { name: /QR/ })).toBeVisible()
+  })
+}

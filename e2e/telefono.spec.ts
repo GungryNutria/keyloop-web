@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeJose } from './api-falsa'
 import { quieto } from './quieto'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // Teléfono obligatorio (spec 003, T-22; AC-9, AC-12, AC-13, AC-UX-11) contra la API simulada, que repite las
 // reglas de keyloop-api (T-19): 10 dígitos y sin provisional. En el alta es obligatorio en todos los tipos (spec 040, A4 a A6).
@@ -31,8 +32,7 @@ async function llenarResidente(page: Page, telefono: string) {
   if (telefono) await page.getByLabel('Teléfono (WhatsApp)', { exact: true }).fill(telefono)
   await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
   await page.getByRole('option', { name: 'Propietario' }).click()
-  await page.getByLabel('Unidad (obligatoria)').fill('uno')
-  await page.getByRole('option', { name: /UNO-A-102/ }).click()
+  await elegirDomicilio(page)
 }
 
 test.describe('alta (AC-9, AC-UX-11)', () => {
