@@ -452,7 +452,8 @@ test.describe('administrador', () => {
     await llenar(page, 'Uno')
     await page.getByRole('button', { name: 'Publicar ahora' }).click()
     await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: /^Caja/ }).click()
-    await expect(page).toHaveURL('/')
+    // La dirección cambia antes de que se pinte la pantalla: hasta entonces «Nuevo aviso» sigue ahí.
+    await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
     soltar()
     await expect(page.getByText('Aviso publicado.')).toBeVisible()
     await expect(page).toHaveURL('/')
