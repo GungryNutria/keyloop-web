@@ -41,6 +41,9 @@ const RUTA_DE_ATAJO: Record<string, string> = {
   corte: '/corte',
 }
 
+/** Caja e Inicio (spec 056): la búsqueda va abierta en celular y Ctrl K la enfoca ahí mismo. */
+const conBusqueda = (pathname: string) => pathname === '/' || pathname === '/inicio'
+
 function ShellInterno({ sesion }: { sesion: SesionVista }) {
   const navegar = useNavigate()
   const clientes = useQueryClient()
@@ -51,8 +54,8 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
   const altoBajo = useAltoBajo()
   const { pathname } = useLocation()
   const [cajonAbierto, setCajonAbierto] = useState(false)
-  // Móvil: el campo de búsqueda va abierto en Caja y se abre con un toque en el resto (UX-D7).
-  const [buscando, setBuscando] = useState(pathname === '/')
+  // Móvil: el campo de búsqueda va abierto en Caja y en Inicio, y se abre con un toque en el resto (UX-D7).
+  const [buscando, setBuscando] = useState(conBusqueda(pathname))
   const [pedidoDeFoco, setPedidoDeFoco] = useState(0)
   // Al elegir una sección el foco lo pone la pantalla nueva: el cajón no se lo devuelve al botón de menú.
   const [alElegirEnCajon, setAlElegirEnCajon] = useState(false)
@@ -78,10 +81,10 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
     if (abierta) setPedidoDeFoco((n) => n + 1)
     else setTimeout(() => botonBuscar.current?.focus(), 0)
   }, [])
-  // Al cambiar de pantalla la búsqueda móvil se cierra, salvo en Caja, donde viene abierta.
+  // Al cambiar de pantalla la búsqueda móvil se cierra, salvo en Caja y en Inicio, donde viene abierta.
   if (rutaVista !== pathname) {
     setRutaVista(pathname)
-    setBuscando(pathname === '/')
+    setBuscando(conBusqueda(pathname))
   }
   // Elegir una sección desde el cajón deja el foco en el h1 de la pantalla nueva (en Caja, en la búsqueda).
   useEffect(() => {
@@ -125,7 +128,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
       if (propio) propio()
       else if (id === 'buscar') {
         if (!visibles.has('/')) hecho = false
-        else if (window.location.pathname === '/') enfocarBusqueda() // la URL real, no la del último render
+        else if (conBusqueda(window.location.pathname)) enfocarBusqueda() // la URL real, no la del último render
         else navegar('/') // la caja enfoca la búsqueda al montarse
       } else if (id === 'atajos') setAtajosAbierto(true)
       else if (id === 'privada') {
@@ -175,7 +178,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
       botonMenu={botonMenu}
       botonBuscar={botonBuscar}
       fija={barraFija}
-      enCaja={pathname === '/'}
+      busquedaAparte={conBusqueda(pathname)}
     />
   )
   // La clave por privada vacía la búsqueda y todo lo de la privada anterior al cambiar (FX-27).

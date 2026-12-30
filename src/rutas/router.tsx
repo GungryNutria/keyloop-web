@@ -15,6 +15,7 @@ import { Carga } from './carga/Carga'
 import { ContarLaCaja } from './corte/ContarLaCaja'
 import { Corte } from './corte/Corte'
 import { ReporteCierre } from './corte/reporte/ReporteCierre'
+import { Inicio } from './inicio/Inicio'
 import { AgregarTags } from './inventario/AgregarTags'
 import { Inventario } from './inventario/Inventario'
 import { TagDeInventario } from './inventario/TagDeInventario'
@@ -123,6 +124,7 @@ export const router = createBrowserRouter([
         element: <ConSesion requierePrivada>{(s) => <Shell sesion={s} />}</ConSesion>,
         children: [
           { index: true, element: <ConSesion requierePrivada>{(s) => <Caja sesion={s} />}</ConSesion> },
+          { path: 'inicio', element: <Pantalla id="inicio" pantalla={(s) => <Inicio sesion={s} />} /> },
           { path: 'alta', element: <Alta /> },
           { path: 'alta/cobrar', element: <Cobro /> },
           { path: 'titular/:id/agregar-tag', element: <AgregarTag /> },

@@ -30,8 +30,8 @@ interface Props {
   botonBuscar: RefObject<HTMLButtonElement | null>
   /** Alto de ventana menor a 500 px: la barra se desplaza con el contenido. */
   fija: boolean
-  /** Caja (`/`): en móvil la búsqueda viene abierta en una fila bajo la barra, que conserva el menú y la privada. */
-  enCaja: boolean
+  /** Caja e Inicio: en móvil la búsqueda viene abierta en una fila bajo la barra, que conserva el menú y la privada. */
+  busquedaAparte: boolean
 }
 
 // Escritorio: encabezado de 56 px con la búsqueda siempre visible (DESIGN.md) y el acceso al mapa de atajos.
@@ -67,13 +67,13 @@ function EncabezadoEscritorio({ busqueda, onAtajos }: Pick<Props, 'busqueda' | '
 
 const enBarra = { color: 'rail.text', '&:focus-visible': { outline: `2px solid ${colores.railText}`, outlineOffset: 2 } }
 
-function BarraSuperior({ busqueda, sesion, cajonAbierto, onAbrirCajon, buscando, onBuscando, botonMenu, botonBuscar, fija, enCaja }: Props) {
+function BarraSuperior({ busqueda, sesion, cajonAbierto, onAbrirCajon, buscando, onBuscando, botonMenu, botonBuscar, fija, busquedaAparte }: Props) {
   const movil = useBajoSm()
   const pendientes = useContadorBandeja(sesion)
   const privada = sesion.privadaActiva
   const nombreMenu = pendientes > 0 ? `Abrir menú, ${pendientes} ${pendientes === 1 ? 'solicitud' : 'solicitudes'} por autorizar` : 'Abrir menú'
 
-  const campoAparte = movil && enCaja
+  const campoAparte = movil && busquedaAparte
   return (
     <>
     <Box

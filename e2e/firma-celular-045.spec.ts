@@ -76,6 +76,8 @@ test('14 · cerrar deja el código sirviendo, y se puede cancelar', async ({ pag
   const { docs } = await entrar(page, 'caja.norte', '/titular/maria/documentos', listo)
   await boton(page, 'Firmar en su celular').click()
   await boton(page, 'Están bien, crear código').click()
+  // Con el código, el pie cambia de botones: un clic antes caería en «Código nuevo».
+  await expect(page.getByRole('img', { name: 'Código para firmar en el celular' })).toBeVisible()
   await boton(page, 'Cerrar').click()
   await expect(page.getByText(/^Hay un código que sirve hasta las/)).toBeVisible()
   await revisar(page, '14-codigo-vivo')
