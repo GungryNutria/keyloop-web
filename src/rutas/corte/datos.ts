@@ -2,6 +2,7 @@ import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { api } from '../../api/cliente'
 import { ErrorDeApi, noSeGuardo } from '../../api/errores'
+import type { Cabeceras } from '../../api/sondeo'
 import type { components } from '../../api/tipos'
 import { enDuda, useAccionDirecta } from '../../lib/accionDirecta'
 import { exigir } from '../../sesion/sesion'
@@ -106,7 +107,7 @@ export type CuerpoCorreccion = components['schemas']['CorreccionDto']
 export type VistaDeCorreccion = components['schemas']['VistaCorreccionDto']
 
 const claveDelDia = (dia: string, privadaId: string | undefined) => [...claveCierre, dia, privadaId] as const
-const pedirDia = (dia: string) => exigir(api.GET('/api/v1/cierres/dia', { params: { query: { fecha: dia } } }))
+const pedirDia = (dia: string, headers?: Cabeceras) => exigir(api.GET('/api/v1/cierres/dia', { params: { query: { fecha: dia } }, headers }))
 
 /**
  * API-1: el corte de un día, en vivo si está abierto o del snapshot si está cerrado. El cajero, solo el de hoy (spec 053, D9). Se refresca al
@@ -138,9 +139,9 @@ export function useCerrarDia({ dia, privadaId, alTerminar, alFallar }: {
   const clientes = useQueryClient()
   return useAccionDirecta({
     enviar: (cuerpo: CuerpoCierre) => exigir(api.POST('/api/v1/cierres', { body: cuerpo })),
-    releer: async () => {
+    releer: async (cabeceras) => {
       try {
-        const d = await pedirDia(dia)
+        const d = await pedirDia(dia, cabeceras)
         return d.estado === 'cerrado' ? d : null
       } catch (e) {
         // Pasó la medianoche y el cajero ya no puede leer ese día: que lo diga la respuesta del cierre.

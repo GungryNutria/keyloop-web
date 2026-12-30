@@ -3,6 +3,7 @@ import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
+import { cabecerasDeSondeo, useSondeoDe } from '../../api/sondeo'
 import type { components } from '../../api/tipos'
 import { guardarDelHistorial, leerAltaGuardada } from '../../lib/altaEnCurso'
 import { exigir, useSesion } from '../../sesion/sesion'
@@ -70,11 +71,14 @@ const estadoDe = (e: unknown): number => { if (e instanceof ErrorDeApi) return e
 export const CADA_MS = 5_000
 const YA_NO_CAMBIA: readonly Estado['estado'][] = ['vencido', 'registrado']
 /** `vuelta`: con un QR nuevo se empieza a preguntar de cero (el anterior pudo haberse abierto). */
-export const useEstado = (id: string, vuelta: number) => useQuery({
-  queryKey: ['preRegistro', 'estado', id, vuelta], networkMode: 'always', gcTime: 0, refetchOnWindowFocus: 'always',
-  refetchInterval: (q) => (q.state.data && YA_NO_CAMBIA.includes(q.state.data.estado) ? false : CADA_MS),
-  queryFn: () => exigir(api.GET('/api/v1/pre-registros/{id}', path(id))),
-})
+export function useEstado(id: string, vuelta: number) {
+  const estado = useQuery({
+    queryKey: ['preRegistro', 'estado', id, vuelta], networkMode: 'always', gcTime: 0, refetchOnWindowFocus: 'always',
+    queryFn: (contexto) => exigir(api.GET('/api/v1/pre-registros/{id}', { ...path(id), headers: cabecerasDeSondeo(contexto) })),
+  })
+  useSondeoDe(estado, estado.data && YA_NO_CAMBIA.includes(estado.data.estado) ? undefined : CADA_MS)
+  return estado
+}
 
 /** Abre lo retomado como un alta en curso. La referencia nueva hace que el alta empiece de nuevo aunque ya se estuviera en ella. */
 export function useAbrirRetomado() {

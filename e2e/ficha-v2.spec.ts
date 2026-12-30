@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeMaria } from './api-falsa'
+import { quieto } from './quieto'
 
 // T-61, UX-D8: detalle del titular v2 (AC-UX-92 a AC-UX-98). Datos ficticios; API simulada.
 
@@ -60,6 +61,7 @@ const sinDesborde = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page) // un diálogo a medio aparecer es translúcido y axe mide un contraste que no se queda
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }

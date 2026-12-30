@@ -16,7 +16,7 @@ type Clase = ListaDeDocumentos['firmas'][number]['clase']
 const YO = { id: 'u1', nombre: 'caja.norte' }
 const AHORA = Date.parse('2026-12-27T17:30:00.000Z')
 const TITULO = { aviso_privacidad: 'Aviso de privacidad', reglamento: 'Reglamento de residentes' }
-const inicial = () => ({ deAntes: false, conCelular: true, firmadas: [] as Clase[], enlace: null as ListaDeDocumentos['enlaceFirma'], creados: 0, cancelados: 0, lecturas: 0, falla: null as { estado: number; codigo: string } | null, faltan: [] as 'fraccionamientoNombre'[], impreso: { nombre: 'María Ejemplo Demo', domicilio: 'Calle Uno, int. 101, Demo Norte' as string | null }, sinTexto: false, retiene: null as Promise<void> | null, retenidas: 0, sinResponder: null as Promise<void> | null })
+const inicial = () => ({ deAntes: false, conCelular: true, firmadas: [] as Clase[], enlace: null as ListaDeDocumentos['enlaceFirma'], creados: 0, cancelados: 0, lecturas: 0, sondeo: null as string | null, falla: null as { estado: number; codigo: string } | null, faltan: [] as 'fraccionamientoNombre'[], impreso: { nombre: 'María Ejemplo Demo', domicilio: 'Calle Uno, int. 101, Demo Norte' as string | null }, sinTexto: false, retiene: null as Promise<void> | null, retenidas: 0, sinResponder: null as Promise<void> | null })
 const api = inicial()
 const lista = (): ListaDeDocumentos => ({
   habilitado: true, acepta: [], requeridos: [], faltan: [], documentos: [],
@@ -35,7 +35,7 @@ vi.mock('../../api/cliente', async (original) => {
     if (ruta === '/sesion') return json(200, { usuario: { ...YO, rol: 'cajero' }, privadas: [], privadaActiva: { id: 'p1', nombre: 'Demo Norte' } })
     if (ruta === '/configuracion') return json(200, { zonaHoraria: 'America/Monterrey' })
     if (ruta === '/titulares/maria') return json(200, { id: 'maria', tipo: 'residente', nombre: 'María Ejemplo', estado: 'activo', tenencia: 'propietario', unidad: null, vehiculos: [], tags: [], datosFiscales: [], ultimosTickets: [] })
-    if (ruta === '/titulares/maria/documentos') { api.lecturas++; const d = lista(); if (api.retiene) { api.retenidas++; await api.retiene } return json(200, d) }
+    if (ruta === '/titulares/maria/documentos') { api.lecturas++; api.sondeo = r.headers.get('X-Sondeo'); const d = lista(); if (api.retiene) { api.retenidas++; await api.retiene } return json(200, d) }
     if (ruta.endsWith('/texto')) return api.sinTexto ? json(500, { codigo: 'ERROR_INTERNO', mensaje: 'x' }) : json(200, { clase: 'reglamento', titulo: 'x', version: 'v1', borrador: false, texto: 'x', huella: 'a', impreso: api.impreso })
     if (ruta === '/titulares/maria/enlaces-firma') {
       const { falla } = api
@@ -117,6 +117,8 @@ describe('firmar en su celular, desde la caja', () => {
     await pasar(CADA_MS * 3)
     expect(api.lecturas - antes).toBeGreaterThanOrEqual(2)
     expect(api.lecturas - antes).toBeLessThanOrEqual(4)
+    // Lo del reloj no renueva la sesión.
+    expect(api.sondeo).toBe('1')
     api.enlace = { ...api.enlace!, abiertoEn: '2026-12-27T17:35:00.000Z' }
     await pasar(CADA_MS + 50)
     expect(d.textContent).toContain('Ya lo abrió en su celular.')
@@ -155,6 +157,7 @@ describe('firmar en su celular, desde la caja', () => {
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
     await pasar(50)
     expect(api.lecturas).toBe(antes + 1)
+    expect(api.sondeo).toBeNull()
     clic('Cerrar')
     await pasar(500)
     const cerrado = api.lecturas
