@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { elegirMetodo } from './metodo'
+import { quieto } from './quieto'
 
 // Spec 026 (R1): a quien tiene pagos vencidos solo se le vende otro TAG si los paga en el mismo cobro. "Agregar TAG" desde la ficha
 // trae lo vencido, como "Cobrar". API simulada (con el 422 ADEUDO_VENCIDO de keyloop-api) y datos ficticios; hoy es 5 dic 2026.
@@ -52,6 +53,7 @@ test.describe('Agregar TAG a un titular con pagos vencidos', () => {
       await expect(page.getByRole('alert')).toHaveCount(0)
       expect(renglones(api)).toEqual([{ tagId: 'tm1', esquema: 'mensual', desde: '2026-11', meses: 1 }, { tagId: 'tm2', esquema: 'mensual', desde: '2026-09', meses: 3 }, NUEVO_1_MES])
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+      await quieto(page)
       const r = await new AxeBuilder({ page }).analyze()
       expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
       if (process.env.CAPTURAS_026) await page.screenshot({ path: `${process.env.CAPTURAS_026}/moroso-${ancho}.png` })

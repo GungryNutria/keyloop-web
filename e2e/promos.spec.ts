@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { quieto } from './quieto'
 
 // Spec 024 (T-2): Configuración › Promos, Precios sin la anualidad y el talón de caja con la promo, con la API simulada (contrato
 // keyloop-api PR #99, cb4e7a1). Datos ficticios; «hoy» de la privada: lun 21 dic 2026. Solo local (el e2e no corre en Actions).
@@ -21,6 +22,7 @@ async function entrar(page: Page, usuario: string, preparar?: (api: ApiFalsa) =>
 }
 
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page)
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }

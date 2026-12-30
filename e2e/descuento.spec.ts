@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { elegirMetodo } from './metodo'
+import { quieto } from './quieto'
 
 // Spec 006 (AC-4, AC-5): descuento libre en el cobro, aviso en la confirmación, solicitud en la bandeja y sin la pestaña
 // Descuentos. API simulada: María Ejemplo debe 10000001 ($90.00, 1 mes) y 10000002 ($270.00, 3 meses); total $360.00.
@@ -21,6 +22,7 @@ async function entrar(page: Page, usuario: string, preparar?: (api: ApiFalsa) =>
 }
 
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page)
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }

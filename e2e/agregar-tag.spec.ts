@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { elegirMetodo } from './metodo'
+import { quieto } from './quieto'
 
 // SPEC 004, T-6 (AC-8, R-5): "Agregar TAG" elige por TAG Sin vehículo, uno del titular o un vehículo nuevo.
 // El vehículo nuevo viaja en el borrador del ticket (`alta.vehiculos` + `tags[i].vehiculoIndice`); cancelar no crea nada.
@@ -37,6 +38,7 @@ test('las opciones: Sin vehículo, los del titular y Nuevo vehículo (marca o pl
   // Esc en la lista solo la cierra: no sale de la pantalla.
   await expect(page).toHaveURL(/\/agregar-tag$/)
   await expect(grupo(page, 1).getByLabel('Marca y modelo')).toHaveCount(0)
+  await quieto(page)
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 })
