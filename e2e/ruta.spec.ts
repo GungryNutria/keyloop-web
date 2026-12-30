@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { quieto } from './quieto'
 
 // T-16 (spec 003, FX-1 y UX-D10): ruta y título en todas las pantallas (AC-20, AC-UX-1, AC-UX-2).
 
@@ -53,6 +54,7 @@ test.describe('AC-20 y AC-UX-1: cada pantalla tiene su título y su ruta', () =>
       await expect(ultimo).not.toHaveAttribute('href', /.*/)
       // En Reportes, «Reportes» no es enlace: llevaría a la primera pestaña, que ya está a la vista.
       await expect(ruta(page).getByRole('link')).toHaveCount(url.startsWith('/reportes') ? 0 : texto.split(' / ').length - 1)
+      await quieto(page)
       const graves = (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
       expect(graves, JSON.stringify(graves.map((v) => v.id))).toEqual([])
     })
