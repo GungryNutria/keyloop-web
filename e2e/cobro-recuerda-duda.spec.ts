@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { abrirAltaPorCobrar } from './alta-por-cobrar'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { elegirMetodo } from './metodo'
+import { quieto } from './quieto'
 
 // SCRUM-76: se pierde la respuesta de un cobro, la cajera sale (o recarga) y regresa. Solo puede reintentar ese mismo envío, con su llave y su cuerpo:
 // queda un ticket. API simulada y datos ficticios.
@@ -176,13 +177,58 @@ test('salir por el menú y volver a cobrarle a la misma persona: también se res
   await soloReintentar(page)
   const { violations } = await new AxeBuilder({ page }).include('main').analyze()
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([])
-  if (process.env.CAPTURAS_76) await page.screenshot({ path: `${process.env.CAPTURAS_76}/duda-1280.png` })
   await page.setViewportSize({ width: 360, height: 740 })
   await expect(reintentar(page)).toBeInViewport({ ratio: 1 })
   expect(await page.evaluate(() => document.querySelector('main')!.scrollWidth - document.querySelector('main')!.clientWidth)).toBe(0)
-  if (process.env.CAPTURAS_76) await page.screenshot({ path: `${process.env.CAPTURAS_76}/duda-360.png` })
   await seResuelve(page, todo)
 })
+
+for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
+  test(`a ${ancho}: el aviso dentro del cobro y al regresar`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: alto })
+    const todo = await entrar(page)
+    await CASOS['un cobro normal']!.abrir(page)
+    await elegirMetodo(page)
+    await expect(confirmar(page).last()).toBeEnabled()
+    todo.api.pierdeRespuesta = TICKETS
+    await confirmar(page).last().click()
+    const boton = page.getByRole('main').getByRole('button', { name: /^Reintentar/ })
+    await expect(boton).toBeInViewport({ ratio: 1 })
+    todo.api.pierdeRespuesta = null
+    const revisar = async (nombre: string) => {
+      await quieto(page)
+      const { violations } = await new AxeBuilder({ page }).include('main').analyze()
+      expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([])
+      expect(await page.evaluate(() => document.querySelector('main')!.scrollWidth - document.querySelector('main')!.clientWidth)).toBe(0)
+      if (process.env.CAPTURAS_76) await page.screenshot({ path: `${process.env.CAPTURAS_76}/${nombre}-${ancho}.png` })
+    }
+    await revisar('dentro-del-cobro')
+    await page.reload()
+    await soloReintentar(page)
+    await revisar('al-regresar')
+  })
+}
+
+for (const [donde, regresar] of [['dentro del cobro', false], ['al regresar', true]] as const) {
+  test(`un alta en duda y falta una firma, ${donde}: no se guardó, y «Volver a Firmas» lleva ahí`, async ({ page }) => {
+    const { api, envios } = await entrar(page)
+    await CASOS['un alta']!.abrir(page)
+    await elegirMetodo(page)
+    await perder(page, api)
+    if (regresar) { await page.reload(); await soloReintentar(page) }
+    await page.route('**/api/v1/tickets', (r) => r.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ codigo: 'DOCUMENTOS_REQUERIDOS', mensaje: 'Falta firmar.', detalles: { faltan: [], firmas: [{ clase: 'reglamento' }] } }) }))
+    await page.getByRole('main').getByRole('button', { name: /^Reintentar/ }).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'No se guardó el alta y no se cobró nada: falta firmar el reglamento. Vuelve a Firmas.' })).toBeVisible()
+    await expect(page.locator('main [inert]')).toHaveCount(0)
+    expect((await guardado(page)).pestana).not.toContain('.duda.')
+    await page.getByRole('button', { name: 'Volver a Firmas' }).click()
+    await expect(pregunta(page)).toHaveCount(0)
+    await expect(page).toHaveURL('/alta')
+    const alta = await page.evaluate(() => Object.entries(sessionStorage).find(([k]) => /^caja\.altaEnCurso\.[^.]+\.[^.]+$/.test(k))?.[1])
+    expect(alta).toContain('Rosa Ficticia')
+    expect(envios[1]).toEqual(envios[0])
+  })
+}
 
 test('recargar con el ticket todavía en camino también lo recuerda', async ({ page }) => {
   const todo = await entrar(page)
@@ -297,14 +343,13 @@ test('a las 2 h caduca, como el alta en curso', async ({ page }) => {
   expect((await guardado(page)).pestana).not.toContain('.duda.')
 })
 
-test('un alta que ya se guardó: «Ver al titular» no pregunta, tampoco con otro envío en duda', async ({ page }) => {
+test('un alta que ya se guardó: «Ver al titular» no pregunta', async ({ page }) => {
   const { api } = await entrar(page)
   await abrirAltaPorCobrar(page, 'Rosa Ficticia', '10000777')
   await elegirMetodo(page)
   await perder(page, api)
-  await page.getByRole('button', { name: 'Un porta tag más' }).first().click()
   await page.route('**/api/v1/tickets', (r) => r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ codigo: 'ALTA_YA_REGISTRADA', mensaje: 'Esta alta ya se guardó.', detalles: { titularId: 'maria' } }) }))
-  await confirmar(page).last().click()
+  await talon(page).getByRole('button', { name: /^Reintentar/ }).click()
   await page.getByRole('button', { name: 'Ver al titular' }).first().click()
   await expect(page).toHaveURL('/titular/maria')
   await expect(pregunta(page)).toHaveCount(0)
