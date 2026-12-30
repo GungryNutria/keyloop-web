@@ -11,13 +11,16 @@ import { PantallaDeFirma, PantallaDeLectura } from '../rutas/firmas/pantallas'
 import { SIN_DIBUJO, type Dibujo } from '../rutas/firmas/Recuadro'
 import { FIRMA, MUY_CORTA } from '../rutas/firmas/textos'
 import { esMuyCorta, paraEnviar } from '../rutas/firmas/trazo'
-import { RegistroNoVigente, type ClaseFirma, type Texto } from './api'
+import { RegistroNoVigente, type ClaseFirma, type Texto, type Vista } from './api'
 import type { PermisoDeFirma } from './firma'
 import { SinTexto } from './Leer'
 import type { Registro } from './registro'
 import { loQueLleva, textoDeEspera } from './textos'
 
-const CAMBIO = 'Algo cambió mientras leías. Léelo y fírmalo otra vez.'
+const CAMBIO = 'El documento o tus datos cambiaron. Léelo y fírmalo otra vez.'
+const PASO_TIEMPO = 'Pasó mucho tiempo y tu firma no se guardó. Toca «Aceptar y firmar» otra vez.'
+const NO_SE_SABE = 'No sabemos si se guardó tu firma. Reintenta: no se guarda dos veces.'
+const SIN_GUARDAR = 'No se guardó tu firma. Reintenta: no se guarda dos veces.'
 /** `/registro/firma` dice que el registro ya no está como en la pantalla. */
 const POR_RELEER = new Set(['NADA_POR_FIRMAR', 'REGISTRO_INCOMPLETO', 'REGISTRO_TERMINADO'])
 const hayQueReleer = (e: unknown) => e instanceof ErrorDeApi && POR_RELEER.has(e.error.codigo)
@@ -36,6 +39,10 @@ export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado 
   const [error, setError] = useState<string | null>(null)
   const candado = useRef(crearCandado())
   const saliendo = useRef(false)
+  /** Con qué datos se leyó lo que está en pantalla. */
+  const mostrado = useRef(vista)
+  /** Falta comparar: un enlace nuevo ya pudo leer el texto, y firmar así guardaría algo que la persona no vio. */
+  const porComparar = useRef(false)
   const lleva = loQueLleva(vista.unidad)
 
   const pedirTexto = useCallback(() => permiso((enlace) => leerTexto(enlace, clase)).then(setTexto, async (e: unknown) => {
@@ -62,29 +69,56 @@ export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado 
     return () => window.removeEventListener('beforeunload', alSalir)
   }, [hayFirma])
 
-  /** ¿Sigue pendiente? Con la firma hecha, sale. Rechaza si no se pudo preguntar. */
-  const seguiaPendiente = async (): Promise<boolean> => {
+  /** El registro de ahora, si esta firma sigue pendiente. Con la firma hecha, sale. Rechaza si no se pudo preguntar. */
+  const seguiaPendiente = async (): Promise<Vista | null> => {
     const v = await releer()
-    if (v.estado !== 'terminado' && v.firmasPendientes.some((p) => p.clase === clase)) return true
+    if (v.estado !== 'terminado' && v.firmasPendientes.some((p) => p.clase === clase)) return v
     saliendo.current = true
     onFirmado()
-    return false
+    return null
   }
-  const otraVez = () => { setTexto(null); setSinTexto(null); setLeido(false); setDibujo(SIN_DIBUJO); setFase('leer'); setAviso(CAMBIO); void pedirTexto() }
-  const alFallar = async (e: unknown) => {
+  const otraVez = (v: Vista) => { mostrado.current = v; setTexto(null); setSinTexto(null); setLeido(false); setDibujo(SIN_DIBUJO); setFase('leer'); setAviso(CAMBIO); void pedirTexto() }
+  /**
+   * El enlace de 30 minutos venció, o la API dice que algo cambió. Se lee con el enlace de ahora y se compara con lo que está en pantalla: si es lo mismo,
+   * la lectura y el dibujo se quedan y la persona vuelve a tocar el botón; si no, lee y firma otra vez.
+   */
+  const comparar = async (antes: Texto) => {
+    porComparar.current = true
+    let ahora: Texto | null = null
+    try { ahora = await permiso((enlace) => leerTexto(enlace, clase)) } catch (y) {
+      const f = fallaDe(y)
+      if (y instanceof RegistroNoVigente) { await falla(y, ''); return }
+      if (f.tipo === 'espera') { setError(`Demasiados intentos. ${textoDeEspera(y)}`); return }
+      // Ya firmado o nada por firmar: lo dice el registro, abajo.
+      if (f.tipo !== 'cambio' && !hayQueReleer(y)) { setError(SIN_GUARDAR); return }
+      if (f.tipo === 'cambio' && !f.yaFirmado) { setTexto(null); setSinTexto(y); return }
+    }
+    const v = await seguiaPendiente()
+    if (!v) return
+    if (!ahora) { saliendo.current = true; onFirmado(); return }
+    porComparar.current = false
+    const { datos: { nombre }, unidad } = mostrado.current
+    if (ahora.version === antes.version && ahora.huella === antes.huella && v.datos.nombre === nombre && v.unidad === unidad) { setError(PASO_TIEMPO); return }
+    mostrado.current = v
+    setTexto(ahora)
+    setLeido(false)
+    setDibujo(SIN_DIBUJO)
+    setAviso(CAMBIO)
+    setFase('leer')
+  }
+  const alFallar = async (e: unknown, antes: Texto) => {
     if (e instanceof RegistroNoVigente) { await falla(e, ''); return }
     const f = fallaDe(e)
     if (f.tipo === 'sin leer') { setLeido(false); setAviso('Falta texto por leer. Baja hasta el final para poder firmar.'); setFase('leer'); return }
     if (f.tipo === 'espera') { setError(`Demasiados intentos. ${textoDeEspera(e)}`); return }
-    const cambio = f.tipo === 'cambio' || hayQueReleer(e)
+    const cambio = f.tipo === 'cambio' || f.tipo === 'vencido' || hayQueReleer(e)
     if (!cambio && f.tipo === 'otra') { setError(e instanceof ErrorDeApi && ['TRAZO_INVALIDO', 'ALMACEN_NO_DISPONIBLE'].includes(e.error.codigo) ? f.texto : 'No se guardó tu firma. Reintenta o pide ayuda en la caja.'); return }
     // Se perdió la respuesta, o ya no es lo mismo: se pregunta antes de decir algo.
     try {
-      if (!(await seguiaPendiente())) return
-      if (cambio) otraVez()
-      else setError('No se guardó tu firma. Reintenta: no se guarda dos veces.')
+      if (cambio) await comparar(antes)
+      else if (await seguiaPendiente()) setError(SIN_GUARDAR)
     } catch (y) {
-      if (await falla(y, '')) setError('No sabemos si se guardó tu firma. Reintenta: no se guarda dos veces.')
+      if (await falla(y, '')) setError(NO_SE_SABE)
     }
   }
   const guardar = async () => {
@@ -92,13 +126,17 @@ export function FirmarDocumento({ registro, clase, permiso, onCerrar, onFirmado 
     setError(null)
     if (esMuyCorta(dibujo.lineas, dibujo.hoja)) { setError(MUY_CORTA); candado.current.soltar(); return }
     setGuardando(true)
+    if (porComparar.current) {
+      try { await comparar(texto) } catch (y) { if (await falla(y, '')) setError(NO_SE_SABE) } finally { setGuardando(false); candado.current.soltar() }
+      return
+    }
     const cuerpo = { clase, version: texto.version, huella: texto.huella, leidoCompleto: leido, trazo: paraEnviar(dibujo.lineas, dibujo.hoja) }
     try {
-      await permiso((enlace) => firmar(enlace, cuerpo))
+      await permiso((enlace) => firmar(enlace, cuerpo), { sinRepetir: true })
       // Guardada; falta leer cómo quedó el registro. Si eso falla, no se dice que no se guardó.
-      try { if (await seguiaPendiente()) otraVez() } catch (y) { if (await falla(y, '')) setError('Tu firma se guardó, pero se fue el internet. Toca «Aceptar y firmar» otra vez para seguir.') }
+      try { const v = await seguiaPendiente(); if (v) otraVez(v) } catch (y) { if (await falla(y, '')) setError('Tu firma se guardó, pero se fue el internet. Toca «Aceptar y firmar» otra vez para seguir.') }
     } catch (e) {
-      await alFallar(e)
+      await alFallar(e, texto)
     } finally {
       setGuardando(false)
       candado.current.soltar()

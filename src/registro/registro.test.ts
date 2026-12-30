@@ -130,6 +130,15 @@ describe('el enlace de firma', () => {
     expect(await Promise.all([permiso(vencido), permiso(vencido)])).toEqual(['e2', 'e2'])
     expect(api.pedirFirma).toHaveBeenCalledTimes(2)
   })
+  it('al firmar no se repite con otro enlace: el 410 regresa y el siguiente uso ya pide uno nuevo', async () => {
+    let n = 0
+    api.pedirFirma.mockImplementation(async () => ({ token: `e${++n}` }))
+    const permiso = crearPermisoDeFirma(TOKEN)
+    const firma = vi.fn(async () => { throw mal(410, 'ENLACE_NO_VIGENTE') })
+    await expect(permiso(firma, { sinRepetir: true })).rejects.toMatchObject({ estado: 410 })
+    expect(firma).toHaveBeenCalledTimes(1)
+    expect(await permiso(async (e) => e)).toBe('e2')
+  })
   it('si no se pudo pedir, la siguiente vez se pide otra vez', async () => {
     api.pedirFirma.mockRejectedValueOnce(errorDeRed()).mockResolvedValueOnce({ token: 'e1' })
     const permiso = crearPermisoDeFirma(TOKEN)

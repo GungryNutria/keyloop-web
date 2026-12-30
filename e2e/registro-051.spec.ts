@@ -79,7 +79,11 @@ for (const [donde, width, height, hasTouch] of MEDIDAS) {
       expect(api.de('datos')).toHaveLength(0)
       await page.getByLabel('Nombre completo').fill('María Ejemplo')
       await page.getByLabel('Teléfono (WhatsApp)').fill('+52 81 1000 0001')
+      const contrato = page.getByText('Más adelante te pediremos tu contrato de arrendamiento.')
+      await boton(page, 'Propietario').click()
+      await expect(contrato).toHaveCount(0)
       await boton(page, 'Inquilino').click()
+      await expect(contrato).toBeVisible()
       await page.getByLabel('Correo (opcional)').fill('maria@correo.example')
       await boton(page, 'Siguiente').click()
 
@@ -241,8 +245,14 @@ for (const [donde, width, height, hasTouch] of MEDIDAS) {
       await comprobante()
       await expect(page.getByText('No se puede seguir: tus documentos no se pueden guardar ahora.')).toBeVisible()
       await revisar(page, '30-almacen-caido')
+      await expect(page.getByText('Espera unos minutos, toca Reintentar y sube el documento otra vez.', { exact: false })).toBeVisible()
+      api.sigue.abrir = ['sin red']
+      await boton(page, 'Reintentar').click()
+      await expect(page.getByText('No hay conexión.')).toBeVisible()
+      await expect(page.getByText('No sabemos si se subió.')).toHaveCount(0)
       await boton(page, 'Reintentar').click()
       await expect(boton(page, 'Subir PDF del comprobante de domicilio')).toBeEnabled()
+      await expect(page.locator('#documento-comprobante_domicilio')).toBeFocused()
       api.sigue.documentos = [{ estado: 409, codigo: 'SUBIDAS_AGOTADAS' }]
       await comprobante()
       await expect(page.getByText('Ya no se pueden subir más archivos con este enlace.')).toBeVisible()
@@ -253,6 +263,76 @@ for (const [donde, width, height, hasTouch] of MEDIDAS) {
 
 test.describe('en el celular', () => {
   test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
+
+  test('letra al 200 % y una privada de nombre largo: nada se corta, se encima ni se parte', async ({ page }) => {
+    test.slow()
+    const privada = 'Fraccionamiento Residencial Ejemplo del Norte'
+    const api = await abrir(page, (r) => { r.privada = privada; r.hasta('vehiculos') })
+    /** Solo el texto, al doble de su tamaño calculado, como lo agranda el teléfono. */
+    const agrandar = () => page.evaluate(() => {
+      const t = Array.from(document.querySelectorAll<HTMLElement>('body, body *:not(svg):not(svg *)'))
+      t.forEach((e) => e.style.removeProperty('font-size'))
+      const m = t.map((e) => parseFloat(getComputedStyle(e).fontSize))
+      t.forEach((e, i) => e.style.setProperty('font-size', `${m[i]! * 2}px`, 'important'))
+    })
+    const ver = async (nombre: string) => {
+      await agrandar()
+      await page.waitForTimeout(200)
+      const mal = await page.evaluate(() => {
+        const visto = (e: Element) => e.getClientRects().length > 0 && !e.closest('[aria-hidden=true]') && getComputedStyle(e).position !== 'absolute'
+        const partidas: string[] = []
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+        while (w.nextNode()) {
+          const n = w.currentNode as Text
+          if (!n.parentElement || !visto(n.parentElement) || n.parentElement.closest('script, style')) continue
+          for (const x of n.data.matchAll(/[^\s-]+/g)) {
+            const g = document.createRange()
+            g.setStart(n, x.index); g.setEnd(n, x.index + x[0].length)
+            if (new Set(Array.from(g.getClientRects()).map((c) => Math.round(c.top))).size > 1) partidas.push(x[0])
+          }
+        }
+        const botones = Array.from(document.querySelectorAll('button')).filter((b) => visto(b)).filter((b) => { const g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect(); const c = b.getBoundingClientRect(); return t.height > c.height + 1 || t.width > c.width + 1 || c.right > innerWidth }).map((b) => b.textContent)
+        const barra = document.querySelector('header')!
+        return { partidas, botones, desborda: document.documentElement.scrollWidth - innerWidth, barra: barra.scrollWidth - barra.clientWidth, alta: barra.getBoundingClientRect().height > innerHeight / 2 }
+      })
+      expect.soft(mal, nombre).toEqual({ partidas: [], botones: [], desborda: 0, barra: 0, alta: false })
+      await expect(page.getByRole('banner')).toContainText(nombre === 'leer' ? 'Aviso de privacidad' : nombre === 'firmar' ? 'Firma del aviso' : privada)
+      const carpeta = process.env.CAPTURAS_051
+      if (carpeta) await page.screenshot({ path: `${carpeta}/200-${nombre}-360.png` })
+    }
+    await boton(page, 'Agregar vehículo').click()
+    await page.getByLabel('Marca y modelo').fill('Sedán gris')
+    await ver('vehiculos')
+    await boton(page, 'Siguiente').click()
+    await expect(titulo(page, 'Tus documentos')).toBeVisible()
+    await ver('documentos')
+    api.hasta('firmas')
+    await page.reload()
+    await expect(titulo(page, 'Tus firmas')).toBeVisible()
+    await ver('firmas')
+    await boton(page, 'Leer y firmar el aviso de privacidad').click()
+    await expect(boton(page, 'Firmar')).toBeVisible()
+    await ver('leer')
+    await page.getByRole('region', { name: /^Texto de/ }).evaluate((r) => { r.scrollTop = r.scrollHeight })
+    await boton(page, 'Firmar').click()
+    await expect(recuadro(page)).toBeVisible()
+    await ver('firmar')
+    api.terminado = true
+    await page.reload()
+    await expect(titulo(page, 'Listo, ya terminaste')).toBeVisible()
+    await ver('listo')
+    const [a, b] = await Promise.all(['042', '913'].map((x) => page.getByText(x, { exact: true }).boundingBox()))
+    expect(b!.y, 'el código, en un solo renglón').toBe(a!.y)
+    await page.getByText('913', { exact: true }).scrollIntoViewIfNeeded()
+    if (process.env.CAPTURAS_051) await page.screenshot({ path: `${process.env.CAPTURAS_051}/200-listo-360.png` })
+    api.terminado = false
+    api.hasta('vehiculos')
+    await page.reload()
+    await boton(page, 'Atrás').click()
+    await expect(titulo(page, 'Tus datos')).toBeVisible()
+    await boton(page, 'Inquilino').scrollIntoViewIfNeeded()
+    await ver('datos')
+  })
 
   test('con el celular acostado se puede llenar y seguir', async ({ page }) => {
     await page.setViewportSize({ width: 740, height: 360 })
@@ -374,20 +454,82 @@ test.describe('en el celular', () => {
     expect((await guardado(page)).sesion).toEqual({})
   })
 
-  test('regla 1 · el 410 de la firma pide otro enlace y no se pierde el dibujo', async ({ page }) => {
-    const api = await abrir(page, (r) => { r.hasta('firmas') })
-    await hastaElRecuadro(page, 'el aviso de privacidad')
-    await rubrica(page)
-    // «Atrás» del celular regresa al texto y el dibujo sigue ahí.
-    await page.goBack()
-    await boton(page, 'Firmar').click()
-    await expect(boton(page, 'Aceptar y firmar')).toBeEnabled()
-    api.enlacesFirma.push('otro-que-lo-cancelo')
-    await boton(page, 'Aceptar y firmar').click()
-    await expect(renglon(page, 'Aviso de privacidad')).toContainText('Firmado el')
-    expect(api.de('firma')).toHaveLength(2)
-    expect(api.de('firma/firmar').map((p) => p.cuerpo.trazo)).toHaveLength(2)
-    expect(api.de('firma/firmar')[0]!.cuerpo.trazo).toEqual(api.de('firma/firmar')[1]!.cuerpo.trazo)
+  // El enlace de firma dura 30 minutos: quien tarda más firma con uno que ya no sirve.
+  test.describe('más de 30 minutos en «Leer y firmar»', () => {
+    async function tardarse(page: Page) {
+      const api = await abrir(page, (r) => { r.hasta('firmas') })
+      await hastaElRecuadro(page, 'el aviso de privacidad')
+      await rubrica(page)
+      // «Atrás» del celular regresa al texto y el dibujo sigue ahí.
+      await page.goBack()
+      await boton(page, 'Firmar').click()
+      await expect(boton(page, 'Aceptar y firmar')).toBeEnabled()
+      api.enlacesFirma.push('otro-que-lo-cancelo')
+      return api
+    }
+    const intentos = (api: RegistroFalso) => api.de('firma/firmar').map((p) => p.cuerpo)
+
+    test('nada cambió: conserva la lectura y el dibujo, no la manda sola, y al tocar otra vez se guarda', async ({ page }) => {
+      const api = await tardarse(page)
+      await boton(page, 'Aceptar y firmar').click()
+      await expect(page.getByText('Pasó mucho tiempo y tu firma no se guardó. Toca «Aceptar y firmar» otra vez.')).toBeVisible()
+      await expect(boton(page, 'Aceptar y firmar')).toBeEnabled()
+      await revisar(page, '34-paso-mucho-tiempo')
+      expect(intentos(api)).toHaveLength(1)
+      expect(api.firmadas).toEqual([])
+      await boton(page, 'Volver a leer').click()
+      await expect(boton(page, 'Firmar')).toBeEnabled()
+      await boton(page, 'Firmar').click()
+      await boton(page, 'Aceptar y firmar').click()
+      await expect(renglon(page, 'Aviso de privacidad')).toContainText('Firmado el')
+      expect(intentos(api)).toHaveLength(2)
+      expect(intentos(api)[0]!.trazo).toEqual(intentos(api)[1]!.trazo)
+      expect(api.de('firma')).toHaveLength(2)
+    })
+    for (const [caso, cambia] of [
+      ['cambió la versión', (r: RegistroFalso) => { r.version = '2027-01-15' }],
+      ['cambió el nombre', (r: RegistroFalso) => { r.datos = { ...r.datos, nombre: 'María Ejemplo Corregida' } }],
+    ] as const) {
+      test(`${caso}: se lee y se firma otra vez, sin el dibujo anterior`, async ({ page }) => {
+        const api = await tardarse(page)
+        cambia(api)
+        await boton(page, 'Aceptar y firmar').click()
+        await expect(page.getByText('El documento o tus datos cambiaron. Léelo y fírmalo otra vez.')).toBeVisible()
+        await expect(boton(page, 'Firmar')).toBeDisabled()
+        await revisar(page, '33-cambio')
+        await page.getByRole('region', { name: /^Texto de/ }).evaluate((r) => { r.scrollTop = r.scrollHeight })
+        await boton(page, 'Firmar').click()
+        await expect(boton(page, 'Aceptar y firmar')).toBeDisabled()
+        await expect(page.getByText(`Nombre completo: ${api.datos.nombre}`)).toBeVisible()
+        await rubrica(page)
+        await boton(page, 'Aceptar y firmar').click()
+        await expect(renglon(page, 'Aviso de privacidad')).toContainText('Firmado el')
+        expect(intentos(api)).toHaveLength(2)
+      })
+    }
+    test('cambió el nombre y se va el internet al comparar: nunca firma con un nombre que no se mostró', async ({ page }) => {
+      const api = await tardarse(page)
+      api.datos = { ...api.datos, nombre: 'María Ejemplo Corregida' }
+      // El enlace nuevo ya leyó el texto; lo que no contesta es el registro.
+      api.sigue.abrir = ['sin red']
+      await boton(page, 'Aceptar y firmar').click()
+      await expect(page.getByText('No sabemos si se guardó tu firma. Reintenta: no se guarda dos veces.')).toBeVisible()
+      await boton(page, 'Aceptar y firmar').click()
+      await expect(page.getByText('El documento o tus datos cambiaron. Léelo y fírmalo otra vez.')).toBeVisible()
+      expect(intentos(api)).toHaveLength(1)
+      expect(api.firmadas).toEqual([])
+    })
+    test('se va el internet al comparar: lo dice y el siguiente toque retoma', async ({ page }) => {
+      const api = await tardarse(page)
+      api.sigue.firma = ['sin red']
+      await boton(page, 'Aceptar y firmar').click()
+      await expect(page.getByText('No se guardó tu firma. Reintenta: no se guarda dos veces.')).toBeVisible()
+      await boton(page, 'Aceptar y firmar').click()
+      await expect(page.getByText(/^Pasó mucho tiempo/)).toBeVisible()
+      await boton(page, 'Aceptar y firmar').click()
+      await expect(renglon(page, 'Aviso de privacidad')).toContainText('Firmado el')
+      expect(api.firmadas).toHaveLength(1)
+    })
   })
 
   test('la firma con la respuesta perdida: pregunta y no firma dos veces', async ({ page }) => {
