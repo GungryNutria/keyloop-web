@@ -194,13 +194,13 @@ export class ResidenteFalso {
    * Spec 023: versión vigente del aviso en la API (copia de `AVISO_PRIVACIDAD_VIGENTE` de keyloop-api, igual a la última línea de
    * src/residente/aviso-privacidad/versiones.ts) y quién la aceptó (las cuentas de siempre ya la aceptaron).
    */
-  avisoVigente = { version: '2026-12-20', sha256: '8b05a679e9c484a43130d79422af9e58e3f42bc2a24d808f9836e7070b9d6e55' }
+  avisoVigente = { version: '2026-12-29', sha256: 'befd0db79bc6455b4b85a7323ec482d478ba4ef05cafa30c4d2595fda364160e' }
   avisoAceptado = new Set<string>([CELULARES.ana, CELULARES.dos])
   /**
    * Spec 025 (T-5, como keyloop-api #104): los términos y condiciones vigentes (copia de `TERMINOS_VIGENTES` de keyloop-api, igual a la
    * última línea de src/residente/terminos/versiones.ts) y quién los aceptó.
    */
-  terminosCondiciones = { version: '2026-12-21', sha256: 'b866e8056fcf1a92cdcf05917ba0c7bda4b8b51bcf51c8295d060311e8e6decb' }
+  terminosCondiciones = { version: '2026-12-29', sha256: '4a77726db7ca5e47bece4befcba7f955d1aa217676452b31e6ca716c3e603b3c' }
   terminosAceptados = new Set<string>([CELULARES.ana, CELULARES.dos])
   /** Lo que pidió cada llamada, para revisar el contrato (credenciales y cuerpos). */
   llamadas: { metodo: string; ruta: string; cuerpo: unknown }[] = []

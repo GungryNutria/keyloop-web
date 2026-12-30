@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { CELULARES, CODIGO, CONTRASENA_R, ResidenteFalso } from './residente-falsa'
 
 // Spec 025 (T-5 en la API, T-8 en la web; diseño 025, frames 15 y 16): los términos y condiciones en el portal. La casilla obligatoria al
-// crear la contraseña, la página pública (texto PROVISIONAL, mismo sha256 que keyloop-api) y la compuerta 409 ACEPTAR_TERMINOS con la
+// crear la contraseña, la página pública (mismo sha256 que keyloop-api) y la compuerta 409 ACEPTAR_TERMINOS con la
 // pantalla combinada (aviso + T&C, dos POST). Contrato de keyloop-api #104. Solo local. Con CAPTURAS=<carpeta> guarda las capturas.
 
 const MEDIDAS = [
@@ -62,7 +62,7 @@ for (const [nombre, viewport] of MEDIDAS) {
       await crear.click()
       await expect(page.getByRole('heading', { level: 1, name: 'Hola, Ana' })).toBeVisible()
       expect(api.llamadas.find((l) => l.ruta === '/acceso/contrasena')?.cuerpo).toMatchObject({
-        terminos: { version: '2026-12-21', sha256: 'b866e8056fcf1a92cdcf05917ba0c7bda4b8b51bcf51c8295d060311e8e6decb' },
+        terminos: { version: '2026-12-29', sha256: '4a77726db7ca5e47bece4befcba7f955d1aa217676452b31e6ca716c3e603b3c' },
       })
     })
 
@@ -76,7 +76,11 @@ for (const [nombre, viewport] of MEDIDAS) {
       await expect(page.getByRole('heading', { level: 1, name: 'Actualizamos nuestros documentos' })).toBeVisible()
       await expect(page.getByRole('heading', { level: 2, name: 'Aviso de privacidad' })).toBeVisible()
       await expect(page.getByRole('heading', { level: 2, name: 'Términos y condiciones' })).toBeVisible()
-      await expect(page.getByText('Cargo por servicio en línea de $6.00', { exact: false })).toBeVisible()
+      await expect(page.getByText('antes 2026-12-21', { exact: false })).toBeVisible()
+      await expect(page.getByText('Qué cambió', { exact: true })).toHaveCount(1)
+      await expect(page.getByText('Cargo por servicio en línea de $6.00 por transferencia. En la caja no se cobra.', { exact: true })).toBeVisible()
+      await expect(page.getByText('Si un pago no se puede aplicar, te lo devolvemos completo en un máximo de 10 días hábiles.', { exact: true })).toBeVisible()
+      await expect(page.getByText('Borrador', { exact: true })).toHaveCount(0)
       const continuar = page.getByRole('button', { name: 'Continuar' })
       await page.getByRole('checkbox', { name: AVISO }).check()
       await expect(continuar).toBeDisabled()
@@ -122,16 +126,25 @@ test('compuerta: TERMINOS_DESACTUALIZADOS (la API ya pide otra versión) avisa y
   await expect(page.getByRole('checkbox', { name: TERMINOS })).toHaveCount(0)
 })
 
-test('página pública de los T&C: el texto PROVISIONAL de la versión vigente, sin sesión ni API', async ({ page }) => {
-  const api: string[] = []
-  page.on('request', (r) => { if (new URL(r.url()).pathname.startsWith('/api')) api.push(r.url()) })
-  await page.goto('/residente/terminos')
-  await expect(page.getByRole('heading', { level: 1, name: 'Términos y condiciones' })).toBeVisible()
-  await expect(page.getByText('PROVISIONAL', { exact: true })).toBeVisible()
-  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Términos y condiciones' })).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Aviso de privacidad' })).toBeVisible()
-  expect(api).toEqual([])
-  // La ruta vieja de reembolsos ya no existe.
-  await page.goto('/residente/reembolsos')
-  await expect(page.getByRole('heading', { level: 1, name: /reembolsos/i })).toHaveCount(0)
-})
+for (const [nombre, viewport] of MEDIDAS) {
+  test(`página pública de los T&C a ${nombre} px: el texto definitivo de la versión vigente, sin «Borrador», sesión ni API`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    const api: string[] = []
+    page.on('request', (r) => { if (new URL(r.url()).pathname.startsWith('/api')) api.push(r.url()) })
+    await page.goto('/residente/terminos')
+    await expect(page.getByRole('heading', { level: 1, name: 'Términos y condiciones' })).toBeVisible()
+    await expect(page.getByText('Versión vigente: 2026-12-29 · publicada el 29 dic 2026')).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'TÉRMINOS Y CONDICIONES DEL PORTAL Y LA APP' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 3 })).toHaveCount(14)
+    await expect(page.getByText('Borrador', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('PROVISIONAL', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Términos y condiciones' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Aviso de privacidad' })).toBeVisible()
+    await revisar(page, `terminos-publico-${nombre}`)
+    await sinViolaciones(page)
+    expect(api).toEqual([])
+    // La ruta vieja de reembolsos ya no existe.
+    await page.goto('/residente/reembolsos')
+    await expect(page.getByRole('heading', { level: 1, name: /reembolsos/i })).toHaveCount(0)
+  })
+}

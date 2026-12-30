@@ -159,7 +159,7 @@ export function AceptarDocumentos({ yo }: { yo: Yo }) {
         <Box sx={{ display: 'grid', gap: 3, minWidth: 0 }}>
           <Encabezado titulo="Actualizamos nuestros documentos" apoyo="Para seguir usando el portal, revisa lo que cambió y acepta las versiones nuevas." />
           {faltaAviso && (
-            // El aviso vigente (2026-12-20) no trae «Qué cambió»: la versión nueva de la T-7 lo agrega con su manifiesto.
+            // El manifiesto del aviso no trae `resumen`, así que el aviso no muestra «Qué cambió».
             <Documento titulo="Aviso de privacidad" version={AVISO_VIGENTE.version} detalle={null} encabezadoLista="Qué cambió" lista={[]} liga="Leer el aviso completo" href={RUTA_AVISO} />
           )}
           {faltanTerminos && (

@@ -31,6 +31,11 @@ describe('términos y condiciones: manifiesto e inmutabilidad (spec 025)', () =>
     expect(provisional.borrador).toBe(true)
   })
 
+  it('la vigente es el texto definitivo, no un borrador', () => {
+    expect(TERMINOS_CONDICIONES_VIGENTES.borrador).toBe(false)
+    expect(textoTerminosVigente).toContain(`Versión ${TERMINOS_CONDICIONES_VIGENTES.version} · Última actualización: 29 de diciembre de 2026`)
+  })
+
   it('los archivos usan LF, terminan con un salto de línea y no traen BOM', () => {
     for (const texto of Object.values(ARCHIVOS)) {
       expect(texto).not.toContain('\r')

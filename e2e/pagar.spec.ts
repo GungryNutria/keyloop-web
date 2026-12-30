@@ -83,7 +83,7 @@ for (const m of MEDIDAS) {
       await generar(page).click()
       await expect(page).toHaveURL(new RegExp(`/residente/pagos/${PAGO_ID}$`))
       // Sin elegir nada, el POST no manda `anual` (la API sigue su selección) y lleva la versión de los T&C del portal.
-      expect(api.cuerposDePago).toEqual([{ terminos: { version: '2026-12-21' } }])
+      expect(api.cuerposDePago).toEqual([{ terminos: { version: '2026-12-29' } }])
       expect(api.llavesDePago[0]).toMatch(/^[0-9a-f-]{36}$/)
       expect(api.cuerposDeMas).toEqual([])
 
@@ -130,7 +130,7 @@ for (const m of MEDIDAS) {
       await casilla(page).check()
       await generar(page).click()
       await expect(page.getByRole('heading', { level: 1, name: 'Transfiere $4,506.00' })).toBeVisible()
-      expect(api.cuerposDePago).toEqual([{ terminos: { version: '2026-12-21' }, anual: [TAGS[1]!.id] }])
+      expect(api.cuerposDePago).toEqual([{ terminos: { version: '2026-12-29' }, anual: [TAGS[1]!.id] }])
 
       // Volver a mensualidad manda `anual: []` (no la selección de una división pendiente).
       api.enCurso = false
@@ -142,7 +142,7 @@ for (const m of MEDIDAS) {
       await casilla(page).check()
       await generar(page).click()
       await expect(page).toHaveURL(new RegExp(`/residente/pagos/${PAGO_ID}$`))
-      expect(api.cuerposDePago.at(-1)).toEqual({ terminos: { version: '2026-12-21' }, anual: [] })
+      expect(api.cuerposDePago.at(-1)).toEqual({ terminos: { version: '2026-12-29' }, anual: [] })
     })
 
     test('adelantar (frame 04): al corriente, «adelanto» o la anualidad del año', async ({ page }) => {
@@ -203,7 +203,7 @@ for (const m of MEDIDAS) {
       await revisarPantalla(page, `11-aplicado-pago-1-de-2-${m.nombre}`)
       await falta.getByRole('button', { name: 'Generar referencia del pago 2' }).click()
       await expect.poll(() => api.cuerposDePago.length).toBe(2)
-      expect(api.cuerposDePago[1]).toEqual({ terminos: { version: '2026-12-21' } })
+      expect(api.cuerposDePago[1]).toEqual({ terminos: { version: '2026-12-29' } })
 
       // Inicio con la división pendiente: «Pago 2 de 2 · $X».
       api.enCurso = false
@@ -295,6 +295,8 @@ for (const m of MEDIDAS) {
       await expect(page.getByRole('heading', { level: 1, name: 'Te vamos a devolver tu transferencia' })).toBeVisible()
       await expect(page.getByText(/Como el monto no coincide, no pudimos aplicarlo/)).toBeVisible()
       await expect(page.getByRole('listitem').filter({ hasText: 'Recibimos tu transferencia' })).toHaveText('Recibimos tu transferencialun 21 dic, 19:20')
+      // Spec 055: el mismo plazo que la sección 7 de los términos y condiciones.
+      await expect(page.getByRole('listitem').filter({ hasText: 'Te transferimos' })).toHaveText('Te transferimos $1,200.00 a tu cuentaen un máximo de 10 días hábiles desde que nos das tu cuenta')
       await expect(page.getByText(/55 •••• ••78/)).toBeVisible()
       await expect(page.getByText(/Nunca tu NIP/)).toBeVisible()
       await revisarPantalla(page, `14-devolucion-${m.nombre}`)
@@ -331,7 +333,7 @@ for (const m of MEDIDAS) {
       await generar(page).click()
       await expect(page.getByRole('button', { name: 'Recargar' })).toBeVisible()
       await expect(page).toHaveURL(/\/residente\/pagar$/)
-      expect(api.cuerposDePago).toEqual([expect.objectContaining({ terminos: { version: '2026-12-21' } })])
+      expect(api.cuerposDePago).toEqual([expect.objectContaining({ terminos: { version: '2026-12-29' } })])
     })
 
     test('vista previa con 422: tope («paga en la caja»), sin casilla ni botón', async ({ page }) => {
