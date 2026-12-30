@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, type SuspensionFalsa } from './api-falsa'
 import { quieto } from './quieto'
 
@@ -39,6 +39,15 @@ async function entrar(page: Page, usuario: string, preparar?: (api: ApiFalsa) =>
   if (usuario === 'admin.demo') await page.getByRole('button', { name: 'Entrar a Demo Norte' }).click()
   await expect(page).toHaveURL('/')
   return api
+}
+
+/** El aviso completo a la vista sin desplazarse, y sin una barra encima. */
+async function aLaVista(alerta: Locator) {
+  await expect(alerta).toBeInViewport({ ratio: 1 })
+  expect(await alerta.evaluate((e) => {
+    const r = e.getBoundingClientRect()
+    return [r.top + 2, r.bottom - 2].every((y) => e.contains(document.elementFromPoint(r.left + r.width / 2, y)))
+  })).toBe(true)
 }
 
 async function revisar(page: Page, nombre: string) {
@@ -99,6 +108,8 @@ for (const ancho of [360, 1180, 1366]) {
       await expect(f.getByRole('alert')).toContainText('No se anuló el ticket.')
       await expect(f.getByRole('alert')).toContainText('Hay $50.00 en efectivo. Devuélvela por transferencia')
       await expect(f.getByRole('alert').getByRole('link')).toHaveAttribute('href', `/corte?dia=${CORTE}`)
+      await expect(f.getByRole('alert')).toContainText('Se abre en otra pestaña. Lo que escribiste se queda aquí.')
+      await aLaVista(f.getByRole('alert'))
       await revisar(page, '11-anular')
       await f.getByRole('radio', { name: 'Transferencia' }).click()
       await f.getByRole('button', { name: /^Anular y devolver/ }).click()
@@ -116,6 +127,7 @@ for (const ancho of [360, 1180, 1366]) {
       await expect(d.getByRole('alert')).toContainText('No se suspendió el TAG ni se reembolsó nada.')
       await expect(d.getByRole('alert')).toContainText('Hay $100.00 en efectivo.')
       await expect(d.getByRole('textbox', { name: 'Justificación (obligatoria)' })).toHaveValue('Vendió el coche')
+      await aLaVista(d.getByRole('alert'))
       await revisar(page, '11-suspender')
       await d.getByRole('radio', { name: 'Transferencia' }).click()
       await d.getByRole('button', { name: /^Suspender y reembolsar/ }).click()
@@ -125,7 +137,8 @@ for (const ancho of [360, 1180, 1366]) {
   })
 }
 
-test('aprobar una suspensión: la solicitud sigue en la lista y se aprueba por transferencia', async ({ page }) => {
+for (const ancho of [360, 1366]) test(`aprobar una suspensión a ${ancho}: la solicitud sigue en la lista y se aprueba por transferencia`, async ({ page }) => {
+  await page.setViewportSize({ width: ancho, height: ancho === 360 ? 740 : 768 })
   const api = await entrar(page, 'super.norte', PAGADO)
   api.suspensiones.push(SUSPENSION)
   await page.goto('/solicitudes')
@@ -134,6 +147,7 @@ test('aprobar una suspensión: la solicitud sigue en la lista y se aprueba por t
   await expect(detalle.getByRole('alert')).toContainText('Hay $100.00 en efectivo.')
   await expect(detalle.getByRole('alert').getByRole('link')).toHaveCount(0)
   await expect(page.getByRole('listbox', { name: 'Solicitudes pendientes' }).getByRole('option')).toHaveCount(1)
+  await aLaVista(detalle.getByRole('alert'))
   await revisar(page, '11-solicitud')
   await detalle.getByRole('radio', { name: 'Transferencia' }).click()
   await detalle.getByRole('button', { name: /^Aprobar/ }).click()

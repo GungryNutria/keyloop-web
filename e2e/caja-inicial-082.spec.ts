@@ -170,7 +170,7 @@ for (const ancho of TODOS) {
         await page.goto('/corte')
         const cierre = page.getByRole('region', { name: 'Cierre del día' })
         const nota = cierre.getByRole('note')
-        await expect(nota).toContainText('Todavía no se puede hacer el corte de Demo Norte.')
+        await expect(nota).toContainText('Todavía no se puede hacer el corte de Demo Norte ni agregar gastos.')
         await expect(nota).toContainText(usuario === 'admin.demo' ? 'Primero cuenta con cuánto dinero empieza la caja. Se hace en Configuración.' : 'Pídele a un administrador que ponga con cuánto dinero empieza la caja.')
         await expect(cierre).toContainText('Falta contar con cuánto empieza la caja.')
         await expect(page.getByRole('link', { name: 'Contar la caja' })).toHaveCount(0)
@@ -269,7 +269,7 @@ test.describe('SCRUM-82: reglas', () => {
     await revisarConteo(page)
     await guardar(page)
     await expect(aviso(page)).toBeFocused()
-    await expect(aviso(page)).toContainText('Otro administrador guardó un conteo mientras contabas.Se guardó $2,500.00. Lo que contaste sigue aquí. Revisa cuál es el correcto.')
+    await expect(aviso(page)).toContainText('No se guardó: otro administrador guardó un conteo mientras contabas.Se guardó $2,500.00. Lo que contaste sigue aquí. Si el tuyo es el correcto, toca Revisar otra vez. Si no, toca Cancelar.')
     await expect(casilla(page, 50000)).toHaveValue('2')
   })
 
@@ -282,6 +282,23 @@ test.describe('SCRUM-82: reglas', () => {
     await guardar(page)
     await expect(page.getByRole('heading', { name: 'La caja ya está en uso' })).toBeFocused()
     expect(await conteos(page)).toBe(0)
+  })
+
+  test('días sin cerrar antes del primer corte: desde que se contó la caja sí se sumaron; antes, no', async ({ page }) => {
+    const api = await entrar(page, 'admin.demo', (a) => {
+      a.cajaInicial = { fecha: '2026-12-01', montoCentavos: 100000, desglose: [], saldoInicialCentavos: 100000, version: 1, por: { id: 'u4', nombre: 'Rosa Garza' }, en: '2026-12-01T15:00:00.000Z' }
+      a.cobrosEfectivo['2026-12-02'] = { centavos: 5000, tickets: 1 }
+    })
+    const nota = page.getByRole('region', { name: 'Cierre del día' }).getByRole('note')
+    await page.goto('/corte?dia=2026-11-30')
+    await expect(nota).toHaveText('Este día es anterior al día en que Demo Norte empezó a usar la caja. No se cierra: lo que se movió ese día ya está en el dinero que se contó al empezar.')
+    api.cierres = [{ ...corte(api), fecha: '2026-12-03' }]
+    for (const dia of ['2026-12-01', '2026-12-02']) {
+      await page.goto(`/corte?dia=${dia}`)
+      await expect(nota).toHaveText('Este día no se cerró y ya hay un cierre posterior (3 dic 2026). Sus movimientos se sumaron al saldo arrastrado.')
+    }
+    await page.goto('/corte?dia=2026-11-30')
+    await expect(nota).toContainText('Este día es anterior al primer cierre de Demo Norte (3 dic 2026).')
   })
 
   test('en celular solo se abre Caja; las demás pestañas siguen siendo de escritorio', async ({ page }) => {

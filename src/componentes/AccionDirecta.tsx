@@ -3,6 +3,7 @@ import Box from '@mui/material/Box'
 import Button, { type ButtonProps } from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import type { ReactNode } from 'react'
+import { LIBRA_LA_BARRA, useALaVista } from '../lib/aLaVista'
 import { esSinConexion } from '../lib/accionDirecta'
 
 /**
@@ -40,10 +41,11 @@ export function ErrorDeAccion({ error, titulo, detalle, noSeRepite }: {
   /** "No se anulará dos veces." */
   noSeRepite: string
 }) {
+  const aviso = useALaVista(error)
   if (!error) return null
   const red = esSinConexion(error)
   return (
-    <Box role="alert" sx={{ display: 'flex', gap: 2, border: 1, borderLeft: 4, borderColor: 'error.main', borderRadius: 1.5, bgcolor: 'background.paper', px: 3, py: 2.5 }}>
+    <Box ref={aviso} role="alert" sx={{ ...LIBRA_LA_BARRA, display: 'flex', gap: 2, border: 1, borderLeft: 4, borderColor: 'error.main', borderRadius: 1.5, bgcolor: 'background.paper', px: 3, py: 2.5 }}>
       <ErrorIcon color="error" aria-hidden="true" sx={{ fontSize: 20, mt: '1px' }} />
       <Box sx={{ minWidth: 0 }}>
         <Typography color="error" sx={{ fontWeight: 700 }}>{red ? 'No se pudo conectar con el servidor.' : titulo}</Typography>

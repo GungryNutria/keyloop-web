@@ -14,6 +14,7 @@ import { FaltaEfectivo } from '../../componentes/FaltaEfectivo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Ruta } from '../../componentes/Ruta'
 import { Tecla } from '../../componentes/Tecla'
+import { LIBRA_LA_BARRA, useALaVista } from '../../lib/aLaVista'
 import { formatoFecha, formatoFechaHora, formatoMoneda, formatoMonedaConSigno } from '../../lib/formato'
 import { exigir, type SesionVista } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
@@ -319,6 +320,7 @@ function Detalle({ s, privadaId, ticket, fallaTicket, onReleerTicket, ajena, esM
   const textoDeAnular = devolucion.monto > 0 ? `Aprobar y devolver ${formatoMoneda(devolucion.monto)}` : devolucion.campos && devolucion.contestada ? 'Aprobar sin devolver' : 'Aprobar'
   const textoAprobar = s.tipo === 'suspension' ? textoDeAprobar(montos.total) : s.tipo === 'anulacion' ? textoDeAnular : 'Aprobar'
   const error = (s.tipo === 'anulacion' ? errorDeAnular(aprobar.error) : mensajeDe(aprobar.error)) ?? mensajeDe(rechazar.error)
+  const avisoDeError = useALaVista(error)
   const ocupado = aprobar.isPending || rechazar.isPending
 
   return (
@@ -395,7 +397,7 @@ function Detalle({ s, privadaId, ticket, fallaTicket, onReleerTicket, ajena, esM
           </>}
         </>
       )}
-      {error && <Typography component="div" role="alert" color="error" sx={{ mt: 2 }}><FaltaEfectivo error={aprobar.error}>{error}</FaltaEfectivo></Typography>}
+      {error && <Typography ref={avisoDeError} component="div" role="alert" color="error" sx={{ ...LIBRA_LA_BARRA, mt: 2 }}><FaltaEfectivo error={aprobar.error}>{error}</FaltaEfectivo></Typography>}
     </Box>
   )
 }

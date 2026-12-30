@@ -1821,7 +1821,7 @@ export class ApiFalsa {
     const g = this.gastosDelDia(dia)
     const fueraDeOrden = ultimo ? ultimo.fecha > dia : !!this.cajaInicial && dia < this.cajaInicial.fecha
     const desde = fueraDeOrden ? orden.filter((x) => x.fecha < dia).at(-1) ?? null : ultimo
-    const saldoInicial = desde || (!ultimo && this.cajaInicial && !fueraDeOrden) ? this.arrastre(desde, dia) : null
+    const saldoInicial = desde || (this.cajaInicial && dia >= this.cajaInicial.fecha) ? this.arrastre(desde, dia) : null
     return {
       ...base, estado: fueraDeOrden ? 'fueraDeOrden' : 'abierto', saldoInicial,
       efectivoCobradoCentavos: cobros.centavos, gastosEfectivoCentavos: g.centavos,
