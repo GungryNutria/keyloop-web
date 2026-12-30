@@ -8,7 +8,7 @@ import Typography from '@mui/material/Typography'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ErrorDeApi } from '../../api/errores'
-import { useAviso } from '../../componentes/Avisos'
+import { useAlTerminar, useAviso } from '../../componentes/Avisos'
 import { Campo } from '../../componentes/Campo'
 import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
 import { Cargando, ErrorConReintento, SinPermiso } from '../../componentes/Estados'
@@ -43,7 +43,11 @@ export function NuevoAviso({ sesion }: { sesion: SesionVista }) {
 function Formulario({ autor, hoy, zona }: { autor: string; hoy: string; zona: string }) {
   const navegar = useNavigate()
   const avisar = useAviso()
-  const crear = useCrearAviso()
+  const alTerminar = useAlTerminar()
+  const crear = useCrearAviso(({ inicio: programado }) => {
+    const hecho = programado ? 'Aviso programado.' : 'Aviso publicado.'
+    alTerminar(() => { avisar(hecho); void navegar(RUTA) }, hecho, { a: RUTA, texto: 'Ver avisos' })
+  })
   const [candado] = useState(crearCandado)
   const [titulo, setTitulo] = useState('')
   const [texto, setTexto] = useState('')
@@ -75,9 +79,7 @@ function Formulario({ autor, hoy, zona }: { autor: string; hoy: string; zona: st
     setFalla(null)
     if (marcar(validarAviso(captura, horaLocal(new Date(), zona)))) return
     if (!candado.tomar()) return
-    // En `mutate`: si ya se salió de aquí, la respuesta no mueve a nadie de donde está.
     crear.mutate(cuerpoDelAviso(captura), {
-      onSuccess: () => { avisar(programar ? 'Aviso programado.' : 'Aviso publicado.'); void navegar(RUTA) },
       onError: (e) => {
         const codigo = e instanceof ErrorDeApi ? e.error.codigo : ''
         if (codigo === 'FIN_PASADO' || codigo === 'FIN_ANTES_DE_INICIO') marcar({ fin: e.message })
