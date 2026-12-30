@@ -62,8 +62,10 @@ export function EnCelular({ persona, clase, d, onLista, onReleer, onCerrar, onCo
   const cancelar = () => void hacer('cancelar', async () => { await cancelarEnlace(persona); avisar('Código cancelado'); onReleer(); onCerrar() })
   const cerrar = () => { if (ocupado) return; if (enlace) onReleer(); onCerrar() }
 
-  const nuevo = <Button variant={acabado ? 'contained' : 'outlined'} loading={ocupado === 'crear'} disabled={!!ocupado} onClick={crear}>Código nuevo</Button>
-  const quitar = <Button variant="outlined" color="error" loading={ocupado === 'cancelar'} disabled={!!ocupado} onClick={cancelar} sx={{ mr: { sm: 'auto' }, gridColumn: '1 / -1' }}>Cancelar código</Button>
+  // Cada botón con su `key`: sin ella React reutiliza el de la misma posición al aparecer el QR, y quien va a tocar «Cerrar» toca «Código nuevo», que
+  // cancela el código recién creado.
+  const nuevo = <Button key="nuevo" variant={acabado ? 'contained' : 'outlined'} loading={ocupado === 'crear'} disabled={!!ocupado} onClick={crear}>Código nuevo</Button>
+  const quitar = <Button key="quitar" variant="outlined" color="error" loading={ocupado === 'cancelar'} disabled={!!ocupado} onClick={cancelar} sx={{ mr: { sm: 'auto' }, gridColumn: '1 / -1' }}>Cancelar código</Button>
   return (
     <Dialog open fullWidth fullScreen={useDialogoCompleto()} aria-labelledby={id} onClose={cerrar} slotProps={{ paper: { sx: { maxWidth: { sm: 680 } } } }}>
       <TituloDeDialogo id={id} onCerrar={cerrar}>Firmar en su celular</TituloDeDialogo>
@@ -99,12 +101,12 @@ export function EnCelular({ persona, clase, d, onLista, onReleer, onCerrar, onCo
       <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA, '@media (max-width: 599.95px)': { display: 'grid', gridTemplateColumns: enlace && acabado !== 'listo' ? '1fr 1fr' : '1fr', gap: 2, pt: 3, borderTop: 1, borderColor: 'divider', '& .MuiButton-root': { ...TOCA, m: 0 } } }}>
         {!enlace ? <>
           {d.enlaceFirma && quitar}
-          <Button variant="outlined" disabled={!!ocupado} onClick={cerrar}>Cerrar</Button>
-          <Button variant="contained" loading={ocupado === 'crear'} disabled={!confirmable || !!ocupado} onClick={crear}>Están bien, crear código</Button>
-        </> : acabado === 'listo' ? <Button variant="contained" autoFocus onClick={cerrar}>Cerrar</Button> : <>
+          <Button key="cerrar-sin-codigo" variant="outlined" disabled={!!ocupado} onClick={cerrar}>Cerrar</Button>
+          <Button key="crear" variant="contained" loading={ocupado === 'crear'} disabled={!confirmable || !!ocupado} onClick={crear}>Están bien, crear código</Button>
+        </> : acabado === 'listo' ? <Button key="cerrar-listo" variant="contained" autoFocus onClick={cerrar}>Cerrar</Button> : <>
           {!acabado && quitar}
           {nuevo}
-          <Button variant="outlined" disabled={!!ocupado} onClick={cerrar}>Cerrar</Button>
+          <Button key="cerrar-con-codigo" variant="outlined" disabled={!!ocupado} onClick={cerrar}>Cerrar</Button>
         </>}
       </DialogActions>
     </Dialog>
