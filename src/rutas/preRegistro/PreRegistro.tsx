@@ -40,7 +40,7 @@ export function QuienLlena({ modo, onModo }: { modo: Modo; onModo: (m: Modo) => 
       <ToggleButtonGroup exclusive size="small" color="primary" value={modo} aria-labelledby="alta-quien" fullWidth={bajoSm} onChange={(_, v: Modo | null) => v && onModo(v)}>
         {([['caja', 'Por caja'], ['residente', 'Por el residente']] as const).map(([v, t]) => <ToggleButton key={v} value={v} sx={{ textTransform: 'none', height: { xs: 44, md: 36 }, px: 3 }}>{t}</ToggleButton>)}
       </ToggleButtonGroup>
-      {modo === 'residente' && <Typography color="text.secondary" sx={{ mt: 1 }}>Llena todo en su celular con un QR. Aquí solo eliges el tipo y la unidad.</Typography>}
+      {modo === 'residente' && <Typography sx={{ color: 'text.secondary', mt: 1 }}>Llena todo en su celular con un QR. Aquí solo eliges el tipo y la unidad.</Typography>}
     </Box>
   )
 }
