@@ -17,6 +17,8 @@ export const ROLES_PAGO_VER: readonly Rol[] = ['supervisor', 'administrador']
 
 // Secciones del riel y quién las ve (matriz de la spec 001: "solo aparece lo que el rol puede usar").
 export const SECCIONES: readonly SeccionDelRiel[] = [
+  // Spec 056: sección aparte; Caja conserva `/`.
+  { id: 'inicio', etiqueta: 'Inicio', ruta: '/inicio', roles: CSA },
   { id: 'caja', etiqueta: 'Caja', ruta: '/', atajo: 'buscar', roles: CSA },
   { id: 'solicitudes', etiqueta: 'Solicitudes', ruta: '/solicitudes', atajo: 'solicitudes', roles: CSA },
   { id: 'corte', etiqueta: 'Corte de caja', ruta: '/corte', atajo: 'corte', roles: CSA },
