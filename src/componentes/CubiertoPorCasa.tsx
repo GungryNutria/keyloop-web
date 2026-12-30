@@ -7,7 +7,7 @@ import Box from '@mui/material/Box'
  */
 export function CubiertoPorCasa() {
   return (
-    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', border: 1, borderColor: 'text.secondary' }}>
+    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, height: 24, px: 1.5, borderRadius: '2px', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', color: 'text.secondary', border: 1, borderColor: 'text.secondary' }}>
       <HomeIcon sx={{ fontSize: 16 }} aria-hidden="true" /> Cubierto por la casa
     </Box>
   )

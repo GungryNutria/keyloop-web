@@ -52,14 +52,14 @@ const fila = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', colum
 
 /**
  * "Lo que debes hoy" (12, 13 y 22; 020-f2 frame 01): total, cómo pagar (`pagar`: el botón «Pagar $X en línea» o el bloque de la caja,
- * lo decide Inicio) y desglose por TAG o por casa.
+ * lo decide Inicio) y desglose por TAG o por casa. En md el título va arriba, fuera de la tarjeta, como «Tus TAGs» (lo pone Inicio).
  */
 export function LoQueDebes({ adeudo, tags, variante, pagar }: { adeudo: Adeudo; tags: TagResidente[]; variante: 'xs' | 'sm' | 'md'; pagar: ReactNode }) {
   const debe = adeudo.totalCentavos > 0
   const total = (
     <Box>
-      <Subtitulo>Lo que debes hoy</Subtitulo>
-      <Monto sx={{ display: 'block', fontSize: 32, lineHeight: 1.1, my: 1, color: debe ? 'text.primary' : VERDE }}>{formatoMoneda(adeudo.totalCentavos)}</Monto>
+      {variante !== 'md' && <Subtitulo>Lo que debes hoy</Subtitulo>}
+      <Monto sx={{ display: 'block', fontSize: 32, lineHeight: 1.1, mt: variante === 'md' ? 0 : 1, mb: 1, color: debe ? 'text.primary' : VERDE }}>{formatoMoneda(adeudo.totalCentavos)}</Monto>
       <Box sx={textoSutil}>{debe ? resumen(adeudo) : 'Estás al corriente.'}</Box>
       {/* `ComoPagar` puede no pintar nada: sin margen de sobra. */}
       <Box sx={{ mt: 3, '&:empty': { display: 'none' } }}>{pagar}</Box>
@@ -87,7 +87,7 @@ export function LoQueDebes({ adeudo, tags, variante, pagar }: { adeudo: Adeudo; 
     </Box>
   )
   return (
-    <Tarjeta etiqueta="Lo que debes" sx={{ borderLeft: `4px solid ${debe ? ROJO : VERDE}`, ...(variante === 'md' ? { position: 'sticky', top: 16 } : {}) }}>
+    <Tarjeta etiqueta={variante === 'md' ? undefined : 'Lo que debes'} sx={{ borderLeft: `4px solid ${debe ? ROJO : VERDE}`, ...(variante === 'md' ? { display: 'grid', alignContent: 'center' } : {}) }}>
       <Box sx={{ p: 4, ...(variante === 'sm' && debe ? { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 6, alignItems: 'start' } : {}) }}>
         {total}
         {desglose}
