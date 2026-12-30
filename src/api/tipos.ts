@@ -5567,9 +5567,9 @@ export interface components {
             fin: string;
         };
         CrearAvisoDto: {
-            roles: ("cajero" | "supervisor" | "administrador")[];
             titulo: string;
             texto: string;
+            roles: ("cajero" | "supervisor" | "administrador")[];
             inicio?: string | null;
             fin: string;
         };
