@@ -5,6 +5,8 @@ import { ApiFalsa, CONTRASENA, PERSONAS, type CierreFalso, type GastoFalso } fro
 // Spec 011 (AC-8, D-11, D-12, D-14, Q3, Q5): cierre de caja en `/corte`. Diseño docs/diseno/010-012 (frames 06 a 13,
 // spec/02-corte-cierre.md). Escenario ficticio F1 a lun 14 dic 2026 (America/Monterrey, UTC-6): el cierre del dom 13 dejó $4,215.30;
 // el 14 entraron $6,850.00 en 9 tickets en efectivo y los gastos 13 (cancelado), 14, 15 y 16 ($2,325.50). Esperado: $8,739.80.
+// Desde la spec 053 la caja se cuenta por billetes y monedas en `/corte/contar` (corte-desglose-053.spec.ts); los cierres de este escenario
+// son de antes, sin desglose, y no cambian ni una cifra.
 // Con CAPTURAS_011=<carpeta> guarda una captura por frame.
 
 const HOY = '2026-12-14'
@@ -104,23 +106,14 @@ const panelRegistrar = (page: Page) => page.getByRole('region', { name: 'Registr
 const dialogo = (page: Page) => page.getByRole('dialog')
 const aviso = (page: Page, texto: string) => page.getByRole('status').filter({ hasText: texto })
 const anchoDelDocumento = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth)
-const fondo = (page: Page, clave: string) => cifra(page, clave).evaluate((e) => getComputedStyle(e).backgroundColor)
-
-async function capturar(page: Page, { contado, retiro, observaciones }: { contado: string; retiro: string; observaciones?: string }) {
-  await panel(page).getByLabel('Contado antes de retirar').fill(contado)
-  await panel(page).getByLabel('Retiro al banco').fill(retiro)
-  if (observaciones !== undefined) await panel(page).getByLabel('Observaciones (obligatorias si hay diferencia)').fill(observaciones)
-}
 
 test.describe('Spec 011: cierre de caja en /corte', () => {
-  test('AC-8, Q5 y Q3: el supervisor cierra el día con retiro; queda en solo lectura y mañana arrastra el saldo (frames 06, 07 y 08)', async ({ page }) => {
-    test.slow() // tres pasos de axe y el día siguiente en el mismo test
-    const api = await entrar(page, 'super.norte')
+  test('AC-8: el flujo del día en vivo y la puerta a contar (frame 06)', async ({ page }) => {
+    await entrar(page, 'super.norte')
     await page.goto('/corte')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Corte de caja')
     await expect(page.getByText('Día sin cerrar', { exact: true })).toBeVisible()
     await expect(page.getByRole('main').getByRole('link', { name: /reporte/i })).toHaveCount(0)
-    // Frame 06: el flujo del día en vivo.
     await expect(cifra(page, 'saldoInicial')).toHaveText(/^Saldo inicial.*\$4,215\.30$/)
     await expect(cifra(page, 'saldoInicial')).toContainText('Saldo a continuar del cierre del dom 13 dic 2026.')
     await expect(cifra(page, 'efectivo')).toContainText('Efectivo cobrado9 tickets en efectivo$6,850.00')
@@ -129,103 +122,10 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await expect(cifra(page, 'reembolsos')).toContainText('Devoluciones en efectivoSin devoluciones$0.00')
     await expect(cifra(page, 'esperado')).toContainText('Esperado en caja$8,739.80')
     await expect(panel(page)).toContainText(/Cifras en vivo · \d\d:\d\d/)
-    await expect(panel(page).getByLabel('Contado antes de retirar')).toBeFocused()
-    await expect(panel(page)).toContainText('Escribe lo contado.')
-    // MUI 9 no aplica la prop `color` de Typography: los textos secundarios van por `sx` (inkMuted #4A5361).
-    await expect(panel(page).getByText('Escribe lo contado.')).toHaveCSS('color', 'rgb(74, 83, 97)')
-    await expect(panel(page)).toContainText('Saldo a continuar = esperado − retiro. Parte del esperado, no de lo contado')
-
-    await capturar(page, { contado: '8689.80', retiro: '6000' })
-    await expect(panel(page)).toContainText('Faltan $50.00')
-    await expect(panel(page)).toContainText('$2,739.80')
-    // Q5: con diferencia, las observaciones son obligatorias (en cliente; sin llamar a la API).
-    await panel(page).getByRole('button', { name: /^Revisar cierre/ }).click()
-    const obs = panel(page).getByLabel('Observaciones (obligatorias si hay diferencia)')
-    await expect(panel(page)).toContainText('Escribe observaciones: el efectivo contado no coincide con el esperado.')
-    await expect(obs).toBeFocused()
-    expect(api.cierresRecibidos).toHaveLength(0)
+    await expect(panel(page).getByRole('link', { name: 'Contar y cerrar el día' })).toHaveAttribute('href', `/corte/contar?dia=${HOY}`)
     await captura(page, '06-supervisor-abierto-1366')
     await sinViolacionesGraves(page)
     expect(await anchoDelDocumento(page)).toBe(1366)
-
-    // Frame 07: confirmación con el resumen que se congela; foco inicial en Volver.
-    await obs.fill('Faltan $50 de cambio; se revisa mañana con la caja.')
-    await obs.press('Enter')
-    await expect(dialogo(page).getByRole('heading', { name: 'Cerrar el día lun 14 dic 2026' })).toBeVisible()
-    await expect(dialogo(page).getByRole('button', { name: 'Volver' })).toBeFocused()
-    const resumen = dialogo(page).getByRole('table', { name: 'Resumen del cierre del lun 14 dic 2026' })
-    await expect(resumen.getByRole('row')).toHaveText([
-      'Saldo inicial$4,215.30', '+ Efectivo cobrado$6,850.00', '− Gastos en efectivo$2,325.50', '− Devoluciones en efectivo$0.00', 'Esperado en caja$8,739.80',
-      'Contado$8,689.80', 'DiferenciaFaltan $50.00', '− Retiro al banco$6,000.00', 'Saldo a continuar$2,739.80',
-    ])
-    await expect(dialogo(page)).toContainText('Observaciones: Faltan $50 de cambio; se revisa mañana con la caja.')
-    await expect(dialogo(page)).toContainText('Mañana arranca con $2,739.80 de saldo inicial.')
-    await captura(page, '07-confirmar-cierre-1366')
-    await sinViolacionesGraves(page)
-    await dialogo(page).getByRole('button', { name: /^Cerrar el día/ }).click()
-    await expect(aviso(page, 'Día 14 dic 2026 cerrado. Saldo a continuar: $2,739.80.')).toBeVisible()
-    expect(api.cierresRecibidos).toEqual([{
-      fecha: HOY, esperadoCentavos: 873980, contadoCentavos: 868980, retiroBancoCentavos: 600000, observaciones: 'Faltan $50 de cambio; se revisa mañana con la caja.',
-    }])
-
-    // Frame 08: solo lectura; el alta de gastos queda bloqueada (Q3).
-    await expect(panel(page).getByRole('heading', { name: 'Cierre del día' })).toBeFocused()
-    await expect(page.getByText('Día cerrado', { exact: true })).toHaveCount(2)
-    await expect(panel(page)).toContainText('Cerró super.norte · 14 dic 2026, 21:03. Solo lectura.')
-    await expect(panel(page)).toContainText('Del cierre del dom 13 dic 2026.')
-    await expect(panel(page)).toContainText('DiferenciaFaltan $50.00')
-    await expect(panel(page)).toContainText('Saldo calculado$2,739.80')
-    await expect(panel(page)).toContainText('Ajuste de saldo$0.00')
-    await expect(panel(page).getByRole('textbox')).toHaveCount(0)
-    await expect(panelRegistrar(page)).toContainText('Este día ya está cerrado: no se registran gastos nuevos en él.')
-    await expect(panelRegistrar(page).getByRole('textbox')).toHaveCount(0)
-    await expect(panel(page).getByRole('button', { name: 'Pedir ajuste de saldo' })).toBeVisible()
-    await sinViolacionesGraves(page)
-
-    // AC-8: el día siguiente arranca con el saldo a continuar del 14.
-    api.hoyPrivada = '2026-12-15'
-    await page.goto('/corte')
-    await expect(page.getByText('Día sin cerrar', { exact: true })).toBeVisible()
-    await expect(cifra(page, 'saldoInicial')).toHaveText(/^Saldo inicial.*\$2,739\.80$/)
-    await expect(cifra(page, 'saldoInicial')).toContainText('Saldo a continuar del cierre del lun 14 dic 2026.')
-  })
-
-  test('D-11: si entra un cobro mientras se revisa, la API rechaza (409) y la pantalla pide revisar las cifras nuevas', async ({ page }) => {
-    const api = await entrar(page, 'super.norte')
-    await page.goto('/corte')
-    await capturar(page, { contado: '8689.80', retiro: '6000', observaciones: 'Faltan $50 de cambio.' })
-    await panel(page).getByRole('button', { name: /^Revisar cierre/ }).click()
-    await expect(dialogo(page)).toContainText('Esperado en caja$8,739.80')
-    // Entra un ticket en efectivo de $300.00 entre la vista y el clic, y el supervisor vuelve a la ventana: el refresco por foco trae
-    // las cifras nuevas, pero la confirmación se queda con lo revisado y manda ese esperado (si siguiera lo en vivo, cerraría sin 409).
-    api.cobrosEfectivo[HOY] = { centavos: 715000, tickets: 10 }
-    const consultas = () => api.peticiones.filter((x) => x === 'GET /api/v1/cierres/dia').length
-    const antes = consultas()
-    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
-    await expect.poll(consultas).toBeGreaterThan(antes)
-    // Con el diálogo abierto el panel queda `aria-hidden`: se ubica la fila sin pasar por su rol.
-    await expect(page.locator('[data-cifra="esperado"]')).toContainText('$9,039.80')
-    await expect(dialogo(page)).toContainText('Esperado en caja$8,739.80')
-    await dialogo(page).getByRole('button', { name: /^Cerrar el día/ }).click()
-    await expect(dialogo(page)).toHaveCount(0)
-    await expect(panel(page).getByRole('alert')).toHaveText('Entraron movimientos mientras revisabas. Revisa las cifras nuevas antes de cerrar.')
-    await expect(cifra(page, 'efectivo')).toContainText('10 tickets en efectivo$7,150.00')
-    await expect(cifra(page, 'esperado')).toContainText('$9,039.80')
-    // Changed-Path Evidence: solo las cifras que cambiaron quedan resaltadas.
-    expect(await fondo(page, 'esperado')).not.toBe('rgba(0, 0, 0, 0)')
-    expect(await fondo(page, 'efectivo')).not.toBe('rgba(0, 0, 0, 0)')
-    expect(await fondo(page, 'gastos')).toBe('rgba(0, 0, 0, 0)')
-    expect(api.cierres.some((c) => c.fecha === HOY)).toBe(false)
-    await sinViolacionesGraves(page)
-
-    // Lo capturado se conserva; la nueva revisión manda el esperado nuevo y cierra.
-    await expect(panel(page).getByLabel('Contado antes de retirar')).toHaveValue('$8,689.80')
-    await expect(panel(page)).toContainText('Faltan $350.00')
-    await panel(page).getByRole('button', { name: /^Revisar cierre/ }).click()
-    await expect(dialogo(page)).toContainText('Esperado en caja$9,039.80')
-    await dialogo(page).getByRole('button', { name: /^Cerrar el día/ }).click()
-    await expect(aviso(page, 'Día 14 dic 2026 cerrado. Saldo a continuar: $3,039.80.')).toBeVisible()
-    expect(api.cierresRecibidos.map((c) => c.esperadoCentavos)).toEqual([873980, 903980])
   })
 
   test('D-12 y D-6: movimientos posteriores; el supervisor pide el ajuste y un administrador lo autoriza en Solicitudes (frames 08 y 09)', async ({ page, browser }) => {
@@ -233,11 +133,15 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     const api = await entrar(page, 'super.norte', conDiaCerrado)
     await page.goto('/corte')
     const movimientos = panel(page).getByRole('note', { name: 'Movimientos después del cierre' })
-    await expect(movimientos).toContainText('Ticket 1287 anulado · efectivo · 21:40-$600.00')
+    await expect(movimientos).toContainText('Ticket 1287 anulado · efectivo · 21:40−$600.00')
     await expect(movimientos).toContainText('Gasto 15 cancelado · 22:05+$645.50')
     await expect(movimientos).toContainText('Efecto en la caja+$45.50')
     await expect(movimientos).toContainText('El cierre no cambia. Con estos movimientos, el saldo a continuar sería $2,785.30; si así es, pide un ajuste de saldo.')
     await expect(panel(page)).toContainText('Observaciones: Faltan $50 de cambio; se revisa mañana con la caja.')
+    // Spec 053: con la fórmula de antes, y se dice que no hay desglose.
+    await expect(panel(page)).toContainText('Saldo calculadoEsperado − retiro$2,739.80')
+    await expect(panel(page)).toContainText('Sin desglose')
+    await expect(panelRegistrar(page)).toContainText('Este día ya está cerrado: no se registran gastos nuevos en él.')
     // La lista de gastos sigue en vivo; el snapshot del cierre no cambia.
     await expect(page.getByText('Total del día $1,680.00 · 2 gastos')).toBeVisible()
     await expect(panel(page)).toContainText('Gastos en efectivo$2,325.50')
@@ -340,14 +244,12 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await expect(cifra(page, 'efectivo')).toContainText('Sin tickets en efectivo$0.00')
     await expect(cifra(page, 'gastos')).toContainText('Sin gastos$0.00')
     await expect(cifra(page, 'esperado')).toContainText('$6,879.80')
-    await expect(panel(page)).toContainText('Saldo a continuar$6,879.80')
     await captura(page, '10-corte-arrastre-1366')
     await sinViolacionesGraves(page)
 
     await page.goto('/corte?dia=2026-12-12')
     await expect(panel(page).getByRole('note')).toHaveText('Este día es anterior al primer cierre de Demo Norte (13 dic 2026). No se cierra: sus movimientos quedaron antes del saldo inicial que capturó el administrador.')
-    await expect(panel(page).getByRole('button', { name: /^Revisar cierre/ })).toHaveCount(0)
-    await expect(panel(page).getByRole('textbox')).toHaveCount(0)
+    await expect(panel(page).getByRole('link', { name: /^Contar/ })).toHaveCount(0)
   })
 
   test('D-6: con un ajuste pendiente no se cierra el día siguiente (frame 11)', async ({ page }) => {
@@ -362,70 +264,25 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await expect(bloqueo).toContainText('No se puede cerrar este día todavía.')
     await expect(bloqueo).toContainText('El ajuste de saldo del cierre del lun 14 dic 2026 espera la autorización de un administrador.')
     await expect(bloqueo.getByRole('link', { name: 'Ver en Solicitudes' })).toHaveAttribute('href', '/solicitudes')
-    const revisar = panel(page).getByRole('button', { name: /^Revisar cierre/ })
-    await expect(revisar).toBeDisabled()
-    await expect(revisar).toHaveAttribute('aria-describedby', 'bloqueo')
+    const contar = panel(page).getByRole('link', { name: 'Contar y cerrar el día' })
+    await expect(contar).toHaveAttribute('aria-disabled', 'true')
+    await expect(contar).toHaveAttribute('aria-describedby', 'bloqueo')
     await captura(page, '11-corte-bloqueado-1366')
     await sinViolacionesGraves(page)
+    // Tampoco por la URL.
+    await page.goto('/corte/contar')
+    await expect(page).toHaveURL(/\/corte\?dia=2026-12-15$/)
     expect(api.cierresRecibidos).toHaveLength(0)
-  })
-
-  test('R-3 y D-14: primer cierre; el administrador captura el saldo inicial y el esperado lo calcula la web (frame 12)', async ({ page, browser }) => {
-    const sinCierres = (api: ApiFalsa) => { api.cierres = [] }
-    // El supervisor ve la nota y el flujo, sin captura.
-    const api = await entrar(page, 'super.norte', sinCierres)
-    await page.goto('/corte')
-    await expect(panel(page).getByRole('note')).toHaveText('Primer cierre de Demo Norte: lo hace un administrador, porque hay que capturar el saldo inicial.')
-    await expect(panel(page).getByRole('textbox')).toHaveCount(0)
-    await expect(panel(page).getByRole('button', { name: /^Revisar cierre/ })).toHaveCount(0)
-
-    const contexto = await browser.newContext({ locale: 'es-MX', timezoneId: 'America/Monterrey', viewport: { width: 1366, height: 768 }, baseURL: test.info().project.use.baseURL })
-    const otra = await contexto.newPage()
-    api.persona = null
-    await entrar(otra, 'admin.demo', undefined, api)
-    await otra.goto('/corte')
-    await expect(panel(otra).getByRole('note')).toHaveText('Primer cierre de Demo Norte. No hay un cierre anterior del que arrastrar el saldo: captura una sola vez el efectivo con el que arrancó la caja.')
-    const saldo = panel(otra).getByLabel('Saldo inicial (solo en el primer cierre)')
-    await expect(saldo).toBeFocused()
-    await expect(cifra(otra, 'saldoInicial')).toContainText('Se captura arriba.')
-    await expect(cifra(otra, 'esperado')).toContainText('—')
-    await saldo.fill('1000')
-    await expect(cifra(otra, 'esperado')).toContainText('$5,524.50')
-    await captura(otra, '12-corte-primer-cierre-1366')
-    await sinViolacionesGraves(otra)
-    await capturar(otra, { contado: '5524.50', retiro: '4000' })
-    await expect(panel(otra)).toContainText('Cuadra')
-    await panel(otra).getByRole('button', { name: /^Revisar cierre/ }).click()
-    await expect(dialogo(otra)).toContainText('Saldo inicial$1,000.00')
-    await dialogo(otra).getByRole('button', { name: /^Cerrar el día/ }).click()
-    await expect(aviso(otra, 'Día 14 dic 2026 cerrado. Saldo a continuar: $1,524.50.')).toBeVisible()
-    expect(api.cierresRecibidos).toEqual([{ fecha: HOY, esperadoCentavos: 552450, contadoCentavos: 552450, retiroBancoCentavos: 400000, saldoInicialCentavos: 100000 }])
-    await expect(panel(otra)).toContainText('Capturado en el primer cierre.')
-    await contexto.close()
-  })
-
-  test('Q4: el cajero no ve el cierre ni lo pide a la API, aunque traiga ?dia=', async ({ page }) => {
-    const api = await entrar(page, 'caja.norte')
-    await page.goto('/corte?dia=2026-12-13')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gastos del día')
-    await expect(page.getByRole('heading', { name: 'Mis gastos de hoy (3)' })).toBeVisible()
-    await expect(panel(page)).toHaveCount(0)
-    await expect(page.getByRole('main').getByRole('link', { name: /reporte/i })).toHaveCount(0)
-    expect(api.peticiones.filter((x) => x.includes('/cierres'))).toEqual([])
   })
 
   test('A 360 px: una columna con el cierre primero, sin scroll horizontal y botones de 44 px (frame 13)', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 })
     await entrar(page, 'super.norte')
     await page.goto('/corte')
-    await capturar(page, { contado: '8689.80', retiro: '6000', observaciones: 'Faltan $50 de cambio; se revisa mañana con la caja.' })
-    await expect(panel(page)).toContainText('Faltan $50.00')
     const cierreY = (await panel(page).boundingBox())!.y
     expect((await panelRegistrar(page).boundingBox())!.y).toBeGreaterThan(cierreY)
-    for (const nombre of [/^Revisar cierre/, /^Actualizar/]) {
-      expect((await panel(page).getByRole('button', { name: nombre }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    }
-    await expect(page.getByRole('main').getByRole('link', { name: /reporte/i })).toHaveCount(0)
+    expect((await panel(page).getByRole('link', { name: 'Contar y cerrar el día' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect((await panel(page).getByRole('button', { name: /^Actualizar/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
     expect(await anchoDelDocumento(page)).toBeLessThanOrEqual(360)
     await captura(page, '13-corte-supervisor-360')
     await sinViolacionesGraves(page, { sinMenu: true })
