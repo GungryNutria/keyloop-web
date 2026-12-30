@@ -578,7 +578,7 @@ test.describe('Spec 053: movimientos después de un cierre con desglose', () => 
     api.movimientos[HOY] = [{ tipo: 'ticket_anulado', folio: 120, metodo: 'efectivo', en: '2026-12-30T04:10:00.000Z', hora: '22:10', montoCentavos: 30000, efectoCentavos: -30000 }]
     await entrar(page, 'admin.demo', api)
     await page.goto('/corte')
-    await expect(panel(page).getByRole('note')).toContainText('El saldo a continuar sale de lo que se contó: ajústalo solo si este dinero entró o salió de la caja después de contar.')
+    await expect(panel(page).getByRole('note')).toContainText('El saldo a continuar sale de lo que se contó: usa «Meter o quitar dinero hoy» solo si este dinero entró o salió de la caja después de contar.')
     await expect(panel(page)).not.toContainText('$1,690.00')
     await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
     await expect(dialogo(page)).toContainText('Saldo a continuar actual$1,990.00')

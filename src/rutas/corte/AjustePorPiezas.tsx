@@ -17,7 +17,7 @@ import { pesosORaya } from './correccion'
 import { useAjustarCierre } from './datos'
 import { BILLETES, calcularCaptura, calcularPiezas, cantidadConSigno, cara, filasDe, mismasPiezas, MONEDAS, nombreDe, piezasDe, piezasEscritas, sumaDe, TODAS, type Denominacion } from './denominaciones'
 import { MONO } from './Etiquetas'
-import { errorAlAjustar, MotivoDelAjuste, MSG_MOTIVO, QuePasaConElAjuste, type ErroresDelAjuste } from './MotivoDelAjuste'
+import { CifrasNuevas, errorAlAjustar, MotivoDelAjuste, MSG_MOTIVO, QuePasaConElAjuste, type ErroresDelAjuste } from './MotivoDelAjuste'
 import { Renglon } from './Renglon'
 
 const COLUMNAS = { display: 'grid', gridTemplateColumns: '64px 40px 80px 64px', columnGap: 2, alignItems: 'center' } as const
@@ -29,8 +29,10 @@ const aLaVista = (n: HTMLElement | null) => n?.scrollIntoView?.({ block: 'neares
  * Ajuste de un cierre con desglose (spec 053, D10): se escribe cuántas piezas debe haber y el cambio sale solo. A la API va el ajuste total, contra
  * contado − retiro: si ya había uno, este lo sustituye, no se suma. Las correcciones (spec 057) ya están en lo que hay y no cuentan en el ajuste.
  */
-export function AjustePorPiezas({ d, privadaId, admin, onCerrar }: { d: CierreDia; privadaId: string | undefined; admin: boolean; onCerrar: () => void }) {
-  const c = d.cierre!
+export function AjustePorPiezas({ d: vivo, privadaId, admin, onCerrar }: { d: CierreDia; privadaId: string | undefined; admin: boolean; onCerrar: () => void }) {
+  // Lo capturado es contra el corte que se vio al abrir. Si alguien lo mueve, la versión de antes hace que la API lo rechace, y se captura de nuevo.
+  const [visto, setVisto] = useState({ d: vivo, vez: 0 })
+  const c = visto.d.cierre!
   const avisar = useAviso()
   const completo = useDialogoCompleto()
   const ajustar = useAjustarCierre(privadaId)
@@ -60,9 +62,15 @@ export function AjustePorPiezas({ d, privadaId, admin, onCerrar }: { d: CierreDi
     }
     const total = calcularPiezas((x) => ajusteActual[x] + debe[x] - hay[x])
     try {
-      const r = await ajustar.enviar({ id: c.id, cuerpo: { ajusteCentavos: sumaDe(total), ajusteDesglose: filasDe(total), motivo: motivo.trim(), versionVista: c.version } })
+      const r = await ajustar.enviar({ id: c.id, fecha: c.fecha, cuerpo: { ajusteCentavos: sumaDe(total), ajusteDesglose: filasDe(total), motivo: motivo.trim(), versionVista: c.version } })
       if (!r) return
-      avisar(admin ? `Saldo ajustado: ${formatoMoneda(r.cierre?.saldoAContinuarCentavos ?? sumaDe(debe))}.` : 'Ajuste enviado a Solicitudes.')
+      if ('cambio' in r) {
+        const ahora = piezasDe(r.cambio.cierre?.saldoDesglose)
+        setVisto((v) => ({ d: r.cambio, vez: v.vez + 1 }))
+        setEscrito(calcularCaptura((x) => String(ahora[x])))
+        return
+      }
+      avisar(admin ? `Saldo ajustado: ${formatoMoneda(r.hecho.cierre?.saldoAContinuarCentavos ?? sumaDe(debe))}.` : 'Ajuste enviado a Solicitudes.')
       onCerrar()
     } catch (err) {
       setErrores(errorAlAjustar(err))
@@ -99,6 +107,7 @@ export function AjustePorPiezas({ d, privadaId, admin, onCerrar }: { d: CierreDi
     <Dialog open onClose={cerrar} fullWidth fullScreen={completo} aria-labelledby="ajuste-titulo" slotProps={{ paper: { sx: completo ? undefined : { maxWidth: 780 } } }}>
       <TituloDeDialogo id="ajuste-titulo" onCerrar={cerrar}>{admin ? 'Meter o quitar dinero hoy' : 'Pedir ajuste de saldo'} · cierre del {formatoFechaConDia(c.fecha)}</TituloDeDialogo>
       <DialogContent>
+        {visto.vez > 0 && <CifrasNuevas key={visto.vez} />}
         <QuePasaConElAjuste admin={admin} />
         <Typography sx={{ mb: 3 }}>Cambia solo las piezas que no coinciden: escribe cuántas <b>debe haber</b>. Lo que se suma o se resta se calcula solo.</Typography>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, columnGap: 8, rowGap: 4 }}>
