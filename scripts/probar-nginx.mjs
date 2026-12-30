@@ -87,13 +87,13 @@ try {
     const demasiado = await mandar(ruta, 101)
     pide(`101 MB en ${ruta.replace(ID, ':id')} ya no`, demasiado.estado === 413, demasiado.estado)
   }
-  for (const ruta of ['/api/v1/tickets', `/api/v1/documentos/${ID}/archivo`, `${SUBIDA}/otra`, `/api/v1/titulares/${ID}/firmas`, `/api/v1/titulares/${ID}/firmas/impresion`, ALTA, `${ALTA}/impresion`, '/api/v1/firma/firmar']) {
+  for (const ruta of ['/api/v1/tickets', `/api/v1/documentos/${ID}/archivo`, `${SUBIDA}/otra`, `/api/v1/titulares/${ID}/firmas`, `/api/v1/titulares/${ID}/firmas/impresion`, ALTA, `${ALTA}/impresion`, '/api/v1/firma/firmar', '/api/v1/pre-registros/retomar', `/api/v1/pre-registros/${ID}`]) {
     const r = await mandar(ruta, 6)
     pide(`6 MB en ${ruta.replace(ID, ':id')} siguen sin pasar`, r.estado === 413, r.estado)
   }
 
   // Con el cuerpo guardado en el proxy, la API no vería nada hasta el último byte.
-  for (const [ruta, mb] of [[SUBIDA, 8], [PAPEL, 8], [`/api/v1/titulares/${ID}/firmas`, 2], [`${ALTA}/papel`, 8], [ALTA, 2]]) {
+  for (const [ruta, mb] of [[SUBIDA, 8], [PAPEL, 8], [`/api/v1/titulares/${ID}/firmas`, 2], [`${ALTA}/papel`, 8], [ALTA, 2], ['/api/v1/pre-registros/retomar', 2]]) {
     let llego = false
     primero = () => { llego = true }
     const corta = ruta.replace(ID, ':id')

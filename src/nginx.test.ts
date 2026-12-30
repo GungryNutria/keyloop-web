@@ -19,13 +19,14 @@ describe('nginx.conf', () => {
   })
   it('lo que lleva datos de la persona, de ida o de vuelta: sin copias temporales', () => {
     for (const ruta of [`documentos/${ID}/archivo`, `titulares/${ID}/firmas`, `titulares/${ID}/firmas/impresion`, `titulares/${ID}/firmas/reglamento/texto`,
-      `altas-en-espera/${ID}/firmas`, `altas-en-espera/${ID}/firmas/impresion`, `altas-en-espera/${ID}/firmas/aviso_privacidad/texto`, `titulares/${ID}/enlaces-firma`, `altas-en-espera/${ID}/enlaces-firma`, 'firma/abrir', 'firma/texto', 'firma/firmar']) {
+      `altas-en-espera/${ID}/firmas`, `altas-en-espera/${ID}/firmas/impresion`, `altas-en-espera/${ID}/firmas/aviso_privacidad/texto`, `titulares/${ID}/enlaces-firma`, `altas-en-espera/${ID}/enlaces-firma`, 'firma/abrir', 'firma/texto', 'firma/firmar',
+      'pre-registros', 'pre-registros/retomar', `pre-registros/${ID}`, `pre-registros/${ID}/enlace`, `pre-registros/${ID}/toma`, `pre-registros/${ID}/documentos/${ID}/archivo`]) {
       expect(lineas(`/api/v1/${ruta}`), ruta).toEqual([...PROXY, 'client_max_body_size 5m;', 'proxy_buffering off;', 'proxy_request_buffering off;', 'proxy_read_timeout 120s;'])
     }
   })
   it('las demás rutas siguen igual, también las que se le parecen', () => {
     for (const uri of ['/api/v1/tickets', `/api/v1/titulares/${ID}`, `/api/v1/documentos/${ID}`, `/api/v1/titulares/${ID}/documentos/otra`, '/api/v1/importaciones', '/api/v1/titulares/a/b/documentos', `/api/v1/titulares/${ID}/firmas/papel/otra`, `/api/v1/titulares/${ID}/firmas/otra`,
-      `/api/v1/altas-en-espera/${ID}`, `/api/v1/altas-en-espera/${ID}/documentos/${ID}`, `/api/v1/altas-en-espera/${ID}/firmas/papel/otra`, `/api/v1/altas-en-espera/${ID}/firmas/otra`]) {
+      '/api/v1/pre-registros-otra', `/api/v1/altas-en-espera/${ID}`, `/api/v1/altas-en-espera/${ID}/documentos/${ID}`, `/api/v1/altas-en-espera/${ID}/firmas/papel/otra`, `/api/v1/altas-en-espera/${ID}/firmas/otra`]) {
       expect(para(uri).ruta, uri).toBe('/api/')
     }
     expect(lineas('/api/v1/tickets')).toEqual([...PROXY, 'client_max_body_size 5m;'])
