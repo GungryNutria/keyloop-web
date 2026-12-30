@@ -13,18 +13,19 @@ const PROXY = ['set $api_interna ${API_INTERNA};', 'proxy_pass $api_interna;', '
 
 describe('nginx.conf', () => {
   it('la subida de documentos: 100 MB, sin guardarla en el proxy y con tiempo para armar el PDF', () => {
-    for (const ruta of [`titulares/${ID}/documentos`, `titulares/${ID}/firmas/papel`, `altas-en-espera/${ID}/documentos`]) {
+    for (const ruta of [`titulares/${ID}/documentos`, `titulares/${ID}/firmas/papel`, `altas-en-espera/${ID}/documentos`, `altas-en-espera/${ID}/firmas/papel`]) {
       expect(lineas(`/api/v1/${ruta}`), ruta).toEqual([...PROXY, 'client_max_body_size 100m;', 'proxy_request_buffering off;', 'proxy_read_timeout 120s;'])
     }
   })
   it('lo que lleva datos de la persona, de ida o de vuelta: sin copias temporales', () => {
-    for (const ruta of [`documentos/${ID}/archivo`, `titulares/${ID}/firmas`, `titulares/${ID}/firmas/impresion`, `titulares/${ID}/firmas/reglamento/texto`, 'firma/abrir', 'firma/texto', 'firma/firmar']) {
+    for (const ruta of [`documentos/${ID}/archivo`, `titulares/${ID}/firmas`, `titulares/${ID}/firmas/impresion`, `titulares/${ID}/firmas/reglamento/texto`,
+      `altas-en-espera/${ID}/firmas`, `altas-en-espera/${ID}/firmas/impresion`, `altas-en-espera/${ID}/firmas/aviso_privacidad/texto`, `titulares/${ID}/enlaces-firma`, `altas-en-espera/${ID}/enlaces-firma`, 'firma/abrir', 'firma/texto', 'firma/firmar']) {
       expect(lineas(`/api/v1/${ruta}`), ruta).toEqual([...PROXY, 'client_max_body_size 5m;', 'proxy_buffering off;', 'proxy_request_buffering off;', 'proxy_read_timeout 120s;'])
     }
   })
   it('las demás rutas siguen igual, también las que se le parecen', () => {
     for (const uri of ['/api/v1/tickets', `/api/v1/titulares/${ID}`, `/api/v1/documentos/${ID}`, `/api/v1/titulares/${ID}/documentos/otra`, '/api/v1/importaciones', '/api/v1/titulares/a/b/documentos', `/api/v1/titulares/${ID}/firmas/papel/otra`, `/api/v1/titulares/${ID}/firmas/otra`,
-      `/api/v1/altas-en-espera/${ID}`, `/api/v1/altas-en-espera/${ID}/documentos/${ID}`, `/api/v1/altas-en-espera/${ID}/firmas/papel`]) {
+      `/api/v1/altas-en-espera/${ID}`, `/api/v1/altas-en-espera/${ID}/documentos/${ID}`, `/api/v1/altas-en-espera/${ID}/firmas/papel/otra`, `/api/v1/altas-en-espera/${ID}/firmas/otra`]) {
       expect(para(uri).ruta, uri).toBe('/api/')
     }
     expect(lineas('/api/v1/tickets')).toEqual([...PROXY, 'client_max_body_size 5m;'])
