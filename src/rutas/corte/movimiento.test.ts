@@ -49,7 +49,7 @@ describe('lo que se movió después del corte', () => {
 
 describe('se perdió la respuesta', () => {
   const cuerpo = cuerpoDelMovimiento(c, 'meter', mueve({ 50000: 1 }), 'Cambio')
-  const ajuste = { motivo: 'Cambio', solicitadoPor: quien, autorizoPor: quien, en: '2026-12-30T15:00:00.000Z' }
+  const ajuste = { motivo: 'Cambio', solicitadoPor: quien, autorizoPor: quien, en: '2026-12-30T15:00:00.000Z', movimientoCentavos: null, movimientoDesglose: null }
   const quedo: CierreHecho = { ...c, version: 4, ajusteSaldoCentavos: 50000, ajusteDesglose: cuerpo.ajusteDesglose!, ajuste }
   const ve = (cierre: CierreHecho, ajustePendiente: CierreDia['ajustePendiente'] = null, usuarioId = 'u4') => seGuardo({ cierre, ajustePendiente }, c, cuerpo, usuarioId)
   it('quedó si el corte trae ese ajuste, de esta persona', () => expect(ve(quedo)).toBe(true))

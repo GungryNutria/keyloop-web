@@ -2,9 +2,11 @@ import AddIcon from '@mui/icons-material/Add'
 import RemoveIcon from '@mui/icons-material/Remove'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Checkbox from '@mui/material/Checkbox'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
+import FormControlLabel from '@mui/material/FormControlLabel'
 import Typography from '@mui/material/Typography'
 import { useEffect, useRef, useState } from 'react'
 import { BotonDirecto } from '../../componentes/AccionDirecta'
@@ -20,7 +22,7 @@ import { BILLETES, MONEDAS, piezasDe, piezasEscritas, SIN_CONTAR, sumaDe, TODAS,
 import { AVISO, MONO } from './Etiquetas'
 import { GrupoDePiezas } from './GrupoDePiezas'
 import { ID_MOTIVO, MotivoDelAjuste } from './MotivoDelAjuste'
-import { cuerpoDelMovimiento, errorAlMover, netoDespuesDelCorte, pesos, piezasDeMas, soloHay, type ErroresDelMovimiento, type Sentido } from './movimiento'
+import { accionDe, cuerpoDelMovimiento, errorAlMover, netoDespuesDelCorte, pesos, piezasDeMas, soloHay, type ErroresDelMovimiento, type Sentido } from './movimiento'
 import { Renglon } from './Renglon'
 
 const ID_TITULO = 'ajuste-titulo'
@@ -48,9 +50,12 @@ export function MoverDinero({ d, privadaId, usuarioId, admin, onCerrar }: { d: C
   const [errores, setErrores] = useState<ErroresDelMovimiento>({})
   /** Se mandó y no se sabe si quedó guardado: solo se reintenta lo mismo o se cierra. */
   const [enDuda, setEnDuda] = useState(false)
+  /** Con un movimiento que pudo guardarse, no se manda otro hasta que la persona diga que revisó. */
+  const [revisado, setRevisado] = useState(false)
   const aviso = useRef<HTMLDivElement>(null)
   useEffect(() => { if (visto.vez) aviso.current?.focus() }, [visto.vez])
 
+  const faltaRevisar = visto.enDuda && !revisado
   const quita = sentido === 'quitar'
   const mueve = piezasEscritas(escrito)
   const total = sumaDe(mueve)
@@ -73,6 +78,7 @@ export function MoverDinero({ d, privadaId, usuarioId, admin, onCerrar }: { d: C
       if (e instanceof CorteCambio) {
         setErrores({})
         setEnDuda(false)
+        setRevisado(false)
         if (e.ahora.cierre) setVisto((v) => ({ d: e.ahora, vez: v.vez + 1, enDuda }))
         return
       }
@@ -97,7 +103,7 @@ export function MoverDinero({ d, privadaId, usuarioId, admin, onCerrar }: { d: C
     setErrores((e) => ({ motivo: e.motivo }))
   }
   const guardar = () => {
-    if (!sentido || hayAhora === null) return
+    if (!sentido || hayAhora === null || faltaRevisar) return
     if (!enDuda) {
       const e: ErroresDelMovimiento = {}
       if (!total) e.cifra = sinPiezas ? 'No hay billetes ni monedas para quitar.' : `Escribe cuántos billetes o monedas ${quita ? 'quitas' : 'metes'}.`
@@ -135,7 +141,16 @@ export function MoverDinero({ d, privadaId, usuarioId, admin, onCerrar }: { d: C
         {visto.vez > 0 && (
           <Box ref={aviso} tabIndex={-1} role="alert" sx={{ ...AVISO, mb: 3, outline: 'none' }}>
             <Typography sx={{ fontWeight: 700 }}>{visto.enDuda ? 'La caja cambió y no sabemos si tu movimiento se guardó.' : 'La caja cambió y tu movimiento no se guardó.'}</Typography>
-            <Typography>{visto.enDuda ? 'Antes de guardar otra vez, búscalo en Solicitudes.' : 'Otra persona la movió mientras escribías. Revisa la cuenta nueva y, si está bien, guarda otra vez.'}</Typography>
+            {visto.enDuda ? (
+              <>
+                <Typography>No lo repitas sin revisar: se podría guardar dos veces. Mira cuánto hay ahora en la caja.</Typography>
+                {c.ajuste && <Typography sx={{ mt: 1, overflowWrap: 'anywhere' }}><b>Último movimiento guardado:</b> {c.ajuste.movimientoCentavos != null && `${accionDe(c.ajuste.movimientoCentavos)} · `}{c.ajuste.motivo} · {c.ajuste.solicitadoPor.nombre}</Typography>}
+                <FormControlLabel
+                  control={<Checkbox checked={revisado} onChange={(_, v) => setRevisado(v)} />} sx={{ mt: 1, minHeight: 44 }}
+                  label="Ya revisé y mi movimiento no se guardó."
+                />
+              </>
+            ) : <Typography>Otra persona la movió mientras escribías. Revisa la cuenta nueva y, si está bien, guarda otra vez.</Typography>}
           </Box>
         )}
         <Box inert={enDuda || enviando}>
@@ -193,7 +208,7 @@ export function MoverDinero({ d, privadaId, usuarioId, admin, onCerrar }: { d: C
       <DialogActions sx={{ ...pieDeFormulario, pt: 3 }}>
         <Button variant="outlined" onClick={cerrar} sx={{ gap: 2, minHeight: 44 }}>{enDuda ? 'Cerrar' : 'Volver'} <Tecla>Esc</Tecla></Button>
         {sentido && (
-          <BotonDirecto enviando={enviando} textoEnviando="Guardando…" enDuda={enDuda} onClick={guardar} disabled={hayAhora === null} sx={{ minHeight: 44 }}>
+          <BotonDirecto enviando={enviando} textoEnviando="Guardando…" enDuda={enDuda} onClick={guardar} disabled={hayAhora === null || faltaRevisar} sx={{ minHeight: 44 }}>
             {`${admin ? (quita ? 'Quitar' : 'Meter') : `Pedir ${sentido}`} ${pesos(total)}`}
           </BotonDirecto>
         )}

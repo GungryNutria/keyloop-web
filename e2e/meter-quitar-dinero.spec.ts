@@ -23,6 +23,18 @@ function escenario(extra: Partial<CierreFalso> = {}) {
   }]
   return api
 }
+/** Un ajuste de antes, de +$500, sin su movimiento guardado. */
+function conHistorial() {
+  const persona = quien('admin.demo')
+  const en = `${HOY}T14:00:00.000Z`
+  const api = escenario({ ajusteSaldoCentavos: 50000, ajusteDesglose: piezas([[50000, 1]]), ajuste: { motivo: 'Cambio de la semana.', solicitadoPor: persona, autorizoPor: persona, en }, version: 2 })
+  api.resueltas = [{
+    id: 'vieja', tipo: 'cierre_ajuste', estado: 'aprobada', ticketId: null, ticketFolio: null, ticketEstado: null, tagId: null, tagNumero: null, montoCentavos: 50000, descuento: null, gasto: null, suspension: null, reembolso: null,
+    devolucionesEnLinea: [], devolucionPedida: null, devolucionAprobada: null, regresos: [], ticketTotalCentavos: null, autorizable: false, autoaprobada: true, motivoRechazo: null, motivo: 'Cambio de la semana.', solicitadaPor: persona, resueltaPor: persona,
+    creadaEn: en, resueltaEn: en, cierreAjuste: { cierreId: `c-${MAR}`, cierreFecha: MAR, saldoCalculadoCentavos: 10_020_000, ajusteCentavos: 50000, correccionCentavos: 0, movimientoCentavos: null, movimientoDesglose: null },
+  } as unknown as (typeof api.resueltas)[number]]
+  return api
+}
 const SIN_DESGLOSE = { contadoDesglose: undefined }
 const dialogo = (page: Page) => page.getByRole('dialog')
 const boton = (page: Page, name: string) => dialogo(page).getByRole('button', { name, exact: true })
@@ -227,6 +239,90 @@ for (const sin of [false, true]) {
     await contexto.close()
   })
 }
+
+test('no se sabe si se guardó y la caja cambió: no se repite sin confirmar que se revisó', async ({ page }) => {
+  const api = escenario()
+  await abrir(page, api)
+  await escribir(page, 'Meter', [[50000, 1]])
+  api.sinRed = /POST .*\/ajuste$/
+  await boton(page, 'Meter $500').click()
+  await expect(boton(page, 'Reintentar')).toBeVisible()
+  Object.assign(api.cierres[0]!, { ajusteSaldoCentavos: 20000, ajusteDesglose: piezas([[20000, 1]]), version: 2, ajuste: { motivo: 'Otro', solicitadoPor: quien('super.norte'), autorizoPor: quien('super.norte'), en: `${HOY}T14:00:00.000Z` } })
+  api.sinRed = null
+  await boton(page, 'Reintentar').click()
+  await expect(dialogo(page).getByRole('alert')).toContainText('La caja cambió y no sabemos si tu movimiento se guardó.')
+  await expect(dialogo(page).getByRole('alert')).toContainText('Último movimiento guardado: Otro · super.norte')
+  await expect(dialogo(page)).toContainText('Hay en la caja$100,400.00')
+  await expect(boton(page, 'Meter $500')).toBeDisabled()
+  await revisar(page)
+  expect(api.ajustesRecibidos).toEqual([])
+  await dialogo(page).getByRole('checkbox', { name: 'Ya revisé y mi movimiento no se guardó.' }).check()
+  await boton(page, 'Meter $500').click()
+  await expect(page.getByText('Metiste $500.')).toBeVisible()
+  expect(api.cierres[0]!.ajusteSaldoCentavos).toBe(70000)
+})
+
+test('el primer envío llegó tarde y la API contesta que las cifras cambiaron: se dice que se guardó', async ({ page }) => {
+  const api = escenario()
+  await abrir(page, api)
+  await escribir(page, 'Meter', [[50000, 1]])
+  await page.route('**/cierres/*/ajuste', (ruta) => {
+    Object.assign(api.cierres[0]!, { ajusteSaldoCentavos: 50000, ajusteDesglose: piezas([[50000, 1]]), version: 2, ajuste: { motivo: MOTIVO, solicitadoPor: quien('admin.demo'), autorizoPor: quien('admin.demo'), en: `${HOY}T14:00:00.000Z` } })
+    return ruta.fallback()
+  })
+  await boton(page, 'Meter $500').click()
+  await expect(page.getByText('Metiste $500.')).toBeVisible()
+  expect(api.ajustesRecibidos).toHaveLength(1)
+  expect(api.cierres[0]!.ajusteSaldoCentavos).toBe(50000)
+})
+
+test('se pidió quitar y el dinero ya salió: no alcanza y no se ofrece aprobar', async ({ page }) => {
+  const api = escenario()
+  await abrir(page, api)
+  api.ajustePendiente = { cierreId: `c-${MAR}`, ajusteCentavos: -10_000_000, ajusteDesglose: piezas([[100000, -100]]), motivo: 'Al banco.', por: quien('super.norte'), en: `${HOY}T15:00:00.000Z` }
+  api.gastos = [{ id: 'g1', folio: 1, montoCentavos: 900000, concepto: 'Portón', autorizo: null, estado: 'registrado', registradoPor: quien('super.norte'), creadoEn: `${HOY}T15:12:00.000Z`, cancelacion: null, dia: HOY }]
+  await page.goto('/solicitudes')
+  const detalle = page.getByRole('region', { name: 'Detalle de la solicitud' })
+  await expect(detalle.getByRole('alert')).toHaveText('No alcanza el efectivo.Hay $91,200.00 en la caja y se pide quitar $100,000.00. No se puede aprobar.')
+  await expect(detalle).not.toContainText('Queda')
+  await expect(detalle.getByRole('button', { name: /^Aprobar/ })).toHaveCount(0)
+  await expect(detalle.getByRole('button', { name: /^Rechazar/ })).toBeVisible()
+  await page.getByRole('listbox', { name: 'Solicitudes pendientes' }).focus()
+  await page.waitForTimeout(700)
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  expect(api.aprobadas).toEqual([])
+})
+
+test('el Historial dice cada movimiento, no el acumulado; en los de antes, que es el acumulado', async ({ page }) => {
+  const api = conHistorial()
+  await abrir(page, api)
+  await escribir(page, 'Quitar', [[100000, 2]], 'Se llevó al banco.')
+  await boton(page, 'Quitar $2,000').click()
+  await expect(page.getByText('Quitaste $2,000.')).toBeVisible()
+  await expect(dialogo(page)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
+  await escribir(page, 'Meter', [[20000, 2]])
+  await boton(page, 'Meter $400').click()
+  await expect(page.getByText('Metiste $400.')).toBeVisible()
+  const ficha = page.getByRole('region', { name: 'Cierre del día' })
+  await expect(ficha).toContainText(`Ajuste acumuladoLo que se ha metido y quitado, sumado. Lo último: Meter $400. Motivo: ${MOTIVO}`)
+  await expect(ficha).toContainText('−$1,100.00')
+  for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
+    await page.setViewportSize({ width: ancho, height: alto })
+    await page.goto('/solicitudes?vista=historial')
+    const filas = ancho === 1366 ? page.getByRole('table', { name: 'Solicitudes resueltas' }).locator('tbody tr') : page.getByRole('list', { name: 'Solicitudes resueltas' }).getByRole('listitem')
+    await expect(filas).toHaveCount(3)
+    await expect(filas.nth(0)).toContainText(/Meter \$400 · corte del 29 dic 2026.*\+\$400\.00/)
+    await expect(filas.nth(1)).toContainText(/Quitar \$2,000 · corte del 29 dic 2026.*−\$2,000\.00/)
+    await expect(filas.nth(2)).toContainText(/Ajuste acumulado · corte del 29 dic 2026.*\+\$500\.00/)
+    await quieto(page)
+    const r = await new AxeBuilder({ page }).exclude('button[aria-controls="cajon-principal"]').analyze()
+    expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(ancho)
+    if (process.env.CAPTURAS_METER) await page.screenshot({ path: `${process.env.CAPTURAS_METER}/5-historial-${ancho}.png`, fullPage: true })
+  }
+})
 
 test('capturas', async ({ browser }) => {
   const carpeta = process.env.CAPTURAS_METER

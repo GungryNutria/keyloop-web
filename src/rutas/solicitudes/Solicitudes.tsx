@@ -15,7 +15,7 @@ import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Ruta } from '../../componentes/Ruta'
 import { Tecla } from '../../componentes/Tecla'
 import { LIBRA_LA_BARRA, useALaVista } from '../../lib/aLaVista'
-import { formatoFecha, formatoFechaHora, formatoMoneda } from '../../lib/formato'
+import { formatoFechaHora, formatoMoneda } from '../../lib/formato'
 import { exigir, type SesionVista } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
 import type { TicketDetalle } from '../titular/datos'
@@ -24,7 +24,9 @@ import { avisoDeResolucion, CAMBIO_DEL_SUGERIDO, cuerpoDeAprobar, erroresDeDecis
 import { useBajoSm } from '../../lib/medidas'
 import { useFacturacion } from '../facturacion/datos'
 import { Facturas } from '../facturacion/Facturas'
-import { AjusteEnBreve, AjusteQueSePide } from './AjusteQueSePide'
+import { claveCierre } from '../corte/datos'
+import { AjusteEnBreve, AjusteQueSePide, useNoAlcanza } from './AjusteQueSePide'
+import { tituloDelAjuste } from './historial'
 import { HistorialDeSolicitudes, MarcaAutomatica } from './HistorialDeSolicitudes'
 import { ReembolsoAprobado } from './ReembolsoAprobado'
 import { AlAprobar, claveDelSugerido, DatosDeSuspension, enfocarErrorDeReembolso, tituloDeSuspension, useDecisionReembolso } from './DetalleSuspension'
@@ -47,7 +49,7 @@ function titulo(s: Solicitud, total?: number, conSugerido = false): string {
     case 'activacion_reposicion': return `Activación del TAG repuesto ${s.tagNumero ?? ''}`
     case 'gasto_cancelacion': return `Cancelación del gasto ${s.gasto?.folio ?? ''}${s.gasto ? ` · ${formatoMoneda(s.gasto.montoCentavos)}` : ''}`
     case 'descuento_libre': return `Descuento de ${formatoMoneda(s.montoCentavos ?? 0)} · ticket ${s.ticketFolio ?? ''}`
-    case 'cierre_ajuste': return `Meter o quitar dinero${s.cierreAjuste ? ` · corte del ${formatoFecha(s.cierreAjuste.cierreFecha)}` : ''}`
+    case 'cierre_ajuste': return tituloDelAjuste(s.cierreAjuste, 'Meter o quitar dinero')
     default: {
       const nuevo: never = s.tipo
       return nuevo
@@ -248,6 +250,7 @@ function Detalle({ s, privadaId, ticket, fallaTicket, onReleerTicket, ajena, esM
   // Spec 043: vale lo que decide quien autoriza. Sin ver el ticket (cuánto se cobró, cómo y qué se devuelve) no se aprueba.
   const devolucion = useDevolucion({ metodo: ticket?.metodo ?? '', totalCentavos: ticket?.totalCentavos ?? 0 }, s.devolucionPedida, true)
   const faltaTicket = s.tipo === 'anulacion' && !ticket
+  const noAlcanza = useNoAlcanza(s.cierreAjuste, privadaId)
   // Dos clics antes del repintado mandaban dos veces, y el segundo decía que la había resuelto otra persona.
   const [candado] = useState(crearCandado)
   const resolver = {
@@ -285,6 +288,8 @@ function Detalle({ s, privadaId, ticket, fallaTicket, onReleerTicket, ajena, esM
     onError: (e) => {
       resolver.onError(e)
       if (e instanceof ErrorDeApi && CAMBIO_DEL_SUGERIDO.has(e.error.codigo)) onReleer()
+      // Salió efectivo mientras se veía: que la cuenta diga lo que hay.
+      if (s.tipo === 'cierre_ajuste') void clientes.invalidateQueries({ queryKey: claveCierre })
     },
   })
   const rechazar = useMutation({
@@ -306,7 +311,7 @@ function Detalle({ s, privadaId, ticket, fallaTicket, onReleerTicket, ajena, esM
       const e = erroresDeDecision(decision, sugerido)
       if (hayErrores(e)) { enfocarErrorDeReembolso(e); return }
     }
-    if (faltaTicket) return
+    if (faltaTicket || noAlcanza !== null) return
     const deAnular = s.tipo === 'anulacion' ? devolucion.revisar() : {}
     if (deAnular && candado.tomar()) aprobar.mutate(deAnular)
   }
@@ -348,7 +353,7 @@ function Detalle({ s, privadaId, ticket, fallaTicket, onReleerTicket, ajena, esM
       {s.tipo === 'gasto_cancelacion' && s.gasto && (
         <Typography>{s.gasto.concepto} · <span style={MONO}>{formatoMoneda(s.gasto.montoCentavos)}</span></Typography>
       )}
-      {s.tipo === 'cierre_ajuste' && s.cierreAjuste && <AjusteQueSePide a={s.cierreAjuste} privadaId={privadaId} />}
+      {s.tipo === 'cierre_ajuste' && s.cierreAjuste && <AjusteQueSePide a={s.cierreAjuste} privadaId={privadaId} noAlcanza={noAlcanza} />}
       {s.tipo !== 'descuento_libre' && s.tipo !== 'suspension' && (
         <>
           <Typography>Motivo: {s.motivo}</Typography>
@@ -376,7 +381,7 @@ function Detalle({ s, privadaId, ticket, fallaTicket, onReleerTicket, ajena, esM
           <Box sx={{ display: 'flex', gap: 3, mb: 3, alignItems: 'center', flexWrap: 'wrap' }}>
             {s.tipo === 'activacion_reposicion'
               ? <Typography>Se resuelve desde la ficha del TAG (Activar)</Typography>
-              : <Button id="aprobar-solicitud" variant="contained" disabled={ocupado || faltaTicket} onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault() }} onClick={(e) => alAprobar(e.timeStamp)} sx={{ gap: 2 }}>{textoAprobar} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>}
+              : noAlcanza === null && <Button id="aprobar-solicitud" variant="contained" disabled={ocupado || faltaTicket} onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault() }} onClick={(e) => alAprobar(e.timeStamp)} sx={{ gap: 2 }}>{textoAprobar} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>}
             <Button id="rechazar-solicitud" variant="outlined" color="error" aria-expanded={rechazando} disabled={ocupado} onClick={() => { setRechazando(true); document.getElementById('rechazo-motivo')?.focus() }} sx={{ gap: 2 }}>Rechazar <Tecla>R</Tecla></Button>
           </Box>
           {rechazando && <>

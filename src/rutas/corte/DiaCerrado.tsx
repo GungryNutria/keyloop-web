@@ -14,6 +14,7 @@ import { antesDeCorregir, avisosAlCajero, comoQuedo, pesosORaya } from './correc
 import { ListaDeCorrecciones, MeterOQuitar } from './Correcciones'
 import { piezasDe } from './denominaciones'
 import { AjustePendiente, AVISO, MONO, TEXTO_EN_CIFRA } from './Etiquetas'
+import { accionDe, pesos } from './movimiento'
 import { MoverDinero } from './MoverDinero'
 import { Diferencia } from './Renglon'
 import { ChipNeutro } from './reporte/piezas'
@@ -50,8 +51,8 @@ function filasDe(d: CierreDia, c: CierreHecho, cajero: boolean, zona: string): F
   if (!con) filas.push({ concepto: 'Saldo calculado', sub: 'Esperado − retiro', valor: formatoMoneda(c.saldoCalculadoCentavos) })
   if (!cajero && (ajustado || !con)) {
     filas.push({
-      operador: '±', concepto: 'Ajuste de saldo', valor: conSigno(c.ajusteSaldoCentavos ?? 0),
-      sub: c.ajuste ? `Motivo: ${c.ajuste.motivo} · Autorizó ${c.ajuste.autorizoPor.nombre} · Se hizo el ${formatoFechaConDia(diaEn(new Date(c.ajuste.en), zona))}.` : undefined,
+      operador: '±', concepto: 'Ajuste acumulado', valor: conSigno(c.ajusteSaldoCentavos ?? 0),
+      sub: c.ajuste ? `Lo que se ha metido y quitado, sumado. ${c.ajuste.movimientoCentavos == null ? 'Último motivo' : `Lo último: ${accionDe(c.ajuste.movimientoCentavos)}. Motivo`}: ${c.ajuste.motivo} · Autorizó ${c.ajuste.autorizoPor.nombre} · Se hizo el ${formatoFechaConDia(diaEn(new Date(c.ajuste.en), zona))}.` : undefined,
     })
   }
   if (corregido) {
@@ -63,6 +64,13 @@ function filasDe(d: CierreDia, c: CierreHecho, cajero: boolean, zona: string): F
     antes: corregido && d.original ? `${antesDeCorregir(ajustado)} era ${formatoMoneda(d.original.saldoAContinuarCentavos)}.` : undefined,
   })
   return filas
+}
+
+/** Cuánto meter o quitar por lo que pasó después. No se sugiere un saldo: el ajuste es un movimiento, y uno de antes pudo ya contarlo. */
+function queHacer(efecto: number, rol: SesionVista['usuario']['rol']): string {
+  if (!efecto) return 'No hay que meter ni quitar dinero.'
+  const mover = `${efecto > 0 ? 'meter' : 'quitar'} ${pesos(Math.abs(efecto))}`
+  return `Si nadie lo ha anotado, hay que ${mover}: ${rol === 'administrador' ? 'usa «Meter o quitar dinero hoy»' : rol === 'cajero' ? 'avisa a un supervisor' : 'usa «Pedir ajuste de saldo»'}.`
 }
 
 /**
@@ -91,9 +99,7 @@ function Movimientos({ d, rol }: { d: CierreDia; rol: SesionVista['usuario']['ro
       </Typography>
       ) : (
       <Typography variant="body2" sx={{ mt: 1.5 }}>
-        {/* Saldo calculado + efecto (no el saldo a continuar actual): un ajuste anterior no se suma dos veces. */}
-        El cierre no cambia. Con estos movimientos, el saldo a continuar sería <Box component="b" sx={MONO}>{formatoMoneda(d.saldoConMovimientosCentavos)}</Box>;{' '}
-        {rol === 'administrador' ? 'si así es, usa «Meter o quitar dinero hoy».' : rol === 'cajero' ? 'si así es, avisa a un supervisor.' : 'si así es, pide un ajuste de saldo.'}
+        El cierre no cambia. {queHacer(d.efectoPosteriorCentavos, rol)}
       </Typography>
       )}
     </Box>

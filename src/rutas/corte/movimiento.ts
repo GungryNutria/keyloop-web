@@ -12,6 +12,9 @@ export type Sentido = 'meter' | 'quitar'
 /** «$500» o «$45.50». */
 export const pesos = (centavos: number): string => formatoMoneda(centavos).replace(/\.00$/, '')
 
+/** «Meter $500» o «Quitar $500»; 0 en un ajuste de antes que solo cambió unas piezas por otras. */
+export const accionDe = (centavos: number): string => (centavos === 0 ? 'Cambiar billetes por el mismo total' : `${centavos > 0 ? 'Meter' : 'Quitar'} ${pesos(Math.abs(centavos))}`)
+
 /**
  * Lo que se movió en efectivo en los días que siguen al corte, hasta hoy: con eso y el saldo del corte sale lo que hay en la caja, la misma cuenta que
  * `efectivoEnCaja` de keyloop-api. `hoy` es el corte de hoy. Nulo si `c` ya no es el último corte.

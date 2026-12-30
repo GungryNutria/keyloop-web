@@ -500,7 +500,7 @@ test.describe('Spec 053: ajuste por piezas y su solicitud', () => {
     }
     await autorizar(['Meter $50', 'Con: 1 billete de $50.', 'Hay en la caja $1,990.00 · Queda $2,040.00'])
     await page.goto('/corte')
-    await expect(panel(page)).toContainText(`Ajuste de saldoMotivo: ${MOTIVO} · Autorizó admin.demo · Se hizo el mar 29 dic 2026.+$50.00`)
+    await expect(panel(page)).toContainText(`Ajuste acumuladoLo que se ha metido y quitado, sumado. Lo último: Meter $50. Motivo: ${MOTIVO} · Autorizó admin.demo · Se hizo el mar 29 dic 2026.+$50.00`)
     await expect(panel(page)).toContainText('Saldo a continuarContado − retiro ± ajuste$2,040.00')
 
     // El segundo se suma al primero: a la API va el total (+2) y a quien autoriza se le dice lo que se mete (+1).

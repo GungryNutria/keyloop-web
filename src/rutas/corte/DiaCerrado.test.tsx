@@ -20,7 +20,7 @@ const cierre: CierreHecho = {
 }
 const AJUSTE = {
   ajusteSaldoCentavos: 5000, saldoAContinuarCentavos: 204000, ajusteDesglose: [pieza(5000, 1)], saldoDesglose: QUEDA.map((p) => (p.denominacionCentavos === 5000 ? pieza(5000, 6) : p)),
-  ajuste: { motivo: 'Apareció un billete.', solicitadoPor: { id: 'u3', nombre: 'super.norte' }, autorizoPor: { id: 'u4', nombre: 'admin.demo' }, en: '2026-12-30T14:10:00.000Z' },
+  ajuste: { motivo: 'Apareció un billete.', solicitadoPor: { id: 'u3', nombre: 'super.norte' }, autorizoPor: { id: 'u4', nombre: 'admin.demo' }, en: '2026-12-30T14:10:00.000Z', movimientoCentavos: null, movimientoDesglose: null },
 }
 /** Lo que la API le manda del ajuste al cajero, lo haya o no. */
 const SIN_AJUSTE = { ajusteSaldoCentavos: null, ajuste: null, ajusteDesglose: null }
@@ -43,21 +43,21 @@ it('con desglose: el saldo sale de lo contado, con lo que se retiró, quién lo 
   pintar(dia())
   expect(texto()).toContain('Retiro para corteLo recibió Laura Muestra$7,400.00')
   expect(texto()).toContain('Saldo a continuarContado − retiro$1,990.00')
-  expect(texto()).not.toMatch(/Saldo calculado|Ajuste de saldo|Sin desglose|[Bb]anco/)
+  expect(texto()).not.toMatch(/Saldo calculado|Ajuste acumulado|Sin desglose|[Bb]anco/)
   expect(renglones().slice(0, 5)).toEqual(['PiezaContadoRetiroQueda', '$1,0002−20', '$50010−100', '$2006−24', '$100707'])
   expect(renglones().at(-1)).toBe('Total$9,390.00−$7,400.00$1,990.00')
 })
 
 it('con un ajuste: sus piezas, su motivo y el saldo con él', () => {
   pintar(dia(AJUSTE))
-  expect(texto()).toContain('Ajuste de saldoMotivo: Apareció un billete. · Autorizó admin.demo · Se hizo el mié 30 dic 2026.+$50.00')
+  expect(texto()).toContain('Ajuste acumuladoLo que se ha metido y quitado, sumado. Último motivo: Apareció un billete. · Autorizó admin.demo · Se hizo el mié 30 dic 2026.+$50.00')
   expect(texto()).toContain('Saldo a continuarContado − retiro ± ajuste$2,040.00')
   expect(renglones().find((r) => r!.startsWith('$505'))).toBe('$5050+16')
 })
 
 it('un ajuste que solo cambia piezas ($0.00) también se ve', () => {
   pintar(dia({ ...AJUSTE, ajusteSaldoCentavos: 0, saldoAContinuarCentavos: 199000, ajusteDesglose: [pieza(5000, 2), pieza(10000, -1)] }))
-  expect(texto()).toContain('Ajuste de saldoMotivo: Apareció un billete. · Autorizó admin.demo · Se hizo el mié 30 dic 2026.$0.00')
+  expect(texto()).toContain('Ajuste acumuladoLo que se ha metido y quitado, sumado. Último motivo: Apareció un billete. · Autorizó admin.demo · Se hizo el mié 30 dic 2026.$0.00')
   expect(renglones()[0]).toBe('PiezaContadoRetiroAjusteQueda')
 })
 
@@ -65,7 +65,7 @@ it('un cierre de antes no cambia ni una cifra: sin desglose, parte del esperado 
   const viejo = { retiroBancoCentavos: 822450, saldoCalculadoCentavos: 121550, ajusteSaldoCentavos: -1550, saldoAContinuarCentavos: 120000, contadoDesglose: null, retiroDesglose: null, retiroRecibe: null, ajusteDesglose: null }
   pintar(dia(viejo))
   expect(texto()).toContain('Saldo calculadoEsperado − retiro$1,215.50')
-  expect(texto()).toContain('Ajuste de saldo−$15.50')
+  expect(texto()).toContain('Ajuste acumulado−$15.50')
   expect(texto()).toContain('Saldo a continuar$1,200.00')
   expect(texto()).toContain('Sin desglose')
   expect(screen.queryByRole('table')).toBeNull()
@@ -105,7 +105,7 @@ it('movimientos después de un cierre con desglose: se dicen, sin sugerir otro s
   expect(texto()).toContain('se contó: avisa a un supervisor solo si este dinero entró o salió de la caja después de contar.')
 })
 
-it('movimientos después de un cierre de antes: el saldo sugerido, igual que hoy', () => {
+it('movimientos después de un cierre de antes: dice cuánto quitar, no otro saldo', () => {
   pintar({ ...dia({ contadoDesglose: null, retiroDesglose: null, saldoDesglose: null }), ...DEVOLUCION, saldoConMovimientosCentavos: 91550 })
-  expect(texto()).toContain('Con estos movimientos, el saldo a continuar sería $915.50; si así es, pide un ajuste de saldo.')
+  expect(texto()).toContain('Si nadie lo ha anotado, hay que quitar $300: usa «Pedir ajuste de saldo».')
 })

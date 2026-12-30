@@ -139,7 +139,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await expect(movimientos).toContainText('Ticket 1287 anulado · efectivo · 21:40−$600.00')
     await expect(movimientos).toContainText('Gasto 15 cancelado · 22:05+$645.50')
     await expect(movimientos).toContainText('Efecto en la caja+$45.50')
-    await expect(movimientos).toContainText('El cierre no cambia. Con estos movimientos, el saldo a continuar sería $2,785.30; si así es, pide un ajuste de saldo.')
+    await expect(movimientos).toContainText('El cierre no cambia. Si nadie lo ha anotado, hay que meter $45.50: usa «Pedir ajuste de saldo».')
     await expect(panel(page)).toContainText('Observaciones: Faltan $50 de cambio; se revisa mañana con la caja.')
     // Spec 053: con la fórmula de antes, y se dice que no hay desglose.
     await expect(panel(page)).toContainText('Saldo calculadoEsperado − retiro$2,739.80')
@@ -178,7 +178,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     // Solicitudes: el título cubre `cierre_ajuste`; el supervisor no la autoriza (D-T5) y no cuenta en su contador (`autorizable`).
     await page.goto('/solicitudes')
     const pendientes = page.getByRole('listbox', { name: 'Solicitudes pendientes' })
-    await expect(pendientes).toContainText('Meter o quitar dinero · corte del 14 dic 2026')
+    await expect(pendientes).toContainText('Meter $45.50 · corte del 14 dic 2026')
     await expect(pendientes).toContainText('Meter $45.50 · Motivo: Ticket 1287 anulado y gasto 15 cancelado después del cierre.')
     await expect(pendientes).toContainText('Lo autoriza el administrador')
     await expect(page.getByText(/\d+ por autorizar/)).toHaveCount(0)
@@ -190,14 +190,14 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await expect(otra.getByText('1 por autorizar')).toHaveCount(1)
     await otra.goto('/solicitudes')
     const detalle = otra.getByRole('region', { name: 'Detalle de la solicitud' })
-    await expect(detalle).toContainText('Meter o quitar dinero · corte del 14 dic 2026')
+    await expect(detalle).toContainText('Meter $45.50 · corte del 14 dic 2026')
     await expect(detalle).toContainText('Meter $45.50')
     await expect(detalle).toContainText('Hay en la caja $2,739.80 · Queda $2,785.30')
     await sinViolacionesGraves(otra)
     await detalle.getByRole('button', { name: /^Aprobar/ }).click()
     await expect.poll(() => api.aprobadas).toEqual([`sa-c-${HOY}`])
     await otra.goto('/corte')
-    await expect(panel(otra)).toContainText(/Ajuste de saldoMotivo: .*\+\$45\.50/)
+    await expect(panel(otra)).toContainText(/Ajuste acumulado.*Lo último: Meter \$45\.50\. Motivo: .*\+\$45\.50/)
     await expect(panel(otra)).toContainText('Motivo: Ticket 1287 anulado y gasto 15 cancelado después del cierre. · Autorizó admin.demo')
     await expect(panel(otra)).toContainText('Saldo a continuar$2,785.30')
     await contexto.close()
@@ -206,7 +206,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
   test('D-6: el administrador ajusta directo el último cierre; un cierre anterior no se ajusta', async ({ page }) => {
     const api = await entrar(page, 'admin.demo', conDiaCerrado)
     await page.goto('/corte')
-    await expect(panel(page).getByRole('note', { name: 'Movimientos después del cierre' })).toContainText('si así es, usa «Meter o quitar dinero hoy».')
+    await expect(panel(page).getByRole('note', { name: 'Movimientos después del cierre' })).toContainText('hay que meter $45.50: usa «Meter o quitar dinero hoy».')
     await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
     await expect(dialogo(page).getByRole('heading', { name: 'Meter o quitar dinero hoy', exact: true })).toBeVisible()
     const mover = async (sentido: 'Meter' | 'Quitar') => {

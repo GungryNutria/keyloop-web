@@ -175,8 +175,7 @@ export class CorteCambio extends Error {
 
 /**
  * `POST /cierres/:id/ajuste` (D-6): el administrador lo aplica; el supervisor crea una solicitud `cierre_ajuste`. A la API va el ajuste acumulado, así que
- * mandarlo contra un corte viejo borraría lo que otra persona movió, y la API solo revisa `versionVista` si el corte tiene correcciones: por eso se relee
- * el corte justo antes de mandar. Entre esa lectura y el envío queda un instante que solo la API puede cerrar.
+ * mandarlo contra un corte viejo borraría lo que otra persona movió. La API lo rechaza (`CIFRAS_CAMBIARON`); se relee antes para no mandar de más.
  */
 export function useMoverDinero({ visto, privadaId, usuarioId, alTerminar, alFallar }: {
   visto: CierreHecho
@@ -193,15 +192,23 @@ export function useMoverDinero({ visto, privadaId, usuarioId, alTerminar, alFall
     void clientes.invalidateQueries({ queryKey: claveCierre })
     void clientes.invalidateQueries({ queryKey: ['solicitudes'] })
   }
+  /** El corte ya no es el que se vio: pudo ser este mismo envío, que llegó tarde. */
+  const siCambio = (ahora: CierreDia, cuerpo: CuerpoAjuste) => {
+    if (seGuardo(ahora, visto, cuerpo, usuarioId)) return ahora
+    throw new CorteCambio(ahora)
+  }
   const accion = useAccionDirecta({
     enviar: async (cuerpo: CuerpoAjuste) => {
       const ahora = await pedirDia(visto.fecha)
-      if (ahora.cierre?.version !== visto.version) throw new CorteCambio(ahora)
+      if (ahora.cierre?.version !== visto.version) {
+        if (mandado.current) return siCambio(ahora, cuerpo)
+        throw new CorteCambio(ahora)
+      }
       mandado.current = cuerpo
       try {
         return await exigir(api.POST('/api/v1/cierres/{id}/ajuste', { params: { path: { id: visto.id } }, body: cuerpo }))
       } catch (e) {
-        if (codigoDe(e) === 'CIFRAS_CAMBIARON') throw new CorteCambio(await pedirDia(visto.fecha))
+        if (codigoDe(e) === 'CIFRAS_CAMBIARON') return siCambio(await pedirDia(visto.fecha), cuerpo)
         throw e
       }
     },
