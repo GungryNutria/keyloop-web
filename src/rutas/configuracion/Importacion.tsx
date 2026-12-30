@@ -114,11 +114,12 @@ function DireccionesDeAntes({ filas }: { filas: Resumen['noNormalizadas'] }) {
 }
 
 /** Antes de confirmar: cuántas personas entran y cuántas quedan fuera. */
-function Personas({ quien: { entran, fuera, tagsFuera } }: { quien: QuienEntra }) {
+function Personas({ quien: { entran, fuera, tagsEntran, tagsFuera } }: { quien: QuienEntra }) {
   return (
     <Box role="group" aria-label="Personas del archivo" sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', mb: 3, '& > *': { width: { xs: '100%', sm: 'auto' } } }}>
       {entran !== null && <Conteo n={entran} texto={entran === 1 ? 'persona entra' : 'personas entran'} />}
       <Conteo n={fuera} texto={fuera === 1 ? 'persona queda fuera' : 'personas quedan fuera'} error />
+      {tagsEntran > 0 && <Conteo n={tagsEntran} texto={tagsEntran === 1 ? 'TAG entra' : 'TAGs entran'} />}
       {tagsFuera > 0 && <Conteo n={tagsFuera} texto={tagsFuera === 1 ? 'TAG queda fuera' : 'TAGs quedan fuera'} error />}
     </Box>
   )
@@ -342,7 +343,7 @@ export function Importacion({ privada }: { privada: string }) {
         </Box>
       )}
       {resumen.domicilios && <Box sx={{ mb: 4, maxWidth: 1300 }}><PanelDomicilios domicilios={resumen.domicilios} /></Box>}
-      {!!resumen.noCoinciden && <Box sx={{ mb: 4, maxWidth: 1300 }}><PanelNoCoinciden id={resumen.id} total={resumen.noCoinciden} filas={resumen.noNormalizadas} hayTagsFuera={quien !== null && quien.tagsFuera > 0} /></Box>}
+      {!!resumen.noCoinciden && <Box sx={{ mb: 4, maxWidth: 1300 }}><PanelNoCoinciden id={resumen.id} total={resumen.noCoinciden} filas={resumen.noNormalizadas} /></Box>}
       {!soloHistorial && <Box sx={{ mb: 4, maxWidth: 1300 }}><PanelCambios cambios={resumen.titularesQueCambian} /></Box>}
       {h && <PanelHistorial historial={h} privada={privada} />}
       {(verErrores || verAdvertencias) && (

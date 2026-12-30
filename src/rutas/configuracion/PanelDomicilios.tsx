@@ -71,7 +71,11 @@ function Motivo({ children }: { children: string }) {
 
 const loEscrito = (f: Fila) => f.direccion || 'Sin domicilio escrito'
 
-function Filas({ filas }: { filas: Fila[] }) {
+/** El nombre solo viene al subir el archivo; una importación que se vuelve a consultar no lo trae. */
+const traeNombres = (filas: Fila[]) => filas.some((f) => f.nombre !== undefined)
+const nombreDe = (f: Fila) => f.nombre || 'Sin nombre'
+
+function Filas({ filas, conNombre }: { filas: Fila[]; conNombre: boolean }) {
   const movil = useBajoSm()
   const tandas = useTandas(filas.length)
   const visibles = filas.slice(0, tandas.vistas)
@@ -83,7 +87,7 @@ function Filas({ filas }: { filas: Fila[] }) {
           <Box component="ul" aria-label="Domicilios que no coinciden" sx={{ m: 0, p: 0, listStyle: 'none', '& li': { py: 2, borderTop: 1, borderColor: 'hairline', overflowWrap: 'anywhere' } }}>
             {visibles.map((f, i) => (
               <li key={f.fila} {...foco(i)}>
-                <Typography sx={{ fontWeight: 700 }}>Fila {f.fila}</Typography>
+                <Typography sx={{ fontWeight: 700 }}>Fila {f.fila}{conNombre && ` · ${nombreDe(f)}`}</Typography>
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>El Excel dice: {loEscrito(f)}</Typography>
                 <Motivo>{f.motivo}</Motivo>
               </li>
@@ -94,9 +98,9 @@ function Filas({ filas }: { filas: Fila[] }) {
             width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', '& th, & td': { textAlign: 'left', verticalAlign: 'top', py: 1.5, pr: 3, overflowWrap: 'anywhere' },
             '& thead th': { position: 'sticky', top: 0, zIndex: 1, bgcolor: 'background.paper', boxShadow: `inset 0 -1px ${colores.hairline}` }, '& tbody tr': { borderBottom: 1, borderColor: 'hairline', outlineOffset: -2 },
           }}>
-            <colgroup><col style={{ width: '6rem' }} /><col style={{ width: '45%' }} /><col /></colgroup>
-            <thead><tr><th scope="col">Fila</th><th scope="col">El Excel dice</th><th scope="col">Por qué no entra</th></tr></thead>
-            <tbody>{visibles.map((f, i) => <tr key={f.fila} {...foco(i)}><td>{f.fila}</td><td>{loEscrito(f)}</td><td><Motivo>{f.motivo}</Motivo></td></tr>)}</tbody>
+            <colgroup><col style={{ width: '6rem' }} />{conNombre && <col style={{ width: '24%' }} />}<col style={{ width: conNombre ? '34%' : '45%' }} /><col /></colgroup>
+            <thead><tr><th scope="col">Fila</th>{conNombre && <th scope="col">Persona</th>}<th scope="col">El Excel dice</th><th scope="col">Por qué no entra</th></tr></thead>
+            <tbody>{visibles.map((f, i) => <tr key={f.fila} {...foco(i)}><td>{f.fila}</td>{conNombre && <td>{nombreDe(f)}</td>}<td>{loEscrito(f)}</td><td><Motivo>{f.motivo}</Motivo></td></tr>)}</tbody>
           </Box>
         )}
       </Box>
@@ -105,18 +109,20 @@ function Filas({ filas }: { filas: Fila[] }) {
   )
 }
 
-/** Spec 058 (E2): las personas que no entran por su domicilio. Los nombres y los TAGs vienen en la lista que se descarga. */
-export function PanelNoCoinciden({ id, total, filas, hayTagsFuera }: { id: string; total: number; filas: Fila[]; hayTagsFuera: boolean }) {
+/** Spec 058 (E2): las personas que no entran por su domicilio. La API puede dejar entrar un TAG de quien ya existía: cuáles quedan fuera solo lo dice la lista que se descarga. */
+export function PanelNoCoinciden({ id, total, filas }: { id: string; total: number; filas: Fila[] }) {
   const [motivo, setMotivo] = useState(TODOS)
   const motivos = useMemo(() => motivosDe(filas), [filas])
   const elegidas = useMemo(() => (motivo === TODOS ? filas : filas.filter((f) => f.motivo === motivo)), [filas, motivo])
   const titulo = tituloNoCoinciden(total)
+  const conNombre = traeNombres(filas)
   return (
     <Panel aria-label={titulo}>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 280px auto' }, gap: 3, alignItems: 'end' }}>
         <Box>
           <Typography variant="h2" component="h2" sx={{ fontSize: 18, fontWeight: 700 }}>{titulo}</Typography>
-          <Typography>{total === 1 ? 'Esta persona no entra' : 'Estas personas no entran'}{hayTagsFuera && ', ni sus TAGs'}. Corrige el Excel y vuelve a subirlo. Si falta una casa, agrégala en la hoja Domicilios.</Typography>
+          <Typography>Estas personas no entran, y si ya existían no cambian. La lista que descargas dice qué TAGs quedan fuera con cada una; los demás sí entran.{!conNombre && ' Ahí también están los nombres.'}</Typography>
+          <Typography sx={{ mt: 1 }}>Corrige el Excel y vuelve a subirlo. Si falta una casa, agrégala en la hoja Domicilios.</Typography>
         </Box>
         <Campo etiqueta="Ver" select value={motivo} onChange={(e) => setMotivo(e.target.value)}>
           <MenuItem value={TODOS}>Todos ({formatoNumero(filas.length)})</MenuItem>
@@ -124,7 +130,7 @@ export function PanelNoCoinciden({ id, total, filas, hayTagsFuera }: { id: strin
         </Campo>
         <DescargarNoCoinciden id={id}>Descargar esta lista</DescargarNoCoinciden>
       </Box>
-      <Filas key={motivo} filas={elegidas} />
+      <Filas key={motivo} filas={elegidas} conNombre={conNombre} />
     </Panel>
   )
 }
