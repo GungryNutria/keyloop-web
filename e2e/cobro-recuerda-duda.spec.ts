@@ -382,6 +382,39 @@ test('solo un porta tag, recargar en vuelo y «ya se está registrando»: un tic
   expect(api.tickets).toHaveLength(1)
 })
 
+test('el primer envío se rechaza tarde con la duda a la vista, y el reintento se guarda pero se pierde: sigue en duda, con un ticket', async ({ page }) => {
+  const { api, envios } = await entrar(page)
+  await CASOS['un cobro normal']!.abrir(page)
+  await elegirMetodo(page)
+  let soltar = () => {}
+  const espera = new Promise<void>((ok) => { soltar = ok })
+  await page.route('**/api/v1/tickets', async (r) => { await espera; await r.fulfill(deLaApi(409, 'CAJA_CERRADA', 'La caja ya se cerró.')) }, { times: 1 })
+  await confirmar(page).last().click()
+  await expect.poll(() => envios.length).toBe(1)
+  const salir = async () => {
+    await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: /^Caja/ }).click()
+    await pregunta(page).getByRole('button', { name: 'Salir del cobro' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
+  }
+  await salir()
+  await page.goBack()
+  await soloReintentar(page)
+  soltar()
+  await expect.poll(async () => (await guardado(page)).pestana).not.toContain('.duda.')
+  api.pierdeRespuesta = TICKETS
+  await reintentar(page).click()
+  await expect(page.getByText(SIGUE)).toBeVisible()
+  api.pierdeRespuesta = null
+  await salir()
+  await page.goBack()
+  await soloReintentar(page)
+  await reintentar(page).click()
+  await expect(page).toHaveURL(/\/ticket\/t1$/)
+  expect(envios).toHaveLength(3)
+  expect(new Set(envios.map((e) => e.llave)).size).toBe(1)
+  expect(api.tickets).toHaveLength(1)
+})
+
 test('lo que dijo el rechazo se quita al mandar otra vez', async ({ page }) => {
   const { api } = await enDuda(page)
   api.tickets.length = 0

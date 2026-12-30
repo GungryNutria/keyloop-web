@@ -20,7 +20,7 @@ import { VER_AL_TITULAR, YA_SE_GUARDO } from '../alta/reglasDocumentos'
 import { TOCA } from '../documentos/piezas'
 import { siVencio } from '../preRegistro/datos'
 import type { TicketCreado } from './datos'
-import { abrirSiLoEsperan, borrarDuda, esperarTicket, estadoDelTicket, leerDuda, porQueSigue, sigueEnDuda, SIN_SABER, type Duda } from './duda'
+import { abrirSiLoEsperan, borrarDuda, esperarTicket, estadoDelTicket, guardarDuda, leerDuda, porQueSigue, sigueEnDuda, SIN_SABER, type Duda } from './duda'
 import { SalidaEnDuda } from './SalidaEnDuda'
 
 /**
@@ -63,7 +63,12 @@ export function DudaPendiente({ duda, clave, de, historial, onResuelta }: { duda
       onResuelta(e)
     },
   })
-  const reintentar = () => { if (candado.tomar()) reintento.mutate() }
+  const reintentar = () => {
+    if (!candado.tomar()) return
+    // El primer envío pudo contestar tarde que no, y con eso se borró: este puede quedar otra vez sin respuesta.
+    guardarDuda(clave, de, duda)
+    reintento.mutate()
+  }
   const cancelar = () => {
     cancelando.current = true
     navegar(anulaTicketId ? `/ticket/${anulaTicketId}` : titularId ? `/titular/${titularId}` : '/')
