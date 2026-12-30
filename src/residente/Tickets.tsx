@@ -77,7 +77,7 @@ function BotonPdf({ t, largo }: { t: Ticket; largo: boolean }) {
   )
 }
 
-const encabezado = <Encabezado titulo="Mis tickets" apoyo="Tus pagos en la caja y en línea. Descarga el PDF de cada uno." />
+const encabezado = <Encabezado titulo="Mis tickets" apoyo="Tus pagos. Descarga el PDF de cada uno." />
 const vacio = <Vacio icono={<ReceiptLongIcon aria-hidden="true" />} titulo="Aún no tienes tickets" texto="Aquí aparecen los pagos que hagas en la caja." />
 
 export function Tickets() {
