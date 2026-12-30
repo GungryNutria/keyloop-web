@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, PERSONAS, type GastoFalso } from './api-falsa'
+import { quieto } from './quieto'
 
 // Spec 010 (AC-8, D-1, D-7, D-8): gastos en `/corte`. Diseño docs/diseno/010-012 (frames 01 a 05, spec/01-corte-gastos.md).
 // Escenario ficticio F1 a lun 14 dic 2026 (zona America/Monterrey, UTC-6): caja.norte registró los gastos 13 (cancelado), 14 y 15;
@@ -39,6 +40,7 @@ async function entrar(page: Page, usuario: string, api = new ApiFalsa()) {
 }
 
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page)
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }

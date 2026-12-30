@@ -208,7 +208,8 @@ test.describe('Sesión y permisos', () => {
     await entrarComo(page, 'super.norte')
     await expect(riel(page).getByRole('link')).toHaveText([
       // Spec 020 F2 (T-7): «Pagos en línea» entre «Corte de caja» y «Carga al panel» (`pago.ver`: supervisor y administrador).
-      /Caja/, /Solicitudes/, /Corte de caja/, /Pagos en línea/, /Carga al panel/, /Inventario/, /Reportes/,
+      // Spec 056: «Inicio» va primero.
+      /^Inicio/, /^Caja/, /Solicitudes/, /Corte de caja/, /Pagos en línea/, /Carga al panel/, /Inventario/, /Reportes/,
     ])
     await expect(riel(page)).toContainText('super.norte · Supervisor')
   })
@@ -305,6 +306,8 @@ test.describe('Aspecto y accesibilidad (AC-UX-13, 14, 15)', () => {
     await page.getByLabel('Buscar', { exact: true }).blur()
     await page.getByRole('button', { name: /Cambiar de privada/ }).focus()
     await page.keyboard.press('Tab')
-    await expect(riel(page).getByRole('link', { name: /Caja/ })).toBeFocused()
+    await expect(riel(page).getByRole('link', { name: 'Inicio' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(riel(page).getByRole('link', { name: /^Caja/ })).toBeFocused()
   })
 })

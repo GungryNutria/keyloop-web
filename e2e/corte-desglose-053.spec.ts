@@ -105,6 +105,7 @@ async function sinFades(page: Page) {
 async function sinViolacionesGraves(page: Page) {
   await quieto(page)
   await sinFades(page)
+  await quieto(page)
   const r = await new AxeBuilder({ page }).exclude('button[aria-controls="cajon-principal"]').analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => [v.id, v.nodes[0]?.html]))).toEqual([])
 }
