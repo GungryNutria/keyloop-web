@@ -235,7 +235,7 @@ export function Shell({ sesion }: { sesion: SesionVista }) {
   useSesionDeOtraPestana(sesion)
   // Si en otra pestaña entró alguien más, nada de lo capturado aquí se queda a la vista.
   return (
-    <AvisosProvider key={sesion.usuario.id}>
+    <AvisosProvider key={sesion.usuario.id} privada={sesion.privadaActiva?.id}>
       <DatosSinGuardarProvider>
         <ShellInterno sesion={sesion} />
       </DatosSinGuardarProvider>

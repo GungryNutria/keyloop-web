@@ -45,6 +45,8 @@ export class PreRegistrosFalsos extends AnclasConFirmas {
   sondas = 0
   /** Una API anterior a la spec 051. */
   sinRutas = false
+  /** Se apagó el almacén: la lista contesta `habilitado: false`. */
+  sinAlmacen = false
   sinRed = false
   /** Spec 051 E4. `undefined`: una API sin el campo. */
   correo: boolean | undefined = false
@@ -70,6 +72,10 @@ export class PreRegistrosFalsos extends AnclasConFirmas {
     this.firmar(id, 'aviso_privacidad', 'celular')
     this.firmar(id, 'reglamento', 'celular')
     return p
+  }
+  override lista(id: string) {
+    const l = super.lista(id)
+    return this.sinAlmacen ? { ...l, habilitado: false, acepta: [], requeridos: [], faltan: [], documentos: [], firmas: [], firmasPendientes: [] } : l
   }
   private saber(p: Pre, d: Guardar) { this.puts.push({ altaId: p.id, cuerpo: { tipo: p.tipo, nombre: d.nombre, unidadId: d.unidadId ?? null, tenencia: d.tenencia ?? null } }) }
   /** Lo tomó alguien más: a esta caja ya no le deja nada. */

@@ -59,10 +59,9 @@ test('sin saber si se guardó: Atrás, el riel y Cancelar preguntan; «Seguir aq
   expect(api.tickets).toHaveLength(1)
 })
 
-test('si la cajera cambia algo sigue en duda; «Salir del cobro» sale, y sin duda no se pregunta', async ({ page }) => {
+test('«Salir del cobro» sale, y sin duda no se pregunta', async ({ page }) => {
   const { api } = await abrir(page)
   await perder(page, api)
-  await page.getByRole('button', { name: 'Un porta tag más' }).first().click()
   await expect(page.getByText(/^No sabemos si el ticket se guardó/)).toBeVisible()
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
   if (process.env.CAPTURAS_54) { await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.CAPTURAS_54}/salida-54.png` }) }

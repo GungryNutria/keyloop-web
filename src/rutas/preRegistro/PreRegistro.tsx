@@ -11,7 +11,7 @@ import { useId, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAviso } from '../../componentes/Avisos'
 import { ErrorDeApi } from '../../api/errores'
-import { Cargando, ErrorConReintento } from '../../componentes/Estados'
+import { Cargando } from '../../componentes/Estados'
 import { Panel } from '../../componentes/Panel'
 import { Ruta } from '../../componentes/Ruta'
 import { pieDeFormulario, TituloDeDialogo } from '../../componentes/TituloDeDialogo'
@@ -118,12 +118,17 @@ const VERDE = { display: 'flex', alignItems: 'center', gap: 1, fontWeight: 600, 
 
 type AlQr = { onRenovado: (c: Creado) => void; onOtro: () => void; onRetomar: () => void }
 
+/** Al recargar con un QR no se pudo saber cómo va. */
+export const SinMostrar = ({ onReintentar }: { onReintentar: () => void }) => (
+  <AvisoDeError titulo="No pudimos mostrar el pre-registro." accion={<Button variant="outlined" onClick={onReintentar} sx={TOCA}>Reintentar</Button>}>Si ya lo escaneó, puede seguir en su celular.</AvisoDeError>
+)
+
 /** Un pre-registro que se dejó en pantalla, sin su token. */
 function SinToken({ id, ...resto }: AlQr & { id: string }) {
   const { data, error, refetch } = useEstado(id, 0)
   // De otra privada, o ya no existe: se empieza de nuevo.
   if (error instanceof ErrorDeApi && error.estado === 404) return <Panel><Box sx={{ display: 'grid', gap: 3, justifyItems: 'start' }}><div>Ese pre-registro ya no está.</div><Button variant="contained" onClick={resto.onOtro} sx={TOCA}>Crear otro</Button></Box></Panel>
-  if (!data) return error ? <ErrorConReintento error={error} onReintentar={() => void refetch()} /> : <Cargando />
+  if (!data) return error ? <SinMostrar onReintentar={() => void refetch()} /> : <Cargando />
   return <ElQr creado={{ ...data, token: null }} {...resto} />
 }
 

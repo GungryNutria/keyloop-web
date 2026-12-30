@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useAlTerminar } from '../../componentes/Avisos'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { CampoNota } from '../../componentes/CampoNota'
@@ -29,8 +30,8 @@ import { faltanDocumentos } from '../documentos/datos'
 import { FIRMA, type ClaseFirma } from '../firmas/textos'
 import { AlSalirSuelta, DelPreRegistro, PerdioElPreRegistro, useSalida } from '../preRegistro/Avisos'
 import { guardar as guardarPreRegistro, useConPreRegistro } from '../preRegistro/datos'
-import { PreRegistro, QuienLlena, type Modo } from '../preRegistro/PreRegistro'
-import { MAX_VEHICULOS, perdidaDe, porQueNo, qrDe, seLlenaEnCelular, soloDeLaCaja, TOPE_VEHICULOS } from '../preRegistro/textos'
+import { PreRegistro, QuienLlena, SinMostrar, type Modo } from '../preRegistro/PreRegistro'
+import { MAX_VEHICULOS, perdidaDe, porQueNo, qrDe, seLlenaEnCelular, soloDeLaCaja, TOPE_VEHICULOS, type EstadoDelQr } from '../preRegistro/textos'
 import { DialogoFacturacion } from '../facturacion/DialogoFacturacion'
 import { FacturacionDelAlta } from '../facturacion/FacturacionDelAlta'
 import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
@@ -46,6 +47,7 @@ import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
 import { borrarDelHistorial, leerDelHistorial } from '../../lib/altaEnCurso'
 import { useAltaEnCurso, useClaveDeAlta, type RegresoAlAlta } from './altaEnCurso'
 import { usePorCobrar, type PorCobrar } from '../titular/porCobrar'
+import { deQuienEs, leerDuda } from '../titular/duda'
 import { anclaAjena, useAlmacenDelAlta, useDocumentosDelAlta, yaGuardadaEn } from './documentosDelAlta'
 import { PasoDocumentos } from './PasoDocumentos'
 import { FirmasCaidas, PasoFirmas } from './PasoFirmas'
@@ -94,10 +96,13 @@ function FormularioDelAlta() {
   // Spec 051: un pre-registro retomado. Su id es la ancla y nunca se estrena otra; salir lo suelta, y lo pregunta `AlSalirSuelta`.
   const pre = restaurado?.preRegistro ?? null
   const { libre, liberar } = useSalida()
-  const cancelar = () => { if (!pre) descartar(); navegar('/') }
+  const cancelar = () => { if (!pre) descartar(ref); navegar('/') }
   const conPreRegistro = useConPreRegistro()
   const { state: estadoDeLaRuta } = useLocation() as { state: unknown }
   const [modoElegido, setModo] = useState<Modo>(() => (qrDe(estadoDeLaRuta) ? 'residente' : 'caja'))
+  // La flecha del navegador regresa a un pre-registro que ya se dejó o que ya se dio de alta: aquí no queda nada suyo, así que se dice cómo va.
+  const yaNoEsta = !restaurado && typeof (estadoDeLaRuta as RegresoAlAlta | null)?.retomada === 'string' ? (estadoDeLaRuta as RegresoAlAlta).retomada! : null
+  useEffect(() => { if (yaNoEsta) navegar('/alta', { replace: true, state: { qr: yaNoEsta } satisfies EstadoDelQr }) }, [yaNoEsta, navegar])
   // Si resulta que no se ofrece, se llena en la caja.
   const modo: Modo = conPreRegistro.hay === false ? 'caja' : modoElegido
   // «Volver a Documentos» o «Volver a Firmas» del cobro (422) regresa a ese paso; «Atrás», al Resumen; lo que se estaba corrigiendo, a su paso.
@@ -162,7 +167,9 @@ function FormularioDelAlta() {
   // Lo último que se supo del almacén se recuerda: al cambiar un dato, la lista nueva tarda y el paso no debe aparecer y desaparecer.
   // Antes de la lista, lo dice la consulta del paso 1.
   const almacen = useAlmacenDelAlta(altaId, !pre)
-  const apagadosAhora = lista ? !lista.habilitado : almacen === false ? true : apagados
+  // Un pre-registro no se puede terminar sin almacén: sus pasos se quedan, y dicen por qué.
+  const preSinAlmacen = !!pre && !!lista && !lista.habilitado
+  const apagadosAhora = pre ? false : lista ? !lista.habilitado : almacen === false ? true : apagados
   if (apagados !== apagadosAhora) setApagados(apagadosAhora)
   const sinFirmasAhora = lista?.habilitado && firmaEnElAlta(tipo) ? lista.firmas.length + lista.firmasPendientes.length === 0 : sinFirmas
   if (sinFirmas !== sinFirmasAhora) setSinFirmas(sinFirmasAhora)
@@ -189,9 +196,9 @@ function FormularioDelAlta() {
   const vencio = !!pre && !!lista?.vencida
   const habilitados = !!lista?.habilitado
   // Sin almacén (503 al subir) o sin poder leer lo subido.
-  const caido = sinAlmacen || (documentos.q.isError && guardadaEn === null)
+  const caido = sinAlmacen || preSinAlmacen || (documentos.q.isError && guardadaEn === null)
   const bloqueo = actual === 'Documentos'
-    ? motivoDeBloqueo({ subiendo, caido, residente, faltan: lista?.faltan ?? [] })
+    ? motivoDeBloqueo({ subiendo, caido, residente: residente || preSinAlmacen, faltan: lista?.faltan ?? [] })
     : actual === 'Firmas' ? motivoSinFirmas(caido, lista?.firmasPendientes ?? []) : null
   const esperando = (actual === 'Documentos' || actual === 'Firmas') && !lista && !documentos.q.isError
   // A quien firma y al residente, siempre (así la API lo exige aunque su bandera siga apagada); a los demás, solo si subieron algo.
@@ -263,14 +270,21 @@ function FormularioDelAlta() {
     return { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}) }
   }
   // Sin TAG la ficha lo avisa y deja el foco en Agregar TAG (FX-9, AC-UX-78).
+  const claveAlta = useClaveDeAlta()
+  const alTerminar = useAlTerminar()
   const { guardar, guardando, rechazo, faltan, olvidarRechazo, aviso, guardadaEn: guardadaAlGuardar, error: errorDelAlta } = useGuardarAlta((f) => {
     liberar()
-    descartar()
+    descartar(ref)
     // Spec 045: sin ticket, los documentos siguen al guardar. Mientras se averigua, el candado del alta sigue tomado.
-    void faltanDocumentos(clientes, f.id).then((si) => navegar(si ? `/titular/${f.id}/documentos` : `/titular/${f.id}`, { replace: true, state: si ? { alta: 'sinTag' } : { sinTag: true } }))
-  })
+    void faltanDocumentos(clientes, f.id).then((si) => alTerminar(
+      () => navegar(si ? `/titular/${f.id}/documentos` : `/titular/${f.id}`, { replace: true, state: si ? { alta: 'sinTag' } : { sinTag: true } }),
+      `El alta de ${f.nombre} se guardó`, { a: `/titular/${f.id}`, texto: 'Abrir' },
+    ))
+  }, pre?.id)
   const enDuda = aviso(cuerpo())
   const avisoDeDuda = actual === 'Resumen' ? enDuda : null
+  // Se regresó aquí desde un cobro del que no se supo si se guardó: el pre-registro no se suelta, pudo quedar dado de alta.
+  const cobroEnDuda = !!pre && leerDuda(claveAlta, deQuienEs(undefined, ref)) !== null
   // Ya es de un alta guardada: lo dijo la ancla o el Guardar.
   const yaGuardada = guardadaEn ?? guardadaAlGuardar
   // Spec 051: lo corregido se guarda al pasar de paso, siempre que haya cambiado: la API compara las firmas con el nombre y la unidad que ella tiene.
@@ -335,7 +349,7 @@ function FormularioDelAlta() {
       if (esAlmacenCaido(e)) setSinAlmacen(true)
       return
     }
-    if (l.vencida || visita.current !== donde) return
+    if (l.vencida || visita.current !== donde || (pre && !l.habilitado)) return
     if (residente && l.habilitado && l.faltan.length > 0) { setPaso('Documentos'); return }
     if (actual === 'Firmas' && l.habilitado && l.firmasPendientes.length > 0) return
     setPaso(sigue)
@@ -461,7 +475,7 @@ function FormularioDelAlta() {
     recordar(borrador)
     navegar('/alta/cobrar', { state: { ref: porCobrar({ alta: { ...alta(), borrador } }, ref) } })
   }
-  const salirSinSoltar = () => { liberar(); descartar(); navegar('/') }
+  const salirSinSoltar = () => { liberar(); descartar(ref); navegar('/') }
   // En un escolar el correo va al final (frame 16): la relación queda junto a los datos de la escuela.
   const correo = (
     <Campo etiqueta="Correo (opcional)" id="alta-correo" value={d.correo} onChange={poner('correo')} placeholder="nombre@correo.example" error={!!errores['alta-correo']} helperText={errores['alta-correo']} />
@@ -485,6 +499,7 @@ function FormularioDelAlta() {
     </>
   )
 
+  if (yaNoEsta) return <Cargando />
   // Al recargar con un QR todavía no se sabe si se ofrece: un alta vacía aquí no pasaría de Documentos.
   if (modo === 'residente' && !conPreRegistro.hay) {
     return (
@@ -493,7 +508,7 @@ function FormularioDelAlta() {
           <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: 'Alta de titular' }]} />
           <Typography variant="h1" component="h1">Alta de titular</Typography>
         </Box>
-        {conPreRegistro.error ? <ErrorConReintento error={conPreRegistro.error} onReintentar={conPreRegistro.reintentar} /> : <Cargando />}
+        {conPreRegistro.error ? <SinMostrar onReintentar={conPreRegistro.reintentar} /> : <Cargando />}
       </Box>
     )
   }
@@ -608,20 +623,21 @@ function FormularioDelAlta() {
             )}
             {errorPre !== null && !perdida && !vencio && <AvisoDeError titulo="No se guardó.">{mensajeDe(errorPre) ?? porQueNo(errorPre)}</AvisoDeError>}
             {yaGuardada !== null && (pre || actual === 'Documentos' || actual === 'Firmas' || actual === 'Resumen') && (
-              <AvisoDeError titulo={YA_SE_GUARDO} accion={yaGuardada ? <Button variant="outlined" onClick={() => { liberar(); descartar(); navegar(`/titular/${yaGuardada}`, { replace: true }) }} sx={TOCA}>{VER_AL_TITULAR}</Button> : undefined}>{null}</AvisoDeError>
+              <AvisoDeError titulo={YA_SE_GUARDO} accion={yaGuardada ? <Button variant="outlined" onClick={() => { liberar(); descartar(ref); navegar(`/titular/${yaGuardada}`, { replace: true }) }} sx={TOCA}>{VER_AL_TITULAR}</Button> : undefined}>{null}</AvisoDeError>
             )}
             {actual === 'Documentos' && yaGuardada === null && !vencio && (lista?.habilitado ? (
               <PasoDocumentos altaId={altaId} residente={residente} tenencia={tenencia} d={lista} vencidos={vencidos} preRegistro={pre ? { nombre } : undefined}
                 caido={caido} zona={zona} onLista={documentos.poner} onReleer={documentos.releer} onReintentar={reintentarDocumentos} onCaido={alSinAlmacen} onOcupado={setSubiendo} />
-            ) : documentos.q.isError ? (
+            ) : documentos.q.isError || preSinAlmacen ? (
               <AvisoDeError titulo="Los documentos no se pueden guardar ahora." accion={<Button variant="outlined" onClick={reintentarDocumentos} sx={TOCA}>Reintentar</Button>}>
-                {residente ? 'Sin ellos no se puede dar de alta a un residente. Intenta en unos minutos; si sigue igual, avisa a un administrador.' : 'Puedes seguir sin ellos y subirlos después desde su ficha.'}
+                {preSinAlmacen ? 'Sin ellos no se puede terminar este pre-registro. Lo que ya se subió y se firmó no se pierde. Intenta en unos minutos; si sigue igual, avisa a un administrador.'
+                  : residente ? 'Sin ellos no se puede dar de alta a un residente. Intenta en unos minutos; si sigue igual, avisa a un administrador.' : 'Puedes seguir sin ellos y subirlos después desde su ficha.'}
               </AvisoDeError>
             ) : <Cargando />)}
             {actual === 'Firmas' && yaGuardada === null && !vencio && (lista?.habilitado ? (
               <PasoFirmas key={altaId} altaId={altaId} tipo={tipo} quien={[TIPO_TITULAR[tipo], tenencia].filter(Boolean).join(', ')} nombre={nombre} atendio={sesion.usuario.nombre} rol={rol} d={lista} vencidas={firmasVencidas} horas={horas}
                 caido={caido} zona={zona} onLista={documentos.poner} onReleer={documentos.releer} onReintentar={reintentarDocumentos} onCaido={alSinAlmacen} onGuardado={() => setSinAlmacen(false)} onCorregir={() => setPaso('Titular')} />
-            ) : documentos.q.isError ? <FirmasCaidas onReintentar={reintentarDocumentos} /> : <Cargando />)}
+            ) : documentos.q.isError || preSinAlmacen ? <FirmasCaidas onReintentar={reintentarDocumentos} /> : <Cargando />)}
 
             {actual === 'Resumen' && (
               <>
@@ -659,7 +675,7 @@ function FormularioDelAlta() {
   // Sin saber si se guardó no se pregunta ni se suelta: pudo quedar dada de alta.
   return pre ? (
     <AlSalirSuelta id={pre.id} venceEn={pre.venceEn} zona={zona} referencia={ref} libre={libre} perdido={!!perdida}
-      callada={guardando || enDuda !== null || vencio || yaGuardada !== null} onSalir={descartar}>{pantalla}</AlSalirSuelta>
+      callada={guardando || enDuda !== null || cobroEnDuda || vencio || yaGuardada !== null} onSalir={() => descartar(ref)}>{pantalla}</AlSalirSuelta>
   ) : pantalla
 }
 

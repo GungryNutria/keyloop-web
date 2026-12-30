@@ -33,7 +33,8 @@ async function historialLimpio(page: Page) {
   const estado = await page.evaluate(() => (history.state as { usr?: Record<string, unknown> } | null)?.usr ?? {})
   expect(Object.keys(estado)).toEqual(new URL(page.url()).pathname === '/alta/cobrar' ? ['ref'] : ['restaurar', 'retomada'])
   expect(estado.ref ?? estado.restaurar).toMatch(/^[0-9a-f-]{36}$/)
-  expect(estado.retomada ?? true).toBe(true)
+  // El id del pre-registro, como en el QR.
+  if (estado.retomada) expect(estado.retomada).toMatch(/^[0-9a-f-]{36}$/)
 }
 /** Todo lo que la página deja a la vista de otro: dirección, historial, almacenamiento y consola. */
 function vigilar(page: Page) {
@@ -785,7 +786,112 @@ test.describe('con menos anchos', () => {
     expect(a.soltados).toEqual([])
     expect(await guardado(page)).toEqual([])
   })
-  test('cobro con la respuesta perdida: salir por el menú tampoco deja nada guardado', async ({ page }) => {
+  /** Retomado desde su propio QR, como en la caja: la flecha de atrás regresa a él. */
+  const desdeElQr = async (page: Page, a: PreRegistrosFalsos) => {
+    await elegirResidente(page)
+    await boton(page, 'Proveedor').click()
+    await boton(page, 'Crear QR').click()
+    await expect(page.getByText('Todavía no lo abre.')).toBeVisible()
+    const id = [...a.pres.keys()][0]!
+    a.terminar('proveedor', { id })
+    await expect(page.getByRole('heading', { name: 'Ya terminó' })).toBeVisible({ timeout: 10_000 })
+    await retomar(page)
+    await paso(page, '3 de 6 · TAGs')
+    return id
+  }
+  test('Guardar sin TAG en duda y ya guardado: con la flecha de atrás y la de adelante dice que ya se dio de alta', async ({ page }) => {
+    const { api, anclas: a } = await conPre(page)
+    const id = await desdeElQr(page, a)
+    await hastaElResumen(page)
+    api.pierdeRespuesta = /^POST \/api\/v1\/titulares$/
+    await page.getByRole('button', { name: /^Guardar/ }).click()
+    await expect(page.getByRole('alert').first()).toBeVisible()
+    a.registrados.set(id, 'maria')
+    const yaEsta = async () => {
+      await expect(page.getByRole('heading', { name: 'Ya se dio de alta' })).toBeVisible()
+      await expect(page.getByLabel('Nombre', { exact: true })).toHaveCount(0)
+    }
+    await page.goBack()
+    await yaEsta()
+    await page.goForward()
+    await yaEsta()
+    await page.goBack()
+    await yaEsta()
+  })
+  test('al salir y regresar con la flecha de adelante, dice cómo va y se retoma', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    await retomado(page, a)
+    await page.goBack()
+    await pregunta(page).getByRole('button', { name: 'Salir' }).click()
+    await expect(page).toHaveURL('/')
+    await page.goForward()
+    await expect(page.getByRole('heading', { name: 'Ya terminó' })).toBeVisible()
+    await retomar(page)
+    await paso(page, '3 de 6 · TAGs')
+  })
+  test('venció con el cobro abierto: al confirmar dice que venció, no que faltan documentos', async ({ page }) => {
+    const { api, anclas: a } = await conPre(page)
+    const p = await retomado(page, a)
+    await alCobro(page)
+    await elegirMetodo(page)
+    a.vencer(p.id)
+    // El primer aviso, y no uno que luego se corrige.
+    await page.evaluate(() => { const w = window as unknown as { dicho: string }; w.dicho = ''; new MutationObserver(() => { w.dicho += document.body.innerText }).observe(document.body, { childList: true, subtree: true, characterData: true }) })
+    await page.getByRole('button', { name: /^Confirmar/ }).click()
+    await expect(page.getByText('Este pre-registro ya venció. No se guardó el alta y no se cobró nada. Hay que empezar otro.').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Volver a (Documentos|Firmas)/ })).toHaveCount(0)
+    expect(await page.evaluate(() => (window as unknown as { dicho: string }).dicho)).not.toMatch(/faltan? |falta firmar/i)
+    expect(api.tickets).toEqual([])
+    if (process.env.CAPTURAS_051) await page.screenshot({ path: `${process.env.CAPTURAS_051}/47-vencio-en-el-cobro-1366.png` })
+    await page.getByRole('button', { name: /^Cancelar/ }).first().click()
+    await expect(page).toHaveURL('/')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+  test('venció antes de guardar sin TAG: también dice que venció', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    const p = await retomado(page, a, 'proveedor')
+    await hastaElResumen(page)
+    a.vencer(p.id)
+    await page.getByRole('button', { name: /^Guardar/ }).click()
+    await expect(page.getByText('Este pre-registro ya venció. No se guardó el alta', { exact: false }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Volver a (Documentos|Firmas)/ })).toHaveCount(0)
+  })
+  for (const tipo of ['residente', 'proveedor'] as const) {
+    test(`se apaga el almacén a media alta (${tipo}): lo dice al salir de TAGs, no salta al Resumen, y Reintentar sigue`, async ({ page }) => {
+      const { anclas: a } = await conPre(page)
+      await retomado(page, a, tipo)
+      await conTag(page)
+      a.sinAlmacen = true
+      await siguiente(page).click()
+      await paso(page, '4 de 6 · Documentos')
+      await expect(page.getByText('Los documentos no se pueden guardar ahora.', { exact: true })).toBeVisible()
+      await expect(page.getByText('Sin ellos no se puede terminar este pre-registro.', { exact: false })).toBeVisible()
+      await expect(siguiente(page)).toBeDisabled()
+      await revisar(page, `48-almacen-apagado-${tipo}`, 'main .MuiPaper-root')
+      await boton(page, 'Reintentar').click()
+      await expect(siguiente(page)).toBeDisabled()
+      a.sinAlmacen = false
+      await boton(page, 'Reintentar').click()
+      await expect(siguiente(page)).toBeEnabled()
+      // Entre Documentos y Firmas, lo mismo.
+      a.sinAlmacen = true
+      await siguiente(page).click()
+      await expect(page.getByText('Los documentos no se pueden guardar ahora.', { exact: true })).toBeVisible()
+      await paso(page, '4 de 6 · Documentos')
+      a.sinAlmacen = false
+      await boton(page, 'Reintentar').click()
+      await siguiente(page).click()
+      await paso(page, '5 de 6 · Firmas')
+      a.sinAlmacen = true
+      await siguiente(page).click()
+      await expect(page.getByText('Las firmas no se pueden guardar ahora.', { exact: true })).toBeVisible()
+      a.sinAlmacen = false
+      await boton(page, 'Reintentar').click()
+      await siguiente(page).click()
+      await paso(page, '6 de 6 · Resumen')
+    })
+  }
+  test('cobro con la respuesta perdida: salir por el menú solo deja guardado el envío en duda', async ({ page }) => {
     const consola: string[] = []
     page.on('console', (m) => consola.push(m.text()))
     const { api, anclas: a } = await conPre(page)
@@ -810,8 +916,171 @@ test.describe('con menos anchos', () => {
     await expect(page).toHaveURL('/')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     expect(a.soltados).toEqual([])
-    expect(await guardado(page)).toEqual([])
+    // Solo queda el envío, para reintentarlo igual (SCRUM-76).
+    expect(await claves(page)).toEqual([expect.stringContaining('.duda.alta.')])
     expect(consola.filter((x) => x.includes('blocker'))).toEqual([])
+  })
+  const claves = (page: Page) => page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('caja.altaEnCurso.')))
+  /** Confirma y no se sabe si se guardó. `guardo`: la API sí lo hizo. */
+  async function enDuda(page: Page, guardo = true) {
+    const { api, anclas: a } = await conPre(page)
+    const p = await retomado(page, a)
+    await alCobro(page)
+    await elegirMetodo(page)
+    const llaves: (string | undefined)[] = []
+    page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/tickets')) llaves.push(r.headers()['idempotency-key']) })
+    if (guardo) api.pierdeTicket = true
+    else await page.route('**/api/v1/tickets', (r) => r.abort('failed'), { times: 1 })
+    await page.getByRole('button', { name: /^Confirmar/ }).click()
+    await expect(reintentar(page)).toBeEnabled()
+    api.pierdeTicket = false
+    return { api, a, p, llaves }
+  }
+  const reintentar = (page: Page) => page.getByRole('main').getByRole('button', { name: /^Reintentar/ })
+  const salirDelCobro = (page: Page) => boton(page, 'Salir del cobro').click()
+  const REGRESOS: Record<string, (page: Page) => Promise<unknown>> = {
+    'dentro del cobro': async () => {},
+    'al recargar': (page) => page.reload(),
+    'con la flecha': async (page) => {
+      await page.goBack()
+      await salirDelCobro(page)
+      await expect(page).toHaveURL('/alta')
+      await page.goForward()
+    },
+    'al salir por el menú y regresar': async (page) => {
+      await aCaja(page)
+      await salirDelCobro(page)
+      await expect(page.getByRole('heading', { level: 1, name: 'Caja' })).toBeVisible()
+      await page.goBack()
+    },
+  }
+  for (const [como, regresar] of Object.entries(REGRESOS)) {
+    test(`pre-registro en duda, ${como}: Reintentar abre su ticket; uno solo, con un titular`, async ({ page }) => {
+      const { api, a, llaves } = await enDuda(page)
+      await regresar(page)
+      await expect(reintentar(page)).toBeEnabled()
+      await expect(page).toHaveURL('/alta/cobrar')
+      await expect(page.getByRole('button', { name: /^Confirmar/ })).toHaveCount(0)
+      expect(a.soltados).toEqual([])
+      await reintentar(page).click()
+      await expect(page).toHaveURL(/\/ticket\/t1$/)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      expect(llaves).toHaveLength(2)
+      expect(new Set(llaves).size).toBe(1)
+      expect(api.tickets.map((t) => (t as { alta?: { titular?: { nombre: string } } }).alta?.titular?.nombre)).toEqual(['María Ejemplo'])
+      expect(api.altas).toEqual([])
+      expect(a.soltados).toEqual([])
+      expect(await guardado(page)).toEqual([])
+    })
+    const nada = async (page: Page, x: Awaited<ReturnType<typeof enDuda>>) => {
+      expect(new Set(x.llaves).size).toBe(1)
+      expect(x.api.tickets).toEqual([])
+      expect((await claves(page)).filter((k) => k.includes('.duda.'))).toEqual([])
+    }
+    test(`pre-registro en duda, ${como}: si se perdió, se dice y ya no hay duda`, async ({ page }) => {
+      const x = await enDuda(page, false)
+      await regresar(page)
+      x.a.quitar(x.p.id, 'otra')
+      await reintentar(page).click()
+      await expect(dialogo(page, 'Otra caja tomó este pre-registro.')).toBeVisible()
+      await nada(page, x)
+      expect((await guardado(page)).join()).not.toMatch(/María|5555550100/)
+      await boton(page, 'Volver a Caja').click()
+      await expect(page).toHaveURL('/')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      expect(x.a.soltados).toEqual([])
+    })
+    test(`pre-registro en duda, ${como}: si venció, se dice y ya no hay duda`, async ({ page }) => {
+      const x = await enDuda(page, false)
+      await regresar(page)
+      x.a.vencer(x.p.id)
+      await reintentar(page).click()
+      await expect(page.getByText('Este pre-registro ya venció. No se guardó el alta y no se cobró nada. Hay que empezar otro.').first()).toBeVisible()
+      await expect(page.getByRole('main')).not.toContainText(/faltan |falta firmar|Vuelve a (Documentos|Firmas)/i)
+      await nada(page, x)
+      await page.getByRole('main').getByRole('button', { name: /^(Cancelar|Volver a Caja)/ }).first().click()
+      await expect(page).toHaveURL('/')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      expect(x.a.soltados).toEqual([])
+    })
+    test(`pre-registro en duda, ${como}: si faltan firmas, se dice y se puede seguir`, async ({ page }) => {
+      const x = await enDuda(page, false)
+      await regresar(page)
+      x.a.hechas.delete(x.p.id)
+      await reintentar(page).click()
+      await expect(page.getByText(/^No se guardó el alta y no se cobró nada: /).first()).toBeVisible()
+      await nada(page, x)
+      if (como === 'al salir por el menú y regresar') {
+        // Al salir se borró lo capturado: se retoma con su código.
+        await expect(page.getByText(/Para seguir, retoma el pre-registro con su código\.$/)).toBeVisible()
+        await boton(page, 'Volver a Caja').click()
+        await expect.poll(() => x.a.soltados).toEqual([x.p.id])
+        await retomar(page)
+        await paso(page, '3 de 6 · TAGs')
+      } else {
+        await page.getByRole('button', { name: 'Volver a Firmas' }).first().click()
+        await paso(page, '5 de 6 · Firmas')
+        expect(x.a.soltados).toEqual([])
+      }
+    })
+  }
+  test('pre-registro en duda: del cobro al alta y de ahí a Caja no se suelta', async ({ page }) => {
+    const { a } = await enDuda(page, false)
+    await page.goBack()
+    await salirDelCobro(page)
+    await expect(page).toHaveURL('/alta')
+    await aCaja(page)
+    await expect(page).toHaveURL('/')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(a.soltados).toEqual([])
+    expect(await claves(page)).toEqual([expect.stringContaining('.duda.')])
+  })
+  for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
+    test(`a ${ancho}, el ticket de un pre-registro contesta cuando ya se retomó otro: el otro sigue igual, y el aviso no tapa su pregunta`, async ({ page }) => {
+      const { api, anclas: a } = await conPre(page)
+      await retomado(page, a)
+      await alCobro(page)
+      await elegirMetodo(page)
+      let soltar = () => {}
+      const espera = new Promise<void>((ok) => { soltar = ok })
+      await page.route('**/api/v1/tickets', async (r) => { await espera; await r.fallback() }, { times: 1 })
+      await page.getByRole('button', { name: /^Confirmar/ }).click()
+      await aCaja(page)
+      await salirDelCobro(page)
+      const otro = a.terminar('residente', { id: '00000000-0000-4000-8000-0000000051bb', codigo: '482915', datos: { ...DATOS.residente, nombre: 'Rosa Ejemplo' } })
+      await retomar(page, '482915')
+      await paso(page, '3 de 6 · TAGs')
+      await page.getByRole('button', { name: 'Agregar TAG' }).click()
+      await page.getByLabel(/^Número de TAG 1/).fill('10000882')
+      await page.setViewportSize({ width: ancho, height: alto })
+      await page.goBack()
+      await expect(pregunta(page)).toBeVisible()
+      soltar()
+      await expect(page.locator('.MuiSnackbar-root')).toContainText('El ticket 101 se guardó')
+      await page.waitForTimeout(400)
+      // «Salir» y «Seguir aquí» reciben el toque: el aviso está debajo.
+      for (const name of ['Salir', 'Seguir aquí']) await pregunta(page).getByRole('button', { name, exact: true }).click({ trial: true })
+      if (process.env.CAPTURAS_76) await page.screenshot({ path: `${process.env.CAPTURAS_76}/aviso-y-pregunta-${ancho}.png` })
+      await boton(page, 'Seguir aquí').click()
+      await expect(page.getByLabel(/^Número de TAG 1/)).toHaveValue('10000882')
+      const queda = (await guardado(page)).join()
+      expect(queda).toContain('Rosa Ejemplo')
+      expect(queda).not.toContain('María Ejemplo')
+      expect(a.soltados).toEqual([])
+      // Salir de este todavía pregunta, y suelta este.
+      await page.goBack()
+      await pregunta(page).getByRole('button', { name: 'Salir' }).click()
+      await expect.poll(() => a.soltados).toEqual([otro.id])
+      expect(api.tickets).toHaveLength(1)
+    })
+  }
+  test('pre-registro en duda: «Cancelar» y aceptar no deja nada, y no lo suelta', async ({ page }) => {
+    const { a } = await enDuda(page, false)
+    await page.getByRole('main').getByRole('button', { name: /^Cancelar/ }).click()
+    await salirDelCobro(page)
+    await expect(page).toHaveURL('/')
+    expect(a.soltados).toEqual([])
+    expect(await claves(page)).toEqual([])
   })
   test('ticket en duda que sí se rechazó con la pregunta abierta: se queda en el cobro, y salir ya pregunta lo del pre-registro', async ({ page }) => {
     const { api, anclas: a } = await conPre(page)
@@ -1119,6 +1388,25 @@ test.describe('una respuesta tardía no mueve la pantalla', () => {
     await expect(nombre(page)).toHaveValue('Capturando Otra')
   })
 
+  test('Guardar que contesta tarde no abre la ficha ni borra el alta que ya se empezó', async ({ page }) => {
+    const { anclas: a } = await conPre(page)
+    a.exige = false
+    await page.getByRole('button', { name: /^Dar de alta/ }).click()
+    await boton(page, 'Visita programada').click()
+    await nombre(page).fill('Visita Demo')
+    await page.getByLabel(/^Teléfono/).first().fill('5555550199')
+    for (const p of ['2 de', '3 de', '4 de', '5 de']) { await siguiente(page).click(); await paso(page, p) }
+    const post = await retener(page, /\/api\/v1\/titulares$/, 'POST')
+    await page.getByRole('button', { name: /^Guardar/ }).click()
+    await expect.poll(() => post.n).toBe(1)
+    await page.getByRole('navigation', { name: 'Ruta' }).getByRole('link', { name: 'Caja' }).click()
+    await page.getByRole('button', { name: /^Dar de alta/ }).click()
+    await nombre(page).fill('Capturando Otra')
+    await post.soltar()
+    await expect(page).toHaveURL('/alta')
+    await expect(nombre(page)).toHaveValue('Capturando Otra')
+  })
+
   test('cancelar que contesta tarde no regresa a Caja', async ({ page }) => {
     await conPre(page)
     await elegirResidente(page)
@@ -1154,7 +1442,7 @@ test.describe('al recargar con un QR, si no se sabe si hay pre-registro', () => 
     await page.route(/pre-registros\/disponible$/, (r) => (falla ? r.fulfill({ status: 502, contentType: 'text/html', body: 'x' }) : r.fallback()))
     await page.reload()
     await expect(page.getByRole('heading', { level: 1, name: 'Alta de titular' })).toBeVisible()
-    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveText('No pudimos mostrar el pre-registro.Si ya lo escaneó, puede seguir en su celular.')
     await expect(page.getByLabel('Nombre', { exact: true })).toHaveCount(0)
     await expect(page.getByText(/^Paso /)).toHaveCount(0)
     await revisar(page, '06d-recargado-sin-respuesta', 'main .MuiPaper-root')
