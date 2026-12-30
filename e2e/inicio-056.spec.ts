@@ -82,7 +82,7 @@ function escenario({ cerrado = false, nuevo = false, ajustado = false, dias = 24
   api.hoyPrivada = HOY
   api.solicitudesPendientes = nuevo ? 0 : 3
   api.creadaEnDePendientes = '2026-12-29T21:20:00.000Z'
-  if (nuevo) return api
+  if (nuevo) { api.cajaInicial = null; return api }
   api.miResumen = mio(dias)
   api.pagosEnLinea = [PAGO]
   api.gastos = [{ id: 'g41', folio: 41, montoCentavos: 132550, concepto: 'Material de limpieza', autorizo: null, estado: 'registrado', registradoPor: quien('caja.norte'), creadoEn: `${HOY}T15:12:00.000Z`, cancelacion: null, dia: HOY } satisfies GastoFalso]
@@ -191,9 +191,9 @@ for (const usuario of ['caja.norte', 'super.norte', 'admin.demo']) {
   })
 }
 
-test('primer día: el primer cierre lo hace el administrador, nada pendiente y todo en ceros', async ({ page }) => {
+test('primer día: falta contar la caja, nada pendiente y todo en ceros', async ({ page }) => {
   await abrir(page, 'admin.demo', { api: escenario({ nuevo: true }), reporte: mes({ vacio: true }) })
-  await expect(tarjeta(page, 'Corte de hoy')).toContainText('Esta privada todavía no tiene su primer cierre. Hazlo tú: hay que capturar con cuánto efectivo arrancó la caja.')
+  await expect(tarjeta(page, 'Corte de hoy')).toContainText('Falta contar con cuánto empieza la caja.Poner el dinero de la caja')
   await expect(tarjeta(page, 'Por atender')).toContainText('Nada pendiente: no hay días sin cerrar, solicitudes ni alertas.')
   await expect(celdas(page, 'Neto')).toHaveText(['$0.00', '$0.00'])
 })
@@ -201,7 +201,7 @@ test('primer día: el primer cierre lo hace el administrador, nada pendiente y t
 test('cada tarjeta falla por su cuenta y se reintenta; con algo sin leer no dice «Nada pendiente»', async ({ page }) => {
   let caido = true
   await abrir(page, 'super.norte', { api: escenario({ nuevo: true }), falla: (ruta) => caido && /\/(reportes\/mes|pagos-en-linea)$/.test(ruta) })
-  await expect(tarjeta(page, 'Corte de hoy')).toContainText('Lo hace un administrador.')
+  await expect(tarjeta(page, 'Corte de hoy')).toContainText('Pídele a un administrador que ponga con cuánto dinero empieza la caja.')
   await expect(tarjeta(page, 'Resumen de Demo Norte').getByRole('alert')).toBeVisible()
   await expect(tarjeta(page, 'Por atender').getByRole('alert')).toBeVisible()
   await expect(main(page)).not.toContainText('Nada pendiente')
@@ -244,12 +244,13 @@ test.describe('no se queda nada de lo anterior', () => {
     await page.getByRole('menuitem', { name: /Demo Sur/ }).click()
     await expect(page.getByText('Ahora trabajas en Demo Sur')).toBeVisible()
     api.cierres = []
+    api.cajaInicial = null
     await riel(page).getByRole('link', { name: 'Inicio' }).click()
     await expect(tarjeta(page, 'Resumen de Demo Sur')).toBeVisible()
     await expect.poll(red.detenidas).toBeGreaterThan(1)
     await expect(main(page)).not.toContainText(DE_NORTE)
     red.soltar()
-    await expect(tarjeta(page, 'Corte de hoy')).toContainText('Esta privada todavía no tiene su primer cierre.')
+    await expect(tarjeta(page, 'Corte de hoy')).toContainText('Falta contar con cuánto empieza la caja.')
     await expect(main(page)).toContainText('Demo Sur · mar 29 dic 2026')
   })
 
@@ -360,7 +361,7 @@ test('E3: el primer día, vacíos; si falla lo suyo, el corte sigue', async ({ p
   caido = true
   await page.reload()
   for (const t of ['Mis tickets', 'Mi ritmo']) await expect(tarjeta(page, t).getByRole('alert')).toBeVisible()
-  await expect(tarjeta(page, 'Corte de hoy')).toContainText('Lo hace un administrador.')
+  await expect(tarjeta(page, 'Corte de hoy')).toContainText('Pídele a un administrador que ponga con cuánto dinero empieza la caja.')
   caido = false
   await tarjeta(page, 'Mi ritmo').getByRole('button', { name: 'Reintentar' }).click()
   await expect(tarjeta(page, 'Mis tickets')).toContainText('0 tickets')

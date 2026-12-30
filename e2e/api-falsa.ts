@@ -215,7 +215,7 @@ const piezasPor = (d: number, xs: PiezasFalsas = []) => xs.find((x) => x.denomin
 export interface CierreFalso {
   id: string
   fecha: string
-  saldoInicial: { centavos: number; origen: 'captura' | 'arrastre'; desdeCierre: string | null; diasSinCerrar: DiaSinCerrarFalso[] }
+  saldoInicial: { centavos: number; origen: 'captura' | 'arrastre' | 'configuracion'; desdeCierre: string | null; diasSinCerrar: DiaSinCerrarFalso[] }
   efectivoCobradoCentavos: number
   gastosEfectivoCentavos: number
   /** Spec 019: reembolsos en efectivo del día, del snapshot. */
@@ -467,6 +467,12 @@ export class ApiFalsa {
   gastos: GastoFalso[] = []
   /** SCRUM-79: lo que hay en la caja, para rechazar con 422 `EFECTIVO_INSUFICIENTE` lo que pida más en efectivo. Nulo: no se revisa. */
   enCaja: { centavos: number; cierreFecha: string | null } | null = null
+  /** SCRUM-82: el dinero con el que empezó la caja; nulo, sin configurar. De entrada, contada antes de todos los datos de prueba. */
+  cajaInicial: { fecha: string; montoCentavos: number; desglose: PiezasFalsas; saldoInicialCentavos: number; version: number; por: PersonaRef; en: string } | null = {
+    fecha: '2026-10-01', montoCentavos: 500000, desglose: [{ denominacionCentavos: 50000, cantidad: 10 }], saldoInicialCentavos: 500000, version: 1, por: { id: 'u4', nombre: 'Rosa Garza' }, en: '2026-10-01T15:00:00.000Z',
+  }
+  /** Cuerpos de PUT /configuracion/caja-inicial, en orden. */
+  cajasRecibidas: components['schemas']['GuardarCajaInicialDto'][] = []
   /** Si es true, POST /gastos responde 409 DIA_CERRADO (D-6). */
   diaCerrado = false
   /** Cuerpos y llaves de POST /gastos, y cuerpos de POST /gastos/:id/solicitar-cancelacion, en orden. */
@@ -812,6 +818,8 @@ export class ApiFalsa {
       if (autoaprobacion) return autoaprobacion
       const suspension = this.suspensionApi(ruta, url, metodo)
       if (suspension) return suspension
+      const cajaInicial = this.cajaInicialApi(ruta, url, metodo)
+      if (cajaInicial) return cajaInicial
       const cierres = this.cierresApi(ruta, url, metodo)
       if (cierres) return cierres
       const gastos = this.gastosApi(ruta, url, metodo)
@@ -1309,6 +1317,11 @@ export class ApiFalsa {
 
   /** keyloop-api, `exigirEfectivoEnCaja`: dejarla en $0 sí se puede, y la cifra nunca va al cajero. */
   private rechazoDeEfectivo(tipo: 'gasto' | 'devolucion', centavos: number): { estado: number; cuerpo: object } | null {
+    if (!this.cajaInicial && this.cierres.length === 0) {
+      return { estado: 422, cuerpo: { codigo: 'CAJA_SIN_CONFIGURAR', mensaje: tipo === 'gasto'
+        ? 'Antes de registrar gastos, un administrador tiene que configurar con cuánto dinero empieza la caja, en Configuración › Caja.'
+        : 'Para devolver en efectivo, un administrador tiene que configurar antes con cuánto dinero empieza la caja, en Configuración › Caja. También puedes devolver por transferencia.' } }
+    }
     const hay = this.enCaja
     if (!hay || centavos <= hay.centavos) return null
     const que = tipo === 'gasto' ? 'No hay suficiente efectivo en la caja para este gasto.' : 'No hay suficiente efectivo en la caja para devolver esta cantidad.'
@@ -1710,14 +1723,17 @@ export class ApiFalsa {
   }
 
   /** D-2: saldo a continuar del cierre más el neto de cada día sin cerrar con movimientos entre ese cierre y `dia`. */
-  private arrastre(desde: CierreFalso, dia: string): CierreFalso['saldoInicial'] {
+  private arrastre(desde: CierreFalso | null, dia: string): CierreFalso['saldoInicial'] {
+    const caja = this.cajaInicial
     const fechas = new Set([...Object.keys(this.cobrosEfectivo), ...this.gastos.map((g) => g.dia)])
-    const dias = [...fechas].filter((f) => f > desde.fecha && f < dia).sort().map((fecha) => {
+    const dias = [...fechas].filter((f) => (desde ? f > desde.fecha : f >= caja!.fecha) && f < dia).sort().map((fecha) => {
       const efectivoCentavos = this.cobrosEfectivo[fecha]?.centavos ?? 0
       const gastosCentavos = this.gastosDelDia(fecha).centavos
       return { fecha, efectivoCentavos, gastosCentavos, netoCentavos: efectivoCentavos - gastosCentavos }
     }).filter((x) => x.efectivoCentavos || x.gastosCentavos)
-    return { centavos: this.cifrasDe(desde).saldoAContinuar + dias.reduce((t, x) => t + x.netoCentavos, 0), origen: 'arrastre', desdeCierre: desde.fecha, diasSinCerrar: dias }
+    const neto = dias.reduce((t, x) => t + x.netoCentavos, 0)
+    if (!desde) return { centavos: caja!.saldoInicialCentavos + neto, origen: 'configuracion', desdeCierre: null, diasSinCerrar: dias }
+    return { centavos: this.cifrasDe(desde).saldoAContinuar + neto, origen: 'arrastre', desdeCierre: desde.fecha, diasSinCerrar: dias }
   }
 
   /** Al cajero solo le llega la fecha del cierre (spec 053, D6). */
@@ -1734,11 +1750,39 @@ export class ApiFalsa {
     return fechas.reduce((t, f) => t + (this.cobrosEfectivo[f]?.centavos ?? 0) - this.gastosDelDia(f).centavos - this.reembolsosDe(f).efectivo, 0)
   }
 
+  /** SCRUM-82: `GET` y `PUT /configuracion/caja-inicial` (keyloop-api, `CajaInicialService`). */
+  private cajaInicialDto(): components['schemas']['CajaInicialDto'] {
+    const c = this.cajaInicial
+    const fecha = c?.fecha ?? this.hoyPrivada
+    const dias = [...new Set([...Object.keys(this.cobrosEfectivo), ...this.gastos.map((g) => g.dia), this.hoyPrivada])].filter((f) => f >= fecha && f <= this.hoyPrivada)
+    return {
+      estado: this.cierres.length ? 'enUso' : c ? 'configurada' : 'sinConfigurar', fecha, montoCentavos: c?.montoCentavos ?? null, desglose: (c?.desglose ?? null) as components['schemas']['PiezasDto'][] | null,
+      saldoInicialCentavos: c?.saldoInicialCentavos ?? null, version: c?.version ?? 0, guardadoPor: c?.por ?? null, guardadoEn: c?.en ?? null,
+      netoCentavos: dias.reduce((t, f) => t + (this.cobrosEfectivo[f]?.centavos ?? 0) - this.gastosDelDia(f).centavos - this.reembolsosDe(f).efectivo, 0),
+    }
+  }
+
+  private cajaInicialApi(ruta: Route, url: URL, metodo: string): Promise<void> | undefined {
+    if (url.pathname !== '/api/v1/configuracion/caja-inicial') return undefined
+    const p = this.persona!
+    if (p.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
+    if (metodo === 'GET') return this.json(ruta, 200, this.cajaInicialDto())
+    const b = ruta.request().postDataJSON() as components['schemas']['GuardarCajaInicialDto']
+    this.cajasRecibidas.push(b)
+    if (this.cierres.length) return this.json(ruta, 409, { codigo: 'CAJA_EN_USO', mensaje: 'La caja ya tiene cortes. Usa «Meter o quitar dinero hoy» o corrige el corte.' })
+    const c = this.cajaInicialDto()
+    if (this.cajaInicial && b.versionVista === c.version - 1 && c.guardadoPor?.id === p.id && JSON.stringify(c.desglose) === JSON.stringify(b.desglose)) return this.json(ruta, 200, c)
+    if (b.versionVista !== c.version || b.fechaVista !== c.fecha || b.netoVistoCentavos !== c.netoCentavos) return this.json(ruta, 409, { codigo: 'CIFRAS_CAMBIARON', mensaje: 'Entraron movimientos mientras contabas. Revisa y guarda otra vez.' })
+    if (sumaDePiezas(b.desglose) !== b.totalCentavos) return this.json(ruta, 422, { codigo: 'DESGLOSE_NO_COINCIDE', mensaje: 'La suma de billetes y monedas no coincide con el total.' })
+    this.cajaInicial = { fecha: c.fecha, montoCentavos: b.totalCentavos, desglose: b.desglose, saldoInicialCentavos: b.totalCentavos - c.netoCentavos, version: c.version + 1, por: { id: p.id, nombre: p.nombre }, en: `${this.hoyPrivada}T17:40:00.000Z` }
+    return this.json(ruta, 200, this.cajaInicialDto())
+  }
+
   /** API-1: `GET /cierres/dia`. */
   private cierreDia(dia: string) {
     const orden = this.ordenados()
     const ultimo = orden.at(-1) ?? null
-    const base = { fecha: dia, hoy: this.hoyPrivada, ultimoCierreFecha: ultimo?.fecha ?? null, primerCierreFecha: orden[0]?.fecha ?? null }
+    const base = { fecha: dia, hoy: this.hoyPrivada, cajaConfigurada: ultimo !== null || this.cajaInicial !== null, ultimoCierreFecha: ultimo?.fecha ?? null, primerCierreFecha: orden[0]?.fecha ?? null }
     const c = orden.find((x) => x.fecha === dia)
     if (c) {
       const k = this.cifrasDe(c)
@@ -1760,7 +1804,7 @@ export class ApiFalsa {
       }
       const cierre057 = this.apiSin057 ? {} : { corregido, ...(cajero ? {} : { version: c.version ?? 1, correccionCentavos: k.correccion, correccionDesglose: this.piezasCorregidas(c), correcciones: c.correcciones ?? [] }) }
       return {
-        ...base, ...de057, estado: 'cerrado', requiereSaldoInicial: false, saldoInicial: { ...c.saldoInicial, centavos: c.saldoInicial.centavos - visto }, efectivoCobradoCentavos: c.efectivoCobradoCentavos,
+        ...base, ...de057, estado: 'cerrado', saldoInicial: { ...c.saldoInicial, centavos: c.saldoInicial.centavos - visto }, efectivoCobradoCentavos: c.efectivoCobradoCentavos,
         gastosEfectivoCentavos: c.gastosEfectivoCentavos, reembolsosEfectivoCentavos: c.reembolsosEfectivoCentavos ?? 0, reembolsos: this.reembolsosDe(dia).reembolsos, ticketsConSaldo: this.ticketsConSaldo, dineroRetenido: this.persona!.rol === 'cajero' ? [] : this.dineroRetenido, anuladosSinAutorizacion: this.anuladosSinAutorizacion, esperadoCentavos: k.esperado - visto, ticketsEfectivo: c.ticketsEfectivo, gastosRegistrados: c.gastosRegistrados,
         gastosCancelados: c.gastosCancelados,
         cierre: {
@@ -1775,11 +1819,11 @@ export class ApiFalsa {
     }
     const cobros = this.cobrosEfectivo[dia] ?? { centavos: 0, tickets: 0 }
     const g = this.gastosDelDia(dia)
-    const fueraDeOrden = ultimo !== null && ultimo.fecha > dia
+    const fueraDeOrden = ultimo ? ultimo.fecha > dia : !!this.cajaInicial && dia < this.cajaInicial.fecha
     const desde = fueraDeOrden ? orden.filter((x) => x.fecha < dia).at(-1) ?? null : ultimo
-    const saldoInicial = desde ? this.arrastre(desde, dia) : null
+    const saldoInicial = desde || (!ultimo && this.cajaInicial && !fueraDeOrden) ? this.arrastre(desde, dia) : null
     return {
-      ...base, estado: fueraDeOrden ? 'fueraDeOrden' : 'abierto', requiereSaldoInicial: ultimo === null, saldoInicial,
+      ...base, estado: fueraDeOrden ? 'fueraDeOrden' : 'abierto', saldoInicial,
       efectivoCobradoCentavos: cobros.centavos, gastosEfectivoCentavos: g.centavos,
       reembolsosEfectivoCentavos: this.reembolsosDe(dia).efectivo, reembolsos: this.reembolsosDe(dia).reembolsos, ticketsConSaldo: this.ticketsConSaldo, dineroRetenido: this.persona!.rol === 'cajero' ? [] : this.dineroRetenido, anuladosSinAutorizacion: this.anuladosSinAutorizacion,
       esperadoCentavos: saldoInicial ? saldoInicial.centavos + cobros.centavos - g.centavos - this.reembolsosDe(dia).efectivo : null,
@@ -1824,7 +1868,7 @@ export class ApiFalsa {
       return this.json(ruta, 200, this.cierreDia(dia))
     }
     if (url.pathname === '/api/v1/cierres' && metodo === 'POST') {
-      const b = req.postDataJSON() as { fecha: string; esperadoCentavos: number; contadoCentavos: number; retiroBancoCentavos: number; contadoDesglose?: PiezasFalsas; retiroDesglose?: PiezasFalsas; retiroRecibe?: string; observaciones?: string; saldoInicialCentavos?: number }
+      const b = req.postDataJSON() as { fecha: string; esperadoCentavos: number; contadoCentavos: number; retiroBancoCentavos: number; contadoDesglose?: PiezasFalsas; retiroDesglose?: PiezasFalsas; retiroRecibe?: string; observaciones?: string }
       this.cierresRecibidos.push(b)
       if (this.apiSinDesglose) {
         const sobra = ['contadoDesglose', 'retiroDesglose', 'retiroRecibe'].filter((campo) => campo in b)
@@ -1836,15 +1880,10 @@ export class ApiFalsa {
       if (b.fecha > this.hoyPrivada) return this.json(ruta, 422, { codigo: 'FECHA_FUTURA', mensaje: 'No se puede cerrar un día futuro.' })
       if (ultimo && b.fecha < ultimo.fecha) return this.json(ruta, 409, { codigo: 'CIERRE_FUERA_DE_ORDEN', mensaje: 'Los cierres van en orden: ya hay un cierre posterior a ese día.' })
       if (this.ajustePendiente) return this.json(ruta, 409, { codigo: 'AJUSTE_PENDIENTE', mensaje: 'El ajuste de saldo del último cierre espera la autorización de un administrador; no se puede cerrar este día todavía.' })
-      let saldoInicial: CierreFalso['saldoInicial']
-      if (!ultimo) {
-        if (p.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'El primer cierre lo hace un administrador, porque hay que capturar el saldo inicial.', detalles: { rolRequerido: ['administrador'] } })
-        if (b.saldoInicialCentavos === undefined) return this.json(ruta, 422, { codigo: 'SALDO_INICIAL_REQUERIDO', mensaje: 'Es el primer cierre: captura el saldo inicial de la caja.' })
-        saldoInicial = { centavos: b.saldoInicialCentavos, origen: 'captura', desdeCierre: null, diasSinCerrar: [] }
-      } else {
-        if (b.saldoInicialCentavos !== undefined) return this.json(ruta, 422, { codigo: 'SALDO_INICIAL_NO_APLICA', mensaje: 'El saldo inicial se arrastra del cierre anterior; solo se captura en el primer cierre.' })
-        saldoInicial = this.arrastre(ultimo, b.fecha)
-      }
+      if ('saldoInicialCentavos' in b) return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos.', campos: [{ campo: 'saldoInicialCentavos', codigo: 'whitelistValidation', mensaje: 'property saldoInicialCentavos should not exist' }] })
+      if (!ultimo && !this.cajaInicial) return this.json(ruta, 422, { codigo: 'CAJA_SIN_CONFIGURAR', mensaje: 'Antes del primer corte, un administrador tiene que configurar con cuánto dinero empieza la caja, en Configuración › Caja.' })
+      if (!ultimo && b.fecha < this.cajaInicial!.fecha) return this.json(ruta, 409, { codigo: 'CIERRE_FUERA_DE_ORDEN', mensaje: 'Ese día es anterior al dinero con el que empezó la caja.' })
+      const saldoInicial = this.arrastre(ultimo, b.fecha)
       const cobros = this.cobrosEfectivo[b.fecha] ?? { centavos: 0, tickets: 0 }
       const g = this.gastosDelDia(b.fecha)
       const reembolsosEfectivo = this.reembolsosDe(b.fecha).efectivo

@@ -228,31 +228,26 @@ test.describe('Spec 053: contar la caja y cerrar', () => {
     expect(api.cierresRecibidos.map((c) => c.esperadoCentavos)).toEqual([944000, 974000])
   })
 
-  test('primer cierre: el administrador captura el saldo inicial en pesos; un supervisor no llega a contar', async ({ page, browser }) => {
+  test('SCRUM-82: el primer cierre parte de lo que se contó en Configuración y no pide el saldo inicial; sin configurar no se llega a contar', async ({ page }) => {
     const api = escenario()
     api.cierres = []
+    api.cajaInicial = null
     await entrar(page, 'super.norte', api)
     await page.goto('/corte/contar')
     await expect(page).toHaveURL(/\/corte\?dia=2026-12-29$/)
-    await expect(panel(page).getByRole('note')).toHaveText('Primer cierre de Demo Norte: lo hace un administrador, porque hay que capturar el saldo inicial.')
-    await expect(panel(page).getByRole('link', { name: /^Contar/ })).toHaveCount(0)
+    await expect(panel(page).getByRole('note')).toContainText('Todavía no se puede hacer el corte de Demo Norte.')
 
-    const contexto = await browser.newContext({ locale: 'es-MX', timezoneId: 'America/Monterrey', viewport: { width: 1366, height: 768 }, baseURL: test.info().project.use.baseURL })
-    const otra = await contexto.newPage()
-    await entrar(otra, 'admin.demo', api)
-    await otra.goto('/corte/contar')
-    await expect(otra.getByLabel('Saldo inicial (solo en el primer cierre)')).toBeFocused()
-    await otra.getByLabel('Saldo inicial (solo en el primer cierre)').fill('1165.50')
-    await contar(otra)
-    await expect(cuenta(otra)).toContainText('Esperado en caja$9,390.00')
-    await expect(cuenta(otra)).toContainText('Cuadra')
-    await sinViolacionesGraves(otra)
-    await revisar(otra)
-    await expect(dialogo(otra)).toContainText('Saldo inicial$1,165.50')
-    await cerrar(otra)
-    await expect(panel(otra)).toContainText('Capturado en el primer cierre.')
-    expect(api.cierresRecibidos).toEqual([{ fecha: HOY, esperadoCentavos: 939000, contadoCentavos: 939000, retiroBancoCentavos: 0, contadoDesglose: filas(CONTADO), saldoInicialCentavos: 116550 }])
-    await contexto.close()
+    api.cajaInicial = { fecha: HOY, montoCentavos: 116550, desglose: [], saldoInicialCentavos: 116550, version: 1, por: { id: 'u4', nombre: 'Rosa Garza' }, en: `${HOY}T15:00:00.000Z` }
+    await page.goto('/corte/contar')
+    await expect(casilla(page, 100000)).toBeFocused()
+    await contar(page)
+    await expect(cuenta(page)).toContainText('Esperado en caja$9,390.00')
+    await expect(cuenta(page)).toContainText('Cuadra')
+    await revisar(page)
+    await expect(dialogo(page)).toContainText('Saldo inicial$1,165.50')
+    await cerrar(page)
+    await expect(panel(page)).toContainText('Lo que se contó en Configuración.')
+    expect(api.cierresRecibidos).toEqual([{ fecha: HOY, esperadoCentavos: 939000, contadoCentavos: 939000, retiroBancoCentavos: 0, contadoDesglose: filas(CONTADO) }])
   })
 })
 

@@ -251,7 +251,7 @@ test.describe('Spec 011: cierre de caja en /corte', () => {
     await sinViolacionesGraves(page)
 
     await page.goto('/corte?dia=2026-12-12')
-    await expect(panel(page).getByRole('note')).toHaveText('Este día es anterior al primer cierre de Demo Norte (13 dic 2026). No se cierra: sus movimientos quedaron antes del saldo inicial que capturó el administrador.')
+    await expect(panel(page).getByRole('note')).toHaveText('Este día es anterior al primer cierre de Demo Norte (13 dic 2026). No se cierra: sus movimientos no entran en el saldo inicial.')
     await expect(panel(page).getByRole('link', { name: /^Contar/ })).toHaveCount(0)
   })
 

@@ -25,7 +25,7 @@ const AJUSTE = {
 /** Lo que la API le manda del ajuste al cajero, lo haya o no. */
 const SIN_AJUSTE = { ajusteSaldoCentavos: null, ajuste: null, ajusteDesglose: null }
 const dia = (c: Partial<CierreHecho> = {}): CierreDia => ({
-  fecha: '2026-12-29', hoy: '2026-12-29', estado: 'cerrado', requiereSaldoInicial: false, saldoInicialCorregido: null, saldoInicial: { centavos: 121550, origen: 'arrastre', desdeCierre: '2026-12-28', diasSinCerrar: [] },
+  fecha: '2026-12-29', hoy: '2026-12-29', estado: 'cerrado', cajaConfigurada: true, saldoInicialCorregido: null, saldoInicial: { centavos: 121550, origen: 'arrastre', desdeCierre: '2026-12-28', diasSinCerrar: [] },
   efectivoCobradoCentavos: 985000, gastosEfectivoCentavos: 132550, reembolsosEfectivoCentavos: 30000, reembolsos: [], esperadoCentavos: 944000, ticketsEfectivo: 14, gastosRegistrados: 3, gastosCancelados: 0,
   cierre: { ...cierre, ...c }, movimientosPosteriores: [], efectoPosteriorCentavos: 0, saldoConMovimientosCentavos: 199000, efectivoPosteriorCentavos: null, ajustePendiente: null, esUltimoCierre: true, ultimoCierreFecha: '2026-12-29',
   primerCierreFecha: '2026-12-01', ticketsConSaldo: [], dineroRetenido: [], anuladosSinAutorizacion: { filas: [], porUsuario: [], total: { veces: 0, devueltoCentavos: 0, cobradoCentavos: 0 } },

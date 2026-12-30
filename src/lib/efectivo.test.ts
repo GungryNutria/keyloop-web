@@ -17,8 +17,13 @@ describe('faltaEfectivo (SCRUM-79)', () => {
     expect(faltaEfectivo(error(DETALLES), false)).toMatchObject({ hay: 259000, enlace: null })
     expect(faltaEfectivo(error(), false)).toMatchObject({ hay: null, enlace: null })
   })
-  it('$0 también es una cifra, y sin cortes no hay a dónde ir', () => {
-    expect(faltaEfectivo(error({ maximoCentavos: 0, cierreFecha: null }), true)).toMatchObject({ hay: 0, enlace: null })
+  it('$0 también es una cifra, y sin cortes se vuelve a contar', () => {
+    expect(faltaEfectivo(error({ maximoCentavos: 0, cierreFecha: null }), true)).toMatchObject({ hay: 0, enlace: { a: '/configuracion/caja' } })
+  })
+  it('SCRUM-82: sin configurar, el enlace es del administrador y la transferencia solo se ofrece al devolver', () => {
+    expect(faltaEfectivo(error(undefined, 'CAJA_SIN_CONFIGURAR'), true)).toMatchObject({ detalle: 'Primero cuenta con cuánto dinero empieza la caja.', enlace: { a: '/configuracion/caja' } })
+    const devolver = new ErrorDeApi(422, { codigo: 'CAJA_SIN_CONFIGURAR', mensaje: 'Para devolver en efectivo… También puedes devolver por transferencia.' })
+    expect(faltaEfectivo(devolver, false)).toMatchObject({ detalle: 'Pídele a un administrador que ponga con cuánto dinero empieza la caja. También puedes devolver por transferencia.', enlace: null })
   })
   it('otro error no es suyo', () => {
     expect(faltaEfectivo(error(undefined, 'DIA_CERRADO'), true)).toBeNull()

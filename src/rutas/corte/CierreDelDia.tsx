@@ -20,13 +20,14 @@ const ID_TITULO = 'cierre-del-dia'
 
 /** Un día sin cierre propio anterior al último cierre: solo lectura, no se cierra (spec/02, "fuera de orden"). */
 function FueraDeOrden({ d, privada }: { d: CierreDia; privada: string }) {
-  const antesDelPrimero = d.primerCierreFecha !== null && d.fecha < d.primerCierreFecha
+  const primero = d.primerCierreFecha
+  const antesDelPrimero = !primero || d.fecha < primero
   return (
     <>
       <Box role="note" sx={{ border: 1, borderColor: 'text.primary', borderRadius: 1, px: 2, py: 1.5, mb: 3 }}>
         <Typography>
           {antesDelPrimero
-            ? `Este día es anterior al primer cierre de ${privada} (${formatoFecha(d.primerCierreFecha!)}). No se cierra: sus movimientos quedaron antes del saldo inicial que capturó el administrador.`
+            ? `Este día es anterior ${primero ? `al primer cierre de ${privada} (${formatoFecha(primero)})` : `al día en que ${privada} empezó a usar la caja`}. No se cierra: sus movimientos no entran en el saldo inicial.`
             : `Este día no se cerró y ya hay un cierre posterior (${formatoFecha(d.ultimoCierreFecha!)}). Sus movimientos se sumaron al saldo arrastrado.`}
         </Typography>
       </Box>

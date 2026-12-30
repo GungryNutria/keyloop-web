@@ -12,7 +12,8 @@ const diasSinCerrar = (n: number) => cuantos(n, 'día sin cerrar', 'días sin ce
 
 export const notaDelSaldo = (d: Pick<CierreDia, 'saldoInicial'>): string => {
   const n = d.saldoInicial?.diasSinCerrar.length ?? 0
-  return n ? `Último corte más ${diasSinCerrar(n)}` : 'Lo que quedó del último corte'
+  const [solo, conDias] = d.saldoInicial?.origen === 'configuracion' ? ['Lo que se contó en Configuración', 'Lo que se contó en Configuración'] : ['Lo que quedó del último corte', 'Último corte']
+  return n ? `${conDias} más ${diasSinCerrar(n)}` : solo
 }
 
 export interface Pendiente { a: string; titulo: string; detalle: string }
