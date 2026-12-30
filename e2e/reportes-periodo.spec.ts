@@ -182,6 +182,7 @@ test('periodo vacío: lo dice, sin cifras, y lleva al primero con datos', async 
   await expect(page.getByText('No hay movimientos en sep 2026.')).toBeVisible()
   await expect(page.getByText('Los datos de Demo Norte empiezan el 1 oct 2026.')).toBeVisible()
   await expect(resumen(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Descargar PDF' })).toBeDisabled()
   await page.getByRole('button', { name: 'Ver oct 2026' }).click()
   await expect(page).toHaveURL('/reportes/mes?mes=2026-10')
 })
@@ -215,6 +216,33 @@ test('error: se reintenta sin salir y el selector sigue vivo; cargando no deja c
   await expect(page.getByRole('status', { name: 'Cargando' })).toBeVisible()
   soltar()
   await expect(page.getByText('No hay movimientos en nov 2026.')).toBeVisible()
+})
+
+test('Descargar PDF: pide el periodo en pantalla y lo guarda con el nombre del servidor; si falla, se reintenta', async ({ page }) => {
+  await entrar(page, { escenario: 'B' })
+  const pedidos: string[] = []
+  let falla = true
+  await page.route(/\/api\/v1\/reportes\/(mes|anio)\/pdf/, (r) => {
+    const { pathname, search } = new URL(r.request().url())
+    pedidos.push(pathname.replace('/api/v1/reportes/', '') + search)
+    if (falla) return r.fulfill({ status: 502, body: 'x' })
+    const nombre = pathname.includes('/mes/') ? 'reporte-mes-demo-norte-2027-10.pdf' : 'reporte-anio-demo-norte-2027.pdf'
+    return r.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'Content-Disposition': `attachment; filename="${nombre}"` }, body: '%PDF-1.4\n%%EOF' })
+  })
+  const boton = page.getByRole('button', { name: 'Descargar PDF' })
+  await page.goto('/reportes/mes?mes=2027-10')
+  await boton.click()
+  await expect(main(page).getByRole('alert')).toContainText('No se pudo generar el PDF. Reintenta.')
+  falla = false
+  let descarga = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Reintentar' }).click()
+  expect((await descarga).suggestedFilename()).toBe('reporte-mes-demo-norte-2027-10.pdf')
+  await expect(main(page).getByRole('alert')).toHaveCount(0)
+  await page.goto('/reportes/anio?anio=2027')
+  descarga = page.waitForEvent('download')
+  await boton.click()
+  expect((await descarga).suggestedFilename()).toBe('reporte-anio-demo-norte-2027.pdf')
+  expect(pedidos).toEqual(['mes/pdf?mes=2027-10', 'mes/pdf?mes=2027-10', 'anio/pdf?anio=2027'])
 })
 
 test('cajero: sin pestañas, «Sin permiso» por dirección y ninguna petición', async ({ page }) => {

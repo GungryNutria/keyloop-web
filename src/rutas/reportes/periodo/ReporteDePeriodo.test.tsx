@@ -117,6 +117,7 @@ describe('reporte del mes', () => {
     expect(direccion()).toBe('/reportes/mes?mes=2026-11')
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Reporte del mes · nov 2026')
     expect(screen.queryByRole('region', { name: 'Cobrado, gastos y neto' })).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Descargar PDF' }).disabled).toBe(true)
     // El primer mes con datos (oct 2026) ya se sabe por la respuesta anterior.
     await userEvent.click(screen.getByRole('button', { name: 'Mes anterior: oct 2026' }))
     expect(screen.getByRole('button', { name: 'Mes anterior' }).getAttribute('aria-disabled')).toBe('true')

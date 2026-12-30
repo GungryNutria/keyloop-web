@@ -11,6 +11,7 @@ import { esErrorDeFecha } from '../../corte/reporte/datos'
 import { CHIP, ChipNeutro } from '../../corte/reporte/piezas'
 import { CortesDeCaja } from './CortesDeCaja'
 import { useReportePeriodo } from './datos'
+import { DescargarPdf } from './DescargarPdf'
 import { GraficaDelPeriodo } from './GraficaDelPeriodo'
 import { PorFormaDePago } from './PorFormaDePago'
 import { Renglones } from './Renglones'
@@ -51,6 +52,7 @@ export function ReporteDePeriodo({ sesion, tipo }: { sesion: SesionVista; tipo: 
       {r && !vacio && <EstadoDelPeriodo r={r} />}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 3, mt: 3 }}>
         <SelectorDePeriodo tipo={tipo} periodo={mostrado ?? actual} primero={datosDesde?.slice(0, actual.length)} ultimo={actual} onElegir={elegir} />
+        <DescargarPdf key={pedido} tipo={tipo} periodo={pedido} disponible={!!r && !vacio} />
       </Box>
       {!r && !consulta.isError && <Cargando key={pedido} filas={8} />}
       {rechazo && (

@@ -1652,6 +1652,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reportes/mes/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportesController_mesPdf_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reportes/anio": {
         parameters: {
             query?: never;
@@ -1660,6 +1676,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["ReportesController_anio_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reportes/anio/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportesController_anioPdf_v1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8137,6 +8169,25 @@ export interface operations {
             };
         };
     };
+    ReportesController_mesPdf_v1: {
+        parameters: {
+            query?: {
+                mes?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ReportesController_anio_v1: {
         parameters: {
             query?: {
@@ -8155,6 +8206,25 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ReportePeriodoDto"];
                 };
+            };
+        };
+    };
+    ReportesController_anioPdf_v1: {
+        parameters: {
+            query?: {
+                anio?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
