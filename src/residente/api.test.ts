@@ -129,7 +129,7 @@ describe('crear contraseña: aceptaAvisos (spec 021, W3)', () => {
 
   it('al activar manda la versión y el sha256 vigentes del aviso (spec 023, AC-15) y de los T&C (spec 025, T-5)', async () => {
     expect(await cuerpoDe('activar', false)).toEqual({ celular: '5512345678', proposito: 'activar', verificacion: 'verif-demo', contrasena: 'Nueva-clave-9', avisoPrivacidad: aviso, terminos })
-    expect(terminos).toEqual({ version: '2026-12-21', sha256: 'b866e8056fcf1a92cdcf05917ba0c7bda4b8b51bcf51c8295d060311e8e6decb' })
+    expect(terminos).toEqual({ version: '2026-12-29', sha256: '4a77726db7ca5e47bece4befcba7f955d1aa217676452b31e6ca716c3e603b3c' })
   })
 })
 

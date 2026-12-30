@@ -52,7 +52,7 @@ for (const [nombre, viewport] of MEDIDAS) {
       page.on('request', (r) => { if (new URL(r.url()).pathname.startsWith('/api')) api.push(r.url()) })
       await page.goto('/residente/aviso-privacidad')
       await expect(page.getByRole('heading', { level: 1, name: 'Aviso de privacidad' })).toBeVisible()
-      await expect(page.getByText('Versión vigente: 2026-12-20 · publicada el 20 dic 2026')).toBeVisible()
+      await expect(page.getByText('Versión vigente: 2026-12-29 · publicada el 29 dic 2026')).toBeVisible()
       await expect(page.getByRole('heading', { level: 2, name: 'AVISO DE PRIVACIDAD INTEGRAL' })).toBeVisible()
       await expect(page.getByText('Borrador', { exact: true })).toHaveCount(0)
       await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Aviso de privacidad' })).toHaveAttribute('aria-current', 'page')
