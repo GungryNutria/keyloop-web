@@ -10,21 +10,22 @@ import { Campo } from '../../componentes/Campo'
 import { Panel } from '../../componentes/Panel'
 import { exigir } from '../../sesion/sesion'
 import { mensajeDe } from '../configuracion/datos'
+import type { UnidadElegida } from './datos'
 
-export interface UnidadElegida {
-  id: string
-  clave: string
+interface Props { id: string; onElegir: (u: UnidadElegida) => void; error?: string }
+
+/** Como se elegía antes de la spec 058. Solo se ve si la API todavía no tiene domicilios (`GET /colonias` da 404), entre publicar la web y la API. Se quita en la E5. */
+export function UnidadDeAntes(props: Props) {
+  return (
+    // Va dentro del formulario del alta: Enter no lo manda.
+    <Box onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }} sx={{ display: 'grid', gap: 3 }}>
+      <SelectorUnidad {...props} />
+      <CrearUnidad onCreada={props.onElegir} />
+    </Box>
+  )
 }
 
-// Campo "Unidad (obligatoria)" de la captura B1: se busca por clave o texto ("torre b 204") entre las unidades existentes.
-// También lo usa "Cambiar tipo" (SPEC 005), que no crea unidades: de ahí el `id` y el texto sin resultados propios.
-export function SelectorUnidad({ elegida, onElegir, error, id = 'alta-unidad', sinResultados = 'Ninguna unidad coincide. Créala a la derecha.' }: {
-  elegida: UnidadElegida | null
-  onElegir: (u: UnidadElegida | null) => void
-  error?: string
-  id?: string
-  sinResultados?: string
-}) {
+function SelectorUnidad({ id, onElegir, error }: Props) {
   const [texto, setTexto] = useState('')
   const [consulta, setConsulta] = useState('')
   useEffect(() => {
@@ -34,21 +35,10 @@ export function SelectorUnidad({ elegida, onElegir, error, id = 'alta-unidad', s
   const buscar = useQuery({
     queryKey: ['unidades-buscar', consulta],
     queryFn: () => exigir(api.GET('/api/v1/busqueda', { params: { query: { q: consulta } } })),
-    enabled: consulta.length >= 2 && !elegida,
+    enabled: consulta.length >= 2,
   })
   const unidades = (buscar.data?.resultados ?? []).filter((r) => r.tipo === 'unidad')
 
-  if (elegida) {
-    return (
-      <Box>
-        <Typography variant="subtitle2">Unidad</Typography>
-        <Typography role="status">
-          {elegida.clave}{' '}
-          <Button variant="text" size="small" onClick={() => onElegir(null)}>Cambiar</Button>
-        </Typography>
-      </Box>
-    )
-  }
   const abierta = consulta.length >= 2
   return (
     // Esc con la lista abierta solo la cierra (dentro de un diálogo, no lo cierra a él).
@@ -65,7 +55,7 @@ export function SelectorUnidad({ elegida, onElegir, error, id = 'alta-unidad', s
               {u.titulo}{u.domicilio ? ` · ${u.domicilio}` : ''}
             </Box>
           ))}
-          {!buscar.isFetching && unidades.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary', p: 2 }}>{sinResultados}</Typography>}
+          {!buscar.isFetching && unidades.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary', p: 2 }}>Ninguna unidad coincide. Créala abajo.</Typography>}
         </Box>
       )}
     </Box>
@@ -73,7 +63,7 @@ export function SelectorUnidad({ elegida, onElegir, error, id = 'alta-unidad', s
 }
 
 // Panel "Crear unidad": solo si no existe. Si la clave ya existe, la API avisa y se ofrece usarla (UNIDAD_DUPLICADA).
-export function CrearUnidad({ onCreada }: { onCreada: (u: UnidadElegida) => void }) {
+function CrearUnidad({ onCreada }: { onCreada: (u: UnidadElegida) => void }) {
   const calles = useQuery({ queryKey: ['calles'], queryFn: () => exigir(api.GET('/api/v1/calles')) })
   const [calleId, setCalleId] = useState('')
   const [edificio, setEdificio] = useState('')

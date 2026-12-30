@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, fichaDeMaria } from './api-falsa'
 import { pdfDe, PERSONA, qrDe, RFC, SECRETOS, urlDelSat } from './constancia-falsa'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // Spec 044 (F4): datos de facturación con la API simulada y constancias inventadas. Aquí corre pdf.js y jsQR de verdad.
 // Con CAPTURAS_044=<carpeta> guarda las capturas de cada ancho.
@@ -251,8 +252,7 @@ for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
       await revisar(page, '10-alta-agregados')
       await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
       await page.getByRole('option', { name: 'Propietario' }).click()
-      await page.getByLabel('Unidad (obligatoria)').fill('uno')
-      await page.getByRole('option', { name: /UNO-A-102/ }).click()
+      await elegirDomicilio(page)
       const siguiente = page.getByRole('button', { name: /^Siguiente/ })
       for (const paso of [2, 3, 4]) {
         await siguiente.click()
@@ -337,7 +337,7 @@ test('apagada mientras el catálogo no responda, o si responde otra cosa: ni en 
     await expect(page.getByRole('region', { name: 'Datos fiscales' })).toContainText(RFC)
     await expect(seccion(page)).toHaveCount(0)
     await page.goto('/alta')
-    await expect(page.getByLabel('Unidad (obligatoria)')).toBeVisible()
+    await expect(page.getByLabel('Departamento o casa')).toBeVisible()
     await page.waitForLoadState('networkidle')
     await expect(page.getByText(/facturación/)).toHaveCount(0)
   }

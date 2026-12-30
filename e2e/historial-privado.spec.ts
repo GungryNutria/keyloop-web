@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, PERSONAS } from './api-falsa'
 import { elegirMetodo } from './metodo'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // El historial del navegador sobrevive a salir y a cambiar de privada: lo que una persona dejó a medias no lo ve ni lo confirma otra, ni ella
 // misma en otra privada. API simulada con datos ficticios.
@@ -45,8 +46,7 @@ async function llenarAlta(page: Page) {
 }
 async function altaPorCobrar(page: Page) {
   await llenarAlta(page)
-  await page.getByLabel('Unidad (obligatoria)').fill('uno')
-  await page.getByRole('option', { name: /UNO-A-102/ }).click()
+  await elegirDomicilio(page)
   await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
   await page.getByRole('option', { name: 'Propietario' }).click()
   await page.getByRole('button', { name: /^Siguiente/ }).click()

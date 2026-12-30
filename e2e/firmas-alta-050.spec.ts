@@ -4,6 +4,7 @@ import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { hoja, MEDIDAS, PDF, renglon, revisar as revisarPantalla } from './documentos-falsos'
 import { AnclasConFirmas } from './firmas-alta-falsas'
 import { elegirMetodo } from './metodo'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // Spec 050 (F2), paso 5 «Firmas» del alta (docs/diseno/050-f2). API simulada con las reglas de keyloop-api; personas, textos y firmas inventados. Con
 // CAPTURAS_050=<carpeta> guarda las pantallas con el número de su frame.
@@ -51,8 +52,7 @@ async function sinAviso(page: Page) {
 async function residente(page: Page) {
   await page.getByLabel('Nombre', { exact: true }).fill('Rosa Ejemplo')
   await page.getByLabel('Teléfono').fill('5555550102')
-  await page.getByLabel('Unidad (obligatoria)').fill('uno')
-  await page.getByRole('option', { name: /UNO-A-102/ }).click()
+  await elegirDomicilio(page)
   await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
   await page.getByRole('option', { name: 'Propietario' }).click()
 }

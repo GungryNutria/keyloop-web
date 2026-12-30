@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { EntregaFalsa } from './entrega-falsa'
 import { elegirMetodo } from './metodo'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // Regresar del cobro, corregir y volver a él con las flechas del navegador, sin tocar «Cobrar el alta»: nunca se cobra lo de antes. Con algo
 // corregido se abre el alta con lo corregido; sin corregir nada, el cobro. API simulada con datos ficticios.
@@ -30,8 +31,7 @@ async function hastaElCobro(page: Page) {
   await page.getByLabel('Nombre', { exact: true }).fill('Rosa Pendiente')
   await page.getByLabel('Teléfono').fill('5555550102')
   await page.getByLabel('Nota (opcional)').fill('Paga los viernes, avisar en la caseta.')
-  await page.getByLabel('Unidad (obligatoria)').fill('uno')
-  await page.getByRole('option', { name: /UNO-A-102/ }).click()
+  await elegirDomicilio(page)
   // Obligatorio en el alta (#158).
   await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
   await page.getByRole('option', { name: 'Propietario' }).click()

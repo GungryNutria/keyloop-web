@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { elegirMetodo } from './metodo'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // T-17 (spec 003, FX-3): selector de meses fijo. AC-16, AC-17, AC-UX-5, AC-UX-6, AC-UX-7 con la API simulada.
 
@@ -256,8 +257,7 @@ for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
       await page.getByLabel(/^Teléfono/).fill('5555550102')
       await page.getByRole('combobox', { name: 'Tipo de residente' }).click()
       await page.getByRole('option', { name: 'Propietario' }).click()
-      await page.getByLabel('Unidad (obligatoria)').fill('uno')
-      await page.getByRole('option', { name: /UNO-A-102/ }).click()
+      await elegirDomicilio(page)
       const siguiente = page.getByRole('button', { name: /^Siguiente/ })
       await siguiente.click()
       await expect(page.getByRole('button', { name: 'Agregar vehículo' })).toBeVisible()
