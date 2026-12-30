@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
+import { quieto } from './quieto'
 
 // Spec 007 (AC-9, AC-10): día de inicio del periodo en Configuración > Cobranza y periodo en curso desde la API.
 // D es el último día al corriente (D-7). Contrato: keyloop-api@dbf4083. Con CAPTURAS_007=<carpeta> guarda las capturas
@@ -20,6 +21,7 @@ async function entrar(page: Page, usuario: string, preparar?: (api: ApiFalsa) =>
 }
 
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page)
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }

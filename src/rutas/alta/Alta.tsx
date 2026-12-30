@@ -39,7 +39,7 @@ import { CampoNumeroDeTag } from '../titular/CampoNumeroDeTag'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
-import { leerDelHistorial } from '../../lib/altaEnCurso'
+import { borrarDelHistorial, leerDelHistorial } from '../../lib/altaEnCurso'
 import { useAltaEnCurso, useClaveDeAlta, type RegresoAlAlta } from './altaEnCurso'
 import { usePorCobrar, type PorCobrar } from '../titular/porCobrar'
 import { anclaAjena, useAlmacenDelAlta, useDocumentosDelAlta, yaGuardadaEn } from './documentosDelAlta'
@@ -586,6 +586,7 @@ export function AgregarTag() {
   const [tags, ponerTags] = useState<TagConVehiculo[]>(() => leerDelHistorial<PorCobrar>(clave, ref)?.tagsCorregidos ?? [TAG_VACIO])
   // Lo que se escribe al regresar del cobro lo deja sin nada que cobrar, como en el alta.
   const setTags = (nuevos: TagConVehiculo[]) => { ponerTags(nuevos); if (leerDelHistorial(clave, ref)) porCobrar({ tagsCorregidos: nuevos }, ref) }
+  const cancelar = () => { borrarDelHistorial(clave, ref); navegar(`/titular/${id}`) }
   const [errores, setErrores] = useState<Errores>({})
   useEffect(() => enfocarPrimero(errores), [errores])
   const disponibilidad = useDisponibilidad(tags.map((t) => t.numero))
@@ -621,7 +622,7 @@ export function AgregarTag() {
   return (
     <Box sx={{ maxWidth: 640 }}>
       <Panel>
-        <Box component="form" noValidate onSubmit={(e) => void seguir(e)} onKeyDown={(e) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[role=listbox]')) navegar(`/titular/${id}`) }} sx={{ display: 'grid', gap: 3 }}>
+        <Box component="form" noValidate onSubmit={(e) => void seguir(e)} onKeyDown={(e) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[role=listbox]')) cancelar() }} sx={{ display: 'grid', gap: 3 }}>
           <Box>
             <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: ficha.data.nombre, a: `/titular/${id}` }, { etiqueta: 'Agregar TAG' }]} />
             <Typography variant="h1" component="h1">Agregar TAG a {ficha.data.nombre}</Typography>
@@ -644,7 +645,7 @@ export function AgregarTag() {
           <Box><Button variant="text" onClick={() => setTags([...tags, TAG_VACIO])}>+ Agregar otro TAG</Button></Box>
           {noSirve && <Typography id="tag-no-sirve" sx={{ color: 'text.secondary', textAlign: 'right' }}>{TAG_QUE_NO_SIRVE}</Typography>}
           <Box sx={{ display: 'flex', gap: 3, justifyContent: 'flex-end' }}>
-            <Button variant="outlined" onClick={() => navegar(`/titular/${id}`)} sx={{ gap: 2 }}>Cancelar <Tecla>Esc</Tecla></Button>
+            <Button variant="outlined" onClick={cancelar} sx={{ gap: 2 }}>Cancelar <Tecla>Esc</Tecla></Button>
             <Button type="submit" variant="contained" disabled={noSirve} aria-describedby={noSirve ? 'tag-no-sirve' : undefined} sx={{ gap: 2 }}>{entrega ? 'Ir a la entrega' : 'Cobrar'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
           </Box>
         </Box>

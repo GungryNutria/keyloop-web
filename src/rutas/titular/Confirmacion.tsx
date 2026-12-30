@@ -3,7 +3,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Ruta } from '../../componentes/Ruta'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
@@ -41,6 +41,8 @@ import { ConSaldo, seCobraDeNuevo, textoDePendiente, TicketLigado, TrasAnular } 
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums' } as const
 type Impresion = 'inactivo' | 'enviando' | 'enviado' | 'fallo'
+/** Las llegadas que ya se mandaron a imprimir: si la pantalla se vuelve a montar (entró otra persona en otra pestaña), no se repite. */
+const yaImpresas = new Set<string>()
 
 // Captura 16 y D-5: el ticket ya está registrado; la impresión sale sola y nunca bloquea "Siguiente".
 export function Confirmacion() {
@@ -48,7 +50,7 @@ export function Confirmacion() {
   const navegar = useNavigate()
   const bajoMd = useBajoMd()
   const ticket = useTicket(id)
-  const { state } = useLocation() as { state: { tagsCreados?: TicketCreado['tagsCreados']; solicitudDescuentoId?: string | null; solicitudDescuentoEstado?: TicketCreado['solicitudDescuentoEstado']; casa?: { estadoNuevo: string; pagadoHastaNuevo: string | null } | null; alta?: DesdeElAlta } | null }
+  const { key: llegada, state } = useLocation() as { key: string; state: { tagsCreados?: TicketCreado['tagsCreados']; solicitudDescuentoId?: string | null; solicitudDescuentoEstado?: TicketCreado['solicitudDescuentoEstado']; casa?: { estadoNuevo: string; pagadoHastaNuevo: string | null } | null; alta?: DesdeElAlta } | null }
   // Con `state` el ticket acaba de cobrarse (imprime solo); sin él es "Ver ticket" desde la ficha.
   const nuevo = state !== null
   // Qué pasó con cada TAG sale de la respuesta del cobro: solo se conoce al llegar de cobrar (REQ-26, REQ-28).
@@ -84,14 +86,14 @@ export function Confirmacion() {
   // Spec 052: con su formulario abierto se va el botón de la otra anulación, y al revés.
   const [anulaYCobra, setAnulaYCobra] = useState(false)
   // UX-Q27: por debajo de 1024 px el ticket no se imprime solo; la confirmación ofrece Imprimir y Descargar PDF.
-  const [impresion, setImpresion] = useState<Impresion>(bajoMd ? 'inactivo' : 'enviando')
+  // El `state` sigue en el historial al regresar con la flecha y al recargar, aunque ya sea otra persona: ahí no se imprime solo.
+  const regresa = useNavigationType() === 'POP'
+  const [imprimeSolo] = useState(() => nuevo && !bajoMd && !regresa && !yaImpresas.has(llegada))
+  const [impresion, setImpresion] = useState<Impresion>(imprimeSolo ? 'enviando' : 'inactivo')
   const [falloPdf, setFalloPdf] = useState(false)
-  const pedida = useRef(false)
 
-  const imprimir = () => {
-    setImpresion('enviando')
-    imprimirTicket(id).then(() => setImpresion('enviado'), () => setImpresion('fallo'))
-  }
+  const mandar = () => void imprimirTicket(id).then(() => setImpresion('enviado'), () => setImpresion('fallo'))
+  const imprimir = () => { setImpresion('enviando'); mandar() }
   const descargarCarta = () => {
     setFalloPdf(false)
     descargarArchivo(`/api/v1/tickets/${encodeURIComponent(id)}/pdf?formato=carta`, `ticket-${ticket.data?.folio ?? id}-carta.pdf`, true).catch(() => setFalloPdf(true))
@@ -101,9 +103,9 @@ export function Confirmacion() {
     descargarArchivo(`/api/v1/tickets/${encodeURIComponent(id)}/pdf`, `ticket-${ticket.data?.folio ?? id}.pdf`).catch(() => setFalloPdf(true))
   }
   useEffect(() => {
-    if (pedida.current || !nuevo || bajoMd) return
-    pedida.current = true
-    imprimir()
+    if (!imprimeSolo || yaImpresas.has(llegada)) return
+    yaImpresas.add(llegada)
+    mandar()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al llegar
   }, [])
 

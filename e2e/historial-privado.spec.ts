@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, PERSONAS } from './api-falsa'
+import { elegirMetodo } from './metodo'
 
 // El historial del navegador sobrevive a salir y a cambiar de privada: lo que una persona dejó a medias no lo ve ni lo confirma otra, ni ella
 // misma en otra privada. API simulada con datos ficticios.
@@ -278,3 +279,88 @@ test.describe('la misma persona no pierde nada', () => {
     for (let i = 0; i < 3; i++) { await page.goBack(); await sinRastro(page, `Atrás ${i + 1}`) }
   })
 })
+
+test.describe('el ticket recién cobrado se imprime solo una vez', () => {
+  const pdf = (api: ApiFalsa) => api.peticiones.filter((x) => /^GET \/api\/v1\/tickets\/[^/]+\/pdf$/.test(x)).length
+  const enElTicket = async (page: Page) => {
+    await expect(page).toHaveURL(/\/ticket\//)
+    await expect(page.getByRole('button', { name: /Reimprimir/ })).toBeVisible()
+    await page.waitForTimeout(300)
+  }
+  async function cobrar(page: Page, usuario: string) {
+    const api = await entrar(page, usuario)
+    await page.goto('/titular/maria')
+    await page.getByRole('button', { name: /^Cobrar/ }).first().click()
+    await elegirMetodo(page)
+    await page.getByRole('button', { name: /^Confirmar/ }).click()
+    await enElTicket(page)
+    await expect.poll(() => pdf(api)).toBe(1)
+    return api
+  }
+
+  test('regresar con la flecha o recargar no lo imprime otra vez; «Reimprimir» sí', async ({ page }) => {
+    const api = await cobrar(page, 'caja.norte')
+    await page.getByRole('button', { name: /^Siguiente/ }).click()
+    await expect(page).toHaveURL('/')
+    await page.goBack()
+    await enElTicket(page)
+    await page.reload()
+    await enElTicket(page)
+    expect(pdf(api)).toBe(1)
+    await page.getByRole('button', { name: /Reimprimir/ }).click()
+    await expect.poll(() => pdf(api)).toBe(2)
+  })
+
+  test('ni para otra persona que entra después', async ({ page }) => {
+    const api = await cobrar(page, 'caja.norte')
+    await page.getByRole('button', { name: /^Siguiente/ }).click()
+    await salir(page)
+    await identificarse(page, 'super.norte')
+    for (let i = 0; i < 4 && !page.url().includes('/ticket/'); i++) { await page.goBack(); await page.waitForTimeout(300) }
+    await enElTicket(page)
+    expect(pdf(api)).toBe(1)
+  })
+
+  test('ni si otra persona entra en otra pestaña con el ticket abierto', async ({ page }) => {
+    const api = await cobrar(page, 'caja.norte')
+    api.persona = PERSONAS['super.norte']!
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(page).toHaveURL('/')
+    await expect(page.getByText('super.norte').first()).toBeVisible()
+    await page.waitForTimeout(300)
+    expect(pdf(api)).toBe(1)
+  })
+
+  test('ni en otra privada', async ({ page }) => {
+    const api = await cobrar(page, 'caja.ambas')
+    await page.getByRole('button', { name: /Cambiar de privada/ }).click()
+    await page.getByRole('menuitem', { name: /Demo Sur/ }).click()
+    await expect(page.getByText('Ahora trabajas en Demo Sur')).toBeVisible()
+    for (let i = 0; i < 4 && !page.url().includes('/ticket/'); i++) { await page.goBack(); await page.waitForTimeout(300) }
+    await expect(page).toHaveURL(/\/ticket\//)
+    await page.waitForTimeout(500)
+    expect(pdf(api)).toBe(1)
+  })
+})
+
+for (const [caso, falla] of [['un 500', 500], ['sin red', null]] as const) {
+  test(`si no se pudo preguntar quién está (${caso}), el cobro no se vacía`, async ({ page }) => {
+    await entrar(page)
+    await altaPorCobrar(page)
+    let preguntas = 0
+    await page.route('**/api/v1/sesion', (r) => {
+      if (r.request().method() !== 'GET') return r.fallback()
+      preguntas++
+      return falla ? r.fulfill({ status: falla, contentType: 'application/json', body: JSON.stringify({ codigo: 'ERROR', mensaje: 'Falla de prueba.' }) }) : r.abort('failed')
+    })
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect.poll(() => preguntas).toBeGreaterThan(0)
+    await page.waitForTimeout(500)
+    await expect(page).toHaveURL('/alta/cobrar')
+    await enElCobro(page)
+    // Sigue completo: al recargar, ya con respuesta, se puede seguir cobrando.
+    await page.unroute('**/api/v1/sesion')
+    await page.reload()
+    await enElCobro(page)
+  })
+}
