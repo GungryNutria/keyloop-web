@@ -58,7 +58,7 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
     <>
       <Ruta tramos={[{ etiqueta: 'Configuración', a: '/configuracion' }, { etiqueta }]} />
       <Typography variant="h1" component="h1">Configuración · {etiqueta}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
         {SUBTITULO[id]?.(privada, sesion.empresa?.nombre ?? '')}
       </Typography>
       <Tabs value={id} aria-label="Configuración" variant="scrollable" scrollButtons={false} sx={{ mb: 4, minHeight: 36, '& .MuiTab-root': { minHeight: { xs: 44, md: 36 }, textTransform: 'none', fontSize: 15 } }}>

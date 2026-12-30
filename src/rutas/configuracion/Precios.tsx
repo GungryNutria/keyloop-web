@@ -200,7 +200,7 @@ function MetodosDePago({ activos: activosIniciales, porOmision: omisionInicial }
           <FormControlLabel key={m.id} value={m.id} control={<Radio />} label={m.etiqueta} />
         ))}
       </RadioGroup>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>
         El cobro solo ofrece los métodos habilitados, y la cajera elige uno en cada cobro.
       </Typography>
       {!valido && (

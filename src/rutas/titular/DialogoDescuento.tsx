@@ -113,7 +113,7 @@ export function DialogoDescuento({ elegibles, soloReposicion, inicial, probar, o
               <ToggleButton value="total" sx={{ textTransform: 'none', height: { xs: 44, sm: 36 }, px: 4 }}>Del total</ToggleButton>
               <ToggleButton value="tags" disabled={elegibles.length === 0} aria-describedby={ayudaPorTag ? 'descuento-ayuda-por-tag' : undefined} sx={{ textTransform: 'none', height: { xs: 44, sm: 36 }, px: 4 }}>Por TAG</ToggleButton>
             </ToggleButtonGroup>
-            {ayudaPorTag && <Typography id="descuento-ayuda-por-tag" variant="body2" color="text.secondary" sx={{ mt: 1 }}>{ayudaPorTag}</Typography>}
+            {ayudaPorTag && <Typography id="descuento-ayuda-por-tag" variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>{ayudaPorTag}</Typography>}
           </Box>
           <Box sx={{ maxWidth: { sm: 320 } }}>
             <CampoMonto
@@ -134,7 +134,7 @@ export function DialogoDescuento({ elegibles, soloReposicion, inicial, probar, o
                         <Checkbox id={`descuento-marca-${t.clave}`} checked={marcado} onChange={(e) => marcar(t.clave, e.target.checked)} sx={{ ml: -1 }} />
                         <span>
                           <span style={MONO}>{t.numero}</span> · {t.detalle}
-                          {t.importeCentavos !== null && <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>Cobra {formatoMoneda(t.importeCentavos)}</Typography>}
+                          {t.importeCentavos !== null && <Typography component="span" variant="body2" sx={{ color: 'text.secondary', display: 'block' }}>Cobra {formatoMoneda(t.importeCentavos)}</Typography>}
                         </span>
                       </Box>
                       <Box>
@@ -152,7 +152,7 @@ export function DialogoDescuento({ elegibles, soloReposicion, inicial, probar, o
               </Box>
               {errores.tags && <Typography role="alert" variant="body2" color="error" sx={{ mt: 1 }}>{errores.tags}</Typography>}
               {soloReposicion.map((n) => (
-                <Typography key={n} variant="body2" color="text.secondary" sx={{ mt: 1 }}>El TAG {n} no aparece: solo lleva reposición.</Typography>
+                <Typography key={n} variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>El TAG {n} no aparece: solo lleva reposición.</Typography>
               ))}
             </Box>
           )}
@@ -176,7 +176,7 @@ export function DialogoDescuento({ elegibles, soloReposicion, inicial, probar, o
         </DialogContent>
         <DialogActions disableSpacing sx={{ ...pieDeFormulario, pt: 3, borderTop: 1, borderColor: 'divider', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
           <Box role="status" aria-live="polite" sx={{ display: 'flex', gap: 2, justifyContent: 'space-between', alignItems: 'baseline', width: { xs: '100%', sm: 'auto' } }}>
-            <Typography variant="body2" color="text.secondary" component="span">
+            <Typography variant="body2" sx={{ color: 'text.secondary' }} component="span">
               {alcance === 'total' ? 'Descuento' : `Descuento en ${marcados.length} ${marcados.length === 1 ? 'TAG' : 'TAGs'}`}
             </Typography>
             <Box component="span" sx={{ ...MONO, fontWeight: 700 }}>−{formatoMoneda(suma)}</Box>

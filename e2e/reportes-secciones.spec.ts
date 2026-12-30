@@ -155,18 +155,36 @@ for (const [width, height] of [[1366, 768], [1180, 820], [390, 844]] as const) {
 
 // Los «solo para lector» con position: absolute (Pastel, ListaDeGastos) alargaban el documento si `main` no estaba posicionado:
 // al bajar al fondo se movía la página entera y el riel azul dejaba una franja blanca.
-test('Reportes › Día: el documento no pasa de la ventana y el riel llega al fondo tras desplazarse', async ({ page }) => {
-  await entrar(page, 'super.norte', (api) => { api.cierres = [structuredClone(CIERRE)] as never })
-  await page.goto('/reportes/dia')
-  await expect(titulo(page)).toBeVisible()
-  await page.waitForLoadState('networkidle')
-  await page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); document.querySelector('main')!.scrollTo(0, 1e6) })
-  const m = await page.evaluate(() => ({
-    documento: document.documentElement.scrollHeight, ventana: window.innerHeight, scrollY: window.scrollY,
-    riel: document.querySelector('nav[aria-label="Principal"]')!.closest('div')!.getBoundingClientRect().bottom,
-  }))
-  expect(m.documento).toBeLessThanOrEqual(m.ventana)
-  expect(m.scrollY).toBe(0)
-  expect(m.riel).toBeGreaterThanOrEqual(m.ventana - 1)
-  if (process.env.CAPTURAS_REPORTES) await page.screenshot({ path: `${process.env.CAPTURAS_REPORTES}/franja-fondo.png` })
-})
+for (const [width, height] of [[1366, 768], [740, 360]] as const) {
+  test(`Reportes › Día a ${width}x${height}: el documento no pasa de la ventana y nada deja una franja blanca tras desplazarse`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await entrar(page, 'super.norte', (api) => { api.cierres = [structuredClone(CIERRE)] as never })
+    await page.goto('/reportes/dia')
+    await expect(titulo(page)).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    // En escritorio se desplaza `main`; con el celular acostado, lo que lo envuelve.
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight)
+      const main = document.querySelector('main')!
+      for (const e of [main, main.parentElement!]) e.scrollTo(0, 1e6)
+    })
+    const m = await page.evaluate(() => {
+      const main = document.querySelector('main')!
+      const riel = document.querySelector('nav[aria-label="Principal"]')
+      return {
+        documento: document.documentElement.scrollHeight, ventana: window.innerHeight, scrollY: window.scrollY,
+        bajado: main.scrollTop + main.parentElement!.scrollTop,
+        main: main.getBoundingClientRect().bottom,
+        riel: riel ? riel.closest('div')!.getBoundingClientRect().bottom : null,
+      }
+    })
+    expect(m.bajado).toBeGreaterThan(0)
+    expect(m.documento).toBeLessThanOrEqual(m.ventana)
+    expect(m.scrollY).toBe(0)
+    expect(Math.abs(m.main - m.ventana)).toBeLessThanOrEqual(1)
+    // El riel solo existe desde 1024 px.
+    if (width >= 1024) expect(m.riel).toBeGreaterThanOrEqual(m.ventana - 1)
+    else expect(m.riel).toBeNull()
+    if (process.env.CAPTURAS_REPORTES) await page.screenshot({ path: `${process.env.CAPTURAS_REPORTES}/franja-fondo-${width}.png` })
+  })
+}

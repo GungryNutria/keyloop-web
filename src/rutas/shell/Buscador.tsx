@@ -135,7 +135,7 @@ export function Buscador({ campo, movil = false, onCerrar, topResultados = 56 }:
           <Box role="group" aria-label="Filtrar por estado"
             onKeyDown={(e) => { if (e.key === 'Escape') { limpiar(); campo.current?.focus(); onCerrar?.() } }}
             sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, px: 2, pt: { xs: movil ? 3 : 1, md: 0.5 }, pb: { xs: 2, md: 1.5 }, mb: 1, borderBottom: 1, borderColor: 'hairline', ...(movil ? { bgcolor: 'background.paper' } : {}) }}>
-            <Typography variant="body2" color="text.secondary" aria-hidden="true" sx={{ display: { xs: 'none', md: 'block' }, mr: 0.5 }}>Estado</Typography>
+            <Typography variant="body2" aria-hidden="true" sx={{ color: 'text.secondary', display: { xs: 'none', md: 'block' }, mr: 0.5 }}>Estado</Typography>
             {FILTROS.map((f) => {
               const elegido = f.valor === estado
               return (
@@ -148,7 +148,7 @@ export function Buscador({ campo, movil = false, onCerrar, topResultados = 56 }:
               )
             })}
           </Box>
-          <Typography variant="body2" color="text.secondary" role="status" sx={{ px: 2, py: 1 }}>
+          <Typography variant="body2" role="status" sx={{ color: 'text.secondary', px: 2, py: 1 }}>
             {esperando || busqueda.isPending
               ? 'Buscando…'
               : busqueda.isError
@@ -179,7 +179,7 @@ export function Buscador({ campo, movil = false, onCerrar, topResultados = 56 }:
                     {r.titulo}
                     {r.exacta && <Box component="span" sx={{ ml: 1.5, fontSize: 13, color: 'primary.main' }}>exacta</Box>}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" noWrap>
+                  <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>
                     {[r.titularNombre && r.titularNombre !== r.titulo ? r.titularNombre : null, r.tipoTitular, r.domicilio, `coincide: ${r.coincide}`, `${r.numeroDeTags} ${r.numeroDeTags === 1 ? 'TAG' : 'TAGs'}`].filter(Boolean).join(' · ')}
                   </Typography>
                 </Box>
@@ -190,7 +190,7 @@ export function Buscador({ campo, movil = false, onCerrar, topResultados = 56 }:
           {!esperando && busqueda.data && resultados.length === 0 && (
             <FormControlLabel sx={{ px: 1 }} label="Incluir bajas" control={<Checkbox checked={bajas} onChange={(e) => setBajas(e.target.checked)} />} />
           )}
-          <Typography variant="body2" color="text.secondary" sx={{ px: 2, pt: 1, display: { xs: movil ? 'block' : 'none', md: 'block' } }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', px: 2, pt: 1, display: { xs: movil ? 'block' : 'none', md: 'block' } }}>
             {movil ? 'Toca un resultado para abrir su ficha.' : '↑ ↓ mueven la selección · Enter abre la ficha · Esc limpia'}
           </Typography>
         </Box>

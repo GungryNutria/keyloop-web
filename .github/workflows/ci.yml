@@ -45,6 +45,14 @@ jobs:
             echo 'El script debia fallar con un estado de antes de la spec 017'; exit 1
           fi
           echo 'InnovAccess' > "$RUNNER_TEMP/dist-limpio/a.js"
+          # pdf.js trae diez ceros que no son el teléfono de relleno; con uno de verdad en el mismo archivo, falla.
+          PDFJS='w=0x20000000000000,i.push(`0000000000 ${Math.min(e.gen+1,65535).toString()} f`)'
+          echo "$PDFJS" > "$RUNNER_TEMP/dist-limpio/pdf.js"
+          mkdir -p "$RUNNER_TEMP/dist-relleno"
+          echo "$PDFJS;tel='0000000000'" > "$RUNNER_TEMP/dist-relleno/pdf.js"
+          if VERIFICAR_PENDIENTE=true node scripts/verificar-textos-dist.mjs "$RUNNER_TEMP/dist-relleno"; then
+            echo 'El script debia fallar con el telefono de relleno junto al codigo de pdf.js'; exit 1
+          fi
           if VERIFICAR_KEYLOOP=true VERIFICAR_PENDIENTE=true node scripts/verificar-textos-dist.mjs "$RUNNER_TEMP/dist-malo"; then
             echo 'El script debia fallar con texto prohibido'; exit 1
           fi
