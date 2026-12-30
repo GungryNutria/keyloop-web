@@ -9,7 +9,7 @@ import { claveDeConteo, guardarConteo, leerConteo } from '../../lib/conteoEnCurs
 import { formatoFechaConDia } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
 import { CierreDelDia } from './CierreDelDia'
-import { cambioDelEsperado, rutaDeContar, sePuedeContar, type ConteoGuardado, type TrasContar } from './cierre'
+import { cambioDelEsperado, estaAjustado, rutaDeContar, sePuedeContar, type ConteoGuardado, type TrasContar } from './cierre'
 import { sinCorteParaElCajero, yaEsOtroDia } from './datos'
 import { AnuladosSinAutorizacion } from './AnuladosSinAutorizacion'
 import { DineroRetenido } from './DineroRetenido'
@@ -60,6 +60,7 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
     guardarConteo<ConteoGuardado>(clave, hoy, { ...conteo, visto: { ...conteo.visto, agregado: { folio: g.folio, centavos: g.montoCentavos } } })
     repintar((n) => n + 1)
   }
+  const conCambio = !cajero && !!d?.cierre && (estaAjustado(d.cierre) || !!d.cierre.corregido)
   const gastos = (
     <ListaDeGastos
       dia={dia} esHoy={dia === hoy} privadaId={privadaId} zona={zona} deSupervision={supervisa} admin={sesion.usuario.rol === 'administrador'}
@@ -101,8 +102,9 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
         </>
       )}
       {!sinCorte ? (
-        // SCRUM-83: Cierre (0.8fr) | Gastos (1.2fr) desde lg; por debajo, una columna con el Cierre primero.
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 0.8fr) minmax(0, 1.2fr)' }, gap: 4, alignItems: 'start' }}>
+        // SCRUM-83: Cierre (0.8fr) | Gastos (1.2fr) desde lg; por debajo, una columna con el Cierre primero. Un corte
+        // ajustado o corregido trae una tabla de seis columnas que en 0.8fr no cabe: se queda en una columna hasta xl.
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', [conCambio ? 'xl' : 'lg']: 'minmax(0, 0.8fr) minmax(0, 1.2fr)' }, gap: 4, alignItems: 'start' }}>
           <CierreDelDia consulta={cierre} sesion={sesion} zona={zona} trasContar={tras} />
           {/* `minmax(0, 1fr)`: sin él, una tabla ancha estira la columna y a 360 px se corta todo lo demás. */}
           <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4, minWidth: 0 }}>

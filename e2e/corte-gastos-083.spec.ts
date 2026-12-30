@@ -241,10 +241,11 @@ test.describe('SCRUM-83: reglas', () => {
     test(`textos y montos largos caben a ${ancho} px`, async ({ page }) => {
       await page.setViewportSize({ width: ancho, height: 800 })
       const api = escenario()
-      api.gastos.push(gasto(12045, 12345650, 'Mantenimientocorrectivoypreventivodelaplumadeaccesovehicular y cambio de motor del portón', '17:00', 'super.norte', { autorizo: 'María Guadalupe Hernández Villarreal de la Garza' }))
+      api.gastos.push(gasto(12045, 12345650, 'Mantenimientocorrectivoypreventivodelaplumadeaccesovehicular y cambio de motor del portón', '17:00', 'super.norte', { autorizo: 'María Guadalupe Hernández Villarreal de la Garza', solicitud: { por: quien('super.norte'), motivo: 'Repetido', en: `${HOY}T17:30:00.000Z` } }))
       await entrar(page, 'super.norte', api)
       await page.goto('/corte')
       await expect(gastos(page)).toContainText('$123,456.50')
+      await expect(gastos(page)).toContainText('Cancelación pendiente')
       const sobra = await gastos(page).getByRole('table').evaluate((t) => t.getBoundingClientRect().right - t.parentElement!.getBoundingClientRect().right)
       expect(sobra).toBeLessThanOrEqual(0)
       await revisar(page, `textos-largos-${ancho}`)
