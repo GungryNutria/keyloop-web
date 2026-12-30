@@ -90,7 +90,7 @@ export function MesesNoUsados({ sugerido: s, periodoEnCurso }: { sugerido: Suger
   return (
     <>
       <Typography>{s && s.meses > 0 && s.desde && s.hasta ? `${rangoSinConteo(s.desde, s.hasta)} (${s.meses} ${s.meses === 1 ? 'mes' : 'meses'})` : 'Ninguno'}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>{formatoMes(periodoEnCurso)}, el periodo en curso, cuenta como usado.</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: 13 }}>{formatoMes(periodoEnCurso)}, el periodo en curso, cuenta como usado.</Typography>
     </>
   )
 }
@@ -111,7 +111,7 @@ export function Desglose({ sugerido: s, pagadoHasta }: { sugerido: Sugerido | nu
                 <span>Ticket {d.folio ?? '—'} · {formatoFecha(d.en.slice(0, 10))}</span>
                 <Box component="span" sx={MONO}>{formatoMoneda(d.subtotalCentavos)}</Box>
               </Box>
-              <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mt: 0.5 }}>
+              <Typography variant="body2" sx={{ color: 'text.secondary', display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mt: 0.5 }}>
                 <Pago metodo={d.metodo} /> · {rangoSinConteo(d.desde, d.hasta)} ({d.meses}) × {formatoMoneda(d.porMesCentavos)}
               </Typography>
               {d.retenido && RETENIDO_FUERA}
@@ -180,8 +180,8 @@ export function DatosDeSuspension({ s }: { s: Solicitud }) {
       </Box>
       <Typography sx={{ fontWeight: 700, mb: 1 }}>Desglose por ticket</Typography>
       <Desglose sugerido={x.sugerido} pagadoHasta={x.pagadoHasta} />
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Lo pagado en la caja (efectivo, tarjeta o transferencia) se devuelve desde la caja; lo pagado en línea se devuelve aparte, nunca en efectivo: si fue por SPEI, la oficina hace una transferencia; si fue con tarjeta, vuelve a la misma tarjeta por Openpay.</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ my: 2 }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>Lo pagado en la caja (efectivo, tarjeta o transferencia) se devuelve desde la caja; lo pagado en línea se devuelve aparte, nunca en efectivo: si fue por SPEI, la oficina hace una transferencia; si fue con tarjeta, vuelve a la misma tarjeta por Openpay.</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', my: 2 }}>
         {x.objetivo === 'tag'
           ? `Al aprobar: el TAG se suspende hoy (desde ${formatoMes(x.periodoEnCurso)}) y sale de la siguiente carga. Al rechazar: no cambia nada.`
           : `Al aprobar: la casa se suspende hoy (desde ${formatoMes(x.periodoEnCurso)}) y sus TAGs salen de la siguiente carga. Al rechazar: no cambia nada.`}
@@ -219,7 +219,7 @@ function Metodo({ valor, porOmision, error, onCambio }: { valor: MetodoReembolso
           )
         })}
       </Box>
-      <Typography id="metodo-ayuda" role={error ? 'alert' : undefined} variant="body2" color={error ? 'error' : 'text.secondary'} sx={{ mt: 1, fontSize: 13 }}>
+      <Typography id="metodo-ayuda" role={error ? 'alert' : undefined} variant="body2" sx={{ color: error ? 'error.main' : 'text.secondary', mt: 1, fontSize: 13 }}>
         {error ?? ayudaDeMetodo(valor, porOmision)}
       </Typography>
     </Box>
@@ -232,7 +232,7 @@ function Parte({ titulo, sub, separada = false, children }: { titulo: string; su
     <Box component="fieldset" sx={{ border: 0, m: 0, p: 0, minWidth: 0, display: 'grid', gap: 1.5, ...(separada ? { borderTop: '1px solid', borderTopColor: 'hairline', pt: 2 } : {}) }}>
       <Box component="legend" sx={{ p: 0, width: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2, mb: 1.5 }}>
         <Typography component="span" sx={{ fontWeight: 700 }}>{titulo}</Typography>
-        <Typography component="span" variant="body2" color="text.secondary" sx={{ fontSize: 13, textAlign: 'right' }}>{sub}</Typography>
+        <Typography component="span" variant="body2" sx={{ color: 'text.secondary', fontSize: 13, textAlign: 'right' }}>{sub}</Typography>
       </Box>
       {children}
     </Box>
@@ -241,7 +241,7 @@ function Parte({ titulo, sub, separada = false, children }: { titulo: string; su
 
 // El campo es angosto (frame 01), pero su ayuda usa todo el ancho.
 const CAMPO_ANGOSTO = { '& .MuiInputBase-root': { maxWidth: { sm: 220 } } } as const
-const NADA = <Typography variant="body2" color="text.secondary">Nada que devolver aquí.</Typography>
+const NADA = <Typography variant="body2" sx={{ color: 'text.secondary' }}>Nada que devolver aquí.</Typography>
 const AYUDA = { fontSize: 13 } as const
 
 /** Corrección 2: el aviso de un cobro en línea retenido, con el motivo exacto; se resuelve fuera, nunca en efectivo. */
@@ -293,11 +293,12 @@ export function AlAprobar({ sugerido: sug, titulo = 'Al aprobar', d, onCambio, e
     <Box sx={{ mb: 3 }}>
       <Typography id="al-aprobar" sx={{ fontWeight: 700, mb: 1 }}>{titulo}</Typography>
       <RadioGroup aria-labelledby="al-aprobar" value={d.reembolsar ? 'reembolsar' : 'sin'} onChange={(_, v) => { if (!(sinReembolso && v === 'reembolsar')) onCambio({ ...d, reembolsar: v === 'reembolsar' }) }} sx={{ gap: 1.5 }}>
-        <Box sx={{ ...OPCION, ...(d.reembolsar ? ELEGIDA : {}), ...(sinReembolso ? { opacity: 0.6 } : {}) }}>
+        <Box sx={{ ...OPCION, ...(d.reembolsar ? ELEGIDA : {}) }}>
           {/* UX-6: con sugerido 0, deshabilitada pero enfocable (`aria-disabled`, nunca `disabled`) para que su porqué se lea con el foco. */}
           <FormControlLabel value="reembolsar" control={<Radio slotProps={{ input: sinReembolso ? { 'aria-disabled': true, 'aria-describedby': 'reembolsar-porque' } : {} }} />} label="Reembolsar"
-            sx={{ m: 0, ...(sinReembolso ? { cursor: 'not-allowed', '& *': { cursor: 'not-allowed' } } : {}) }} />
-          {sinReembolso && <Typography id="reembolsar-porque" variant="body2" color="text.secondary" sx={{ pl: 4.5, fontSize: 13 }}>{porQue}</Typography>}
+            // Solo la opción se atenúa: su porqué, en color secundario, tiene que leerse.
+            sx={{ m: 0, ...(sinReembolso ? { opacity: 0.6, cursor: 'not-allowed', '& *': { cursor: 'not-allowed' } } : {}) }} />
+          {sinReembolso && <Typography id="reembolsar-porque" variant="body2" sx={{ color: 'text.secondary', pl: 4.5, fontSize: 13 }}>{porQue}</Typography>}
           {d.reembolsar && !sinReembolso && sug && (
             <Box sx={{ pl: { xs: 0, sm: 4.5 }, display: 'grid', gap: 2, mt: 1 }}>
               <Parte titulo="En caja" sub="lo que se pagó en la caja">
@@ -319,7 +320,7 @@ export function AlAprobar({ sugerido: sug, titulo = 'Al aprobar', d, onCambio, e
                       <CampoMonto key={claveDelSugerido(sug)} id="monto-en-linea" etiqueta={`Monto en línea (hasta ${formatoMoneda(sug.enLineaCentavos)})`} valor={d.enLinea} onCambio={(enLinea) => onCambio({ ...d, enLinea })}
                         error={!!errores.enLinea} helperText={errores.enLinea ?? `Puedes bajarlo hasta $0.00; no subirlo.${ultimo ? ` Si lo bajas, se devuelve empezando por el último mes (${formatoMes(ultimo)}) hacia atrás.` : ''}`} />
                     </Box>
-                    <Typography variant="body2" color="text.secondary" sx={AYUDA}>
+                    <Typography variant="body2" sx={{ color: 'text.secondary', ...AYUDA }}>
                       Lo pagado por <b>SPEI</b> lo devuelve la oficina con una transferencia y registra la clave de rastreo; lo pagado con <b>tarjeta</b> vuelve a la misma tarjeta por Openpay. No sale de la caja ni entra al corte: se sigue en Pagos en línea y en el reporte de cierre.
                     </Typography>
                   </>
@@ -338,7 +339,7 @@ export function AlAprobar({ sugerido: sug, titulo = 'Al aprobar', d, onCambio, e
         </Box>
         <Box sx={{ ...OPCION, ...(!d.reembolsar ? ELEGIDA : {}) }}>
           <FormControlLabel value="sin" control={<Radio />} label="Sin reembolso" sx={{ m: 0 }} />
-          {!d.reembolsar && <Typography variant="body2" color="text.secondary" sx={{ pl: 4.5, fontSize: 13 }}>Se suspende y no se devuelve nada.</Typography>}
+          {!d.reembolsar && <Typography variant="body2" sx={{ color: 'text.secondary', pl: 4.5, fontSize: 13 }}>Se suspende y no se devuelve nada.</Typography>}
         </Box>
       </RadioGroup>
       {!sinReembolso && <Resumen trozos={resumenDeReembolso(d, sug)} />}

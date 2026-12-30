@@ -35,7 +35,7 @@ export function FichaUnidad() {
       <Box>
         <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: u.clave }]} />
         <Typography variant="h1" component="h1">{u.clave}</Typography>
-        <Typography color="text.secondary">{u.calle}{u.edificio ? `, ${u.edificio}` : ''}, {u.interior}</Typography>
+        <Typography sx={{ color: 'text.secondary' }}>{u.calle}{u.edificio ? `, ${u.edificio}` : ''}, {u.interior}</Typography>
       </Box>
       {u.casa && config.data && (
         <CuotaDeLaCasa casa={u.casa} hoy={config.data.periodoEnCurso} conClave={false} titulares={titularesCubiertos(u)} cierre="Se cobra desde la ficha de cualquiera de sus residentes."
@@ -46,7 +46,7 @@ export function FichaUnidad() {
             periodoEnCurso={config.data.periodoEnCurso} tags={titularesCubiertos(u).length}
             titularId={(residentes.find((t) => t.tags.some((g) => g.cubiertoPorCasa)) ?? residentes[0])?.id ?? null} />} />
       )}
-      {u.titulares.length === 0 && <Typography color="text.secondary">Esta unidad todavía no tiene titulares.</Typography>}
+      {u.titulares.length === 0 && <Typography sx={{ color: 'text.secondary' }}>Esta unidad todavía no tiene titulares.</Typography>}
       {u.titulares.map((t) => (
         <Panel key={t.id} titulo={`${t.nombre} · ${TIPO_TITULAR[t.tipo as Ficha['tipo']] ?? t.tipo}${t.estado === 'baja' ? ' · dado de baja' : ''}`}>
           <Typography component={Link} to={`/titular/${t.id}`} sx={{ display: 'inline-flex', alignItems: 'center', minHeight: { xs: 44, md: 0 }, mb: 2 }}>Abrir ficha del titular</Typography>

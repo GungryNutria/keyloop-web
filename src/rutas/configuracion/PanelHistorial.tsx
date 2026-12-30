@@ -94,14 +94,14 @@ export function PanelHistorial({ historial: h, privada }: { historial: Historial
                 <Box component="strong" sx={{ fontWeight: 700 }}>{textoSeGuardan(h)}</Box>
               </Par>
             </Box>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>{notaArranque(h, privada)}</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary', mt: 3 }}>{notaArranque(h, privada)}</Typography>
           </Box>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 4, alignItems: 'start' }}>
             <TablaCeldas titulo="Entran" renglones={renglonesEntran(h)} />
             <TablaCeldas titulo="No entran" renglones={renglonesNoEntran(h)} resaltar />
           </Box>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 4 }}>{NOTA_CELDAS}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 4 }}>{NOTA_CELDAS}</Typography>
         {inexistentes && (
           <Typography variant="body2" sx={{ mt: 1 }}>
             <Box component="strong" sx={{ fontWeight: 700 }}>{inexistentes.encabezado}</Box> <Box component="span" sx={MONO}>{inexistentes.lista}</Box>. {inexistentes.accion}

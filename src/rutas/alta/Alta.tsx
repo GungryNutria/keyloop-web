@@ -5,8 +5,8 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
 import { CampoNota } from '../../componentes/CampoNota'
@@ -35,11 +35,12 @@ import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
 import { useConfiguracion, useTarifa } from '../configuracion/datos'
 import { ayudaDeNumero, hayQueNoSirve, REPETIDO, TAG_QUE_NO_SIRVE, useDisponibilidad, useRevisarNumero } from '../titular/disponibilidad'
 import { CampoNumeroDeTag } from '../titular/CampoNumeroDeTag'
-import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type CrearTitular, type TagConVehiculo } from './datos'
+import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
 import { CampoRelacion } from './CampoRelacion'
 import { useGuardarAlta, type CuerpoAlta } from './guardarAlta'
-import { useAltaEnCurso } from './altaEnCurso'
-import { usePorCobrar } from '../titular/porCobrar'
+import { leerDelHistorial } from '../../lib/altaEnCurso'
+import { useAltaEnCurso, useClaveDeAlta, type RegresoAlAlta } from './altaEnCurso'
+import { usePorCobrar, type PorCobrar } from '../titular/porCobrar'
 import { anclaAjena, useAlmacenDelAlta, useDocumentosDelAlta, yaGuardadaEn } from './documentosDelAlta'
 import { PasoDocumentos } from './PasoDocumentos'
 import { esAlmacenCaido, motivoDeBloqueo, rechazoSinTag, vanALaFicha, VER_AL_TITULAR, YA_SE_GUARDO } from './reglasDocumentos'
@@ -72,12 +73,12 @@ export function Alta() {
   const bajoSm = useBajoSm()
   const rol = sesion?.usuario.rol
   // Al volver del cobro (ruta, «Atrás», flecha del navegador o recarga), el alta regresa con lo capturado, en el Resumen.
-  const { restaurado, recordar, descartar, actualizar } = useAltaEnCurso()
+  const { restaurado, recordar, corregir, descartar, actualizar } = useAltaEnCurso()
   const porCobrar = usePorCobrar()
   const [ref] = useState(() => restaurado?.ref ?? crypto.randomUUID())
   const cancelar = () => { descartar(); navegar('/') }
   // «Volver a Documentos» del cobro (422) regresa al paso 4; «Atrás», al Resumen.
-  const [paso, setPaso] = useState<Paso>(restaurado ? (restaurado.aDocumentos ? 'Documentos' : 'Resumen') : 'Titular')
+  const [paso, setPaso] = useState<Paso>(restaurado ? (restaurado.aDocumentos ? 'Documentos' : (restaurado.paso as Paso | undefined) ?? 'Resumen') : 'Titular')
   const [tipo, setTipo] = useState<Tipo>((restaurado?.tipo as Tipo | undefined) ?? 'residente')
   const [d, setD] = useState({ nombre: '', celular: '', correo: '', tenencia: '', razonSocial: '', puesto: '', escuela: '', alumno: '', nivel: '', dependenciaMotivo: '', nota: '', ...restaurado?.d })
   const [unidad, setUnidad] = useState<UnidadElegida | null>(restaurado?.unidad ?? null)
@@ -101,6 +102,16 @@ export function Alta() {
   const [reiniciadaDesde, setReiniciadaDesde] = useState<string | null>(null)
   // Un 404 al preparar la ancla (unidad o ancla de otra privada) estrena otra una sola vez; si se repite, queda el error con Reintentar.
   const [estrenadaPorAjena, setEstrenadaPorAjena] = useState(false)
+
+  // Con algo corregido después de ir al cobro, ese cobro ya no vale: sin esto, la flecha del navegador lo abriría con lo de antes.
+  const capturado = JSON.stringify({ tipo, d, unidad, vehiculos, tags, fiscales, altaId, ref } satisfies BorradorAlta)
+  const [alAbrir] = useState(capturado)
+  const corregida = useRef(!!restaurado?.paso)
+  useEffect(() => {
+    if (!restaurado || (capturado === alAbrir && !corregida.current)) return
+    corregida.current = true
+    corregir({ ...(JSON.parse(capturado) as BorradorAlta), paso }, ref)
+  }, [restaurado, capturado, alAbrir, paso, corregir, ref])
 
   useDeclararSinGuardar(d.nombre.trim() ? `El alta en curso se descarta: ${d.nombre.trim()}.` : null)
   useEffect(() => enfocarPrimero(errores), [errores])
@@ -295,7 +306,7 @@ export function Alta() {
   // Resumen (FX-9 paso 6): los datos vacíos que la ficha marcará como "Falta dato" ya se ven así, sin Completar.
   const fila = (etiqueta: string, valor: string, vacio: { marcar: boolean; texto: string }) => (
     <Box key={etiqueta} sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
-      <Typography component="dt" color="text.secondary">{etiqueta}</Typography>
+      <Typography component="dt" sx={{ color: 'text.secondary' }}>{etiqueta}</Typography>
       <Box component="dd" sx={{ m: 0 }}>{valor || <VacioDeDato marcar={vacio.marcar} texto={vacio.texto} />}</Box>
     </Box>
   )
@@ -314,13 +325,13 @@ export function Alta() {
       {fiscales && fila('Datos de facturación', fiscales.rfc, { marcar: true, texto: '' })}
       {d.nota.trim() && (
         <Box sx={{ display: 'flex', gap: 1.5 }}>
-          <Typography component="dt" color="text.secondary">Nota</Typography>
+          <Typography component="dt" sx={{ color: 'text.secondary' }}>Nota</Typography>
           <Box component="dd" sx={{ m: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{d.nota.trim()}</Box>
         </Box>
       )}
       {vehiculosLlenos.map((v, i) => (
         <Box key={i} sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Typography component="dt" color="text.secondary">Vehículo {i + 1}</Typography>
+          <Typography component="dt" sx={{ color: 'text.secondary' }}>Vehículo {i + 1}</Typography>
           <Box component="dd" sx={{ m: 0, display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
             {v.marcaModelo.trim() ? v.marcaModelo.trim() : <>Marca: <VacioDeDato marcar texto="" /></>}
             <span aria-hidden="true">·</span>
@@ -330,12 +341,12 @@ export function Alta() {
       ))}
       {van.length > 0 && (
         <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-          <Typography component="dt" color="text.secondary">Documentos</Typography>
+          <Typography component="dt" sx={{ color: 'text.secondary' }}>Documentos</Typography>
           <Box component="dd" sx={{ m: 0, overflowWrap: 'anywhere' }}>{van.join(' · ')}</Box>
         </Box>
       )}
       <Box sx={{ display: 'flex', gap: 1.5 }}>
-        <Typography component="dt" color="text.secondary">TAGs</Typography>
+        <Typography component="dt" sx={{ color: 'text.secondary' }}>TAGs</Typography>
         <Box component="dd" sx={{ m: 0 }}>{tagsLlenos.length ? tagsLlenos.map((t) => t.numero).join(', ') : 'Sin TAG'}</Box>
       </Box>
     </Box>
@@ -358,7 +369,7 @@ export function Alta() {
   // En móvil y tableta, Atrás y Siguiente van en la barra fija de abajo (UX-D7); `form` liga Siguiente a su formulario.
   const botones = (
     <>
-    {noSirve && <Typography id="tag-no-sirve" color="text.secondary" sx={{ mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{TAG_QUE_NO_SIRVE}</Typography>}
+    {noSirve && <Typography id="tag-no-sirve" sx={{ color: 'text.secondary', mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{TAG_QUE_NO_SIRVE}</Typography>}
     {bloqueo && <Typography id="docs-bloqueo" role="status" sx={{ ...FALTA, mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{bloqueo}</Typography>}
     <Box sx={bajoMd ? { display: 'flex', flexDirection: 'row-reverse', gap: 3 } : { display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
       {actual !== 'Resumen' ? (
@@ -442,7 +453,7 @@ export function Alta() {
 
             {actual === 'Vehículos' && (
               <>
-                <Typography color="text.secondary">Opcional: marca o placas de cada vehículo. Se pueden ligar a un TAG en el siguiente paso.</Typography>
+                <Typography sx={{ color: 'text.secondary' }}>Opcional: marca o placas de cada vehículo. Se pueden ligar a un TAG en el siguiente paso.</Typography>
                 {vehiculos.map((v, i) => (
                   <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr auto' }, gap: 3, alignItems: 'start' }}>
                     <Campo etiqueta={`Marca y modelo del vehículo ${i + 1} (opcional)`} id={`alta-veh-${i}`} value={v.marcaModelo} onChange={(e) => setVehiculos(vehiculos.map((x, k) => (k === i ? { ...x, marcaModelo: e.target.value } : x)))}
@@ -457,7 +468,7 @@ export function Alta() {
 
             {actual === 'TAGs' && (
               <>
-                <Typography color="text.secondary">Opcional: uno o varios números de 8 dígitos y, si quieres, el vehículo de cada uno. Sin TAG el titular se guarda sin cobro.</Typography>
+                <Typography sx={{ color: 'text.secondary' }}>Opcional: uno o varios números de 8 dígitos y, si quieres, el vehículo de cada uno. Sin TAG el titular se guarda sin cobro.</Typography>
                 {tags.map((t, i) => (
                   <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr auto' }, gap: 3, alignItems: 'start' }}>
                     <CampoNumeroDeTag etiqueta={`Número de TAG ${i + 1} (8 dígitos)`} id={`alta-tag-${i}`} valor={t.numero} excluir={tags.filter((_, k) => k !== i).map((x) => x.numero)}
@@ -471,7 +482,7 @@ export function Alta() {
                   </Box>
                 ))}
                 <Box><Button id="alta-agregar-tag" autoFocus variant="outlined" onClick={agregarTag}>Agregar TAG</Button></Box>
-                <Typography variant="body2" color="text.secondary">Con errores, Enter no avanza: el foco va al primer campo con error y lo ya capturado se conserva.</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>Con errores, Enter no avanza: el foco va al primer campo con error y lo ya capturado se conserva.</Typography>
               </>
             )}
 
@@ -491,7 +502,7 @@ export function Alta() {
               <>
                 <Typography>{d.nombre.trim()} · {TIPO_TITULAR[tipo]}{unidad ? ` · ${unidad.clave}` : ''}</Typography>
                 {resumen()}
-                <Typography color="text.secondary">
+                <Typography sx={{ color: 'text.secondary' }}>
                   {tagsLlenos.length === 0
                     ? 'Sin TAG: se guarda sin cobro. Después se le agrega uno desde su ficha.'
                     : !entrega
@@ -531,7 +542,14 @@ export function AgregarTag() {
   const ficha = useFicha(id)
   const tarifa = useTarifa(ficha.data?.tipo === 'personal_especial')
   const porCobrar = usePorCobrar()
-  const [tags, setTags] = useState<TagConVehiculo[]>([TAG_VACIO])
+  // Cada entrada del historial lleva su referencia, también al recargar: así se sabe a qué cobro corresponde lo que se escriba.
+  const restaurar = (useLocation().state as RegresoAlAlta | null)?.restaurar
+  const clave = useClaveDeAlta()
+  const [ref] = useState(() => restaurar ?? crypto.randomUUID())
+  useEffect(() => { if (restaurar !== ref) navegar(`/titular/${id}/agregar-tag`, { replace: true, state: { restaurar: ref } satisfies RegresoAlAlta }) }, [restaurar, ref, navegar, id])
+  const [tags, ponerTags] = useState<TagConVehiculo[]>(() => leerDelHistorial<PorCobrar>(clave, ref)?.tagsCorregidos ?? [TAG_VACIO])
+  // Lo que se escribe al regresar del cobro lo deja sin nada que cobrar, como en el alta.
+  const setTags = (nuevos: TagConVehiculo[]) => { ponerTags(nuevos); if (leerDelHistorial(clave, ref)) porCobrar({ tagsCorregidos: nuevos }, ref) }
   const [errores, setErrores] = useState<Errores>({})
   useEffect(() => enfocarPrimero(errores), [errores])
   const disponibilidad = useDisponibilidad(tags.map((t) => t.numero))
@@ -561,7 +579,7 @@ export function AgregarTag() {
     // El vehículo nuevo viaja en el borrador del ticket (`alta.vehiculos` + `vehiculoIndice`): se crea con el cobro.
     const { vehiculos, tags: tagsDelAlta } = tagsConVehiculos(llenos)
     const alta: AltaPayload = { nombre: ficha.data!.nombre, titularId: id, ...(vehiculos.length ? { vehiculos } : {}), tags: tagsDelAlta }
-    navegar(`/titular/${id}/cobrar`, { state: { ref: porCobrar({ alta }) } })
+    navegar(`/titular/${id}/cobrar`, { state: { ref: porCobrar({ alta }, ref) } })
   }
 
   return (
@@ -572,7 +590,7 @@ export function AgregarTag() {
             <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: ficha.data.nombre, a: `/titular/${id}` }, { etiqueta: 'Agregar TAG' }]} />
             <Typography variant="h1" component="h1">Agregar TAG a {ficha.data.nombre}</Typography>
           </Box>
-          <Typography color="text.secondary">Los TAGs nuevos y sus vehículos nuevos se dan de alta junto con {entrega ? 'su entrega; si no se registra' : 'su cobro; si no se confirma'}, no se guarda nada.</Typography>
+          <Typography sx={{ color: 'text.secondary' }}>Los TAGs nuevos y sus vehículos nuevos se dan de alta junto con {entrega ? 'su entrega; si no se registra' : 'su cobro; si no se confirma'}, no se guarda nada.</Typography>
           {tags.map((t, i) => (
             <Box key={i} role="group" aria-labelledby={`agregar-grupo-${i}`} sx={{ display: 'grid', gap: 3, borderTop: 1, borderColor: 'hairline', pt: 3 }}>
               <Typography id={`agregar-grupo-${i}`} component="h3" sx={{ m: 0, fontSize: 13, fontWeight: 700 }}>TAG {i + 1}</Typography>
@@ -588,7 +606,7 @@ export function AgregarTag() {
             </Box>
           ))}
           <Box><Button variant="text" onClick={() => setTags([...tags, TAG_VACIO])}>+ Agregar otro TAG</Button></Box>
-          {noSirve && <Typography id="tag-no-sirve" color="text.secondary" sx={{ textAlign: 'right' }}>{TAG_QUE_NO_SIRVE}</Typography>}
+          {noSirve && <Typography id="tag-no-sirve" sx={{ color: 'text.secondary', textAlign: 'right' }}>{TAG_QUE_NO_SIRVE}</Typography>}
           <Box sx={{ display: 'flex', gap: 3, justifyContent: 'flex-end' }}>
             <Button variant="outlined" onClick={() => navegar(`/titular/${id}`)} sx={{ gap: 2 }}>Cancelar <Tecla>Esc</Tecla></Button>
             <Button type="submit" variant="contained" disabled={noSirve} aria-describedby={noSirve ? 'tag-no-sirve' : undefined} sx={{ gap: 2 }}>{entrega ? 'Ir a la entrega' : 'Cobrar'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>

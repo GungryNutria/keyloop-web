@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { AvisosProvider } from '../../componentes/Avisos'
-import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
+import { DatosSinGuardarProvider, useAntesDeSalir } from '../../componentes/DatosSinGuardar'
 import { atajoDe } from '../../lib/atajos'
 import { useAltoBajo, useBajoMd } from '../../lib/medidas'
 import { seccionesDe } from '../../sesion/navegacion'
@@ -102,6 +102,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
     return () => void deLaPantalla.current.delete(id)
   }, [])
 
+  const antesDeSalir = useAntesDeSalir()
   const saliendo = useMutation({
     mutationFn: salir,
     onSettled: () => {
@@ -156,7 +157,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
     selectorAbierto,
     onAbrirSelector: () => setSelectorAbierto(true),
     onCerrarSelector: () => setSelectorAbierto(false),
-    onSalir: () => saliendo.mutate(),
+    onSalir: () => antesDeSalir(() => saliendo.mutate()),
     onCambiarContrasena: () => setContrasenaAbierta(true),
   }
   // La barra superior se desplaza con el contenido si la ventana mide menos de 500 px de alto (teléfono acostado).

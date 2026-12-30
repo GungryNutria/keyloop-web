@@ -3,7 +3,7 @@ import { ThemeProvider } from '@mui/material/styles'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { createMemoryRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { components } from '../../api/tipos'
 import { AvisosProvider } from '../../componentes/Avisos'
@@ -70,9 +70,7 @@ function montar(state: object | null = null, ruta = '/titular/maria/cobrar') {
   render(
     <QueryClientProvider client={clientes}>
       <ThemeProvider theme={tema}><AvisosProvider><DatosSinGuardarProvider>
-        <MemoryRouter initialEntries={[{ pathname: ruta, state: estadoDelCobro(state, 'u', 'p1') }]}>
-          <Routes><Route path="/titular/:id/cobrar" element={<Cobro />} /><Route path="/alta/cobrar" element={<Cobro />} /><Route path="/ticket/:id" element={<p>Ticket guardado</p>} /></Routes>
-        </MemoryRouter>
+        <RouterProvider router={createMemoryRouter(createRoutesFromElements(<><Route path="/titular/:id/cobrar" element={<Cobro />} /><Route path="/alta/cobrar" element={<Cobro />} /><Route path="/ticket/:id" element={<p>Ticket guardado</p>} /></>), { initialEntries: [{ pathname: ruta, state: estadoDelCobro(state, 'u', 'p1') }] })} />
       </DatosSinGuardarProvider></AvisosProvider></ThemeProvider>
     </QueryClientProvider>,
   )

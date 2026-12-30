@@ -57,7 +57,7 @@ export function SelectorUnidad({ elegida, onElegir, error, id = 'alta-unidad', s
         error={!!error} helperText={error} inputMode="search" />
       {abierta && (
         <Box role="listbox" aria-label="Unidades" sx={{ border: 1, borderColor: 'hairline', borderRadius: 1.5, mt: 1, bgcolor: 'background.paper' }}>
-          {buscar.isFetching && <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>Buscando…</Typography>}
+          {buscar.isFetching && <Typography variant="body2" sx={{ color: 'text.secondary', p: 2 }}>Buscando…</Typography>}
           {unidades.map((u) => (
             <Box key={u.id} role="option" aria-selected={false} tabIndex={0} sx={{ p: 2, cursor: 'pointer', '&:hover, &:focus-visible': { bgcolor: 'rgba(56, 88, 144, 0.10)' } }}
               onClick={() => onElegir({ id: u.id, clave: u.titulo })}
@@ -65,7 +65,7 @@ export function SelectorUnidad({ elegida, onElegir, error, id = 'alta-unidad', s
               {u.titulo}{u.domicilio ? ` · ${u.domicilio}` : ''}
             </Box>
           ))}
-          {!buscar.isFetching && unidades.length === 0 && <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{sinResultados}</Typography>}
+          {!buscar.isFetching && unidades.length === 0 && <Typography variant="body2" sx={{ color: 'text.secondary', p: 2 }}>{sinResultados}</Typography>}
         </Box>
       )}
     </Box>
@@ -88,7 +88,7 @@ export function CrearUnidad({ onCreada }: { onCreada: (u: UnidadElegida) => void
 
   return (
     <Panel titulo="Crear unidad">
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Solo si no existe. Si la clave que resulta ya existe, se avisa y se ofrece usarla.</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>Solo si no existe. Si la clave que resulta ya existe, se avisa y se ofrece usarla.</Typography>
       <Box sx={{ display: 'grid', gap: 3 }}>
         <Campo etiqueta="Calle (catálogo)" select value={calle} onChange={(e) => setCalleId(e.target.value)}>
           {(calles.data ?? []).map((c) => <MenuItem key={c.id} value={c.id}>{c.nombre}</MenuItem>)}
