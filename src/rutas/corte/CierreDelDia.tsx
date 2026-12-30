@@ -9,6 +9,7 @@ import { borrarConteo, claveDeConteo, leerConteo } from '../../lib/conteoEnCurso
 import { formatoFecha, formatoHora } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
 import { textosDelCambioDeDia, type CierreDia, type ConteoGuardado, type TrasContar } from './cierre'
+import { yaEsOtroDia } from './datos'
 import { DiaAbierto, filasDelFlujo } from './DiaAbierto'
 import { DiaCerrado } from './DiaCerrado'
 import { AVISO, EstadoDelDia } from './Etiquetas'
@@ -57,7 +58,9 @@ export function CierreDelDia({ consulta, sesion, zona, trasContar }: {
   /** Se viene de contar. */
   trasContar: TrasContar | null
 }) {
-  const d = consulta.data
+  // Al cajero le cambió el día: lo de ayer ya no se le muestra mientras llega el corte de hoy.
+  const cambiando = sesion.usuario.rol === 'cajero' && yaEsOtroDia(consulta.error)
+  const d = cambiando ? undefined : consulta.data
   const cerrado = d?.estado === 'cerrado'
   const { rol, id: usuarioId } = sesion.usuario
   const privada = sesion.privadaActiva?.nombre ?? ''
@@ -80,7 +83,7 @@ export function CierreDelDia({ consulta, sesion, zona, trasContar }: {
         ))}
       </Box>
       {d && trasContar?.paso === 'cambioElDia' && <CambioElDia tras={trasContar} d={d} />}
-      {consulta.isPending ? <Cargando filas={6} />
+      {consulta.isPending || cambiando ? <Cargando filas={6} />
         : consulta.isError ? <ErrorConReintento error={consulta.error} onReintentar={() => void consulta.refetch()} />
         : d!.estado === 'cerrado' ? <DiaCerrado d={d!} privadaId={privadaId} rol={rol} zona={zona} otroConteo={trasContar?.paso === 'otroConteo' ? trasContar : null} />
         : d!.estado === 'fueraDeOrden' ? <FueraDeOrden d={d!} privada={privada} />

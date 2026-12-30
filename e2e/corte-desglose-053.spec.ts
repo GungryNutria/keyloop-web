@@ -572,7 +572,7 @@ test.describe('Spec 053: movimientos después de un cierre con desglose', () => 
   test('ni el corte ni el ajuste sugieren un saldo', async ({ page }) => {
     const api = escenario()
     api.cierres.push(cierreDeHoy())
-    api.movimientos[HOY] = [{ tipo: 'ticket_anulado', folio: 120, metodo: 'efectivo', en: '2026-12-30T04:10:00.000Z', hora: '22:10', efectoCentavos: -30000 }]
+    api.movimientos[HOY] = [{ tipo: 'ticket_anulado', folio: 120, metodo: 'efectivo', en: '2026-12-30T04:10:00.000Z', hora: '22:10', montoCentavos: 30000, efectoCentavos: -30000 }]
     await entrar(page, 'admin.demo', api)
     await page.goto('/corte')
     await expect(panel(page).getByRole('note')).toContainText('Hubo cambios después del cierre. El saldo sale de lo que se contó: ajústalo solo si en la caja hay otra cantidad.')
