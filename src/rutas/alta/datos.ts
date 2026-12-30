@@ -36,6 +36,8 @@ export interface BorradorAlta {
   aDocumentos?: boolean
   /** Lo mismo con «Volver a Firmas». */
   aFirmas?: boolean
+  /** SCRUM-84: con «Volver a Titular», porque el teléfono es de otro. */
+  aTitular?: boolean
   /** Spec 051: es un pre-registro retomado, y su id es el `altaId`. Aquí nunca van su código ni el token del QR. */
   preRegistro?: { id: string; venceEn: string }
 }
