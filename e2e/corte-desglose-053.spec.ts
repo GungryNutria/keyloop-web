@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, PERSONAS, type CierreFalso, type GastoFalso } from './api-falsa'
 import { reporteF1 } from './reporte-f1'
+import { quieto } from './quieto'
 
 // Spec 053: corte de caja por billetes y monedas (`/corte/contar`), retiro para corte y corte del cajero. Diseño: docs/diseno/053.
 // Escenario ficticio, mar 29 dic 2026 en Demo Norte (America/Monterrey):
@@ -102,6 +103,7 @@ async function sinFades(page: Page) {
 }
 /** Sin el botón del menú del celular, que ya falla `label-content-name-mismatch` en toda la app. */
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page)
   await sinFades(page)
   const r = await new AxeBuilder({ page }).exclude('button[aria-controls="cajon-principal"]').analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => [v.id, v.nodes[0]?.html]))).toEqual([])
