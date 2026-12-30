@@ -1273,7 +1273,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
             <Typography variant="body2" role="status" sx={{ color: 'text.secondary', flex: { md: 1 }, minWidth: 0 }}>{avisoPromos ?? ''}</Typography>
           </Box>}
         </Box>
-        {!bajoMd && !entrega && (cuotaSinTags || filas.some((f) => f.anualidad)) && (
+        {!bajoMd && !entrega && (cuotaSinTags || pagan.some((f) => f.anualidad)) && (
           <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>
             {cuotaSinTags
               ? '↑ ↓ cambian los meses de la cuota cuando la tarjeta tiene el foco.'
