@@ -281,6 +281,8 @@ test.describe('«Agregar TAG»', () => {
       await cancelar(page)
       await expect(page).toHaveURL('/titular/maria')
       expect(await guardado()).toBe('')
+      // Hasta que se ve la ficha, la pantalla de antes sigue montada.
+      await expect(numero(page)).toHaveCount(0)
       await page.goBack()
       await expect(numero(page)).toHaveValue('')
       expect(api.tickets).toEqual([])
