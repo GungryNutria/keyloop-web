@@ -64,8 +64,7 @@ test.describe('Spec 014: proyección de ingresos en /reportes/proyeccion', () =>
   test('AC-12: el supervisor corre la proyección y ve M, M+1 y M+2 (frame 01), descarga el PDF y pasa axe', async ({ page }) => {
     const api = await entrar(page, 'super.norte')
     await page.goto('/reportes')
-    await expect(page.getByText('Otros reportes:')).toHaveText('Otros reportes: Titulares sin teléfono · Reporte de cierre · Proyección de ingresos')
-    await page.getByRole('link', { name: 'Proyección de ingresos' }).click()
+    await page.getByRole('tab', { name: 'Proyección' }).click()
     await expect(page).toHaveURL(RUTA)
 
     // Estado inicial (03): sin resultado, sin PDF, con la última corrida del histórico.
@@ -149,12 +148,13 @@ test.describe('Spec 014: proyección de ingresos en /reportes/proyeccion', () =>
   test('el resultado sigue al volver a la pantalla; dos corridas el mismo día llevan la hora y cada una su PDF', async ({ page }) => {
     const api = await entrar(page, 'super.norte')
     await page.goto('/reportes')
-    await page.getByRole('link', { name: 'Proyección de ingresos' }).click()
+    await page.getByRole('tab', { name: 'Proyección' }).click()
     await correr(page).click()
     await expect(tarjeta(page, 'DIC 2026 · mes en curso')).toBeVisible()
     // Salir y volver por el enlace (sin recargar): la caché conserva la corrida (gcTime: Infinity) y no se vuelve a correr.
     await page.getByRole('link', { name: 'Reportes' }).first().click()
-    await page.getByRole('link', { name: 'Proyección de ingresos' }).click()
+    await expect(page).toHaveURL('/reportes/dia')
+    await page.getByRole('tab', { name: 'Proyección' }).click()
     await expect(tarjeta(page, 'DIC 2026 · mes en curso')).toBeVisible()
     expect(api.corridasProyeccion).toHaveLength(1)
 
@@ -260,7 +260,8 @@ test.describe('Spec 014: proyección de ingresos en /reportes/proyeccion', () =>
     await expect(page.getByRole('heading', { name: 'Proyección de ingresos es del supervisor y el administrador' })).toBeVisible()
     expect(api.peticiones.filter((p) => p.includes('/proyecciones'))).toEqual([])
     await page.goto('/reportes')
-    await expect(page.getByRole('link', { name: 'Proyección de ingresos' })).toHaveCount(0)
+    await expect(titulo(page)).toHaveText('Tickets de Demo Norte')
+    await expect(page.getByRole('tab')).toHaveCount(0)
   })
 
   test('360: una columna, sin desborde horizontal, histórico en tarjetas (frame 07) y axe', async ({ page }) => {

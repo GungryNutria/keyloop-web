@@ -1,13 +1,11 @@
 import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { useEffect, useState } from 'react'
-import { Link as RouterLink, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { Campo } from '../../componentes/Campo'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Ruta } from '../../componentes/Ruta'
 import { formatoFechaConDia } from '../../lib/formato'
-import { useBajoSm } from '../../lib/medidas'
 import type { SesionVista } from '../../sesion/sesion'
 import { useConfiguracion } from '../configuracion/datos'
 import { CierreDelDia } from './CierreDelDia'
@@ -25,9 +23,6 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/
 /** El día de `?dia=`; uno inválido o futuro vale hoy (el "hoy" es el de la privada, nunca el del navegador). */
 const diaDeLaUrl = (valor: string | null, hoy: string) => (valor && FECHA.test(valor) && valor <= hoy ? valor : hoy)
 
-/** La pantalla del reporte del día (spec 012) vive en otra rama; aquí solo se enlaza. */
-const rutaDelReporte = (dia: string) => `/corte/reporte?fecha=${dia}`
-
 /**
  * `/corte` según el rol (UX-D1). Cajero: "Gastos del día", solo los suyos y solo de hoy (Q4); nunca ve el cierre. Supervisor y
  * admin: "Corte de caja" con selector de día, el panel Cierre del día (spec 011) y la columna de Gastos.
@@ -36,7 +31,6 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
   const config = useConfiguracion()
   const [params, setParams] = useSearchParams()
   const [resaltado, setResaltado] = useState<string | null>(null)
-  const movil = useBajoSm()
   const supervisa = sesion.usuario.rol !== 'cajero'
   const privadaId = sesion.privadaActiva?.id
   const hoyConfig = config.data?.hoy
@@ -77,19 +71,14 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
               <Campo
                 etiqueta="Día" type="date" value={dia}
                 slotProps={{ htmlInput: { max: hoy }, inputLabel: { shrink: true } }}
-                // El día va en la URL para que Atrás y los enlaces al reporte (012) lo conserven.
+                // El día va en la URL para que Atrás y recargar lo conserven.
                 onChange={(e) => {
                   const v = e.target.value
                   if (FECHA.test(v)) setParams(v === hoy ? {} : { dia: v }, { replace: true })
                 }}
               />
             </Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flex: 1, minHeight: 44 }}>
-              <Box sx={{ minHeight: 44, display: 'flex', alignItems: 'center' }}>{cierre.data && <EstadoDelDia cerrado={diaCerrado} />}</Box>
-              <Button component={RouterLink} to={rutaDelReporte(dia)} variant={movil ? 'text' : 'outlined'} sx={{ minHeight: 44 }}>
-                {movil ? 'Ver reporte' : 'Ver reporte del día'}
-              </Button>
-            </Box>
+            <Box sx={{ minHeight: 44, display: 'flex', alignItems: 'center' }}>{cierre.data && <EstadoDelDia cerrado={diaCerrado} />}</Box>
           </Box>
         </>
       ) : (

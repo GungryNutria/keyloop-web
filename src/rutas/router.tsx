@@ -21,6 +21,7 @@ import { PagosEnLinea } from './pagos/PagosEnLinea'
 import { Seccion } from './Seccion'
 import { Solicitudes } from './solicitudes/Solicitudes'
 import { Proyeccion } from './reportes/Proyeccion'
+import { InicioReportes, ReporteMudado, Reportes } from './reportes/Reportes'
 import { SinTelefono } from './reportes/SinTelefono'
 import { Tickets } from './Tickets'
 import { Alta, AgregarTag } from './alta/Alta'
@@ -130,15 +131,17 @@ export const router = createBrowserRouter([
           { path: 'unidad/:id', element: <FichaUnidad /> },
           { path: 'solicitudes', element: <Pantalla id="solicitudes" pantalla={(s) => <Solicitudes sesion={s} />} /> },
           { path: 'corte', element: <Pantalla id="corte" pantalla={(s) => <Corte sesion={s} />} /> },
-          { path: 'corte/reporte', element: <Pantalla id="corte" pantalla={(s) => <ReporteCierre sesion={s} />} /> },
+          { path: 'corte/reporte', element: <ReporteMudado /> },
           { path: 'pagos-en-linea', element: <Pantalla id="pagos-en-linea" pantalla={(s) => <PagosEnLinea sesion={s} />} /> },
           { path: 'carga', element: <Pantalla id="carga" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La carga al panel"><Carga sesion={s} /></SoloEscritorio>} /> },
           { path: 'inventario', element: <Pantalla id="inventario" pantalla={() => <Inventario />} /> },
           { path: 'inventario/agregar', element: <Pantalla id="inventario" pantalla={() => <AgregarTags />} /> },
           { path: 'inventario/:numero', element: <Pantalla id="inventario" pantalla={() => <TagDeInventario />} /> },
-          { path: 'reportes', element: <Pantalla id="reportes" pantalla={(s) => <Tickets sesion={s} />} /> },
-          { path: 'reportes/sin-telefono', element: <Pantalla id="reportes" pantalla={(s) => <SinTelefono sesion={s} />} /> },
-          { path: 'reportes/proyeccion', element: <Pantalla id="reportes" pantalla={(s) => <Proyeccion sesion={s} />} /> },
+          { path: 'reportes', element: <Pantalla id="reportes" pantalla={(s) => <InicioReportes sesion={s} />} /> },
+          { path: 'reportes/dia', element: <Pantalla id="reportes" pantalla={(s) => <Reportes sesion={s} id="dia"><ReporteCierre sesion={s} /></Reportes>} /> },
+          { path: 'reportes/proyeccion', element: <Pantalla id="reportes" pantalla={(s) => <Reportes sesion={s} id="proyeccion"><Proyeccion sesion={s} /></Reportes>} /> },
+          { path: 'reportes/tickets', element: <Pantalla id="reportes" pantalla={(s) => <Reportes sesion={s} id="tickets"><Tickets sesion={s} /></Reportes>} /> },
+          { path: 'reportes/sin-telefono', element: <Pantalla id="reportes" pantalla={(s) => <Reportes sesion={s} id="sin-telefono"><SinTelefono sesion={s} /></Reportes>} /> },
           { path: 'configuracion/:pestana?', element: <Pantalla id="configuracion" pantalla={(s) => <SoloEscritorio minimo={600} pantalla="La configuración"><Configuracion sesion={s} /></SoloEscritorio>} /> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
