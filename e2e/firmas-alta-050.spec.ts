@@ -299,7 +299,7 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
       const suyas = anclas.hechas.get(anclas.ultima)!
       anclas.hechas.set(anclas.ultima, suyas.filter((h) => h.clase !== 'reglamento'))
       await page.getByRole('button', { name: /^Confirmar/ }).first().click()
-      await expect(page.getByText('No se guardó el alta y no se cobró nada: falta firmar el reglamento. Vuelve a Firmas.').first()).toBeVisible()
+      await expect(page.getByText('No se guardó el alta ni el ticket: falta firmar el reglamento. Vuelve a Firmas.').first()).toBeVisible()
       await revisar(page, '24-cobro-falta-firma', '[role=alert]')
       await boton(page, 'Volver a Firmas').click()
       await paso(page, '5 de 6 · Firmas')

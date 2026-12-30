@@ -43,9 +43,9 @@ export function yaGuardadaEn(e: unknown): string | null {
  * ¿La privada guarda documentos? Se sabe desde el paso 1 para contar bien los pasos: con el almacén apagado el `GET` responde
  * `habilitado: false` sin buscar la ancla; encendido, una ancla que aún no existe da 404. `null`: todavía no se sabe (o falló).
  */
-export function useAlmacenDelAlta(altaId: string) {
+export function useAlmacenDelAlta(altaId: string, activo = true) {
   const q = useQuery({
-    queryKey: ['altaEnEspera', 'almacen', altaId], staleTime: Infinity, retry: false,
+    queryKey: ['altaEnEspera', 'almacen', altaId], enabled: activo, staleTime: Infinity, retry: false,
     queryFn: async () => {
       try {
         return (await leerAlta(altaId)).habilitado
@@ -63,15 +63,18 @@ export function useAlmacenDelAlta(altaId: string) {
  * Lo subido y lo firmado en el alta, y lo que falta. Se pide solo con `activo` (del paso «Documentos» en adelante). Cambiar los datos (tipo, tenencia,
  * nombre o unidad) los vuelve a mandar. `comprobar` y `releer` también los mandan, y no solo leen: el `GET` responde con los datos que la ancla tiene, y si
  * el `PUT` del nombre corregido no llegó, daría por buenas las firmas del de antes. Siguiente usa `comprobar` en «Documentos» y en «Firmas».
+ * `preRegistro` (spec 051): aquí solo se lee, nunca se prepara: con el `PUT` del alta la API responde 404 y se estrenaría otra ancla, sin lo firmado. Sus
+ * datos los guarda `Alta.tsx` con `PUT /pre-registros/:id` antes de pasar de paso; si no se guardaron, no se llega a «Documentos» ni a «Firmas».
  */
-export function useDocumentosDelAlta(altaId: string, datos: DatosDelAlta, activo: boolean) {
+export function useDocumentosDelAlta(altaId: string, datos: DatosDelAlta, activo: boolean, preRegistro = false) {
   const clientes = useQueryClient()
-  const firma = JSON.stringify(datos)
+  const firma = preRegistro ? 'preRegistro' : JSON.stringify(datos)
   const clave = useMemo(() => ['altaEnEspera', altaId, firma] as const, [altaId, firma])
   // Sin red también se intenta, y falla: en pausa parecería que no hay nada que subir.
-  const q = useQuery({ queryKey: clave, enabled: activo, networkMode: 'always', queryFn: () => preparar(altaId, JSON.parse(firma) as DatosDelAlta) })
+  const pedir = useCallback(() => (preRegistro ? leerAlta(altaId) : preparar(altaId, JSON.parse(firma) as DatosDelAlta)), [preRegistro, altaId, firma])
+  const q = useQuery({ queryKey: clave, enabled: activo, networkMode: 'always', queryFn: pedir })
   const poner = useCallback((d: DocumentosAlta) => clientes.setQueryData(clave, d), [clientes, clave])
-  const comprobar = useCallback(() => clientes.fetchQuery({ queryKey: clave, networkMode: 'always', staleTime: 0, queryFn: () => preparar(altaId, JSON.parse(firma) as DatosDelAlta) }), [clientes, clave, altaId, firma])
+  const comprobar = useCallback(() => clientes.fetchQuery({ queryKey: clave, networkMode: 'always', staleTime: 0, queryFn: pedir }), [clientes, clave, pedir])
   const releer = useCallback(() => void comprobar().catch(() => {}), [comprobar])
   return { q, poner, comprobar, releer }
 }

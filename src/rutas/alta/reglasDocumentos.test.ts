@@ -4,7 +4,7 @@ import type { Documento, DocumentosAlta } from '../documentos/textos'
 import { ESPERA_SUBIDA, faltanAlDarDeAlta, motivoDeBloqueo, motivoSinFirmas, NO_SE_GUARDAN, pasoQueFalta, rechazoDelCobro, rechazoSinTag, renglonesDelAlta, vanALaFicha } from './reglasDocumentos'
 
 // Spec 050 (F1), paso 4 del alta: las reglas sin pantalla. Datos inventados.
-const doc = (clase: Documento['clase'], x: Partial<Documento> = {}): Documento => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'fotos', paginas: 2, bytes: 1, subidoEn: '2026-12-29T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, ...x })
+const doc = (clase: Documento['clase'], x: Partial<Documento> = {}): Documento => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'fotos', paginas: 2, bytes: 1, subidoEn: '2026-12-29T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, enSuCelular: false, ...x })
 const lista = (requeridos: DocumentosAlta['requeridos'], documentos: Documento[]): DocumentosAlta => ({
   habilitado: true, venceEn: '2026-12-30T17:00:00.000Z', vencida: false, vencidos: [], acepta: [...requeridos, 'adicional'], requeridos,
   faltan: requeridos.filter((c) => !documentos.some((d) => d.clase === c)), documentos, firmas: [], firmasPendientes: [], enlaceFirma: null,
@@ -58,7 +58,7 @@ describe('422 DOCUMENTOS_REQUERIDOS al dar de alta', () => {
     expect(faltanAlDarDeAlta(new Error('x'))).toBeNull()
   })
   it('en el cobro y en el alta sin TAG (frames 13 y 15)', () => {
-    expect(rechazoDelCobro({ documentos: ['ine'], firmas: [] })).toBe('No se guardó el alta y no se cobró nada: falta la INE. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlo.')
+    expect(rechazoDelCobro({ documentos: ['ine'], firmas: [] })).toBe('No se guardó el alta ni el ticket: falta la INE. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlo.')
     expect(rechazoSinTag({ documentos: ['ine'], firmas: [] })).toBe('Falta la INE. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlo.')
     expect(rechazoSinTag({ documentos: ['ine', 'comprobante_domicilio'], firmas: [] })).toBe('Faltan la INE y el comprobante. Lo subido se guarda 24 horas. Vuelve a Documentos para subirlos.')
   })
@@ -67,7 +67,7 @@ describe('422 DOCUMENTOS_REQUERIDOS al dar de alta', () => {
     const una = conFirmas([], 'reglamento', 'otra')
     expect(una.firmas.map((f) => f.clase)).toEqual(['reglamento'])
     expect(pasoQueFalta(una)).toBe('Firmas')
-    expect(rechazoDelCobro(una)).toBe('No se guardó el alta y no se cobró nada: falta firmar el reglamento. Vuelve a Firmas.')
+    expect(rechazoDelCobro(una)).toBe('No se guardó el alta ni el ticket: falta firmar el reglamento. Vuelve a Firmas.')
     expect(rechazoSinTag(conFirmas([], 'aviso_privacidad', 'reglamento'))).toBe('Falta firmar el aviso de privacidad y el reglamento. Vuelve a Firmas.')
     const todo = conFirmas(['ine'], 'reglamento')
     expect(pasoQueFalta(todo)).toBe('Documentos')

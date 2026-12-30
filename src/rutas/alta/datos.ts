@@ -30,12 +30,14 @@ export interface BorradorAlta {
   altaId?: string
   /** La referencia con la que viaja al cobro (`usePorCobrar`): volver a cobrar esta alta reemplaza lo que llevaba. */
   ref?: string
-  /** El paso en el que se estaba corrigiendo: ahí se vuelve a abrir, porque lo de adelante todavía no se revisa. */
+  /** El paso en el que se estaba corrigiendo, o el primero de un pre-registro retomado: ahí se vuelve a abrir, porque lo de adelante todavía no se revisa. */
   paso?: string
   /** Al regresar del cobro con «Volver a Documentos» (422): el alta abre en ese paso. */
   aDocumentos?: boolean
   /** Lo mismo con «Volver a Firmas». */
   aFirmas?: boolean
+  /** Spec 051: es un pre-registro retomado, y su id es el `altaId`. Aquí nunca van su código ni el token del QR. */
+  preRegistro?: { id: string; venceEn: string }
 }
 
 export const NUMERO_DE_TAG = /^\d{8}$/
