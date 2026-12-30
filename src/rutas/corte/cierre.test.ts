@@ -217,23 +217,31 @@ describe('conteo a medias (SCRUM-83)', () => {
   const conGasto = { ...abierto, esperadoCentavos: 838980, gastosEfectivoCentavos: 267550, gastosRegistrados: 4 }
   const agregado = { ...visto, agregado: { folio: 17, centavos: 35000 } }
   it('no avisa si el esperado es el mismo o no se sabe cuál se vio', () => {
-    expect(cambioDelEsperado(visto, abierto)).toBeNull()
-    expect(cambioDelEsperado(undefined, conGasto)).toBeNull()
-    expect(cambioDelEsperado(cifrasVistas(primero), conGasto)).toBeNull()
+    expect(cambioDelEsperado(visto, abierto, false)).toBeNull()
+    expect(cambioDelEsperado(undefined, conGasto, false)).toBeNull()
+    expect(cambioDelEsperado(cifrasVistas(primero), conGasto, false)).toBeNull()
   })
   it('nombra el gasto solo si él explica todo el cambio', () => {
-    expect(cambioDelEsperado(agregado, conGasto)).toEqual({ antes: 873980, ahora: 838980, gasto: 17 })
+    expect(cambioDelEsperado(agregado, conGasto, false)).toEqual({ cifras: { antes: 873980, ahora: 838980 }, gasto: 17 })
     // El gasto fue de otra persona: no se sabe cuál.
-    expect(cambioDelEsperado(visto, conGasto)).toEqual({ antes: 873980, ahora: 838980, gasto: null })
+    expect(cambioDelEsperado(visto, conGasto, false)).toEqual({ cifras: { antes: 873980, ahora: 838980 }, gasto: null })
     // Además entró un cobro, salió una devolución, hubo otro gasto o se canceló uno.
     for (const otro of [
       { esperadoCentavos: 848980, efectivoCobradoCentavos: 695000 }, { esperadoCentavos: 828980, reembolsosEfectivoCentavos: 10000 },
       { esperadoCentavos: 828980, gastosEfectivoCentavos: 277550, gastosRegistrados: 5 }, { gastosCancelados: 2 },
       { efectivoCobradoCentavos: 695000, reembolsosEfectivoCentavos: 10000 },
-    ]) expect(cambioDelEsperado(agregado, { ...conGasto, ...otro })?.gasto).toBeNull()
+    ]) expect(cambioDelEsperado(agregado, { ...conGasto, ...otro }, false)?.gasto).toBeNull()
   })
   it('un cobro cambia el esperado sin nombrar nada', () => {
-    expect(cambioDelEsperado(visto, { ...abierto, esperadoCentavos: 883980, efectivoCobradoCentavos: 695000 })).toEqual({ antes: 873980, ahora: 883980, gasto: null })
+    expect(cambioDelEsperado(visto, { ...abierto, esperadoCentavos: 883980, efectivoCobradoCentavos: 695000 }, false)).toEqual({ cifras: { antes: 873980, ahora: 883980 }, gasto: null })
+  })
+  it('al cajero, sin cifras si cambió el saldo inicial (spec 057); con ellas si solo hubo movimientos', () => {
+    const corregido = { ...abierto, esperadoCentavos: 823980, saldoInicial: { ...abierto.saldoInicial!, centavos: 371530 } }
+    expect(cambioDelEsperado(visto, corregido, true)).toEqual({ cifras: null, gasto: null })
+    // También si además entró un cobro.
+    expect(cambioDelEsperado(visto, { ...corregido, esperadoCentavos: 833980, efectivoCobradoCentavos: 695000 }, true)).toEqual({ cifras: null, gasto: null })
+    expect(cambioDelEsperado(visto, corregido, false)).toEqual({ cifras: { antes: 873980, ahora: 823980 }, gasto: null })
+    expect(cambioDelEsperado(agregado, conGasto, true)).toEqual({ cifras: { antes: 873980, ahora: 838980 }, gasto: 17 })
   })
   it('se puede contar un día abierto, sin ajuste pendiente y con saldo inicial', () => {
     expect(sePuedeContar(abierto, false)).toBe(true)

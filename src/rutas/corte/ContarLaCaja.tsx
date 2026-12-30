@@ -19,7 +19,7 @@ import { formatoFecha, formatoFechaConDia, formatoHora, formatoMoneda } from '..
 import { useAnchoMinimo } from '../../lib/medidas'
 import type { SesionVista } from '../../sesion/sesion'
 import {
-  cambioDelEsperado, cifrasVistas, cuentaDe, cuerpoDelCierre, errorAlCerrar, esAtrasado, esMiCierre, esperadoDe, ID_CAMPO, LARGO_OBSERVACIONES, pideObservaciones, retiroDeMas, rutaDeContar, rutaDelCorte, sinContar,
+  cambioDelEsperado, cifrasVistas, cuentaDe, cuerpoDelCierre, errorAlCerrar, ESPERADO_CAMBIO, esAtrasado, esMiCierre, esperadoDe, ID_CAMPO, LARGO_OBSERVACIONES, pideObservaciones, retiroDeMas, REVISA_TU_CONTEO, rutaDeContar, rutaDelCorte, sinContar,
   textoSinContar, validarConteo, type CampoCierre, type CierreDia, type CifrasVistas, type Conteo, type ConteoGuardado, type ErroresCierre, type TrasContar,
 } from './cierre'
 import { pesosORaya } from './correccion'
@@ -95,6 +95,7 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
   const navegar = useNavigate()
   const avisar = useAviso()
   const privadaId = sesion.privadaActiva?.id
+  const cajero = sesion.usuario.rol === 'cajero'
   const clave = claveDeConteo(sesion.usuario.id, privadaId ?? '', d.fecha)
   const [guardado] = useState(() => leerConteo<ConteoGuardado>(clave, d.hoy))
   const [hoyAlAbrir] = useState(d.hoy)
@@ -150,7 +151,10 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
     const nuevo = await refrescar()
     const dicho = err instanceof ErrorDeApi ? err.error.detalles?.esperadoCentavos : undefined
     const ahora = typeof dicho === 'number' ? dicho : nuevo ? esperadoDe(nuevo, inicial) : null
-    setCambio(antes !== null && ahora !== null ? `${mensaje} El esperado pasó de ${formatoMoneda(antes)} a ${formatoMoneda(ahora)}.` : mensaje)
+    // Al cajero, cifras solo si se sabe que no salen de un ajuste ni de una corrección.
+    const movido = revisando && nuevo ? cambioDelEsperado(cifrasVistas(revisando), nuevo, cajero) : null
+    if (cajero && !movido?.cifras) setCambio(movido ? `${ESPERADO_CAMBIO} ${REVISA_TU_CONTEO}` : mensaje)
+    else setCambio(antes !== null && ahora !== null ? `${mensaje} El esperado pasó de ${formatoMoneda(antes)} a ${formatoMoneda(ahora)}.` : mensaje)
     setFoco({ id: ID_CAMBIO })
   }
 
@@ -204,7 +208,7 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
 
   const etiquetaDeObservaciones = obligatorias ? 'Observaciones (obligatorias: hay diferencia)'
     : hayDiferencia ? 'Observaciones (opcionales: la diferencia es de menos de 50 centavos)' : 'Observaciones (obligatorias si hay diferencia)'
-  const movido = cambio ? null : cambioDelEsperado(visto, d)
+  const movido = cambio ? null : cambioDelEsperado(visto, d, cajero)
   const renglones = (
     <Box component="dl" sx={{ m: 0 }}>
       <Renglon etiqueta="Esperado en caja">{esperado === null ? '—' : formatoMoneda(esperado)}</Renglon>
@@ -229,10 +233,12 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
         </Box>
       )}
       {movido && (
-        <Box role="note" sx={{ ...AVISO, mb: 3 }}>
-          <Typography sx={{ fontWeight: 700 }}>El esperado cambió desde que empezaste a contar.</Typography>
+        <Box role="status" sx={{ ...AVISO, mb: 3 }}>
+          <Typography sx={{ fontWeight: 700 }}>{ESPERADO_CAMBIO}</Typography>
           <Typography>
-            Pasó de {formatoMoneda(movido.antes)} a {formatoMoneda(movido.ahora)}{movido.gasto !== null && ` por el gasto ${movido.gasto}`}. Tus casillas siguen como las dejaste. Si ese dinero ya estaba contado, corrige esas piezas.
+            {movido.cifras
+              ? `Pasó de ${formatoMoneda(movido.cifras.antes)} a ${formatoMoneda(movido.cifras.ahora)}${movido.gasto !== null ? ` por el gasto ${movido.gasto}` : ''}. Tus casillas siguen como las dejaste. Si ese dinero ya estaba contado, corrige esas piezas.`
+              : REVISA_TU_CONTEO}
           </Typography>
         </Box>
       )}

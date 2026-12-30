@@ -1,12 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef } from 'react'
+import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import { api } from '../../api/cliente'
-import { ErrorDeApi } from '../../api/errores'
+import { ErrorDeApi, noSeGuardo } from '../../api/errores'
 import type { components } from '../../api/tipos'
-import { useAccionDirecta } from '../../lib/accionDirecta'
+import { enDuda, useAccionDirecta } from '../../lib/accionDirecta'
 import { exigir } from '../../sesion/sesion'
 import { claveReportePeriodo } from '../reportes/periodo/datos'
 import type { CierreDia, CuerpoCierre } from './cierre'
+import { gastoQueSeGuardo, type Gasto } from './gastos'
 
 export type CuerpoGasto = components['schemas']['CrearGastoDto']
 
@@ -27,24 +28,61 @@ export const useGastos = (dia: string | undefined, privadaId: string | undefined
     queryFn: () => exigir(api.GET('/api/v1/gastos', { params: { query: { dia } } })),
   })
 
+/** El envío de un gasto: su llave, atada al cuerpo, y lo que hace falta para saber si se guardó cuando se pierde la respuesta. */
+interface EnvioDeGasto {
+  cuerpo: string
+  clave: string
+  /** Los gastos que ya estaban en la lista de ese día al mandarlo; nulo si no se había leído. */
+  antes: { dia: string; privadaId: string | undefined; ids: ReadonlySet<string> } | null
+  /** No hubo respuesta: pudo guardarse. */
+  enDuda: boolean
+}
+
 /**
  * `POST /gastos` con `Idempotency-Key` (D-5). La API devuelve el gasto de una llave ya usada sin comparar el cuerpo, así que la
  * llave va atada al cuerpo (patrón de Cobro): reenviar lo mismo reusa la llave (una red caída no duplica) y editar el gasto
- * estrena otra (el corregido sí se registra). Después de un alta se descarta.
+ * estrena otra (el corregido sí se registra). Se descarta después de un alta, o cuando la lista releída muestra que el envío sin respuesta
+ * sí se guardó (`alSaberse`, con el gasto y lo que se había mandado): si no, un segundo gasto idéntico, de verdad, se perdería con la llave del primero.
  */
-export function useRegistrarGasto() {
+export function useRegistrarGasto({ dia, privadaId, usuarioId, alSaberse }: { dia: string; privadaId: string | undefined; usuarioId: string; alSaberse: (g: Gasto, cuerpo: string) => void }) {
   const clientes = useQueryClient()
-  const llave = useRef<{ cuerpo: string; clave: string } | null>(null)
-  return useMutation({
+  const envio = useRef<EnvioDeGasto | null>(null)
+  const registrar = useMutation({
+    // Sin red se intenta y falla: en pausa, TanStack lo mandaría solo al volver la conexión, sin nadie enfrente.
+    networkMode: 'always',
     mutationFn: (cuerpo: CuerpoGasto) => {
       const texto = JSON.stringify(cuerpo)
-      if (llave.current?.cuerpo !== texto) llave.current = { cuerpo: texto, clave: crypto.randomUUID() }
-      return exigir(api.POST('/api/v1/gastos', { body: cuerpo, headers: { 'Idempotency-Key': llave.current.clave } }))
+      if (envio.current?.cuerpo !== texto) {
+        const lista = clientes.getQueryData<{ items: Gasto[] }>([...claveGastos, dia, privadaId])
+        envio.current = { cuerpo: texto, clave: crypto.randomUUID(), antes: lista ? { dia, privadaId, ids: new Set(lista.items.map((g) => g.id)) } : null, enDuda: false }
+      }
+      return exigir(api.POST('/api/v1/gastos', { body: cuerpo, headers: { 'Idempotency-Key': envio.current.clave } }))
     },
-    onSuccess: () => { llave.current = null },
+    onSuccess: () => { envio.current = null },
+    onError: (e) => {
+      if (!envio.current || !(e instanceof ErrorDeApi)) return
+      if (enDuda(e)) envio.current.enDuda = true
+      else if (noSeGuardo(e)) envio.current.enDuda = false
+    },
     // También si falla: con la respuesta perdida, el gasto pudo quedar registrado.
     onSettled: () => refrescarCorte(clientes),
   })
+  const comprobar = useEffectEvent((items: readonly Gasto[]) => {
+    const x = envio.current
+    // Con otro intento en camino, lo dice su respuesta.
+    if (!x?.enDuda || registrar.isPending || !x.antes || x.antes.dia !== dia || x.antes.privadaId !== privadaId) return
+    const gasto = gastoQueSeGuardo(items, x.antes.ids, JSON.parse(x.cuerpo) as CuerpoGasto, usuarioId)
+    if (!gasto) return
+    envio.current = null
+    alSaberse(gasto, x.cuerpo)
+  })
+  useEffect(() => {
+    const clave = hashKey([...claveGastos, dia, privadaId])
+    return clientes.getQueryCache().subscribe((e) => {
+      if (e.type === 'updated' && e.action.type === 'success' && e.query.queryHash === clave) comprobar((e.query.state.data as { items: Gasto[] }).items)
+    })
+  }, [clientes, dia, privadaId])
+  return { enviando: registrar.isPending, mandar: registrar.mutate }
 }
 
 /** Cancelar es siempre una solicitud (D-1, UX-D4), para cualquier rol. */

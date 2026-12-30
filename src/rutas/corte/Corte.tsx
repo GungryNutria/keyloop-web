@@ -63,9 +63,9 @@ export function Corte({ sesion }: { sesion: SesionVista }) {
   const conCambio = !cajero && !!d?.cierre && (estaAjustado(d.cierre) || !!d.cierre.corregido)
   const gastos = (
     <ListaDeGastos
-      dia={dia} esHoy={dia === hoy} privadaId={privadaId} zona={zona} deSupervision={supervisa} admin={sesion.usuario.rol === 'administrador'}
+      dia={dia} esHoy={dia === hoy} privadaId={privadaId} usuarioId={sesion.usuario.id} zona={zona} deSupervision={supervisa} admin={sesion.usuario.rol === 'administrador'}
       agrega={dia === hoy && !diaCerrado} contar={contar} onAgregado={agregado}
-      conteo={guardadoEn && d ? { hora: guardadoEn.hora, cambio: cambioDelEsperado(guardadoEn.visto, d) } : null}
+      conteo={guardadoEn && d ? { hora: guardadoEn.hora, cambio: cambioDelEsperado(guardadoEn.visto, d, cajero) } : null}
     />
   )
 

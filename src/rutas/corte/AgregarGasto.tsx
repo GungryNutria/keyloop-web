@@ -5,17 +5,16 @@ import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import Typography from '@mui/material/Typography'
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useAviso } from '../../componentes/Avisos'
 import { Campo } from '../../componentes/Campo'
 import { CampoMonto } from '../../componentes/CampoMonto'
 import { FaltaEfectivo } from '../../componentes/FaltaEfectivo'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { faltaEfectivo } from '../../lib/efectivo'
-import { formatoMoneda } from '../../lib/formato'
 import type { useRegistrarGasto } from './datos'
 import {
-  errorAlRegistrar, LARGO_AUTORIZO, LARGO_CONCEPTO, resumenDeErrores, validarGasto, type CampoGasto, type ErroresGasto, type Gasto,
+  errorAlRegistrar, LARGO_AUTORIZO, LARGO_CONCEPTO, resumenDeErrores, textoDeAgregado, validarGasto, type CampoGasto, type ErroresGasto, type Gasto,
 } from './gastos'
 
 type Alerta = { tipo: 'diaCerrado' } | { tipo: 'efectivo'; error: unknown; titulo: string } | { tipo: 'texto'; texto: string; enfocar?: boolean } | null
@@ -46,7 +45,13 @@ function CajaDeAlerta({ children, enfocar }: { children: ReactNode; enfocar?: bo
  * Ventana «Agregar gasto» (SCRUM-83, frame 10). `registrar` vive en quien la abre: si la respuesta se perdió y la ventana se cerró, volver a
  * escribir el mismo gasto reusa su llave y no lo duplica.
  */
-export function AgregarGasto({ registrar, onCerrar, onAgregado }: { registrar: ReturnType<typeof useRegistrarGasto>; onCerrar: () => void; onAgregado: (g: Gasto) => void }) {
+export function AgregarGasto({ registrar, guardado, onCerrar, onAgregado }: {
+  registrar: ReturnType<typeof useRegistrarGasto>
+  /** Lo que se mandó sin que llegara la respuesta y la lista dice que sí quedó. */
+  guardado: string | null
+  onCerrar: () => void
+  onAgregado: (g: Gasto) => void
+}) {
   const avisar = useAviso()
   const completo = useDialogoCompleto()
   const base = useId()
@@ -58,9 +63,16 @@ export function AgregarGasto({ registrar, onCerrar, onAgregado }: { registrar: R
   const [autorizo, setAutorizo] = useState('')
   const [errores, setErrores] = useState<ErroresGasto>({})
   const [alerta, setAlerta] = useState<Alerta>(null)
-  // `isPending` llega un instante después: el segundo clic de un doble clic se le adelanta.
+  // `enviando` llega un instante después: el segundo clic de un doble clic se le adelanta.
   const enviando = useRef(false)
-  const cerrar = () => { if (!registrar.isPending) onCerrar() }
+  const cerrar = () => { if (!registrar.enviando) onCerrar() }
+
+  const cuerpo = { montoCentavos: monto ?? 0, concepto: concepto.trim(), ...(autorizo.trim() ? { autorizo: autorizo.trim() } : {}) }
+  // Si ya estaba escribiendo otro gasto, la ventana sigue abierta con él.
+  const alSaberse = useEffectEvent(() => { if (guardado === JSON.stringify(cuerpo)) onCerrar() })
+  useEffect(() => { if (guardado) alSaberse() }, [guardado])
+  const [dicho, setDicho] = useState(guardado)
+  if (dicho !== guardado) { setDicho(guardado); setAlerta(null) }
 
   const editar = (campo: CampoGasto) => {
     if (errores[campo]) setErrores((e) => ({ ...e, [campo]: undefined }))
@@ -81,12 +93,12 @@ export function AgregarGasto({ registrar, onCerrar, onAgregado }: { registrar: R
     setErrores({})
     setAlerta(null)
     enviando.current = true
-    registrar.mutate(
-      { montoCentavos: monto!, concepto: concepto.trim(), ...(autorizo.trim() ? { autorizo: autorizo.trim() } : {}) },
+    registrar.mandar(
+      cuerpo,
       {
         onSettled: () => { enviando.current = false },
         onSuccess: (g) => {
-          avisar(`Gasto ${g.folio} agregado · ${formatoMoneda(g.montoCentavos)}.`)
+          avisar(textoDeAgregado(g))
           onAgregado(g)
         },
         onError: (err) => {
@@ -161,8 +173,8 @@ export function AgregarGasto({ registrar, onCerrar, onAgregado }: { registrar: R
       </DialogContent>
       <DialogActions sx={pieDeFormulario}>
         <Button variant="outlined" onClick={cerrar} sx={{ minHeight: 44 }}>Volver</Button>
-        <Button type="submit" form={idForma} variant="contained" disabled={registrar.isPending} aria-describedby={idNota} sx={{ minHeight: 44 }}>
-          {registrar.isPending ? <CircularProgress size={18} color="inherit" aria-label="Agregando" /> : 'Agregar gasto'}
+        <Button type="submit" form={idForma} variant="contained" disabled={registrar.enviando} aria-describedby={idNota} sx={{ minHeight: 44 }}>
+          {registrar.enviando ? <CircularProgress size={18} color="inherit" aria-label="Agregando" /> : 'Agregar gasto'}
         </Button>
       </DialogActions>
     </Dialog>
