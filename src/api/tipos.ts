@@ -2740,6 +2740,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/avisos-equipo/mios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AvisosEquipoController_mios_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/avisos-equipo/{id}/entendido": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AvisosEquipoController_entendido_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/avisos-equipo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AvisosEquipoController_listar_v1"];
+        put?: never;
+        post: operations["AvisosEquipoController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/avisos-equipo/{id}/retirar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AvisosEquipoController_retirar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6169,6 +6233,39 @@ export interface components {
             hoy: components["schemas"]["MisTicketsDto"];
             mes: components["schemas"]["MisTicketsDto"];
             ritmo: components["schemas"]["MiRitmoDto"];
+        };
+        MiAvisoDto: {
+            roles: ("cajero" | "supervisor" | "administrador")[];
+            entendido: boolean;
+            id: string;
+            titulo: string;
+            texto: string;
+            autor: string;
+            inicio: string;
+            fin: string;
+        };
+        MisAvisosDto: {
+            privadaId: string;
+            avisos: components["schemas"]["MiAvisoDto"][];
+        };
+        AvisoDto: {
+            roles: ("cajero" | "supervisor" | "administrador")[];
+            /** @enum {string} */
+            estado: "vigente" | "programado" | "terminado" | "retirado";
+            retiradoEn: string | null;
+            id: string;
+            titulo: string;
+            texto: string;
+            autor: string;
+            inicio: string;
+            fin: string;
+        };
+        CrearAvisoDto: {
+            titulo: string;
+            texto: string;
+            roles: ("cajero" | "supervisor" | "administrador")[];
+            inicio?: string | null;
+            fin: string;
         };
     };
     responses: never;
@@ -10682,6 +10779,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistroDto"];
+                };
+            };
+        };
+    };
+    AvisosEquipoController_mios_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MisAvisosDto"];
+                };
+            };
+        };
+    };
+    AvisosEquipoController_entendido_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AvisosEquipoController_listar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvisoDto"][];
+                };
+            };
+        };
+    };
+    AvisosEquipoController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearAvisoDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvisoDto"];
+                };
+            };
+        };
+    };
+    AvisosEquipoController_retirar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvisoDto"];
                 };
             };
         };

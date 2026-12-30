@@ -135,7 +135,7 @@ function DialogoAccion({ accion, t, onCerrar, onHecho }: { accion: Accion; t: De
   const { enviar, enviando, enDuda, error } = useAccionDirecta<MotivoBloqueo | null, Detalle>({
     enviar: (m) => exigir(api.POST('/api/v1/inventario/tags/{numero}/estado', { params: { path: { numero: t.numero } }, body: { accion, ...(m ? { motivo: m } : {}) } })),
     // Se perdió la respuesta, o alguien lo hizo antes: vale si ya quedó como se quería.
-    releer: async () => { const x = await leerTag(t.numero); return x.estado === DESTINO[accion] ? x : null },
+    releer: async (cabeceras) => { const x = await leerTag(t.numero, cabeceras); return x.estado === DESTINO[accion] ? x : null },
     yaHecha: ['TRANSICION_INVALIDA'],
     alTerminar: () => { avisar(avisoDe(accion, antes)); void releerInventario(); onHecho() },
     // Lo que se ve atrás también cambió (p. ej. la caja lo acaba de vender).

@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { ErrorDeApi, errorDeRed } from '../api/errores'
+import { DE_SONDEO, type Cabeceras } from '../api/sondeo'
 
 // Spec 035 (R1, R5): lo que hace un administrador queda aplicado en una sola llamada. Si la respuesta se pierde, la web no sabe si se
 // guardó: nunca lo afirma ni lo niega; relee el estado real y solo entonces muestra el resultado. No se manda dos veces a ciegas.
@@ -43,11 +44,12 @@ const CADA_MS = 5_000
 
 /**
  * Una acción que se aplica al enviarla. Un segundo clic o Enter mientras se envía no hace nada. Mientras quede en duda, relee el estado
- * cada 5 s y al volver la red; si ya cambió, termina como si la respuesta hubiera llegado.
+ * cada 5 s y al volver la red; si ya cambió, termina como si la respuesta hubiera llegado. Eso lo pregunta sola la página: `releer` recibe
+ * entonces las cabeceras de `X-Sondeo`, que van en lo que pida, para no renovar la sesión (SCRUM-73).
  */
 export function useAccionDirecta<D, R>({ enviar, releer, yaHecha, alTerminar, alFallar }: {
   enviar: (datos: D) => Promise<R>
-  releer: () => Promise<R | null>
+  releer: (cabeceras?: Cabeceras) => Promise<R | null>
   yaHecha: readonly string[]
   alTerminar: (r: R) => void
   alFallar?: (e: unknown) => void
@@ -65,7 +67,7 @@ export function useAccionDirecta<D, R>({ enviar, releer, yaHecha, alTerminar, al
 
   const enEspera = esSinConexion(accion.error)
   const comprobar = useEffectEvent(async (vigente: () => boolean) => {
-    const ya = await releer().catch(() => null)
+    const ya = await releer(DE_SONDEO).catch(() => null)
     if (!ya || !vigente() || ocupado.current) return
     duda.current = false
     accion.reset()
