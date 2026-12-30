@@ -168,7 +168,8 @@ function Bandeja({ sesion }: { sesion: SesionVista }) {
                   <Typography sx={{ fontWeight: 700 }}>{titulo(s, t?.totalCentavos, true)}</Typography>
                   <Typography variant="body2" color="text.secondary">
                     {s.tipo === 'descuento_libre' ? 'Cobró' : 'Pidió'} {s.solicitadaPor.nombre} · {hace(s.creadaEn)}
-                    {s.tipo === 'cierre_ajuste' && s.cierreAjuste && <> · <AjusteEnBreve a={s.cierreAjuste} privadaId={sesion.privadaActiva?.id} /></>}
+                    {/* Si guardó su movimiento, el título ya lo dice. */}
+                    {s.tipo === 'cierre_ajuste' && s.cierreAjuste && s.cierreAjuste.movimientoCentavos == null && <> · <AjusteEnBreve a={s.cierreAjuste} privadaId={sesion.privadaActiva?.id} /></>}
                     {(s.tipo === 'anulacion' || s.tipo === 'gasto_cancelacion' || s.tipo === 'cierre_ajuste') && <> · Motivo: {s.motivo}</>}
                     {nombreDe(t) && s.tipo !== 'activacion_reposicion' && <> · {nombreDe(t)}</>}
                     {s.tipo === 'suspension' && s.suspension?.titularNombre && <> · {s.suspension.titularNombre}</>}
