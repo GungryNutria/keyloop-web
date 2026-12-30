@@ -12,6 +12,7 @@ import { MISMO_IMPULSO_MS } from '../../lib/impulso'
 import type { SesionVista } from '../../sesion/sesion'
 import { tema } from '../../tema/tema'
 import { Cobro } from './Cobro'
+import { estadoDelCobro } from './porCobrar.pruebas'
 
 // Spec 042: a personal especial y visita programada el TAG se les entrega con un ticket que puede valer $0.00. API simulada: el total, el
 // renglón en $0 y la leyenda los pone ella, como la real. Datos ficticios.
@@ -78,7 +79,7 @@ function montar(state: object | null, ruta = '/titular/pedro/cobrar') {
   render(
     <QueryClientProvider client={clientes}>
       <ThemeProvider theme={tema}><AvisosProvider><DatosSinGuardarProvider>
-        <RouterProvider router={createMemoryRouter(createRoutesFromElements(<><Route path="/titular/:id/cobrar" element={<Cobro />} /><Route path="/alta/cobrar" element={<Cobro />} /><Route path="/ticket/:id" element={<p>Ticket guardado</p>} /></>), { initialEntries: [{ pathname: ruta, state }] })} />
+        <RouterProvider router={createMemoryRouter(createRoutesFromElements(<><Route path="/titular/:id/cobrar" element={<Cobro />} /><Route path="/alta/cobrar" element={<Cobro />} /><Route path="/ticket/:id" element={<p>Ticket guardado</p>} /></>), { initialEntries: [{ pathname: ruta, state: estadoDelCobro(state, 'u', 'p1') }] })} />
       </DatosSinGuardarProvider></AvisosProvider></ThemeProvider>
     </QueryClientProvider>,
   )

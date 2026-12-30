@@ -9,6 +9,7 @@ import { AvisosProvider } from '../../componentes/Avisos'
 import { DatosSinGuardarProvider } from '../../componentes/DatosSinGuardar'
 import { tema } from '../../tema/tema'
 import { Cobro } from './Cobro'
+import { estadoDelCobro } from './porCobrar.pruebas'
 
 // Spec 034 (R1): el método de pago no viene elegido. API simulada con datos ficticios; un TAG debe un mes de $90.
 interface Cuerpo { metodo: string; totalEsperadoCentavos?: number }
@@ -79,7 +80,7 @@ function montar(alta = false) {
                 <Route path="/titular/:id/cobrar" element={<Cobro />} />
                 <Route path="/alta/cobrar" element={<Cobro />} />
                 <Route path="/ticket/:id" element={<Guardado />} />
-              </>), { initialEntries: [{ pathname: alta ? '/alta/cobrar' : '/titular/maria/cobrar', state }] })} />
+              </>), { initialEntries: [{ pathname: alta ? '/alta/cobrar' : '/titular/maria/cobrar', state: estadoDelCobro(state) }] })} />
           </DatosSinGuardarProvider>
         </AvisosProvider>
       </ThemeProvider>

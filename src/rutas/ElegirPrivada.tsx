@@ -7,11 +7,13 @@ import { useEffect, useRef, useState } from 'react'
 import { ErrorDeApi } from '../api/errores'
 import { Logo } from '../componentes/Logo'
 import { Tecla } from '../componentes/Tecla'
+import { useSesionDeOtraPestana } from '../sesion/otraPestana'
 import { claveSesion, elegirPrivada, recordarPrivada, ROL_ETIQUETA, salir, ultimaPrivada, type SesionVista } from '../sesion/sesion'
 import { useNavigate } from 'react-router-dom'
 
 // FX-27 paso 2 y captura 02: quien tiene varias privadas elige una; la última que usó viene lista.
 export function ElegirPrivada({ sesion }: { sesion: SesionVista }) {
+  useSesionDeOtraPestana(sesion)
   const { usuario, empresa, privadas } = sesion
   const navegar = useNavigate()
   const clientes = useQueryClient()
