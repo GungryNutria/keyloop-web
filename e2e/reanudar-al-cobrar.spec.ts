@@ -8,7 +8,7 @@ import { quieto } from './quieto'
 // confirmar el ticket. API simulada y datos ficticios; hoy es 24 dic 2026. Con CAPTURAS_036=<carpeta> guarda cada pantalla a 1366 y 360 px.
 
 const MOTIVO = 'Regresó a la privada'
-const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se hizo, se abre ese mismo y no se cobra dos veces.'
+const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se guardó, se abre; si no, se guarda ahora. No se cobra dos veces.'
 const ANCHOS = [1366, 360] as const
 type Caso = 'tag' | 'adeudo' | 'casa' | 'escolar'
 
@@ -554,7 +554,7 @@ test.describe('reglas', () => {
   })
 
   for (const ancho of ANCHOS) {
-    test(`a ${ancho} px, con un cobro del que no se supo, cambiar algo no dice «ya se había reactivado»: solo queda Reintentar`, async ({ page }) => {
+    test(`a ${ancho} px, con un cobro del que no se supo no se cambia nada ni dice «ya se había reactivado»: solo queda Reintentar`, async ({ page }) => {
       const api = await escena(page, 'tag', { ancho })
       await reanudar(page, 'tag')
       await elegirMetodo(page)
@@ -564,15 +564,18 @@ test.describe('reglas', () => {
       await expect(page.getByRole('alert')).toContainText(SIN_SABER)
       await expect(page.getByRole('button', { name: /^Reintentar/ })).toHaveCount(1)
       api.pierdeTicket = false
-      // La vista previa de los 2 meses contesta YA_REANUDADO por ese mismo cobro.
-      const rechazo = page.waitForResponse((r) => r.url().endsWith('/cobro/vista-previa') && r.status() === 409)
-      await tarjeta(page).getByRole('button', { name: 'Un mes más para 10000001' }).click()
-      expect(((await (await rechazo).json()) as { codigo: string }).codigo).toBe('YA_REANUDADO')
+      // Volver a calcular contestaría YA_REANUDADO por ese mismo cobro: ni al cambiar los meses ni al volver la red se pide.
+      const antes = api.peticiones.filter((p) => p.includes('/vista-previa')).length
+      await expect(page.locator('main [inert] button[aria-label="Un mes más para 10000001"]')).toHaveCount(1)
+      await page.context().setOffline(true)
+      await page.context().setOffline(false)
+      await page.waitForTimeout(400)
+      expect(api.peticiones.filter((p) => p.includes('/vista-previa'))).toHaveLength(antes)
       await expect(page.getByRole('alert')).toHaveCount(1)
       await expect(page.getByRole('alert')).toContainText(SIN_SABER)
       await expect(page.getByText('ya se había reactivado')).toHaveCount(0)
       await expect(actualizar(page)).toHaveCount(0)
-      await expect(confirmar(page)).toBeDisabled()
+      await expect(confirmar(page)).toHaveCount(0)
       await revisar(page, '15b-aviso-envio-dudoso')
       await page.getByRole('button', { name: 'Reintentar' }).click()
       await expect(page).toHaveURL(/\/ticket\/t1$/)

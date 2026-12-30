@@ -5,7 +5,7 @@ import { createBrowserRouter, Navigate, Outlet, useNavigate } from 'react-router
 import { ELEGIR_PRIVADA, eventosApi, NO_AUTENTICADO } from '../api/cliente'
 import { Cargando, ErrorConReintento, SinPrivadas } from '../componentes/Estados'
 import { SoloEscritorio } from '../componentes/SoloEscritorio'
-import { borrarAltaEnCurso } from '../lib/altaEnCurso'
+import { borrarMenosDudas } from '../lib/altaEnCurso'
 import { claveSesion, salir, useSesion, type SesionVista } from '../sesion/sesion'
 import { Caja } from './Caja'
 import { ElegirPrivada } from './ElegirPrivada'
@@ -42,7 +42,7 @@ function Raiz() {
   const clientes = useQueryClient()
   useEffect(() => {
     const vencida = () => {
-      borrarAltaEnCurso()
+      borrarMenosDudas()
       clientes.clear()
       clientes.setQueryData(claveSesion, null)
       navegar('/entrar', { replace: true })
