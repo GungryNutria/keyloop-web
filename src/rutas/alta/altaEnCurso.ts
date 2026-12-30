@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { actualizarAltaEnCurso, borrarAltaEnCurso, borrarDelHistorial, claveDeAlta, guardarAltaEnCurso, leerAltaEnCurso, leerDelHistorial } from '../../lib/altaEnCurso'
+import { actualizarAltaEnCurso, borrarAltaEnCurso, borrarDelHistorial, claveDeAlta, guardarAltaEnCurso, leerAltaEnCurso, guardarDelHistorial, leerDelHistorial } from '../../lib/altaEnCurso'
 import { useSesion } from '../../sesion/sesion'
-import type { AltaPayload, BorradorAlta } from './datos'
+import type { PorCobrar } from '../titular/porCobrar'
+import type { BorradorAlta } from './datos'
 
 /** El `state` con el que el cobro regresa al alta: la referencia de lo que se estaba cobrando, nunca los datos. */
 export interface RegresoAlAlta { restaurar?: string; aDocumentos?: boolean }
@@ -28,7 +29,8 @@ export function useAltaEnCurso() {
     const guardado = directa ? null : leerAltaEnCurso<BorradorAlta>(clave, key)
     if (guardado) return guardado
     const regreso = state as RegresoAlAlta | null
-    const borrador = leerDelHistorial<{ alta?: AltaPayload }>(clave, regreso?.restaurar)?.alta?.borrador
+    const dato = leerDelHistorial<PorCobrar>(clave, regreso?.restaurar)
+    const borrador = dato?.corregida ?? dato?.alta?.borrador
     return borrador && { ...borrador, ...(regreso?.aDocumentos ? { aDocumentos: true } : {}) }
   })
   // Una entrada de antes de guardar solo la referencia traía los datos: se ignoran y se quitan del historial.
@@ -36,10 +38,19 @@ export function useAltaEnCurso() {
   useEffect(() => {
     if (directa || conDatos) navegar({ pathname, search, hash }, { replace: true, state: conDatos ? null : state })
   }, [directa, conDatos, navegar, pathname, search, hash, state])
+  const restaurar = (state as RegresoAlAlta | null)?.restaurar
+  const corregir = useCallback((borrador: BorradorAlta, ref: string) => {
+    guardarAltaEnCurso(clave, key, borrador)
+    guardarDelHistorial<PorCobrar>(clave, { corregida: borrador }, ref)
+    // Si se llega a otra entrada del alta, lo guardado para esta se tira: con la referencia, esta también regresa a lo corregido.
+    if (restaurar !== ref) navegar({ pathname, search, hash }, { replace: true, state: { restaurar: ref } satisfies RegresoAlAlta })
+  }, [clave, key, restaurar, navegar, pathname, search, hash])
   const actualizar = useCallback((cambio: Partial<BorradorAlta>) => actualizarAltaEnCurso<BorradorAlta>(clave, cambio), [clave])
   return {
     restaurado,
     recordar: (borrador: BorradorAlta) => guardarAltaEnCurso(clave, key, borrador),
+    /** Lo que se cambia al regresar del cobro: el cobro de antes se queda sin nada que cobrar, y las flechas del navegador regresan aquí. */
+    corregir,
     descartar: () => { borrarAltaEnCurso(clave); borrarDelHistorial(clave, restaurado?.ref) },
     /** Cambia lo guardado, si lo hay (p. ej. la ancla nueva de los documentos, spec 050). */
     actualizar,
