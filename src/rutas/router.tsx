@@ -10,6 +10,8 @@ import { claveSesion, salir, useSesion, type SesionVista } from '../sesion/sesio
 import { Caja } from './Caja'
 import { ElegirPrivada } from './ElegirPrivada'
 import { Entrar } from './Entrar'
+import { ListaDeAvisos } from './avisos-equipo/ListaDeAvisos'
+import { NuevoAviso } from './avisos-equipo/NuevoAviso'
 import { Configuracion } from './configuracion/Configuracion'
 import { Carga } from './carga/Carga'
 import { ContarLaCaja } from './corte/ContarLaCaja'
@@ -125,6 +127,8 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <ConSesion requierePrivada>{(s) => <Caja sesion={s} />}</ConSesion> },
           { path: 'inicio', element: <Pantalla id="inicio" pantalla={(s) => <Inicio sesion={s} />} /> },
+          { path: 'avisos-equipo', element: <Pantalla id="inicio" pantalla={(s) => <ListaDeAvisos sesion={s} />} /> },
+          { path: 'avisos-equipo/nuevo', element: <Pantalla id="inicio" pantalla={(s) => <NuevoAviso sesion={s} />} /> },
           { path: 'alta', element: <Alta /> },
           { path: 'alta/cobrar', element: <Cobro /> },
           { path: 'titular/:id/agregar-tag', element: <AgregarTag /> },

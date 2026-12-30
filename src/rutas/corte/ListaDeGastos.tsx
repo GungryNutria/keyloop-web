@@ -101,10 +101,10 @@ export function ListaDeGastos({ dia, esHoy, privadaId, usuarioId, zona, deSuperv
     return () => clearTimeout(t)
   }, [resaltado])
   // Se perdió la respuesta de un gasto y la lista releída lo trae: quedó guardado.
-  const [guardado, setGuardado] = useState<string | null>(null)
+  const [guardado, setGuardado] = useState<{ cuerpo: string; texto: string } | null>(null)
   const registrar = useRegistrarGasto({
     dia, privadaId, usuarioId,
-    alSaberse: (g, cuerpo) => { avisar(textoDeAgregado(g)); setGuardado(cuerpo); setResaltado(g.id); onAgregado(g) },
+    alSaberse: (g, cuerpo) => { const texto = textoDeAgregado(g); avisar(texto); setGuardado({ cuerpo, texto }); setResaltado(g.id); onAgregado(g) },
   })
   const [aCancelar, setACancelar] = useState<Gasto | null>(null)
   // En un efecto, porque al cerrarse el diálogo regresa el foco a su botón y esto va después: tras cancelar, al encabezado; al salir de la
@@ -139,7 +139,8 @@ export function ListaDeGastos({ dia, esHoy, privadaId, usuarioId, zona, deSuperv
           <Box sx={{ display: 'flex', gap: 2, width: { xs: 1, sm: 'auto' }, '& > *': { minHeight: 44, flex: { xs: '1 1 0', sm: 'none' }, px: { xs: 1, sm: 4 }, whiteSpace: 'nowrap' } }}>
             {agrega && (
               <Button
-                ref={botonAgregar} variant="outlined" onClick={abrirVentana}
+                // Sin la lista leída no se sabría, al perderse una respuesta, si el gasto quedó.
+                ref={botonAgregar} variant="outlined" disabled={!consulta.data} onClick={abrirVentana}
                 // Con Enter sostenido al guardar, el foco regresa aquí y la ventana se abriría otra vez.
                 onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault() }}
               >

@@ -1,3 +1,4 @@
+import type { Cabeceras } from '../../api/sondeo'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { api } from '../../api/cliente'
@@ -13,14 +14,14 @@ import type { Clase, DocumentosAlta, ListaDeDocumentos } from './textos'
 const clave = (titularId: string, segun: string) => ['documentos', titularId, segun] as const
 /** Una API sin firmas no manda esos campos. */
 const completa = (d: ListaDeDocumentos): ListaDeDocumentos => ({ ...d, firmas: d.firmas ?? [], firmasPendientes: d.firmasPendientes ?? [] })
-export const leerDocumentos = (id: string) => exigir(api.GET('/api/v1/titulares/{id}/documentos', { params: { path: { id } } })).then(completa)
+export const leerDocumentos = (id: string, headers?: Cabeceras) => exigir(api.GET('/api/v1/titulares/{id}/documentos', { params: { path: { id } }, headers })).then(completa)
 /** La lista de un alta en espera (spec 050), antes de que exista el titular. */
-export const leerAlta = (altaId: string): Promise<DocumentosAlta> => exigir(api.GET('/api/v1/altas-en-espera/{altaId}', { params: { path: { altaId } } }))
+export const leerAlta = (altaId: string, headers?: Cabeceras): Promise<DocumentosAlta> => exigir(api.GET('/api/v1/altas-en-espera/{altaId}', { params: { path: { altaId } }, headers }))
 
 /** De quién es lo que se firma: de un titular o, antes de que exista, de su alta en espera (spec 050, F2). */
 export type Persona = { titularId: string; altaId?: undefined } | { altaId: string; titularId?: undefined }
 export const idDe = (p: Persona): string => p.titularId ?? p.altaId
-export const leerLista = (p: Persona): Promise<ListaDeDocumentos> => (p.titularId === undefined ? leerAlta(p.altaId) : leerDocumentos(p.titularId))
+export const leerLista = (p: Persona, headers?: Cabeceras): Promise<ListaDeDocumentos> => (p.titularId === undefined ? leerAlta(p.altaId, headers) : leerDocumentos(p.titularId, headers))
 /** Una API anterior no tiene la ruta: es lo mismo que la función apagada. */
 const APAGADA: ListaDeDocumentos = { habilitado: false, acepta: [], requeridos: [], faltan: [], documentos: [], firmas: [], firmasPendientes: [] }
 const leerOApagada = (id: string) => leerDocumentos(id).catch((e: unknown) => { if (e instanceof ErrorDeApi && e.estado === 404) return APAGADA; throw e })

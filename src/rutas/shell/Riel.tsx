@@ -36,6 +36,8 @@ const DE_CAJA = /^\/(titular|unidad|alta|ticket)(\/|$)/
 function actividad(ruta: string, pathname: string): 'page' | 'true' | undefined {
   if (pathname === ruta) return 'page'
   if (ruta === '/') return DE_CAJA.test(pathname) ? 'true' : undefined
+  // Los avisos al equipo no llevan entrada propia: se llega desde su tarjeta en Inicio (spec 056).
+  if (ruta === '/inicio') return /^\/avisos-equipo(\/|$)/.test(pathname) ? 'true' : undefined
   return pathname.startsWith(`${ruta}/`) ? 'page' : undefined
 }
 

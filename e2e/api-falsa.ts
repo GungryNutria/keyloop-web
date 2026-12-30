@@ -11,7 +11,7 @@ const EMPRESA = { id: 'e1', nombre: 'Accesos Demo' }
 /** Logo de prueba de 2:1 (no 5:1) para comprobar que el riel no lo deforma. */
 const LOGO_2A1 = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" fill="#385890"/></svg>'
 
-const PRIVADAS = {
+export const PRIVADAS = {
   norte: { id: '11111111-1111-4111-8111-111111111111', nombre: 'Demo Norte' },
   sur: { id: '22222222-2222-4222-8222-222222222222', nombre: 'Demo Sur' },
   poniente: { id: '33333333-3333-4333-8333-333333333333', nombre: 'Demo Poniente' },
@@ -276,6 +276,8 @@ export interface SuspensionFalsa {
 
 type DecisionFalsa = { montoCentavos: number; metodo?: 'efectivo' | 'transferencia'; sugeridoCentavos: number; enLineaCentavos?: number }
 
+const celularDelAlta = (cuerpo: unknown) => (cuerpo as { alta?: { titular?: { celular?: string } } }).alta?.titular?.celular
+
 export class ApiFalsa {
   persona: Persona | null = null
   activa: keyof typeof PRIVADAS | null = null
@@ -344,6 +346,10 @@ export class ApiFalsa {
   catalogoFiscal: { regimenes: { clave: string; nombre: string; fisica: boolean; moral: boolean }[]; usos: { clave: string; nombre: string; regimenes: string[] }[] } | null = null
   /** Cuerpos de `PUT /titulares/:id/datos-fiscales`. */
   readonly fiscalesGuardados: Record<string, unknown>[] = []
+  /** Su `visto` (SCRUM-85): lo que la persona tenía en pantalla. */
+  readonly fiscalesVistos: unknown[] = []
+  /** SCRUM-85: los datos de la factura de t1 ya no son los del cobro. */
+  fiscalesCambiaron = false
   fallaFiscal: { estado: number; cuerpo: unknown } | null = null
   /** Los renglones de la propuesta tal cual (tm1, tm2, tm3), con su primer mes sin pagar; manda sobre `estadosDePropuesta`. */
   deudaDePropuesta: { tagId: string; estado: string; desde: string; meses: number }[] | null = null
@@ -431,6 +437,12 @@ export class ApiFalsa {
   unidadesPorCalle: Record<string, number> = {}
   /** Si es true, el 409 CALLE_CON_UNIDADES llega sin `detalles.unidades` (la web usa el `mensaje`). */
   sinDetalleUnidades = false
+  /** SCRUM-84: qué pasa con la cuenta al conservarla en `PATCH /titulares/:id`; `fallaEditar` responde ese error en vez de guardar. */
+  cambioDePortal: 'movida' | 'separada' | 'ya_tenia' | 'retirada' = 'movida'
+  fallaEditar: { estado: number; cuerpo: unknown } | null = null
+  /** SCRUM-84: celulares que ya tiene otro titular activo. Salen en la búsqueda (salvo `busquedaCaida`) y se rechazan en todo lo que escribe uno. */
+  celularesEnUso: Record<string, { titularId: string; titular: string }> = {}
+  busquedaCaida = false
   /** Cuerpos recibidos por PATCH /calles/:id y los ids de POST /calles/:id/baja, en orden. */
   callesEditadas: { id: string; cuerpo: Record<string, unknown> }[] = []
   callesDeBaja: string[] = []
@@ -808,6 +820,9 @@ export class ApiFalsa {
         this.privadasNuevas.push({ id, nombre: cuerpo.nombre })
         return this.json(ruta, 201, { id })
       }
+      // Spec 056 (E4): sin avisos al equipo. Los de verdad, en `AvisosFalsos` (`avisos-056.ts`).
+      if (url.pathname === '/api/v1/avisos-equipo/mios') return this.json(ruta, 200, { privadaId: PRIVADAS[this.activa!].id, avisos: [] })
+      if (url.pathname === '/api/v1/avisos-equipo' && metodo === 'GET') return this.json(ruta, 200, [])
       const inventario = this.inventarioApi(ruta, url, metodo)
       if (inventario) return inventario
       const acceso = this.acceso028(ruta, url, metodo)
@@ -914,6 +929,13 @@ export class ApiFalsa {
     return this.json(ruta, 200, { origen: vistaOrigen, destino: this.calleDto(destino), unidades, origenEnBaja: b.darDeBaja === true })
   }
 
+  /** SCRUM-84: el 409 `CELULAR_EN_USO` de la API; `null` si nadie lo tiene. */
+  private enUso(celular: unknown) {
+    const detalles = this.celularesEnUso[String(celular)]
+    const mensaje = 'Ese número ya está en uso.'
+    return detalles ? { codigo: 'CELULAR_EN_USO', mensaje, campos: [{ campo: 'celular', codigo: 'en_uso', mensaje }], detalles } : null
+  }
+
   /** Titulares y su "completar" (REQ-129): solo escribe lo vacío; un dato ya capturado da 409 y no se escribe nada. */
   private titularesApi(ruta: Route, ruta_: string, metodo: string): Promise<void> | undefined {
     const req = ruta.request()
@@ -1004,6 +1026,9 @@ export class ApiFalsa {
       // es cualquier TAG en SUSPENDER y `suspendido` (alias deprecado que la web ya no manda) solo los del primer corte.
       const estado = params.get('estado')
       this.estadosBuscados.push(estado)
+      if (this.busquedaCaida) return ruta.abort('failed')
+      const dueno = this.celularesEnUso[q]
+      if (dueno) return this.json(ruta, 200, { resultados: [{ tipo: 'titular', id: dueno.titularId, titulo: dueno.titular, coincide: 'celular', exacta: false, titularId: dueno.titularId, titularNombre: dueno.titular, tipoTitular: 'residente', domicilio: null, numeroDeTags: 0, tagsEnSuspender: 0, tagsMorosos: 0 }] })
       const conEstado = (r: { tagsEnSuspender: number; tagsMorosos: number }) =>
         estado === 'moroso' ? r.tagsEnSuspender > 0 : estado === 'suspendido' ? r.tagsEnSuspender - r.tagsMorosos > 0 : true
       if (this.resultadosBusqueda) return this.json(ruta, 200, { resultados: this.resultadosBusqueda.filter(conEstado) })
@@ -1027,9 +1052,11 @@ export class ApiFalsa {
     if (fiscales && metodo === 'PUT') {
       const f = this.titulares.get(fiscales[1]!)
       if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
-      this.fiscalesGuardados.push(cuerpo())
+      const { visto, ...datos } = cuerpo()
+      this.fiscalesGuardados.push(datos)
+      this.fiscalesVistos.push(visto)
       if (this.fallaFiscal) return this.json(ruta, this.fallaFiscal.estado, this.fallaFiscal.cuerpo)
-      f.datosFiscales = [{ id: 'df1', ...cuerpo() }]
+      f.datosFiscales = [{ id: 'df1', ...datos }]
       return this.json(ruta, 200, this.conAcceso(f))
     }
     if (ruta_ === '/api/v1/titulares' && metodo === 'GET') return this.json(ruta, 200, this.paginaDeTitulares(new URL(req.url())))
@@ -1044,6 +1071,7 @@ export class ApiFalsa {
       const vehiculos = (b.vehiculos ?? []) as { marcaModelo?: string; placas?: string }[]
       const falla = this.errorDeTelefono(b.celular, String(b.tipo))
       if (falla) return this.error400(ruta, 'celular', falla)
+      if (this.enUso(b.celular)) return this.json(ruta, 409, this.enUso(b.celular))
       const malo = vehiculos.findIndex((v) => !v.marcaModelo && !v.placas)
       if (malo >= 0) return this.error400(ruta, `vehiculos.${malo}`, 'Escriba la marca o las placas, o quite este vehículo.')
       const f: Ficha = {
@@ -1071,6 +1099,7 @@ export class ApiFalsa {
       const campos = Object.keys(b).filter((k) => (titular ? OPCIONALES_TITULAR : OPCIONALES_VEHICULO).includes(k as never))
       const ocupados = campos.filter((k) => destino[k] !== null && destino[k] !== '')
       if (ocupados.length) return this.json(ruta, 409, { codigo: 'DATO_YA_CAPTURADO', mensaje: 'Ese dato ya está capturado: cambiarlo lo hace un supervisor.', detalles: { campos: ocupados } })
+      if (this.enUso(b.celular)) return this.json(ruta, 409, this.enUso(b.celular))
       for (const k of campos) {
         if (k === 'celular' && this.errorDeTelefono(b[k], 'residente')) return this.error400(ruta, k, this.errorDeTelefono(b[k], 'residente')!)
         if (k === 'correo' && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(String(b[k]))) return this.error400(ruta, k, 'El correo no tiene formato válido.')
@@ -1085,13 +1114,25 @@ export class ApiFalsa {
       if (!f) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
       const b = cuerpo()
       this.editados.push(b)
+      if (this.fallaEditar) return this.json(ruta, this.fallaEditar.estado, this.fallaEditar.cuerpo)
       // Como la API (003/REQ-14): sin `celular` en el cuerpo se valida el que ya tiene; el provisional cuenta como ausente.
       const falla = this.errorDeTelefono('celular' in b ? b.celular : f.celular, String(f.tipo))
       if (falla) return this.error400(ruta, 'celular', falla)
+      if ('celular' in b && b.celular !== f.celular && this.enUso(b.celular)) return this.json(ruta, 409, this.enUso(b.celular))
+      const { cuentaPortal, ...datos } = b
+      const cambiaPortal = f.tipo === 'residente' && 'celular' in b && b.celular !== f.celular
+      const activado = !!(f.portal as { activadoEn: string | null } | undefined)?.activadoEn
+      // SCRUM-84: quien ya usa el portal no cambia de número sin decir si es la misma persona; no se guarda nada.
+      if (cambiaPortal && activado && !cuentaPortal) {
+        const mensaje = 'Indica si es la misma persona.'
+        return this.json(ruta, 422, { codigo: 'CUENTA_PORTAL_SIN_DECIDIR', mensaje, campos: [{ campo: 'cuentaPortal', codigo: 'requerido', mensaje }] })
+      }
       // Spec 021 (AC-14): la aceptación vale para el celular con que se dio; con otro, ya no cuenta.
       if ('celular' in b && b.celular !== f.celular) f.avisosWhatsapp = { acepta: false, actualizadoEn: null, origen: null }
-      Object.assign(f, b, { telefonoProvisional: false })
-      return this.json(ruta, 200, this.conAcceso(f))
+      if (cambiaPortal && cuentaPortal === 'retirar') f.portal = { activadoEn: null }
+      Object.assign(f, datos, { telefonoProvisional: false })
+      const portalCambio = !activado ? 'sin_cuenta' : cuentaPortal === 'retirar' ? 'retirada' : this.cambioDePortal
+      return this.json(ruta, 200, { ...this.conAcceso(f), ...(cambiaPortal ? { portalCambio } : {}) })
     }
     return undefined
   }
@@ -1122,6 +1163,8 @@ export class ApiFalsa {
     if (lleno(b.tenencia) && !['propietario', 'inquilino'].includes(String(b.tenencia))) campos.push({ campo: 'tenencia', codigo: 'invalido', mensaje: 'La tenencia es propietario o inquilino.' })
     if (destino === 'residente' && !b.unidadId && !f.unidad) campos.push({ campo: 'unidadId', codigo: 'invalido', mensaje: 'Un residente necesita su unidad.' })
     if (campos.length) return this.json(ruta, 400, { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos })
+    const queda = lleno(b.celular) ? b.celular : destino === 'residente' ? f.celular : null
+    if (this.enUso(queda)) return this.json(ruta, 409, this.enUso(queda))
     const exige = ['residente', 'proveedor', 'escolar'].includes(destino)
     if (lleno(b.celular)) Object.assign(f, { celular: b.celular, telefonoProvisional: false })
     else if (f.telefonoProvisional && !exige) f.telefonoProvisional = false
@@ -2227,6 +2270,8 @@ export class ApiFalsa {
       if (this.redCaida) return ruta.abort('failed')
       const llave = req.headers()['idempotency-key'] ?? ''
       if (this.llavesUsadas.has(llave)) return this.json(ruta, 201, { ...this.detalleDeTicket('t1', 101), tagsCreados: [], descuento: null, solicitudDescuentoId: null, solicitudDescuentoEstado: null })
+      const enUso = this.enUso(celularDelAlta(req.postDataJSON()))
+      if (enUso) return this.json(ruta, 409, enUso)
       const error036 = this.api036 ? this.errorDeDesde(req.postDataJSON() as CuerpoCobro) : null
       if (error036) return this.json(ruta, error036.estado, error036.cuerpo)
       const errorReanudar = this.errorDeReanudar(req.postDataJSON() as CuerpoCobro)
@@ -2358,6 +2403,8 @@ export class ApiFalsa {
     if (camino === '/api/v1/cobro/vista-previa' && metodo === 'POST') {
       const cuerpo = req.postDataJSON() as CuerpoCobro
       this.borradores.push(cuerpo as Record<string, unknown>)
+      const enUso = this.enUso(celularDelAlta(cuerpo))
+      if (enUso) return this.json(ruta, 409, enUso)
       const errorReanudar = this.errorDeReanudar(cuerpo)
       if (errorReanudar) return this.json(ruta, errorReanudar.estado, errorReanudar.cuerpo)
       const errorSustituir = this.errorDeSustituir(cuerpo)
@@ -2653,10 +2700,10 @@ export class ApiFalsa {
       devolucionSobrante: s && vista.porDevolverCentavos > 0 ? { montoCentavos: vista.porDevolverCentavos, metodo: this.cobrado!.devolucionMetodo!, en: `${this.hoyPrivada}T18:00:00.000Z`, autorizo: { id: 'u1', nombre: 'caja.norte' } } : null,
       plazoAnular: { hasta: '2026-12-31T16:00:00.000Z', vencido: false }, plazoCobrarDeNuevo: null,
     }
-    // Spec 044: los datos del momento del cobro.
+    // Spec 044 y SCRUM-85: pendiente, los vigentes.
     const pide = id === 't1' && !!this.cobrado?.requiereFactura
     const fiscales = pide ? (this.cobrado!.alta?.titular as { datosFiscales?: object } | undefined)?.datosFiscales ?? (this.titulares.get(this.cobrado!.titularId ?? '')?.datosFiscales as object[] | undefined)?.[0] : null
-    const de044 = { requiereFactura: pide, factura: pide ? { id: 'f101', estado: 'pendiente', datosFiscales: fiscales, folioFiscal: null, motivo: null } : null }
+    const de044 = { requiereFactura: pide, factura: pide ? { id: 'f101', estado: 'pendiente', datosFiscales: fiscales, cambiaronDespuesDelCobro: this.fiscalesCambiaron, folioFiscal: null, motivo: null } : null }
     return {
       ...vista, ...de043, ...de044, ...(casa && cuerpo.cuotaCasa ? { casa } : {}), id, folio, estado: 'vigente', fecha: id === 't1' && this.vistaCobrada ? `${this.hoyPrivada}T17:05:00.000Z` : '2026-11-28T16:00:00.000Z',
       titular: (id === 't1' && this.titularDelTicket) || { id: 'maria', nombre: 'María Ejemplo' }, cajero: { id: 'u1', nombre: 'caja.norte' }, autor: 'usuario', metodo: (id === 't1' && this.cobrado?.metodo) || 'efectivo', referencia: null, observaciones: null, anuladoEn: null, anuladoMotivo: null,

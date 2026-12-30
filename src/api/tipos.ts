@@ -2756,6 +2756,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/avisos-equipo/mios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AvisosEquipoController_mios_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/avisos-equipo/{id}/entendido": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AvisosEquipoController_entendido_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/avisos-equipo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AvisosEquipoController_listar_v1"];
+        put?: never;
+        post: operations["AvisosEquipoController_crear_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/avisos-equipo/{id}/retirar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AvisosEquipoController_retirar_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3199,6 +3263,14 @@ export interface components {
             edificio?: string;
             interior?: string;
         };
+        DatosFiscalesDto: {
+            rfc: string;
+            razonSocial: string;
+            regimenFiscal: string;
+            codigoPostal: string;
+            usoCfdi: string;
+            correo: string;
+        };
         VehiculoNuevoDto: {
             marcaModelo?: string;
             placas?: string;
@@ -3312,6 +3384,8 @@ export interface components {
             accesoPadresSuspendido: boolean;
             casa?: components["schemas"]["CasaVistaDto"];
             portal?: components["schemas"]["PortalVistaDto"];
+            /** @enum {string} */
+            portalCambio?: "movida" | "separada" | "ya_tenia" | "sin_cuenta" | "retirada";
         };
         TitularSinTelefonoDto: {
             id: string;
@@ -3358,6 +3432,8 @@ export interface components {
             nivel?: string | null;
             dependenciaMotivo?: string | null;
             comentarios?: string | null;
+            /** @enum {string} */
+            cuentaPortal?: "conservar" | "retirar";
         };
         CompletarTitularDto: {
             celular?: string | null;
@@ -5694,7 +5770,16 @@ export interface components {
             regimenes: components["schemas"]["RegimenFiscalDto"][];
             usos: components["schemas"]["UsoCfdiDto"][];
         };
-        DatosFiscalesDto: {
+        FiscalesVistosDto: {
+            rfc?: string | null;
+            razonSocial?: string | null;
+            regimenFiscal?: string | null;
+            codigoPostal?: string | null;
+            usoCfdi?: string | null;
+            correo?: string | null;
+        };
+        GuardarDatosFiscalesDto: {
+            visto?: components["schemas"]["FiscalesVistosDto"];
             rfc: string;
             razonSocial: string;
             regimenFiscal: string;
@@ -5702,11 +5787,22 @@ export interface components {
             usoCfdi: string;
             correo: string;
         };
+        VersionFiscalDto: {
+            id: string | null;
+            rfc: string;
+            razonSocial: string;
+            regimenFiscal: string;
+            codigoPostal: string;
+            usoCfdi: string;
+            correo: string | null;
+            actualizadoEn: string | null;
+        };
         FacturaTicketDto: {
             id: string;
             /** @enum {string} */
             estado: "pendiente" | "hecha" | "rechazada" | "cancelada" | "por_cancelar";
-            datosFiscales: components["schemas"]["DatosFiscalesDto"];
+            datosFiscales: components["schemas"]["VersionFiscalDto"] | null;
+            cambiaronDespuesDelCobro: boolean;
             folioFiscal: string | null;
             motivo: string | null;
         };
@@ -5732,7 +5828,7 @@ export interface components {
             solicitadaEn: string;
             ticket: components["schemas"]["TicketDeFacturaDto"];
             titular: components["schemas"]["TitularDeFacturaDto"];
-            datosFiscales: components["schemas"]["DatosFiscalesDto"];
+            datosFiscales: components["schemas"]["VersionFiscalDto"] | null;
             subtotalCentavos: number;
             ivaCentavos: number;
             totalCentavos: number;
@@ -5758,6 +5854,9 @@ export interface components {
         };
         FacturaHechaDto: {
             folioFiscal: string;
+            /** Format: uuid */
+            datosFiscalesId?: string;
+            usarAnteriores?: boolean;
         };
         RechazarFacturaDto: {
             motivo?: string;
@@ -6212,6 +6311,39 @@ export interface components {
             hoy: components["schemas"]["MisTicketsDto"];
             mes: components["schemas"]["MisTicketsDto"];
             ritmo: components["schemas"]["MiRitmoDto"];
+        };
+        MiAvisoDto: {
+            roles: ("cajero" | "supervisor" | "administrador")[];
+            entendido: boolean;
+            id: string;
+            titulo: string;
+            texto: string;
+            autor: string;
+            inicio: string;
+            fin: string;
+        };
+        MisAvisosDto: {
+            privadaId: string;
+            avisos: components["schemas"]["MiAvisoDto"][];
+        };
+        AvisoDto: {
+            roles: ("cajero" | "supervisor" | "administrador")[];
+            /** @enum {string} */
+            estado: "vigente" | "programado" | "terminado" | "retirado";
+            retiradoEn: string | null;
+            id: string;
+            titulo: string;
+            texto: string;
+            autor: string;
+            inicio: string;
+            fin: string;
+        };
+        CrearAvisoDto: {
+            titulo: string;
+            texto: string;
+            roles: ("cajero" | "supervisor" | "administrador")[];
+            inicio?: string | null;
+            fin: string;
         };
     };
     responses: never;
@@ -9995,7 +10127,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DatosFiscalesDto"];
+                "application/json": components["schemas"]["GuardarDatosFiscalesDto"];
             };
         };
         responses: {
@@ -10767,6 +10899,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistroDto"];
+                };
+            };
+        };
+    };
+    AvisosEquipoController_mios_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MisAvisosDto"];
+                };
+            };
+        };
+    };
+    AvisosEquipoController_entendido_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AvisosEquipoController_listar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvisoDto"][];
+                };
+            };
+        };
+    };
+    AvisosEquipoController_crear_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearAvisoDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvisoDto"];
+                };
+            };
+        };
+    };
+    AvisosEquipoController_retirar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvisoDto"];
                 };
             };
         };

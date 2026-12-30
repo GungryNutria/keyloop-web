@@ -20,6 +20,7 @@ import { exigir } from '../../sesion/sesion'
 import { colores } from '../../tema/tokens'
 import { claveAccesoPadres, mensajeDe } from '../configuracion/datos'
 import { pideTelefono } from './cambioDeTipo'
+import { AvisoEnUso, rechazoPorCelular, useCelularEnUso } from './celularEnUso'
 import type { Ficha } from './datos'
 
 const ID_BOTON = 'relacion-con-la-escuela'
@@ -70,6 +71,7 @@ function DialogoRelacion({ ficha, onCerrar }: { ficha: Ficha; onCerrar: () => vo
   const [celular, setCelular] = useState('')
   const [errorDelCelular, setErrorDelCelular] = useState<string | null>(null)
   const marcarCelular = (mensaje: string) => { setErrorDelCelular(mensaje); setTimeout(() => document.getElementById(ID_CELULAR)?.focus(), 0) }
+  const { enUso, rechazo } = useCelularEnUso(celular, { excepto: ficha.id, activo: conTelefono })
   const params = { path: { id: ficha.id } }
   const guardar = useMutation({
     mutationFn: (puesto: string) => inicial === null
@@ -86,14 +88,16 @@ function DialogoRelacion({ ficha, onCerrar }: { ficha: Ficha; onCerrar: () => vo
     },
     onError: (e) => {
       if (!(e instanceof ErrorDeApi)) return
+      if (rechazo(e)) { document.getElementById(ID_CELULAR)?.focus(); return }
       if (e.estado === 409) void clientes.invalidateQueries({ queryKey: ['titular', ficha.id], exact: true })
       const deCelular = conTelefono ? e.error.campos?.find((c) => c.campo === 'celular') : undefined
       if (deCelular) marcarCelular(deCelular.mensaje)
     },
   })
-  const conflicto = guardar.error instanceof ErrorDeApi && guardar.error.estado === 409
+  const porCelular = rechazoPorCelular(guardar.error) !== null
+  const conflicto = !porCelular && guardar.error instanceof ErrorDeApi && guardar.error.estado === 409
   // El error del teléfono va en su campo, no repetido abajo.
-  const error = errorDelCelular ? null : mensajeDe(guardar.error)
+  const error = errorDelCelular || porCelular ? null : mensajeDe(guardar.error)
   const cerrar = () => { if (!guardar.isPending) onCerrar() }
   const enviar = () => {
     if (!elegido) return
@@ -102,6 +106,7 @@ function DialogoRelacion({ ficha, onCerrar }: { ficha: Ficha; onCerrar: () => vo
     const mal = !conTelefono ? null : celular.trim() ? errorCelular(celular) : MSG_CELULAR
     if (mal) { marcarCelular(mal); return }
     setErrorDelCelular(null)
+    if (enUso) { document.getElementById(ID_CELULAR)?.focus(); return }
     guardar.mutate(elegido)
   }
   return (
@@ -130,7 +135,7 @@ function DialogoRelacion({ ficha, onCerrar }: { ficha: Ficha; onCerrar: () => vo
         {conTelefono && (
           <Box sx={{ mt: 3 }}>
             <Typography id={`${ID_CELULAR}-aviso`} sx={{ mb: 1.5 }}>Este titular no tiene teléfono registrado. Para guardar cualquier cambio, escriba su teléfono.</Typography>
-            <CampoTelefono id={ID_CELULAR} valor={celular} error={errorDelCelular} descritoPor={`${ID_CELULAR}-aviso`}
+            <CampoTelefono id={ID_CELULAR} valor={celular} error={enUso ? <AvisoEnUso de={enUso} /> : errorDelCelular} descritoPor={`${ID_CELULAR}-aviso`}
               onCambio={(v) => { setCelular(v); setErrorDelCelular(null); guardar.reset() }} />
           </Box>
         )}

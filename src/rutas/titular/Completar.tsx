@@ -9,6 +9,7 @@ import { VacioDeDato } from '../../componentes/FaltaDato'
 import { AYUDA_PLACAS, capturarPlacas, capturarTelefono, MSG_PLACAS_PEGADAS, MSG_TELEFONO_PEGADO, type Capturar } from '../../lib/captura'
 import { useCaptura } from '../../lib/useCaptura'
 import { mensajeDe } from '../configuracion/datos'
+import { AvisoEnUso, useCelularEnUso } from './celularEnUso'
 import { CAMPOS, textoDe, validarCampo, type CampoCompletable } from './campos'
 
 // Spec 040: el teléfono y las placas se limpian al escribir o pegar, igual que en el alta.
@@ -47,6 +48,7 @@ export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Si
   const [guardando, setGuardando] = useState(false)
   const limpia = CAPTURA[campo]
   const { noCabe, alEscribir, olvidar } = useCaptura(limpia?.capturar ?? TAL_CUAL, crudo, (v) => { setCrudo(v); setError(null) })
+  const { enUso, rechazo } = useCelularEnUso(crudo, { activo: editando && campo === 'celular' })
   const posicion = useRef<number | null>(null)
   const id = `completar-${clave}`
 
@@ -72,23 +74,27 @@ export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Si
     setEditando(false)
     setTimeout(() => document.getElementById(id)?.focus(), 0)
   }
+  const enfocar = () => document.getElementById(`${id}-campo`)?.focus()
   const guardar = async () => {
     const r = validarCampo(campo, crudo)
-    if ('error' in r) { setError(r.error); document.getElementById(`${id}-campo`)?.focus(); return }
+    if ('error' in r) { setError(r.error); enfocar(); return }
+    if (enUso) { enfocar(); return }
     setGuardando(true)
     try {
       await onGuardar(r.valor)
       setEditando(false)
       avisar(def.guardado)
     } catch (e) {
-      if (e instanceof ErrorDeApi && e.estado === 409) {
+      // Ese número es de otro titular: el dato sigue vacío y se corrige aquí.
+      if (rechazo(e)) enfocar()
+      else if (e instanceof ErrorDeApi && e.estado === 409) {
         posicion.current = null
         setEditando(false)
         setConflicto(e.message)
         onConflicto()
       } else {
         setError(mensajeDe(e))
-        document.getElementById(`${id}-campo`)?.focus()
+        enfocar()
       }
     } finally {
       setGuardando(false)
@@ -97,7 +103,7 @@ export function ValorCompletable({ campo, clave, valor, marcar, textoVacio = 'Si
 
   if (editando) {
     const campoId = `${id}-campo`
-    const mensaje = error ?? (noCabe ? limpia?.pegado : null)
+    const mensaje = error ?? (noCabe ? limpia?.pegado : enUso ? <AvisoEnUso de={enUso} /> : null)
     return (
       <Box
         component="span"
