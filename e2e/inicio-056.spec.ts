@@ -285,7 +285,10 @@ test.describe('no se queda nada de lo anterior', () => {
     red.soltar()
     await expect(tarjeta(page, 'Corte de hoy')).toContainText('$9,440.00')
     await page.waitForLoadState('networkidle')
-    expect(pedidas.filter((p) => /^\/(reportes|pagos-en-linea)/.test(p))).toEqual([])
+    // Al salir, el menú del supervisor puede dejar una última consulta suya: cuenta lo que se pide desde que entra el cajero.
+    const entrada = pedidas.lastIndexOf('/sesion')
+    expect(entrada).toBeGreaterThanOrEqual(0)
+    expect(pedidas.slice(entrada).filter((p) => /^\/(reportes|pagos-en-linea)/.test(p))).toEqual([])
   })
 })
 
