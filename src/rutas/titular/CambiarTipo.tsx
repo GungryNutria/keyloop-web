@@ -15,7 +15,9 @@ import { CampoTelefono } from '../../componentes/CampoTelefono'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { errorCelular, limpiarCelular, MSG_CELULAR } from '../../lib/validar'
 import { exigir } from '../../sesion/sesion'
-import { SelectorUnidad, type UnidadElegida } from '../alta/Unidad'
+import type { UnidadElegida } from '../domicilio/datos'
+import { ElegirDomicilio, FALTA_DOMICILIO } from '../domicilio/ElegirDomicilio'
+import { useEnfocar } from '../inventario/useEnfocar'
 import { mensajeDe, useAccesoPadres, useConfiguracion, useTarifa } from '../configuracion/datos'
 import { esPorCasa } from '../../lib/casa'
 import { efectosDelCambio, pideTelefono, type CambioEnCasa, type TipoTitular } from './cambioDeTipo'
@@ -66,6 +68,7 @@ export function CambiarTipo({ ficha, periodoEnCurso, onCerrar, onCambiado }: { f
   const tarifa = useTarifa()
   const acceso = useAccesoPadres()
   const completo = useDialogoCompleto()
+  const enfocar = useEnfocar()
 
   // Si la ficha se releyó (422 TIPO_SIN_CAMBIO) y el elegido ya es el actual, vuelve a pedirse.
   const elegido = destino && destino !== ficha.tipo ? destino : ''
@@ -125,7 +128,7 @@ export function CambiarTipo({ ficha, periodoEnCurso, onCerrar, onCambiado }: { f
   const enviar = () => {
     const e: Errores = {}
     if (!elegido) e.tipo = 'Elige el tipo nuevo.'
-    if (elegido === 'residente' && !unidad) e.unidad = 'Elige la unidad.'
+    if (elegido === 'residente' && !unidad) e.unidad = FALTA_DOMICILIO
     if (conTelefono) e.celular = celular.trim() ? errorCelular(celular) ?? undefined : MSG_CELULAR
     if (!motivo.trim()) e.motivo = 'Escribe el motivo del cambio.'
     setErrores(e)
@@ -156,8 +159,11 @@ export function CambiarTipo({ ficha, periodoEnCurso, onCerrar, onCambiado }: { f
           {!elegido && <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>Al elegirlo verás qué datos pide y qué cambia en el cobro y en la carga al panel.</Typography>}
         </Box>
         {elegido === 'residente' && (
-          <SelectorUnidad id={ID.unidad} sinResultados="Ninguna unidad coincide." elegida={unidad} error={errores.unidad}
-            onElegir={(u) => { setUnidad(u); setErrores((e) => ({ ...e, unidad: undefined })) }} />
+          <ElegirDomicilio id={ID.unidad} estrecho elegida={unidad} error={errores.unidad} onElegir={(u) => {
+            setUnidad(u)
+            setErrores((e) => ({ ...e, unidad: undefined }))
+            if (u) enfocar(ID.tenencia)
+          }} />
         )}
         {(elegido === 'residente' || conTelefono) && (
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 3, alignItems: 'start' }}>

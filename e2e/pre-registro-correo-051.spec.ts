@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA } from './api-falsa'
 import { MEDIDAS, revisar as revisarPantalla } from './documentos-falsos'
 import { esPrincipal, PreRegistrosFalsos } from './pre-registros-falsos'
+import { elegirDomicilio } from './domicilios-falsos'
 
 // Spec 051 (E4, SCRUM-61): el enlace del QR por correo (docs/diseno/051, frames 44 a 46). API simulada; correos inventados. Con CAPTURAS_051=<carpeta>
 // guarda las pantallas con el número de su frame.
@@ -38,8 +39,7 @@ async function conQr(page: Page, correo: boolean | 'sin campo' = true, tipo?: 'P
   await boton(page, 'Por el residente').click()
   if (tipo) await boton(page, tipo).click()
   else {
-    await page.getByLabel('Unidad (obligatoria)').fill('uno')
-    await page.getByRole('option', { name: /UNO-A-102/ }).click()
+    await elegirDomicilio(page)
   }
   await boton(page, 'Crear QR').click()
   await expect(qr(page)).toBeVisible()

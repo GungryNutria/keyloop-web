@@ -16,10 +16,15 @@ const ANCHO = 400
 /** Aquí se cobra o se cuenta: la ventana solo sale en el hueco que queda bajo el panel que confirma. */
 export const esDelicada = (pathname: string) => /^\/(alta|titular\/[^/]+)\/cobrar\/?$|^\/corte\/contar\/?$|^\/configuracion\/caja\/?$/.test(pathname)
 
+/** Lo que abarcan varias cajas; `null` si no hay ninguna. */
+const union = (cajas: readonly Caja[]): Caja | null => (!cajas.length ? null : {
+  top: Math.min(...cajas.map((c) => c.top)), right: Math.max(...cajas.map((c) => c.right)), bottom: Math.max(...cajas.map((c) => c.bottom)), left: Math.min(...cajas.map((c) => c.left)),
+})
+
 const seTocan = (a: Caja, b: Caja) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
 /** `null`: no hay dónde sin estorbar, espera. */
-export function lugarPara({ ventana, ancho, alto, compacto, delicada, panel, barra, campo }: {
+export function lugarPara({ ventana, ancho, alto, compacto, delicada, panel, barra, botones = null, campo }: {
   ventana: { ancho: number; alto: number }
   /** Lo que mide el aviso. */
   ancho: number; alto: number
@@ -28,6 +33,8 @@ export function lugarPara({ ventana, ancho, alto, compacto, delicada, panel, bar
   panel: Caja | null
   /** La barra de acción de abajo, si la hay. */
   barra: Caja | null
+  /** «Cancelar» y «Siguiente» de un formulario a todo el ancho: la ventana se pone a su izquierda, o encima si es angosto. */
+  botones?: Caja | null
   /** El campo donde se está escribiendo. */
   campo: Caja | null
 }): Lugar | null {
@@ -39,9 +46,15 @@ export function lugarPara({ ventana, ancho, alto, compacto, delicada, panel, bar
   } else if (compacto) {
     lugar = { derecha: ventana.ancho < 600 ? MARGEN_COMPACTO : MARGEN, abajo: MARGEN_COMPACTO + (barra ? Math.max(0, ventana.alto - barra.top) : 0) }
   } else lugar = { derecha: MARGEN, abajo: MARGEN }
-  const right = ventana.ancho - lugar.derecha
-  const bottom = ventana.alto - lugar.abajo
-  return campo && seTocan({ right, bottom, left: right - ancho, top: bottom - alto }, campo) ? null : lugar
+  const ocupa = (l: Lugar): Caja => {
+    const right = ventana.ancho - l.derecha
+    const bottom = ventana.alto - l.abajo
+    return { right, bottom, left: right - ancho, top: bottom - alto }
+  }
+  if (!delicada && botones && seTocan(ocupa(lugar), botones)) {
+    lugar = compacto ? { ...lugar, abajo: ventana.alto - botones.top + MARGEN_COMPACTO } : { ...lugar, derecha: ventana.ancho - botones.left + MARGEN_COMPACTO }
+  }
+  return campo && seTocan(ocupa(lugar), campo) ? null : lugar
 }
 
 const cajaDe = (selector: string) => document.querySelector(selector)?.getBoundingClientRect() ?? null
@@ -67,7 +80,9 @@ export function useLugar(id: string | undefined) {
       const foco = document.activeElement
       const lugar = document.querySelector('[role="dialog"]') ? null : lugarPara({
         ventana, ancho, alto: e.offsetHeight, compacto, delicada, panel,
-        barra: cajaDe('main [data-barra-de-accion]'), campo: estaEscribiendo(foco) ? foco!.getBoundingClientRect() : null,
+        barra: cajaDe('main [data-barra-de-accion]'),
+        botones: union(Array.from(document.querySelectorAll('main [data-sin-tapar] button'), (b) => b.getBoundingClientRect())),
+        campo: estaEscribiendo(foco) ? foco!.getBoundingClientRect() : null,
       })
       // Con el foco dentro no se esconde: caería al fondo, y ahí el siguiente Enter confirma el cobro.
       if (!lugar && e.contains(foco) && !document.querySelector('[role="dialog"]')) { setALaVista(id); return }
