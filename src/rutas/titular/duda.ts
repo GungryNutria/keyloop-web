@@ -46,3 +46,16 @@ export function borrarDuda(clave: string, de: string | null, llave?: string) {
 export const estadoDelTicket = (t: TicketCreado, { casa, alta }: Duda['llegada']) => ({
   tagsCreados: t.tagsCreados, solicitudDescuentoId: t.solicitudDescuentoId, solicitudDescuentoEstado: t.solicitudDescuentoEstado, casa, ...(alta ? { alta } : {}),
 })
+
+/** La pantalla de la duda espera la respuesta de su envío, aunque la haya pedido el cobro del que se salió: con la misma llave es el mismo ticket. */
+const esperan = new Map<string, (t: TicketCreado) => void>()
+export function esperarTicket(llave: string, abrir: (t: TicketCreado) => void): () => void {
+  esperan.set(llave, abrir)
+  return () => { if (esperan.get(llave) === abrir) esperan.delete(llave) }
+}
+/** `false`: nadie lo espera, y se avisa como siempre. */
+export function abrirSiLoEsperan(llave: string, t: TicketCreado): boolean {
+  const abrir = esperan.get(llave)
+  abrir?.(t)
+  return !!abrir
+}

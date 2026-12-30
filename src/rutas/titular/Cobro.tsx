@@ -35,11 +35,11 @@ import { crearCandado, type Candado } from '../../lib/candado'
 import { errorDeAnularYCobrar, errorDeSustituir, NO_SE_ANULO, textoDeAnularYConfirmar, type MetodoDevolucion } from '../../lib/anulacion'
 import { cuentaConSaldo, saldoSinDevolver, type CuentaConSaldo } from '../../lib/saldo'
 import { vigenciaDelCiclo } from '../../lib/cicloEscolar'
-import { actualizarAltaEnCurso, borrarAltaDe, borrarAltaEnCurso, borrarDelHistorial, guardarDelHistorial, hayAltaEnCurso, leerAltaGuardada, leerDelHistorial } from '../../lib/altaEnCurso'
+import { actualizarAltaEnCurso, borrarAltaDe, borrarDelHistorial, guardarDelHistorial, hayAltaEnCurso, leerAltaGuardada, leerDelHistorial } from '../../lib/altaEnCurso'
 import { useAnchoMinimo, useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { exigir, useSesion } from '../../sesion/sesion'
-import { borrarDuda, deQuienEs, estadoDelTicket, guardarDuda, leerDuda, porQueSigue, sigueEnDuda, SIN_SABER, type Duda, type Envio } from './duda'
+import { abrirSiLoEsperan, borrarDuda, deQuienEs, estadoDelTicket, guardarDuda, leerDuda, porQueSigue, sigueEnDuda, SIN_SABER, type Duda, type Envio } from './duda'
 import { DudaPendiente } from './DudaPendiente'
 import { SalidaEnDuda } from './SalidaEnDuda'
 import { AvisoSuspendido, tituloCasaSuspendida, tituloTagSuspendido } from './AvisoSuspendido'
@@ -721,7 +721,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       void clientes.invalidateQueries({ queryKey: ['busqueda'] })
       if (casa) void clientes.invalidateQueries({ queryKey: ['unidad'] })
       if (sustitucion) void clientes.invalidateQueries({ queryKey: ['ticket', sustitucion.ticketId] })
-      alTerminar(() => navegar(`/ticket/${t.id}`, { replace: true, state: estadoDelTicket(t, llegada()) }), `El ticket ${t.folio} se guardó`, { a: `/ticket/${t.id}`, texto: 'Abrir' })
+      if (!abrirSiLoEsperan(envio.clave, t)) alTerminar(() => navegar(`/ticket/${t.id}`, { replace: true, state: estadoDelTicket(t, llegada()) }), `El ticket ${t.folio} se guardó`, { a: `/ticket/${t.id}`, texto: 'Abrir' })
     },
     // Si salió bien no se suelta: la pantalla ya va al ticket y otro clic no debe mandar nada.
     onSettled: (_, e) => { if (e) candado.soltar() },
@@ -865,7 +865,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const cancelar = () => {
     // En duda se pregunta antes: el alta en curso se borra solo si de verdad sale. Salir de un pre-registro (spec 051) siempre pregunta.
     cancelando.current = true
-    if (enAlta && !pre && !enDuda) { borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref) }
+    if (enAlta && !pre && !enDuda) { borrarAltaDe(claveAlta, ref); borrarDelHistorial(claveAlta, ref) }
     // Spec 052: el ticket sigue vigente; se vuelve a él.
     navegar(sustitucion?.anula ? `/ticket/${sustitucion.ticketId}` : titularId ? `/titular/${titularId}` : '/')
   }
@@ -881,7 +881,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Spec 050: la ancla ya se ligó a un alta guardada (p. ej. se fue la red al confirmar y se volvió a mandar). No se abre otra: se va a su ficha.
   const guardadaEn = enAlta ? yaGuardadaEn(errorConfirmar) : null
   const accionDelError = aLoQueFalta ? { texto: `Volver a ${pasoFaltante}`, onClick: aLoQueFalta }
-    : guardadaEn ? { texto: VER_AL_TITULAR, onClick: () => { liberar(); borrarDuda(claveAlta, deLaDuda); borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref); navegar(`/titular/${guardadaEn}`, { replace: true }) } } : null
+    : guardadaEn ? { texto: VER_AL_TITULAR, onClick: () => { liberar(); borrarDuda(claveAlta, deLaDuda); borrarAltaDe(claveAlta, ref); borrarDelHistorial(claveAlta, ref); navegar(`/titular/${guardadaEn}`, { replace: true }) } } : null
 
   // Enter confirma y Esc cancela, salvo que el foco esté en un campo o un botón que ya hace lo suyo.
   // Un Enter que se deja oprimido no cuenta: tras un 409 confirmaría el total nuevo sin que se lea.
@@ -1021,7 +1021,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     <SalidaEnDuda activa={enDuda} enviando={confirmar.isPending} nombre={nombre} pasa={() => seGuardo.current}
       onSalir={(delAlta) => {
         if (cancelando.current) borrarDuda(claveAlta, deLaDuda)
-        if (delAlta || (enAlta && cancelando.current)) { borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref) }
+        if (delAlta || (enAlta && cancelando.current)) { borrarAltaDe(claveAlta, ref); borrarDelHistorial(claveAlta, ref) }
       }} onSeguir={() => { cancelando.current = false }} />
     <Box ref={contenedor} tabIndex={-1} sx={{ outline: 'none', display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 360px', lg: 'minmax(0, 1fr) 420px' }, gap: 4, alignItems: 'start' }}>
       <Box sx={{ minWidth: 0 }}>
@@ -1409,7 +1409,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Sin saber si se cobró no se suelta: pudo quedar registrado, y lo pregunta `SalidaEnDuda`.
   return pre ? (
     <AlSalirSuelta id={pre.id} venceEn={pre.venceEn} zona={config.data?.zonaHoraria} referencia={ref ?? ''} libre={libre} perdido={!!perdida}
-      callada={guardadaEn !== null} onSalir={() => { borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref) }}>{pantalla}</AlSalirSuelta>
+      callada={guardadaEn !== null} onSalir={() => { borrarAltaDe(claveAlta, ref); borrarDelHistorial(claveAlta, ref) }}>{pantalla}</AlSalirSuelta>
   ) : pantalla
 }
 

@@ -4,6 +4,7 @@ import Snackbar from '@mui/material/Snackbar'
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { ALTO_DE_LA_BARRA } from './BarraDeAccion'
 import { useViva } from '../lib/useViva'
 import { claveSesion, type SesionVista } from '../sesion/sesion'
 
@@ -47,6 +48,7 @@ export function AvisosProvider({ children, privada }: { children: ReactNode; pri
         onClose={(_, motivo) => { if (!enlace || motivo !== 'clickaway') setAviso(null) }}
         action={enlace && <Button component={Link} to={enlace.a} onClick={() => setAviso(null)} sx={{ minHeight: 44, color: 'inherit', textDecoration: 'underline' }}>{enlace.texto}</Button>}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        sx={{ bottom: { xs: `calc(8px + var(${ALTO_DE_LA_BARRA}, 0px))`, sm: `calc(24px + var(${ALTO_DE_LA_BARRA}, 0px))` } }}
         // El contenedor es un estado en vivo; el texto cambia, el foco no.
         message={
           texto && (
