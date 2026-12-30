@@ -4,7 +4,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useRef, useState, type FormEvent } from 'react'
 import { ErrorDeApi } from '../../api/errores'
 import { acceso, type SesionResidente } from '../api'
-import { AvisoDesactualizado, esAvisoDesactualizado } from '../aviso-privacidad/AvisoDesactualizado'
+import { DocumentoDesactualizado, esDocumentoDesactualizado } from '../aviso-privacidad/AvisoDesactualizado'
 import { AlertaDeLimite, CampoContrasena, ReglasDeContrasena, useLimiteDeIntentos } from '../contrasena'
 import { ErrorEnLinea } from '../piezas'
 import { errorDeCampo, esLimiteDeIntentos, mensajeDe, NO_COINCIDEN, reglasDeContrasena } from '../textos'
@@ -47,7 +47,7 @@ export function CrearCuenta({ celular, onCambiar, onEntrar, onYaExiste, onNoRegi
   })
 
   const reglas = reglasDeContrasena(contrasena)
-  const desactualizado = esAvisoDesactualizado(crear.error)
+  const desactualizado = esDocumentoDesactualizado(crear.error)
   const listo = reglas.largo && reglas.numero && repetida !== '' && obligatoriasMarcadas(casillas) && !frenado
   const errorContrasena = errorDeCampo(crear.error, 'contrasena')
   const alEscribir = () => {
@@ -84,11 +84,11 @@ export function CrearCuenta({ celular, onCambiar, onEntrar, onYaExiste, onNoRegi
         inputRef={campoRepetida}
         error={noCoinciden ? NO_COINCIDEN : undefined}
       />
-      <CasillasDeLaCuenta valor={casillas} onCambio={setCasillas} ayudaWhatsapp="Opcional. Te escribimos antes de que venza tu pago. Lo quitas cuando quieras en Perfil." />
+      <CasillasDeLaCuenta valor={casillas} onCambio={setCasillas} />
       {limite && <AlertaDeLimite limite={limite} />}
       {crear.isError && !desactualizado && !errorContrasena && !esLimiteDeIntentos(crear.error) && <ErrorEnLinea>{mensajeDe(crear.error)}</ErrorEnLinea>}
       {desactualizado
-        ? <AvisoDesactualizado />
+        ? <DocumentoDesactualizado error={crear.error} />
         : <Button type="submit" variant="contained" size="large" fullWidth loading={crear.isPending} disabled={!listo}>Crear contraseña y entrar</Button>}
     </Box>
   )

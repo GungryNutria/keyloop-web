@@ -60,7 +60,7 @@ export function fraseDelTag(t: Pick<TagResidente, 'estadoAdmin' | 'estadoCobranz
   if (t.sinCobro) return null
   switch (t.estadoCobranza) {
     case 'SUSPENDER':
-      return 'No abre la pluma. Paga en la caja para reactivarlo.'
+      return 'No abre la pluma. Paga para reactivarlo.'
     case 'MOROSO': {
       const aviso = concepto ? avisoDePago(concepto) : null
       return aviso ? `Abre la pluma. ${aviso}.` : 'Abre la pluma.'

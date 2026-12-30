@@ -54,7 +54,7 @@ describe('meses de un concepto', () => {
 
 describe('frase del TAG por estado', () => {
   it('Moroso (SUSPENDER) no abre', () => {
-    expect(fraseDelTag({ ...tag, estadoCobranza: 'SUSPENDER' })).toBe('No abre la pluma. Paga en la caja para reactivarlo.')
+    expect(fraseDelTag({ ...tag, estadoCobranza: 'SUSPENDER' })).toBe('No abre la pluma. Paga para reactivarlo.')
   })
   it('MOROSO interno se ve al corriente, con su último día', () => {
     expect(fraseDelTag({ ...tag, estadoCobranza: 'MOROSO' }, concepto({}))).toBe('Abre la pluma. Paga dic 2026 a más tardar el 25 dic.')
