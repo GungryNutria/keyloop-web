@@ -17,10 +17,12 @@ const exige = (si: boolean, que: string) => { if (!si) throw new Error(`No cuadr
 
 /** `corte`: null = no hay; 'sin' = sin cerrar; [retiro, diferencia, efecto posterior o null]. */
 type Corte = null | 'sin' | [number, number, number | null]
-type Cortes = { diasCerrados: number; diasSinCerrar: number; retiroCentavos: number | null; faltantesCentavos: number | null; sobrantesCentavos: number | null; diasConCambios: number; efectoPosteriorCentavos: number }
+type Cortes = Periodo['cortes']
+/** Spec 057: sin correcciones. */
+const SIN_CORREGIR = { cortesCorregidos: 0, faltantesAlCerrarCentavos: null, sobrantesAlCerrarCentavos: null, cambioDesdeAntes: false }
 const corteDe = (c: Corte): Cortes => (Array.isArray(c)
-  ? { diasCerrados: 1, diasSinCerrar: 0, retiroCentavos: c[0], faltantesCentavos: Math.max(0, -c[1]), sobrantesCentavos: Math.max(0, c[1]), diasConCambios: c[2] === null ? 0 : 1, efectoPosteriorCentavos: c[2] ?? 0 }
-  : { diasCerrados: 0, diasSinCerrar: c === 'sin' ? 1 : 0, retiroCentavos: null, faltantesCentavos: null, sobrantesCentavos: null, diasConCambios: 0, efectoPosteriorCentavos: 0 })
+  ? { diasCerrados: 1, diasSinCerrar: 0, retiroCentavos: c[0], faltantesCentavos: Math.max(0, -c[1]), sobrantesCentavos: Math.max(0, c[1]), diasConCambios: c[2] === null ? 0 : 1, efectoPosteriorCentavos: c[2] ?? 0, ...SIN_CORREGIR }
+  : { diasCerrados: 0, diasSinCerrar: c === 'sin' ? 1 : 0, retiroCentavos: null, faltantesCentavos: null, sobrantesCentavos: null, diasConCambios: 0, efectoPosteriorCentavos: 0, ...SIN_CORREGIR })
 function fila(clave: string, [e, t, tr, l]: readonly number[], gastos: number, devoluciones: number, tickets: number, cortes: Cortes) {
   const cobrado = e! + t! + tr! + l!
   return { clave, efectivoCentavos: e!, tarjetaCentavos: t!, transferenciaCentavos: tr!, enLineaCentavos: l!, cobradoCentavos: cobrado, gastosCentavos: gastos, devolucionesCentavos: devoluciones, netoCentavos: cobrado - gastos - devoluciones, tickets, cortes }
@@ -28,7 +30,7 @@ function fila(clave: string, [e, t, tr, l]: readonly number[], gastos: number, d
 function juntar(cs: readonly Cortes[]): Cortes {
   const cerrados = suma(cs, (c) => c.diasCerrados)
   const o = (k: 'retiroCentavos' | 'faltantesCentavos' | 'sobrantesCentavos') => (cerrados ? suma(cs, (c) => c[k] ?? 0) : null)
-  return { diasCerrados: cerrados, diasSinCerrar: suma(cs, (c) => c.diasSinCerrar), retiroCentavos: o('retiroCentavos'), faltantesCentavos: o('faltantesCentavos'), sobrantesCentavos: o('sobrantesCentavos'), diasConCambios: suma(cs, (c) => c.diasConCambios), efectoPosteriorCentavos: suma(cs, (c) => c.efectoPosteriorCentavos) }
+  return { diasCerrados: cerrados, diasSinCerrar: suma(cs, (c) => c.diasSinCerrar), retiroCentavos: o('retiroCentavos'), faltantesCentavos: o('faltantesCentavos'), sobrantesCentavos: o('sobrantesCentavos'), diasConCambios: suma(cs, (c) => c.diasConCambios), efectoPosteriorCentavos: suma(cs, (c) => c.efectoPosteriorCentavos), ...SIN_CORREGIR }
 }
 const resumir = (clave: string, fs: readonly Fila[]) => fila(clave, METODOS.map((m) => suma(fs, (f) => f[CAMPO[m]])), suma(fs, (f) => f.gastosCentavos), suma(fs, (f) => f.devolucionesCentavos), suma(fs, (f) => f.tickets), juntar(fs.map((f) => f.cortes)))
 
@@ -69,8 +71,8 @@ const dic2026 = F1.recaudacionDiaria.dias.map((d) => fila(d.fecha, [d.efectivoCe
 }
 const meses2026 = [
   ...Array.from({ length: 9 }, (_, i) => fila(`2026-${p2(i + 1)}`, [0, 0, 0, 0], 0, 0, 0, corteDe(null))),
-  fila('2026-10', [9412500, 3870000, 5415500, 0], 6124000, 0, 214, { diasCerrados: 24, diasSinCerrar: 2, retiroCentavos: 2000000, faltantesCentavos: 12000, sobrantesCentavos: 4500, diasConCambios: 1, efectoPosteriorCentavos: -60000 }),
-  fila('2026-11', [10355000, 4439000, 5925000, 0], 7291500, 0, 251, { diasCerrados: 25, diasSinCerrar: 0, retiroCentavos: 2500000, faltantesCentavos: 8000, sobrantesCentavos: 3000, diasConCambios: 0, efectoPosteriorCentavos: 0 }),
+  fila('2026-10', [9412500, 3870000, 5415500, 0], 6124000, 0, 214, { diasCerrados: 24, diasSinCerrar: 2, retiroCentavos: 2000000, faltantesCentavos: 12000, sobrantesCentavos: 4500, diasConCambios: 1, efectoPosteriorCentavos: -60000, ...SIN_CORREGIR }),
+  fila('2026-11', [10355000, 4439000, 5925000, 0], 7291500, 0, 251, { diasCerrados: 25, diasSinCerrar: 0, retiroCentavos: 2500000, faltantesCentavos: 8000, sobrantesCentavos: 3000, diasConCambios: 0, efectoPosteriorCentavos: 0, ...SIN_CORREGIR }),
   resumir('2026-12', dic2026),
 ]
 

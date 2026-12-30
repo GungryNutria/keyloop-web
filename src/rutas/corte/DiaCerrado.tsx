@@ -4,11 +4,15 @@ import Link from '@mui/material/Link'
 import Typography from '@mui/material/Typography'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
-import { formatoFechaHora, formatoMoneda } from '../../lib/formato'
+import { diaEn } from '../../lib/anulacion'
+import { formatoFechaConDia, formatoFechaHora, formatoMoneda } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
 import { AjustePorPiezas } from './AjustePorPiezas'
 import { conSigno } from './AnuladosSinAutorizacion'
-import { estaAjustado, NOTA_SOLO_EN_LINEA, origenDelSaldo, soloPagosEnLinea, textoDeMovimiento, textosDeOtroConteo, type CierreDia, type CierreHecho, type TrasContar } from './cierre'
+import { estaAjustado, NOTA_SOLO_EN_LINEA, origenDelSaldo, rutaDelCorte, soloPagosEnLinea, textoDeMovimiento, textosDeOtroConteo, type CierreDia, type CierreHecho, type TrasContar } from './cierre'
+import { CorregirCorte } from './CorregirCorte'
+import { antesDeCorregir, avisosAlCajero, comoQuedo, pesosORaya } from './correccion'
+import { ListaDeCorrecciones, MeterOQuitar } from './Correcciones'
 import { piezasDe } from './denominaciones'
 import { DialogoAjuste } from './DialogoAjuste'
 import { AjustePendiente, AVISO, MONO, TEXTO_EN_CIFRA } from './Etiquetas'
@@ -16,25 +20,29 @@ import { Diferencia } from './Renglon'
 import { ChipNeutro } from './reporte/piezas'
 import { TablaDePiezas } from './TablaDePiezas'
 
-interface Fila { operador?: '+' | '−' | '=' | '±'; concepto: string; sub?: ReactNode; valor: ReactNode; total?: boolean }
+interface Fila { operador?: '+' | '−' | '=' | '±'; concepto: string; sub?: ReactNode; /** Cómo era antes de una corrección. */ antes?: string; valor: ReactNode; total?: boolean }
 
 const conDesglose = (c: CierreHecho) => !!c.contadoDesglose
+const PIE = { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 2, flexWrap: 'wrap' } as const
 
 /**
  * La cuenta del cierre, que depende de cómo se hizo (spec 053, D5): con desglose, saldo = contado − retiro ± ajuste; sin él, la de antes, que parte
- * del esperado. Al cajero no se le muestra el ajuste (D6), así que tampoco una fórmula que sin él no cuadra.
+ * del esperado. Al cajero no se le muestra el ajuste (D6) ni la corrección (spec 057), así que tampoco una fórmula que sin ellos no cuadra.
  */
-function filasDe(d: CierreDia, c: CierreHecho, cajero: boolean): Fila[] {
+function filasDe(d: CierreDia, c: CierreHecho, cajero: boolean, zona: string): Fila[] {
   const con = conDesglose(c)
   const ajustado = estaAjustado(c)
+  const corregido = !cajero && !!c.corregido
+  // Cambió porque se corrigió el corte anterior.
+  const deAntes = !cajero && d.saldoInicialCorregido ? d.original : null
   const filas: Fila[] = [
-    { concepto: 'Saldo inicial', sub: origenDelSaldo(d, true), valor: formatoMoneda(d.saldoInicial?.centavos ?? 0) },
+    { concepto: 'Saldo inicial', sub: origenDelSaldo(d, true), antes: deAntes ? `Al cerrar era ${formatoMoneda(deAntes.saldoInicialCentavos)}.` : undefined, valor: formatoMoneda(d.saldoInicial?.centavos ?? 0) },
     { operador: '+', concepto: 'Efectivo cobrado', valor: formatoMoneda(d.efectivoCobradoCentavos) },
     { operador: '−', concepto: 'Gastos en efectivo', valor: formatoMoneda(d.gastosEfectivoCentavos) },
     { operador: '−', concepto: 'Devoluciones en efectivo', valor: formatoMoneda(d.reembolsosEfectivoCentavos) },
     { operador: '=', concepto: 'Esperado en caja', valor: formatoMoneda(d.esperadoCentavos ?? 0), total: true },
     { concepto: 'Contado', valor: formatoMoneda(c.contadoCentavos) },
-    { concepto: 'Diferencia', valor: <Diferencia contado={c.contadoCentavos} esperado={d.esperadoCentavos} /> },
+    { concepto: 'Diferencia', antes: deAntes ? `Al cerrar ${comoQuedo(deAntes.diferenciaCentavos)}.` : undefined, valor: <Diferencia contado={c.contadoCentavos} esperado={d.esperadoCentavos} /> },
     {
       operador: '−', concepto: 'Retiro para corte', sub: c.retiroRecibe ? `Lo recibió ${c.retiroRecibe}` : undefined,
       valor: c.retiroBancoCentavos ? formatoMoneda(c.retiroBancoCentavos) : <Box component="span" sx={TEXTO_EN_CIFRA}>Sin retiro</Box>,
@@ -44,11 +52,17 @@ function filasDe(d: CierreDia, c: CierreHecho, cajero: boolean): Fila[] {
   if (!cajero && (ajustado || !con)) {
     filas.push({
       operador: '±', concepto: 'Ajuste de saldo', valor: conSigno(c.ajusteSaldoCentavos ?? 0),
-      sub: c.ajuste ? `Motivo: ${c.ajuste.motivo} · Autorizó ${c.ajuste.autorizoPor.nombre}` : undefined,
+      sub: c.ajuste ? `Motivo: ${c.ajuste.motivo} · Autorizó ${c.ajuste.autorizoPor.nombre} · Se hizo el ${formatoFechaConDia(diaEn(new Date(c.ajuste.en), zona))}.` : undefined,
     })
   }
-  const formula = !con || (cajero && ajustado) ? undefined : ajustado ? 'Contado − retiro ± ajuste' : 'Contado − retiro'
-  filas.push({ operador: '=', concepto: 'Saldo a continuar', sub: formula, valor: formatoMoneda(c.saldoAContinuarCentavos), total: true })
+  if (corregido) {
+    const n = c.correcciones?.length ?? 1
+    filas.push({ operador: '±', concepto: n === 1 ? 'Corrección' : `Correcciones (${n})`, sub: 'Abajo dice quién y por qué.', valor: conSigno(c.correccionCentavos ?? 0) })
+  }
+  const formula = !con || c.corregido || (cajero && ajustado) ? undefined : ajustado ? 'Contado − retiro ± ajuste' : 'Contado − retiro'
+  filas.push({ operador: '=', concepto: 'Saldo a continuar', sub: formula, valor: pesosORaya(c.saldoAContinuarCentavos), total: true,
+    antes: corregido && d.original ? `${antesDeCorregir(ajustado)} era ${formatoMoneda(d.original.saldoAContinuarCentavos)}.` : undefined,
+  })
   return filas
 }
 
@@ -72,15 +86,15 @@ function Movimientos({ d, rol }: { d: CierreDia; rol: SesionVista['usuario']['ro
         <Typography sx={{ fontWeight: 700 }}>Efecto en la caja</Typography>
         <Typography sx={{ ...MONO, fontWeight: 700, whiteSpace: 'nowrap' }}>{conSigno(d.efectoPosteriorCentavos)}</Typography>
       </Box>
-      {soloPagosEnLinea(d.movimientosPosteriores) ? <Typography variant="body2" sx={{ mt: 1.5 }}>{NOTA_SOLO_EN_LINEA}</Typography> : conDesglose(d.cierre!) ? (
+      {soloPagosEnLinea(d.movimientosPosteriores) ? <Typography variant="body2" sx={{ mt: 1.5 }}>{NOTA_SOLO_EN_LINEA}</Typography> : conDesglose(d.cierre!) || d.saldoConMovimientosCentavos === null ? (
       <Typography variant="body2" sx={{ mt: 1.5 }}>
-        El saldo a continuar sale de lo que se contó: {rol === 'administrador' ? 'ajústalo' : rol === 'cajero' ? 'avisa a un supervisor' : 'pide un ajuste'} solo si este dinero entró o salió de la caja después de contar.
+        El saldo a continuar sale de lo que se contó: {rol === 'administrador' ? 'usa «Meter o quitar dinero hoy»' : rol === 'cajero' ? 'avisa a un supervisor' : 'pide un ajuste'} solo si este dinero entró o salió de la caja después de contar.
       </Typography>
       ) : (
       <Typography variant="body2" sx={{ mt: 1.5 }}>
         {/* Saldo calculado + efecto (no el saldo a continuar actual): un ajuste anterior no se suma dos veces. */}
-        El cierre no cambia. Con estos movimientos, el saldo a continuar sería <Box component="b" sx={MONO}>{formatoMoneda(d.saldoConMovimientosCentavos ?? 0)}</Box>;{' '}
-        {rol === 'administrador' ? 'si así es, ajusta el saldo.' : rol === 'cajero' ? 'si así es, avisa a un supervisor.' : 'si así es, pide un ajuste de saldo.'}
+        El cierre no cambia. Con estos movimientos, el saldo a continuar sería <Box component="b" sx={MONO}>{formatoMoneda(d.saldoConMovimientosCentavos)}</Box>;{' '}
+        {rol === 'administrador' ? 'si así es, usa «Meter o quitar dinero hoy».' : rol === 'cajero' ? 'si así es, avisa a un supervisor.' : 'si así es, pide un ajuste de saldo.'}
       </Typography>
       )}
     </Box>
@@ -88,8 +102,9 @@ function Movimientos({ d, rol }: { d: CierreDia; rol: SesionVista['usuario']['ro
 }
 
 /**
- * Día cerrado en solo lectura (frame 08): las cifras del snapshot, quién cerró, los movimientos posteriores y el ajuste de saldo,
- * que solo aplica al último cierre (D-6). El supervisor lo pide (solicitud `cierre_ajuste`) y el administrador lo aplica; el cajero no.
+ * Día cerrado (frame 08): las cifras del cierre, quién cerró, los movimientos posteriores y lo que se puede cambiar. El ajuste de saldo es dinero de hoy y
+ * solo aplica al último cierre (D-6): el supervisor lo pide (solicitud `cierre_ajuste`) y el administrador lo aplica. La corrección (spec 057) es dinero de
+ * ese día, en cualquier corte con desglose, y es solo del administrador. El cajero no cambia nada y solo se entera de que hubo una corrección.
  */
 export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
   d: CierreDia
@@ -105,7 +120,11 @@ export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
   const con = conDesglose(c)
   const ajustado = estaAjustado(c)
   const noGuardado = otroConteo && textosDeOtroConteo(otroConteo, c)
-  const [ajustando, setAjustando] = useState(false)
+  const corregido = !!c.corregido
+  const cambio = !cajero && d.saldoInicialCorregido ? d.saldoInicialCorregido : null
+  // Con la columna del ajuste o la de la corrección, la tabla de piezas no cabe en la mitad: va debajo de las cifras.
+  const conCambio = !cajero && (ajustado || corregido)
+  const [abierto, setAbierto] = useState<'hoy' | 'corregir' | null>(null)
   const aviso = useRef<HTMLDivElement>(null)
   useEffect(() => { aviso.current?.focus() }, [])
   const Ajuste = con ? AjustePorPiezas : DialogoAjuste
@@ -118,11 +137,18 @@ export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
         </Box>
       )}
       <Typography sx={{ mt: -2, mb: 2, color: 'text.secondary' }}>
-        Cerró {c.cerradoPor.nombre} · {formatoFechaHora(c.cerradoEn, zona)}. Solo lectura.
+        Cerró {c.cerradoPor.nombre} · {formatoFechaHora(c.cerradoEn, zona)}.{!admin && ' Solo lectura.'}
       </Typography>
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))', lg: 'minmax(0, 1fr)' }, columnGap: 8, rowGap: 4, alignItems: 'start', mb: 3 }}>
+      {cajero && avisosAlCajero(d, c).map((t) => <Box key={t} role="note" sx={{ ...AVISO, mb: 3 }}><Typography>{t}</Typography></Box>)}
+      {cambio && (
+        <Box role="note" sx={{ ...AVISO, mb: 3 }}>
+          <Typography><b>Este corte cambió por la corrección del {formatoFechaConDia(cambio.cierreFecha)}.</b> Lo contado y el retiro siguen igual.</Typography>
+          <Link component={RouterLink} to={rutaDelCorte(cambio.cierreFecha)} sx={{ display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Ver esa corrección</Link>
+        </Box>
+      )}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: conCambio ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', lg: 'minmax(0, 1fr)' }, columnGap: 8, rowGap: 4, alignItems: 'start', mb: 3 }}>
         <Box component="dl" sx={{ m: 0, '& dd': { m: 0 } }}>
-        {filasDe(d, c, cajero).map((f) => (
+        {filasDe(d, c, cajero, zona).map((f) => (
           // dt y dd en un div por fila (lo único que admite un dl además de ellos); el operador va dentro del dt, decorativo.
           <Box key={f.concepto} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 2, py: 0.75, ...(f.total ? { borderTop: 1, borderColor: 'hairline', pt: 1.5, mt: 0.5 } : {}) }}>
             <Box component="dt" sx={{ display: 'flex', minWidth: 0 }}>
@@ -130,6 +156,7 @@ export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
               <Box sx={{ minWidth: 0 }}>
                 <Typography sx={{ fontWeight: f.total ? 700 : 400 }}>{f.concepto}</Typography>
                 {f.sub && <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{f.sub}</Typography>}
+                {f.antes && <Typography sx={{ fontSize: 13 }}>{f.antes}</Typography>}
               </Box>
             </Box>
             <Box component="dd" sx={{ ...MONO, textAlign: 'right', whiteSpace: 'nowrap', fontWeight: f.total ? 700 : 500 }}>{f.valor}</Box>
@@ -144,26 +171,29 @@ export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
           {con ? (
             <TablaDePiezas
               nombre="Billetes y monedas del cierre" contado={piezasDe(c.contadoDesglose)} retiro={c.retiroDesglose?.length ? piezasDe(c.retiroDesglose) : null}
-              ajuste={ajustado && !cajero ? piezasDe(c.ajusteDesglose) : null} sinQueda={ajustado && cajero}
+              ajuste={ajustado && !cajero ? piezasDe(c.ajusteDesglose) : null} correccion={corregido && !cajero ? piezasDe(c.correccionDesglose) : null} sinQueda={cajero && (ajustado || corregido)}
             />
           ) : <Typography sx={{ color: 'text.secondary' }}>Este cierre se hizo antes de contar por billetes y monedas: solo se guardaron los totales.</Typography>}
-          {c.observaciones && <Typography sx={{ mt: 3, overflowWrap: 'anywhere' }}><b>Observaciones:</b> {c.observaciones}</Typography>}
+          {c.observaciones && <Typography sx={{ mt: 3, overflowWrap: 'anywhere' }}><b>{cambio ? 'Observaciones al cerrar:' : 'Observaciones:'}</b> {c.observaciones}</Typography>}
         </Box>
       </Box>
+      {corregido && !!c.correcciones?.length && <ListaDeCorrecciones correcciones={c.correcciones} zona={zona} />}
       {d.movimientosPosteriores.length > 0 && <Movimientos d={d} rol={rol} />}
-      {!cajero && <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-        {!d.esUltimoCierre ? (
-          <Typography sx={{ color: 'text.secondary' }}>Solo se ajusta el último cierre.</Typography>
-        ) : d.ajustePendiente ? (
-          <>
-            <AjustePendiente />
-            {admin && <Link component={RouterLink} to="/solicitudes">Ver en Solicitudes</Link>}
-          </>
-        ) : (
-          <Button variant="outlined" onClick={() => setAjustando(true)} sx={{ minHeight: 44 }}>{admin ? 'Ajustar saldo' : 'Pedir ajuste de saldo'}</Button>
-        )}
-      </Box>}
-      {ajustando && <Ajuste d={d} privadaId={privadaId} admin={admin} onCerrar={() => setAjustando(false)} />}
+      {cajero ? null : d.ajustePendiente ? (
+        <Box sx={PIE}>
+          <AjustePendiente />
+          {admin && <Link component={RouterLink} to="/solicitudes">Ver en Solicitudes</Link>}
+          {admin && <Typography variant="body2" sx={{ width: 1, textAlign: 'right' }}>Resuélvelo antes de corregir este corte.</Typography>}
+        </Box>
+      ) : admin ? <MeterOQuitar d={d} onCorregir={() => setAbierto('corregir')} onHoy={() => setAbierto('hoy')} /> : (
+        <Box sx={PIE}>
+          {d.esUltimoCierre
+            ? <Button variant="outlined" onClick={() => setAbierto('hoy')} sx={{ minHeight: 44 }}>Pedir ajuste de saldo</Button>
+            : <Typography sx={{ color: 'text.secondary' }}>Este corte solo lo corrige un administrador.</Typography>}
+        </Box>
+      )}
+      {abierto === 'hoy' && <Ajuste d={d} privadaId={privadaId} admin={admin} onCerrar={() => setAbierto(null)} />}
+      {abierto === 'corregir' && <CorregirCorte d={d} privadaId={privadaId} onCerrar={() => setAbierto(null)} />}
     </>
   )
 }

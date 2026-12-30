@@ -32,7 +32,7 @@ const reporte = (x: Partial<ReportePeriodo> = {}): ReportePeriodo => ({
   resultados: { filas: [{ etiqueta: 'efectivo', valores: [70000, 0], total: 70000 }, { etiqueta: 'tarjeta', valores: [30000, 0], total: 30000 }], totalesColumna: [111100, -22200], granTotal: 99900 },
   formaDePago: { segmentos: [{ metodo: 'efectivo', centavos: 70000, porcentajeDecimas: 700 }, { metodo: 'tarjeta', centavos: 30000, porcentajeDecimas: 300 }], granTotalCentavos: 111100 },
   tickets: 77,
-  cortes: { diasCerrados: 0, diasSinCerrar: 0, retiroCentavos: null, faltantesCentavos: null, sobrantesCentavos: null, diasConCambios: 0, efectoPosteriorCentavos: 0 },
+  cortes: { diasCerrados: 0, diasSinCerrar: 0, retiroCentavos: null, faltantesCentavos: null, sobrantesCentavos: null, diasConCambios: 0, efectoPosteriorCentavos: 0, cortesCorregidos: 0, faltantesAlCerrarCentavos: null, sobrantesAlCerrarCentavos: null, cambioDesdeAntes: false },
   filas: [fila('2026-12-01', { efectivoCentavos: 70000, cobradoCentavos: 70000, netoCentavos: 70000, tickets: 1 }), fila('2026-12-02', { devolucionesCentavos: 500, netoCentavos: -500, diasSinCerrar: 1 }), fila(HOY, { tarjetaCentavos: 30000, cobradoCentavos: 30000, netoCentavos: 30000, tickets: 1 })],
   ...x,
 })

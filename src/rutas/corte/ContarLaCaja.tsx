@@ -22,6 +22,7 @@ import {
   cuentaDe, cuerpoDelCierre, errorAlCerrar, esAtrasado, esMiCierre, esperadoDe, ID_CAMPO, LARGO_OBSERVACIONES, pideObservaciones, retiroDeMas, rutaDeContar, rutaDelCorte, sinContar,
   textoSinContar, validarConteo, type CampoCierre, type CierreDia, type Conteo, type ConteoGuardado, type ErroresCierre, type TrasContar,
 } from './cierre'
+import { pesosORaya } from './correccion'
 import { AvisoDeEfectivoPosterior } from './AvisoDeEfectivoPosterior'
 import { ConContador } from './ConContador'
 import { ConfirmarCierre } from './ConfirmarCierre'
@@ -128,7 +129,7 @@ function Captura({ d, sesion, zona, refrescar, onEnCurso }: {
     terminado.current = true
     borrarConteo(clave)
     const mio = esMiCierre(hecho.cierre, sesion.usuario.id, conteo)
-    if (mio) avisar(`Día ${formatoFecha(hecho.fecha)} cerrado. Saldo a continuar: ${formatoMoneda(hecho.cierre.saldoAContinuarCentavos)}.`)
+    if (mio) avisar(`Día ${formatoFecha(hecho.fecha)} cerrado. Saldo a continuar: ${pesosORaya(hecho.cierre.saldoAContinuarCentavos)}.`)
     const quien = { usuarioId: sesion.usuario.id, privadaId, dia: hecho.fecha }
     const trasContar: TrasContar | null = mio ? { ...quien, paso: 'cerrado' }
       : empezo ? { ...quien, paso: 'otroConteo', contado: piezasEscritas(piezas), retiro: piezasEscritas(retiro?.piezas ?? SIN_CONTAR) } : null

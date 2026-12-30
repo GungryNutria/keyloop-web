@@ -131,6 +131,7 @@ function armar(vacio: boolean): Reporte {
       diferenciaCentavos: contado - esperado,
       movimientosPosteriores: 2,
       efectoPosteriorCentavos: -POST_ING.efectivo + POST_G,
+      correccionesCentavos: 0, correcciones: 0, original: null, saldoInicialCorregido: null,
     },
     productividad: productividadDe(tickets),
     recaudacionDiaria: {
