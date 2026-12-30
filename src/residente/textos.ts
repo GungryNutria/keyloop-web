@@ -91,10 +91,16 @@ export interface LimiteDeIntentos { hasta: number | null; texto: string }
 
 export const esLimiteDeIntentos = (error: unknown): boolean => error instanceof ErrorDeApi && error.estado === 429
 
+/** Los topes por red duran hasta 24 horas: pasada una hora, la hora sola engaña (puede ser la de mañana). */
+const UNA_HORA = 3600
+export const MAS_TARDE = 'Intenta de nuevo más tarde o pide ayuda en la caja.'
+
 export function limiteDeIntentos(error: unknown, ahora: Date = new Date()): LimiteDeIntentos | null {
   if (!(error instanceof ErrorDeApi) || error.estado !== 429) return null
   const s = error.error.detalles?.reintentarEnSegundos
   if (typeof s !== 'number') return { hasta: null, texto: 'Espera unos minutos y vuelve a intentar.' }
+  // Sin `hasta`, el botón no se frena: desde otra red (sus datos en vez del WiFi de la caja) sí puede pasar.
+  if (s > UNA_HORA) return { hasta: null, texto: MAS_TARDE }
   const hasta = ahora.getTime() + s * 1000
   return { hasta, texto: `Podrás intentar de nuevo a las ${horaLocal(new Date(hasta))}.` }
 }
@@ -154,18 +160,11 @@ export function cuentaRegresiva(segundos: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-/** "5512345678" → "55 •••• 5678" (spec 021, maqueta 13): el número a donde llegan los avisos, sin mostrarlo completo. */
-export function celularOculto(celular: string): string {
-  return /^\d{10}$/.test(celular) ? `${celular.slice(0, 2)} •••• ${celular.slice(6)}` : celular
-}
-
 /**
- * La línea de la tarjeta «Avisos» del Perfil (spec 021, D-7). El portal aún no recibe los días de aviso de la privada, así que no
- * los nombra.
+ * La línea de la tarjeta «Avisos» del Perfil (spec 021, D-7). Los avisos por WhatsApp siguen apagados (spec 055): se guarda el permiso, sin prometer
+ * ninguno.
  */
 export function textoDeAvisos(acepta: boolean, celular: string | null): string {
   if (!celular) return 'Sin celular registrado. Para recibirlos, acércate a la caja.'
-  return acepta
-    ? `Te escribimos al ${celularOculto(celular)} antes de que venza tu pago.`
-    : 'Hoy no te escribimos. Actívalo para recibir un aviso antes de que venza tu pago.'
+  return acepta ? 'Guardamos tu permiso. Todavía no enviamos avisos.' : 'Todavía no enviamos avisos. Puedes dejar tu permiso desde ahora.'
 }

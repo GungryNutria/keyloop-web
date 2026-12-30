@@ -206,6 +206,8 @@ export class ResidenteFalso {
   llamadas: { metodo: string; ruta: string; cuerpo: unknown }[] = []
   /** Spec 020 F2 (T-2b): `privada.pagosEnLinea` de `GET /inicio` (apagado por omisión, como la F1). */
   pagosEnLinea = false
+  /** Spec 055: nadie ha pagado en línea; todos los tickets son de la caja. */
+  soloPagosEnCaja = false
   /**
    * `GET /pagos/a-pagar`: la vista previa por selección (`vistaPara`), una fija (p. ej. la dividida) o [estado, código, mensaje] para
    * sus 422. Con un pago abierto (`enCurso`) la API manda `pagoEnCurso` y nada que elegir.
@@ -437,7 +439,8 @@ export class ResidenteFalso {
     if (metodo === 'GET' && ruta === '/tickets') {
       const pagina = Number(url.searchParams.get('pagina') ?? 1)
       const tamano = Number(url.searchParams.get('tamano') ?? 20)
-      return json(200, { items: TICKETS.slice((pagina - 1) * tamano, pagina * tamano), cantidad: TICKETS.length, pagina, tamano } satisfies S['PaginaTicketsResidenteDto'])
+      const tickets = this.soloPagosEnCaja ? TICKETS.map((t) => (t.medio ? { ...t, metodo: 'efectivo' as const, medio: null, cargoServicioCentavos: 0 } : t)) : TICKETS
+      return json(200, { items: tickets.slice((pagina - 1) * tamano, pagina * tamano), cantidad: TICKETS.length, pagina, tamano } satisfies S['PaginaTicketsResidenteDto'])
     }
     if (metodo === 'GET' && /^\/tickets\/[^/]+\/pdf$/.test(ruta)) {
       return route.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'Content-Disposition': 'inline; filename="ticket-1342.pdf"' }, body: PDF })
