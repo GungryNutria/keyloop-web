@@ -14,6 +14,7 @@ import { DiaAbierto, filasDelFlujo } from './DiaAbierto'
 import { DiaCerrado } from './DiaCerrado'
 import { AVISO, EstadoDelDia } from './Etiquetas'
 import { Flujo } from './Flujo'
+import { ChipNeutro } from './reporte/piezas'
 
 const ID_TITULO = 'cierre-del-dia'
 
@@ -75,7 +76,9 @@ export function CierreDelDia({ consulta, sesion, zona, trasContar }: {
     <Panel aria-label="Cierre del día">
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 2, flexWrap: 'wrap', mb: 3 }}>
         <Typography id={ID_TITULO} tabIndex={-1} variant="h2" component="h2" sx={{ fontSize: 15, fontWeight: 700, outline: 'none' }}>Cierre del día</Typography>
-        {d && (cerrado ? <EstadoDelDia cerrado /> : (
+        {d && (cerrado ? (
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>{d.cierre?.corregido && <ChipNeutro>Corregido</ChipNeutro>}<EstadoDelDia cerrado /></Box>
+        ) : (
           <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
             <Typography variant="body2" sx={{ color: 'text.secondary' }}>Cifras en vivo · {formatoHora(new Date(consulta.dataUpdatedAt), zona)}</Typography>
             <Button variant="text" onClick={() => void consulta.refetch()} sx={{ minHeight: { xs: 44, md: 32 } }}>Actualizar</Button>

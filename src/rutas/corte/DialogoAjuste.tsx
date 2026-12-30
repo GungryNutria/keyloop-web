@@ -12,6 +12,7 @@ import { Tecla } from '../../componentes/Tecla'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { formatoFechaConDia, formatoMoneda, formatoMonedaConSigno } from '../../lib/formato'
 import { ajusteDe, type CierreDia } from './cierre'
+import { pesosORaya } from './correccion'
 import { useAjustarCierre } from './datos'
 import { MONO } from './Etiquetas'
 import { errorAlAjustar, MotivoDelAjuste, MSG_MOTIVO, QuePasaConElAjuste, type ErroresDelAjuste } from './MotivoDelAjuste'
@@ -55,7 +56,7 @@ export function DialogoAjuste({ d, privadaId, admin, onCerrar }: { d: CierreDia;
     if (!ajuste || ajuste.sinCambio) return
     setErrores({})
     try {
-      const r = await ajustar.enviar({ id: c.id, cuerpo: { ajusteCentavos: ajuste.ajusteCentavos, motivo: motivo.trim() } })
+      const r = await ajustar.enviar({ id: c.id, cuerpo: { ajusteCentavos: ajuste.ajusteCentavos, motivo: motivo.trim(), versionVista: c.version } })
       if (!r) return
       avisar(admin ? `Saldo ajustado: ${formatoMoneda(r.cierre?.saldoAContinuarCentavos ?? correcto!)}.` : 'Ajuste enviado a Solicitudes.')
       onCerrar()
@@ -68,7 +69,7 @@ export function DialogoAjuste({ d, privadaId, admin, onCerrar }: { d: CierreDia;
   return (
     <Dialog open onClose={cerrar} maxWidth="sm" fullWidth fullScreen={completo} aria-labelledby="ajuste-titulo">
       <TituloDeDialogo id="ajuste-titulo" onCerrar={cerrar}>
-        {admin ? 'Ajustar saldo' : 'Pedir ajuste de saldo'} · cierre del {fecha}
+        {admin ? 'Meter o quitar dinero hoy' : 'Pedir ajuste de saldo'} · cierre del {fecha}
       </TituloDeDialogo>
       <DialogContent>
         <QuePasaConElAjuste admin={admin} />
@@ -80,7 +81,7 @@ export function DialogoAjuste({ d, privadaId, admin, onCerrar }: { d: CierreDia;
           {!!c.ajusteSaldoCentavos && (
             <Box sx={fila}>
               <Typography>Saldo a continuar actual (con ajuste de {formatoMonedaConSigno(c.ajusteSaldoCentavos)})</Typography>
-              <Typography sx={MONO}>{formatoMoneda(c.saldoAContinuarCentavos)}</Typography>
+              <Typography sx={MONO}>{pesosORaya(c.saldoAContinuarCentavos)}</Typography>
             </Box>
           )}
           {conMovimientos && (

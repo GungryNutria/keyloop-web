@@ -1,5 +1,6 @@
-import type { components } from '../../../api/tipos'
 import { formatoFecha, formatoMes, formatoMoneda, mesAbreviado } from '../../../lib/formato'
+
+import type { components } from '../../../api/tipos'
 
 // Spec 012 T-3 (diseño 010-012/spec/03-reporte-pantalla.md): textos del reporte de cierre, sin DOM. Las cifras ya vienen
 // redondeadas de la API (D-3); aquí solo se arman frases.
@@ -136,6 +137,7 @@ const AJUSTE: Record<AjusteDelReporte['tipo'], { operacion: string; estado: stri
   ticket_anulado: { operacion: 'Ticket', estado: 'Anulado' },
   gasto_cancelado: { operacion: 'Gasto', estado: 'Cancelado' },
   saldo_ajustado: { operacion: 'Saldo del corte', estado: 'Ajustado' },
+  saldo_corregido: { operacion: 'Saldo del corte', estado: 'Corregido' },
 }
 
 /** "Ticket 2036", "Gasto 62" o "Saldo del corte" (sin folio). */
