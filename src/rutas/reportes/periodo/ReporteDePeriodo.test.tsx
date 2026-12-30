@@ -125,6 +125,19 @@ describe('reporte del mes', () => {
 })
 
 describe('direcciones y permisos', () => {
+  it.each([['mes', '?mes=', '2026-12'], ['anio', '?anio=', '2026']] as const)('%s vacío en la dirección: el periodo actual, no el esqueleto para siempre', async (tipo, busqueda, actual) => {
+    abrir({ tipo, busqueda })
+    expect(await screen.findByRole('region', { name: 'Cobrado, gastos y neto' })).toBeTruthy()
+    expect(pedidas).toEqual([`/api/v1/reportes/${tipo}?${tipo}=${actual}`])
+  })
+
+  it.each([['mes', 'Mes siguiente: ene 2027', '/reportes/mes?mes=2027-01'], ['anio', 'Año siguiente: 2027', '/reportes/anio?anio=2027']] as const)('%s abierto al cambiar de año: «siguiente» se enciende con el hoy de la respuesta', async (tipo, siguiente, destino) => {
+    responder = () => json(200, reporte({ tipo, hasta: '2026-12-31', hoy: '2027-01-01', enCurso: false }))
+    abrir({ tipo })
+    await userEvent.click(await screen.findByRole('button', { name: siguiente }))
+    expect(direccion()).toBe(destino)
+  })
+
   it.each([['mes', '?mes=abc', 'El mes va como AAAA-MM.', 'Ver dic 2026', '/reportes/mes?mes=2026-12'], ['anio', '?anio=26', 'El año va como AAAA.', 'Ver 2026', '/reportes/anio?anio=2026']] as const)('%s mal escrito: el mensaje de la API y regreso al actual', async (tipo, busqueda, mensaje, boton, destino) => {
     responder = () => json(400, { codigo: 'VALIDACION', mensaje: 'Hay datos inválidos en la solicitud.', campos: [{ campo: tipo, codigo: 'matches', mensaje }] })
     abrir({ tipo, busqueda })
