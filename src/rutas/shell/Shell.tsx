@@ -20,8 +20,14 @@ interface ContextoShell {
   enfocarBusqueda: () => void
   /** Una pantalla atiende un atajo suyo (F2, Alt A...) mientras está montada. Devuelve cómo soltarlo. */
   registrarAtajo: (id: string, accion: () => void) => () => void
+  /**
+   * Lo buscado que se ve en la lista de Caja (spec 056). Vive solo aquí, en memoria: al volver de una ficha sigue puesto y se va al recargar, al salir
+   * o al cambiar de privada. Nunca va en la dirección ni en el historial.
+   */
+  enLista: string
+  listar: (q: string) => void
 }
-const Shell_ = createContext<ContextoShell>({ enfocarBusqueda: () => undefined, registrarAtajo: () => () => undefined })
+const Shell_ = createContext<ContextoShell>({ enfocarBusqueda: () => undefined, registrarAtajo: () => () => undefined, enLista: '', listar: () => undefined })
 export const useShell = () => useContext(Shell_)
 
 /** Atiende `id` (ver lib/atajos.ts) mientras la pantalla esté montada. `accion` siempre es la última. */
@@ -41,6 +47,9 @@ const RUTA_DE_ATAJO: Record<string, string> = {
   corte: '/corte',
 }
 
+/** Caja e Inicio (spec 056): la búsqueda va abierta en celular y Ctrl K la enfoca ahí mismo. */
+const conBusqueda = (pathname: string) => pathname === '/' || pathname === '/inicio'
+
 function ShellInterno({ sesion }: { sesion: SesionVista }) {
   const navegar = useNavigate()
   const clientes = useQueryClient()
@@ -51,8 +60,8 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
   const altoBajo = useAltoBajo()
   const { pathname } = useLocation()
   const [cajonAbierto, setCajonAbierto] = useState(false)
-  // Móvil: el campo de búsqueda va abierto en Caja y se abre con un toque en el resto (UX-D7).
-  const [buscando, setBuscando] = useState(pathname === '/')
+  // Móvil: el campo de búsqueda va abierto en Caja y en Inicio, y se abre con un toque en el resto (UX-D7).
+  const [buscando, setBuscando] = useState(conBusqueda(pathname))
   const [pedidoDeFoco, setPedidoDeFoco] = useState(0)
   // Al elegir una sección el foco lo pone la pantalla nueva: el cajón no se lo devuelve al botón de menú.
   const [alElegirEnCajon, setAlElegirEnCajon] = useState(false)
@@ -78,10 +87,10 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
     if (abierta) setPedidoDeFoco((n) => n + 1)
     else setTimeout(() => botonBuscar.current?.focus(), 0)
   }, [])
-  // Al cambiar de pantalla la búsqueda móvil se cierra, salvo en Caja, donde viene abierta.
+  // Al cambiar de pantalla la búsqueda móvil se cierra, salvo en Caja y en Inicio, donde viene abierta.
   if (rutaVista !== pathname) {
     setRutaVista(pathname)
-    setBuscando(pathname === '/')
+    setBuscando(conBusqueda(pathname))
   }
   // Elegir una sección desde el cajón deja el foco en el h1 de la pantalla nueva (en Caja, en la búsqueda).
   useEffect(() => {
@@ -125,7 +134,7 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
       if (propio) propio()
       else if (id === 'buscar') {
         if (!visibles.has('/')) hecho = false
-        else if (window.location.pathname === '/') enfocarBusqueda() // la URL real, no la del último render
+        else if (conBusqueda(window.location.pathname)) enfocarBusqueda() // la URL real, no la del último render
         else navegar('/') // la caja enfoca la búsqueda al montarse
       } else if (id === 'atajos') setAtajosAbierto(true)
       else if (id === 'privada') {
@@ -149,8 +158,18 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
     setCierreVisto(`${privadaId}|${bajoMd}`)
     setCajonAbierto(false)
   }
+  const [lista, setLista] = useState({ privadaId, q: '' })
+  if (lista.privadaId !== privadaId) setLista({ privadaId, q: '' })
+  const enLista = lista.privadaId === privadaId ? lista.q : ''
+  const listar = useCallback((q: string) => setLista({ privadaId, q }), [privadaId])
+  // Todos los que coinciden: sin los filtros ni la página que hubiera.
+  const verEnLaLista = (q: string) => {
+    listar(q)
+    navegar('/', { replace: pathname === '/' })
+    enfocarBusqueda()
+  }
 
-  const contexto = useMemo(() => ({ enfocarBusqueda, registrarAtajo }), [enfocarBusqueda, registrarAtajo])
+  const contexto = useMemo(() => ({ enfocarBusqueda, registrarAtajo, enLista, listar }), [enfocarBusqueda, registrarAtajo, enLista, listar])
 
   const propsRiel = {
     sesion,
@@ -175,7 +194,8 @@ function ShellInterno({ sesion }: { sesion: SesionVista }) {
       botonMenu={botonMenu}
       botonBuscar={botonBuscar}
       fija={barraFija}
-      enCaja={pathname === '/'}
+      busquedaAparte={conBusqueda(pathname)}
+      onVerEnLaLista={verEnLaLista}
     />
   )
   // La clave por privada vacía la búsqueda y todo lo de la privada anterior al cambiar (FX-27).

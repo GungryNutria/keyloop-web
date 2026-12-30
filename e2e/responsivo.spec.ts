@@ -578,6 +578,8 @@ test.describe('Solo escritorio (AC-UX-89)', () => {
     soloEn('movil', 'tableta')
     const api = await arrancar(page)
     await entrarComo(page, 'admin.demo')
+    // Lo que Caja pidió al entrar puede llegar tarde: no cuenta como de estas pantallas.
+    await page.waitForLoadState('networkidle')
     api.peticiones.length = 0
     await page.goto('/configuracion/precios')
     if (proyecto() === 'movil') {

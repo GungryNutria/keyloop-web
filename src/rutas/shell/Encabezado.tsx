@@ -30,17 +30,18 @@ interface Props {
   botonBuscar: RefObject<HTMLButtonElement | null>
   /** Alto de ventana menor a 500 px: la barra se desplaza con el contenido. */
   fija: boolean
-  /** Caja (`/`): en móvil la búsqueda viene abierta en una fila bajo la barra, que conserva el menú y la privada. */
-  enCaja: boolean
+  /** Caja e Inicio: en móvil la búsqueda viene abierta en una fila bajo la barra, que conserva el menú y la privada. */
+  busquedaAparte: boolean
+  onVerEnLaLista: (q: string) => void
 }
 
 // Escritorio: encabezado de 56 px con la búsqueda siempre visible (DESIGN.md) y el acceso al mapa de atajos.
 // Por debajo de 1024 px (UX-D7): barra superior de 56 px con menú, placa y nombre de la privada, y búsqueda.
 export function Encabezado(props: Props) {
-  return useBajoMd() ? <BarraSuperior {...props} /> : <EncabezadoEscritorio busqueda={props.busqueda} onAtajos={props.onAtajos} />
+  return useBajoMd() ? <BarraSuperior {...props} /> : <EncabezadoEscritorio busqueda={props.busqueda} onAtajos={props.onAtajos} onVerEnLaLista={props.onVerEnLaLista} />
 }
 
-function EncabezadoEscritorio({ busqueda, onAtajos }: Pick<Props, 'busqueda' | 'onAtajos'>) {
+function EncabezadoEscritorio({ busqueda, onAtajos, onVerEnLaLista }: Pick<Props, 'busqueda' | 'onAtajos' | 'onVerEnLaLista'>) {
   return (
     <Box
       component="header"
@@ -57,7 +58,7 @@ function EncabezadoEscritorio({ busqueda, onAtajos }: Pick<Props, 'busqueda' | '
         borderColor: 'hairline',
       }}
     >
-      <Buscador campo={busqueda} />
+      <Buscador campo={busqueda} onVerEnLaLista={onVerEnLaLista} />
       <Button variant="outlined" onClick={onAtajos} sx={{ gap: 2, color: 'text.primary', borderColor: 'inputBorder' }}>
         Atajos <Tecla>?</Tecla>
       </Button>
@@ -67,13 +68,13 @@ function EncabezadoEscritorio({ busqueda, onAtajos }: Pick<Props, 'busqueda' | '
 
 const enBarra = { color: 'rail.text', '&:focus-visible': { outline: `2px solid ${colores.railText}`, outlineOffset: 2 } }
 
-function BarraSuperior({ busqueda, sesion, cajonAbierto, onAbrirCajon, buscando, onBuscando, botonMenu, botonBuscar, fija, enCaja }: Props) {
+function BarraSuperior({ busqueda, sesion, cajonAbierto, onAbrirCajon, buscando, onBuscando, botonMenu, botonBuscar, fija, busquedaAparte, onVerEnLaLista }: Props) {
   const movil = useBajoSm()
   const pendientes = useContadorBandeja(sesion)
   const privada = sesion.privadaActiva
   const nombreMenu = pendientes > 0 ? `Abrir menú, ${pendientes} ${pendientes === 1 ? 'solicitud' : 'solicitudes'} por autorizar` : 'Abrir menú'
 
-  const campoAparte = movil && enCaja
+  const campoAparte = movil && busquedaAparte
   return (
     <>
     <Box
@@ -97,7 +98,7 @@ function BarraSuperior({ busqueda, sesion, cajonAbierto, onAbrirCajon, buscando,
           <IconButton aria-label="Cerrar búsqueda" ref={botonBuscar as RefObject<HTMLButtonElement>} onClick={() => onBuscando(false)} sx={enBarra}>
             <ArrowBackIcon aria-hidden="true" />
           </IconButton>
-          <Buscador campo={busqueda} movil onCerrar={() => onBuscando(false)} />
+          <Buscador campo={busqueda} onVerEnLaLista={onVerEnLaLista} movil onCerrar={() => onBuscando(false)} />
         </>
       ) : (
         <>
@@ -129,14 +130,14 @@ function BarraSuperior({ busqueda, sesion, cajonAbierto, onAbrirCajon, buscando,
               <SearchIcon aria-hidden="true" />
             </IconButton>
           ) : (
-            <Buscador campo={busqueda} />
+            <Buscador campo={busqueda} onVerEnLaLista={onVerEnLaLista} />
           )}
         </>
       )}
     </Box>
     {campoAparte && (
       <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', px: 2, pb: 2, bgcolor: 'rail.main' }}>
-        <Buscador campo={busqueda} movil topResultados={112} />
+        <Buscador campo={busqueda} onVerEnLaLista={onVerEnLaLista} movil topResultados={112} />
       </Box>
     )}
     </>
