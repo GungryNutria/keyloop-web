@@ -7,9 +7,9 @@ import DialogContent from '@mui/material/DialogContent'
 import Typography from '@mui/material/Typography'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { useBlocker } from 'react-router-dom'
 import { ErrorDeApi } from '../../api/errores'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
+import { useBloqueoDeSalida } from '../../componentes/SalidaDelAlta'
 import { pieDeFormulario, TituloDeDialogo } from '../../componentes/TituloDeDialogo'
 import { crearCandado } from '../../lib/candado'
 import { formatoFechaHora } from '../../lib/formato'
@@ -74,14 +74,15 @@ function UnaFirma({ persona, nombre, atendio, zona, d, clase, apertura, aviso, o
   const hayFirma = dibujo.lineas.length > 0
 
   // --- salir ---
-  const bloqueo = useBlocker(() => !firmado && !saliendoYa.current)
-  const pregunta = saliendo || (bloqueo.state === 'blocked' && hayFirma && !guardando)
+  const { bloqueo, preguntaDelAlta } = useBloqueoDeSalida(() => !firmado && !saliendoYa.current)
+  const pregunta = !preguntaDelAlta && (saliendo || (bloqueo.state === 'blocked' && hayFirma && !guardando))
   useEffect(() => {
-    if (bloqueo.state !== 'blocked' || (hayFirma && !guardando)) return
+    // Ya firmado solo se detiene por salir del alta, y eso lo pregunta ella.
+    if (bloqueo.state !== 'blocked' || firmado || (hayFirma && !guardando)) return
     // «Atrás» sin nada firmado cierra el texto; mientras se guarda no hace nada.
     bloqueo.reset()
     if (!guardando) onCerrar(clase)
-  }, [bloqueo, hayFirma, guardando, onCerrar, clase])
+  }, [bloqueo, firmado, hayFirma, guardando, onCerrar, clase])
   const conFirma = hayFirma && !firmado
   useEffect(() => {
     if (!conFirma) return
@@ -182,6 +183,7 @@ function UnaFirma({ persona, nombre, atendio, zona, d, clase, apertura, aviso, o
         </Box>
         {cuerpo}
       </Dialog>
+      {(firmado || (hayFirma && !guardando)) && preguntaDelAlta?.(firmado ? undefined : 'La firma que está puesta se borra.')}
       {pregunta && (
         <Dialog open aria-labelledby={`${id}-salir`} onClose={quedarse}>
           <TituloDeDialogo id={`${id}-salir`} onCerrar={quedarse}>¿Salir sin firmar?</TituloDeDialogo>

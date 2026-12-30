@@ -31,7 +31,7 @@ import { AlSalirSuelta, DelPreRegistro, PerdioElPreRegistro, useSalida } from '.
 import { guardar as guardarPreRegistro, useConPreRegistro } from '../preRegistro/datos'
 import { dejarEnCurso, referenciaDe } from '../preRegistro/enCurso'
 import { PreRegistro, QuienLlena, type Modo } from '../preRegistro/PreRegistro'
-import { MAX_VEHICULOS, perdidaDe, porQueNo, seLlenaEnCelular, TOPE_VEHICULOS } from '../preRegistro/textos'
+import { MAX_VEHICULOS, perdidaDe, porQueNo, seLlenaEnCelular, soloDeLaCaja, TOPE_VEHICULOS } from '../preRegistro/textos'
 import { DialogoFacturacion } from '../facturacion/DialogoFacturacion'
 import { FacturacionDelAlta } from '../facturacion/FacturacionDelAlta'
 import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
@@ -176,9 +176,6 @@ function FormularioDelAlta() {
   }
   // Lo guardado para volver del cobro sigue a la ancla nueva: al recargar no se pierde lo que se suba en ella.
   useEffect(() => { if (restaurado) actualizar({ altaId }) }, [restaurado, actualizar, altaId])
-  // Recargar un pre-registro no pierde los TAGs, la nota ni la factura, y no regresa a lo que decía al retomarlo.
-  const enCurso = pre && JSON.stringify({ tipo, d, unidad, vehiculos, tags, fiscales, altaId, preRegistro: pre, ...(paso === 'Resumen' ? {} : { aTags: true }) })
-  useEffect(() => { if (enCurso) recordar(JSON.parse(enCurso) as BorradorAlta) }, [enCurso, recordar])
   const horas = pre ? HORAS_PRE_REGISTRO : HORAS_ALTA
   const vencio = !!pre && !!lista?.vencida
   const habilitados = !!lista?.habilitado
@@ -263,7 +260,8 @@ function FormularioDelAlta() {
     // Spec 045: sin ticket, los documentos siguen al guardar. Mientras se averigua, el candado del alta sigue tomado.
     void faltanDocumentos(clientes, f.id).then((si) => navegar(si ? `/titular/${f.id}/documentos` : `/titular/${f.id}`, { replace: true, state: si ? { alta: 'sinTag' } : { sinTag: true } }))
   })
-  const avisoDeDuda = actual === 'Resumen' ? aviso(cuerpo()) : null
+  const enDuda = aviso(cuerpo())
+  const avisoDeDuda = actual === 'Resumen' ? enDuda : null
   // Ya es de un alta guardada: lo dijo la ancla o el Guardar.
   const yaGuardada = guardadaEn ?? guardadaAlGuardar
   // Spec 051: lo corregido se guarda al pasar de paso, siempre que haya cambiado: la API compara las firmas con el nombre y la unidad que ella tiene.
@@ -295,6 +293,10 @@ function FormularioDelAlta() {
   // En cualquier paso: lo que falle por esto (guardar, subir, firmar, abrir, registrar) vuelve a leer la lista, y ella lo dice.
   const perdida = pre && (perdidaDe(documentos.q.error) ?? perdidaDe(errorPre) ?? perdidaDe(errorDelAlta))
   const detenido = vencio || !!perdida || guardandoPre
+  // Recargar un pre-registro no pierde los TAGs, la nota ni la factura, y no regresa a lo que decía al retomarlo. Si se perdió, solo queda lo de la caja.
+  const borradorPre = pre && { tipo, d, unidad, vehiculos, tags, fiscales, altaId, preRegistro: pre, ...(paso === 'Resumen' ? {} : { aTags: true }) }
+  const enCurso = borradorPre && JSON.stringify(perdida ? soloDeLaCaja(borradorPre) : borradorPre)
+  useEffect(() => { if (enCurso) recordar(JSON.parse(enCurso) as BorradorAlta) }, [enCurso, recordar])
   // Se revisan al completar los 8 dígitos y al volver a la pestaña; fuera de su paso no hace falta.
   const disponibilidad = useDisponibilidad(actual === 'TAGs' ? tags.map((t) => t.numero) : [])
   const noSirve = hayQueNoSirve(disponibilidad)
@@ -464,7 +466,7 @@ function FormularioDelAlta() {
   )
 
   if (modo === 'residente' && conPreRegistro) return <PreRegistro tipo={seLlenaEnCelular(tipo) ? tipo : 'residente'} unidad={unidad} onTipo={elegirTipo} onUnidad={elegirUnidad} onModo={setModo} />
-  return (
+  const pantalla = (
     <>
     <Box sx={{ maxWidth: 1000 }}>
       <Box sx={{ mb: 3 }}>
@@ -614,8 +616,6 @@ function FormularioDelAlta() {
       </Box>
     </Box>
     {bajoMd && <BarraDeAccion aria-label="Atrás y Siguiente">{botones}</BarraDeAccion>}
-    {/* Sin saber si se guardó no se pregunta: pudo quedar dada de alta. */}
-    {pre && !guardando && avisoDeDuda === null && <AlSalirSuelta id={pre.id} venceEn={pre.venceEn} zona={zona} libre={libre} onSalir={descartar} />}
     {perdida && <PerdioElPreRegistro perdida={perdida} onSalir={() => { liberar(); navegar('/') }} />}
     {/* Fuera del formulario y de su Esc: en React, lo que pasa en un diálogo sube a quien lo pinta. */}
     {capturandoFiscales && catalogo && (
@@ -624,6 +624,11 @@ function FormularioDelAlta() {
     )}
     </>
   )
+  // Sin saber si se guardó no se pregunta ni se suelta: pudo quedar dada de alta.
+  return pre ? (
+    <AlSalirSuelta id={pre.id} venceEn={pre.venceEn} zona={zona} referencia={referencia} libre={libre} perdido={!!perdida}
+      callada={guardando || enDuda !== null || vencio || yaGuardada !== null} onSalir={descartar}>{pantalla}</AlSalirSuelta>
+  ) : pantalla
 }
 
 const TAG_VACIO: TagConVehiculo = { numero: '', vehiculo: '', marcaModelo: '', placas: '' }

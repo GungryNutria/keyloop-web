@@ -31,7 +31,8 @@ export function perdidaDe(e: unknown): Perdida | null {
   return { motivo: d.motivo === 'OTRA_SESION' || d.motivo === 'SIN_TOMAR' ? d.motivo : 'OTRA_CAJA', por: nombreDe(d.tomadoPor) }
 }
 export function textoDePerdida(p: Perdida): { titulo: string; texto: string } {
-  const siSigues = 'Los TAGs, la nota y la factura que capturaste aquí se conservan si lo retomas en esta caja.'
+  // Lo capturado aquí vive en esta pestaña y se borra al salir, a las 2 horas o al empezar otra alta: no se promete.
+  const siSigues = 'Al retomarlo revisa los TAGs, la nota y la factura: quizá haya que capturarlos otra vez.'
   if (p.motivo === 'OTRA_SESION') return { titulo: 'Este pre-registro se abrió en otro equipo con tu usuario.', texto: `Aquí ya no se guarda. Para seguir aquí, retómalo otra vez con su código. ${siSigues}` }
   if (p.motivo === 'SIN_TOMAR') return { titulo: 'Este pre-registro ya no está abierto en esta caja.', texto: `Retómalo otra vez con su código. ${siSigues}` }
   return { titulo: 'Otra caja tomó este pre-registro.', texto: `Lo tiene ${p.por ?? 'otra persona'}. Aquí ya no se guarda.` }
@@ -83,3 +84,9 @@ export function borradorDe(r: Retomado, previo: BorradorAlta | null): BorradorAl
     fiscales: antes?.fiscales ?? null,
   }
 }
+
+/** De un pre-registro que ya no tiene esta caja: solo lo que se capturó aquí. Lo de la persona se queda en la API, y el vehículo de cada TAG se vuelve a elegir. */
+export const soloDeLaCaja = (b: BorradorAlta): BorradorAlta => ({
+  tipo: b.tipo, unidad: null, vehiculos: [], altaId: b.altaId, preRegistro: b.preRegistro, aTags: true,
+  d: { nota: b.d.nota ?? '' }, tags: b.tags.map((t) => ({ ...t, vehiculo: '' })), fiscales: b.fiscales ?? null,
+})

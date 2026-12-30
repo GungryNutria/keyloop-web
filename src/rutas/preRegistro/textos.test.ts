@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import type { BorradorAlta } from '../alta/datos'
 import { filasDelSubido, quienLoSubio, type Documento } from '../documentos/textos'
-import { borradorDe, desdeCuando, esperaDe, perdidaDe, porQueNo, soloDigitos, textoDeEspera, textoDePerdida, tomadoDe, type Retomado } from './textos'
+import { borradorDe, desdeCuando, esperaDe, perdidaDe, porQueNo, soloDeLaCaja, soloDigitos, textoDeEspera, textoDePerdida, tomadoDe, type Retomado } from './textos'
 
 const e = (estado: number, codigo: string, detalles?: Record<string, unknown>) => new ErrorDeApi(estado, { codigo, mensaje: 'De la API.', detalles })
 
@@ -59,6 +59,13 @@ describe('el borrador que abre el alta', () => {
     expect(borradorDe({ ...r, vehiculos: [] }, previo).tags).toEqual([{ numero: '10000881', vehiculo: '' }])
     expect(borradorDe({ ...r, id: 'pre-2' }, previo)).toMatchObject({ tags: [], fiscales: null, d: { nota: '' } })
     expect(borradorDe(r, { ...previo, preRegistro: undefined }).tags).toEqual([])
+  })
+  it('perdido, solo queda lo de la caja: ni nombre, teléfono, unidad o placas; al retomarlo siguen los TAGs, la nota y la factura', () => {
+    const lleno = { ...borradorDe(r, null), tags: [{ numero: '10000881', vehiculo: '0' }], fiscales: { rfc: 'XAXX010101000' }, cobro: { nombre: 'María Ejemplo', tags: [] } } as unknown as BorradorAlta
+    lleno.d = { ...lleno.d, nota: 'Nota inventada' }
+    const queda = soloDeLaCaja(lleno)
+    expect(JSON.stringify(queda)).not.toMatch(/María|5555550100|UNO-A-102|ABC1234/)
+    expect(borradorDe(r, queda)).toMatchObject({ tags: [{ numero: '10000881', vehiculo: '' }], fiscales: { rfc: 'XAXX010101000' }, d: { nombre: 'María Ejemplo', nota: 'Nota inventada' } })
   })
 })
 

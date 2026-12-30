@@ -10,9 +10,11 @@ import Typography from '@mui/material/Typography'
 import { useId, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAviso } from '../../componentes/Avisos'
+import { ErrorDeApi } from '../../api/errores'
 import { Panel } from '../../componentes/Panel'
 import { Ruta } from '../../componentes/Ruta'
 import { pieDeFormulario, TituloDeDialogo } from '../../componentes/TituloDeDialogo'
+import { sinRespuesta } from '../../lib/accionDirecta'
 import { crearCandado } from '../../lib/candado'
 import { formatoFechaHora } from '../../lib/formato'
 import { useBajoSm } from '../../lib/medidas'
@@ -117,6 +119,8 @@ function ElQr({ creado, onRenovado, onOtro, onRetomar }: { creado: Creado; onRen
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [candado] = useState(crearCandado)
+  // Se perdió la respuesta de «QR nuevo»: pudo crearse, y entonces el de aquí ya no sirve. No se enseña hasta tener otro.
+  const [qrEnDuda, setQrEnDuda] = useState(false)
   const { data, isError, refetch } = useEstado(creado.id, vuelta)
   const estado = data?.estado ?? 'sin_abrir'
   const vencido = estado === 'vencido'
@@ -130,9 +134,10 @@ function ElQr({ creado, onRenovado, onOtro, onRetomar }: { creado: Creado; onRen
     setError(null)
     setOcupado(true)
     try {
-      if (confirmando === 'nuevo') { onRenovado(await renovar(creado.id)); setVuelta((n) => n + 1); setConfirmando(null) } else { await cancelar(creado.id); avisar('Pre-registro cancelado'); navegar('/') }
+      if (confirmando === 'nuevo') { onRenovado(await renovar(creado.id)); setVuelta((n) => n + 1); setQrEnDuda(false); setConfirmando(null) } else { await cancelar(creado.id); avisar('Pre-registro cancelado'); navegar('/') }
     } catch (e) {
       setError(e)
+      if (confirmando === 'nuevo' && e instanceof ErrorDeApi && sinRespuesta(e)) setQrEnDuda(true)
       // Pudo terminar, vencer o tomarlo otra caja en lo que se confirmaba.
       void refetch()
     } finally { setOcupado(false); candado.soltar() }
@@ -144,10 +149,12 @@ function ElQr({ creado, onRenovado, onOtro, onRetomar }: { creado: Creado; onRen
       <Panel>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
           <Box>
-            <Typography variant="h2" component="h2" sx={{ fontSize: 17, fontWeight: 700 }}>{vencido ? 'Este QR ya venció' : estado === 'registrado' ? 'Ya se dio de alta' : yaTermino ? 'Ya terminó' : 'Que escanee este QR'}</Typography>
+            <Typography variant="h2" component="h2" sx={{ fontSize: 17, fontWeight: 700 }}>{vencido ? 'Este QR ya venció' : estado === 'registrado' ? 'Ya se dio de alta' : yaTermino ? 'Ya terminó' : qrEnDuda ? 'Falta crear el QR nuevo' : 'Que escanee este QR'}</Typography>
             <div>{TIPO_TITULAR[creado.tipo]}{creado.unidad ? ` · ${creado.unidad.clave}` : ''}{conQr || yaTermino ? ` · Sirve hasta el ${formatoFechaHora(creado.venceEn, zona)}` : ''}</div>
           </Box>
-          {conQr ? (
+          {conQr && qrEnDuda ? (
+            <AvisoDeError titulo="No sabemos si el QR de antes todavía sirve.">Se perdió la conexión al crear el nuevo. Créalo otra vez: lo que ya llenó se conserva.</AvisoDeError>
+          ) : conQr ? (
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: '258px minmax(0, 1fr)' }, gap: 5, justifyItems: { xs: 'center', sm: 'stretch' }, alignItems: 'center' }}>
               <Qr texto={`${window.location.origin}/registro#${creado.token}`} etiqueta="QR para llenar sus datos en el celular" />
               <Box sx={{ width: '100%', display: 'grid', gap: 3 }}>
@@ -165,8 +172,8 @@ function ElQr({ creado, onRenovado, onOtro, onRetomar }: { creado: Creado; onRen
               : <Box role="status">{vencido ? 'El enlace ya no sirve y lo que se llenó se borra. Crea otro para empezar de nuevo.' : 'Otra caja ya lo registró.'}</Box>}
           <Box sx={{ display: 'flex', flexDirection: { xs: 'column-reverse', sm: 'row' }, justifyContent: 'flex-end', gap: 3, '& .MuiButton-root': TOCA }}>
             {(conQr || estado === 'terminado') && <Button variant="outlined" color="error" onClick={() => abrirConfirmar('cancelar')} sx={{ mr: { sm: 'auto' } }}>Cancelar pre-registro</Button>}
-            {conQr && <Button variant="outlined" onClick={() => abrirConfirmar('nuevo')}>QR nuevo</Button>}
-            {aCaja(conQr || estado === 'registrado')}
+            {conQr && <Button variant={qrEnDuda ? 'contained' : 'outlined'} onClick={() => abrirConfirmar('nuevo')}>QR nuevo</Button>}
+            {aCaja((conQr && !qrEnDuda) || estado === 'registrado')}
             {yaTermino && <Button variant="contained" onClick={onRetomar}>Retomar pre-registro</Button>}
             {vencido && <Button variant="contained" onClick={onOtro}>Crear otro</Button>}
           </Box>
@@ -177,7 +184,7 @@ function ElQr({ creado, onRenovado, onOtro, onRetomar }: { creado: Creado; onRen
           <TituloDeDialogo id={id} onCerrar={cerrar}>{confirmando === 'cancelar' ? '¿Cancelar el pre-registro?' : '¿Crear un QR nuevo?'}</TituloDeDialogo>
           <DialogContent sx={{ display: 'grid', gap: 3 }}>
             <div>{confirmando === 'cancelar' ? 'El enlace deja de servir y se borra lo que ya llenó.' : 'El enlace de antes deja de servir. Lo que ya llenó se conserva: sigue con el nuevo.'}</div>
-            {error !== null && <AvisoDeError titulo={confirmando === 'cancelar' ? 'No se canceló.' : 'No se creó el QR nuevo.'}>{porQueNo(error)}</AvisoDeError>}
+            {error !== null && <AvisoDeError titulo={confirmando === 'cancelar' ? 'No se canceló.' : qrEnDuda ? 'No sabemos si se creó el QR nuevo.' : 'No se creó el QR nuevo.'}>{porQueNo(error)}</AvisoDeError>}
           </DialogContent>
           <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA }}>
             {confirmando === 'cancelar' ? <>

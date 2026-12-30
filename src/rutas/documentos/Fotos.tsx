@@ -8,8 +8,8 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import IconButton from '@mui/material/IconButton'
 import { useEffect, useId, useRef, useState } from 'react'
-import { useBlocker } from 'react-router-dom'
 import { useDeclararSinGuardar } from '../../componentes/DatosSinGuardar'
+import { useBloqueoDeSalida } from '../../componentes/SalidaDelAlta'
 import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../componentes/TituloDeDialogo'
 import { colores } from '../../tema/tokens'
 import { SelectorDeArchivo, tomar } from './SelectorDeArchivo'
@@ -50,7 +50,7 @@ export function Fotos({ el, del, mandar, iniciales, onCerrar, onSubido, onFallo 
 
   useDeclararSinGuardar(n > 0 ? `Las fotos ${del} se descartan: no se han subido.` : null)
   // «Atrás» o un enlace: también se pregunta. Al recargar o cerrar, lo pregunta el navegador.
-  const bloqueo = useBlocker(() => n > 0 && !terminado.current)
+  const { bloqueo, preguntaDelAlta } = useBloqueoDeSalida(() => n > 0 && !terminado.current)
   useEffect(() => {
     if (n === 0) return
     const alSalir = (e: BeforeUnloadEvent) => e.preventDefault()
@@ -95,6 +95,7 @@ export function Fotos({ el, del, mandar, iniciales, onCerrar, onSubido, onFallo 
     setFallo(null)
     enfocar(vecina ? `${id}-${vecina.id}-quitar` : `${id}-otra`, `${id}-otra`)
   }
+  const sePierden = n === 1 ? 'Se pierde la foto que tomaste.' : `Se pierden las ${n} fotos que tomaste.`
   const cuantas = `${n} ${n === 1 ? 'foto' : 'fotos'}`
   const listas = n > 0 && !deMas && fotos.every((f) => f.estado === 'lista')
   return (
@@ -135,10 +136,11 @@ export function Fotos({ el, del, mandar, iniciales, onCerrar, onSubido, onFallo 
           <Button variant="contained" autoFocus disabled={subiendo || !listas} onClick={() => void subir()}>Subir {cuantas}</Button>
         </DialogActions>
       </Dialog>
-      {(saliendo || bloqueo.state === 'blocked') && (
+      {preguntaDelAlta?.(n === 0 ? undefined : sePierden)}
+      {!preguntaDelAlta && (saliendo || bloqueo.state === 'blocked') && (
         <Dialog open aria-labelledby={`${id}-salir`} onClose={quedarse}>
           <TituloDeDialogo id={`${id}-salir`} onCerrar={quedarse}>¿Salir sin subir?</TituloDeDialogo>
-          <DialogContent>{n === 1 ? 'Se pierde la foto que tomaste.' : `Se pierden las ${n} fotos que tomaste.`}</DialogContent>
+          <DialogContent>{sePierden}</DialogContent>
           <DialogActions sx={{ ...pieDeFormulario, '& .MuiButton-root': TOCA }}>
             <Button variant="outlined" color="error" onClick={salir}>Salir sin subir</Button>
             <Button variant="contained" autoFocus onClick={quedarse}>Seguir aquí</Button>

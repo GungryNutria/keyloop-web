@@ -34,7 +34,7 @@ import { crearCandado, type Candado } from '../../lib/candado'
 import { errorDeAnularYCobrar, errorDeSustituir, NO_SE_ANULO, textoDeAnularYConfirmar, type MetodoDevolucion } from '../../lib/anulacion'
 import { cuentaConSaldo, saldoSinDevolver, type CuentaConSaldo } from '../../lib/saldo'
 import { vigenciaDelCiclo } from '../../lib/cicloEscolar'
-import { actualizarAltaEnCurso, borrarAltaEnCurso, hayAltaEnCurso, leerAltaGuardada } from '../../lib/altaEnCurso'
+import { actualizarAltaEnCurso, borrarAltaEnCurso, guardarAltaEnCurso, hayAltaEnCurso, leerAltaGuardada } from '../../lib/altaEnCurso'
 import { useAnchoMinimo, useBajoMd } from '../../lib/medidas'
 import { sumarMeses } from '../../lib/meses'
 import { exigir, useSesion } from '../../sesion/sesion'
@@ -50,7 +50,7 @@ import { CampoNumeroDeTag } from './CampoNumeroDeTag'
 import { useClaveDeAlta } from '../alta/altaEnCurso'
 import { AlSalirSuelta, PerdioElPreRegistro, useSalida } from '../preRegistro/Avisos'
 import { referenciaDe, useAltaRetomada } from '../preRegistro/enCurso'
-import { perdidaDe } from '../preRegistro/textos'
+import { perdidaDe, soloDeLaCaja } from '../preRegistro/textos'
 import { CLAVE_DISPONIBILIDAD, numerosDelEnvio, SeVende, TAG_QUE_NO_SIRVE, useDisponibilidad } from './disponibilidad'
 import { useFicha, useTicket, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
 import { avisoDeExceso, cuerpoDeDescuento, tagsVigentes, totalDeDescuento, type DescuentoAplicado, type TagElegible } from './descuento'
@@ -706,6 +706,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   })
   const errorConfirmar = confirmar.error instanceof ErrorDeApi ? confirmar.error : null
   const perdida = pre && perdidaDe(errorConfirmar)
+  // Si se perdió, de lo guardado solo queda lo que se capturó en la caja.
+  const referencia = referenciaDe(useLocation().state)
+  const deLaCaja = perdida && referencia && alta?.borrador ? JSON.stringify(soloDeLaCaja({ ...alta.borrador, fiscales: fiscalesDelAlta })) : null
+  useEffect(() => { if (deLaCaja && referencia) guardarAltaEnCurso(claveAlta, referencia, JSON.parse(deLaCaja) as BorradorAlta) }, [deLaCaja, referencia, claveAlta])
   const enviado = confirmar.variables && JSON.stringify(confirmar.variables.borrador) === actual ? confirmar.variables : null
   // Sin respuesta no se sabe si el ticket se guardó: reintentar manda el mismo cuerpo con la misma llave, y la API devuelve el que ya hizo.
   const reintento = esDudoso(errorConfirmar) ? enviado : null
@@ -813,10 +817,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       mandar({ borrador, total: vista.totalCentavos, clave: mismo?.clave ?? crypto.randomUUID() })
     }
   }
-  // Un pre-registro pregunta antes de salir y se suelta (spec 051). Sin saber si se cobró, no: pudo quedar registrado.
-  const preguntaAlSalir = pre !== null && !enDuda && !dudoso
   const cancelar = () => {
-    if (enAlta && !preguntaAlSalir) borrarAltaEnCurso(claveAlta)
+    // Un pre-registro (spec 051) lo borra al salir de verdad: antes pregunta.
+    if (enAlta && !pre) borrarAltaEnCurso(claveAlta)
     // Spec 052: el ticket sigue vigente; se vuelve a él.
     navegar(sustitucion?.anula ? `/ticket/${sustitucion.ticketId}` : titularId ? `/titular/${titularId}` : '/')
   }
@@ -825,8 +828,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // ticket se guardó no se ofrece: otro Confirmar llevaría otra Idempotency-Key y podría cobrar dos veces.
   const restaurar = alta?.borrador && { ...alta.borrador, fiscales: fiscalesDelAlta }
   // De un pre-registro (spec 051) al historial va solo su referencia: los datos ya están guardados.
-  const { state: estado } = useLocation() as { state: unknown }
-  const paraVolver = (abre?: Partial<BorradorAlta>) => (pre ? { retomada: referenciaDe(estado) } : { restaurar: { ...restaurar, ...abre } })
+  const paraVolver = (abre?: Partial<BorradorAlta>) => (pre ? { retomada: referencia } : { restaurar: { ...restaurar, ...abre } })
   const atras = enAlta && restaurar && !enDuda && !dudoso ? () => {
     if (hayAltaEnCurso(claveAlta) && (window.history.state as { idx?: number } | null)?.idx) navegar(-1)
     else navegar('/alta', { state: paraVolver() })
@@ -977,7 +979,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const importeDeEntrega = (clave: string) => (!vistaRenglones ? null : cobrados[clave] ? vistaRenglones.renglones.find((r) => r.tipo === 'nuevo_tag' && r.precioUnitarioCentavos > 0)?.precioUnitarioCentavos ?? null : 0)
   const leyenda = vistaRenglones?.entrega && <Typography sx={{ mt: 2, fontWeight: 700 }}>{vistaRenglones.entrega.leyenda}</Typography>
   const botonVolver = <Button id="volver-a-agregar" variant="outlined" onClick={volverAAgregar} sx={{ mt: 2, minHeight: { xs: 44, md: 36 }, ...FOCO_MOVIDO }}>Volver a agregar</Button>
-  return (
+  const pantalla = (
     <>
     {dudoso && !reintento && !(confirmar.isPending && enviado) && (
       // Pegado arriba: en el teléfono la cajera está abajo, junto a Confirmar, y no lo vería.
@@ -1321,7 +1323,6 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         descuento={resumenDescuento && { etiqueta: resumenDescuento.etiqueta, montoCentavos: montoDescuento, nota: rol === 'administrador' ? 'Se aprueba al cobrar.' : 'Al confirmar se envía a revisión.', onEditar: () => setDialogoDescuento(true), onQuitar: quitarDescuento }}
       />
     </Box>
-    {preguntaAlSalir && <AlSalirSuelta id={pre.id} venceEn={pre.venceEn} zona={config.data?.zonaHoraria} libre={libre} onSalir={() => borrarAltaEnCurso(claveAlta)} />}
     {perdida && <PerdioElPreRegistro perdida={perdida} onSalir={() => { liberar(); navegar('/') }} />}
     {dialogoDescuento && (
       <DialogoDescuento
@@ -1363,6 +1364,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     )}
     </>
   )
+  // Sin saber si se cobró no se pregunta ni se suelta: pudo quedar registrado.
+  return pre ? (
+    <AlSalirSuelta id={pre.id} venceEn={pre.venceEn} zona={config.data?.zonaHoraria} referencia={referencia} libre={libre} perdido={!!perdida}
+      callada={enDuda || dudoso !== null || guardadaEn !== null} onSalir={() => borrarAltaEnCurso(claveAlta)}>{pantalla}</AlSalirSuelta>
+  ) : pantalla
 }
 
 /** El último dato leído; con `conservar`, el que había aunque llegue otro. `de`: de quién es, para no mostrar el de otro titular. */

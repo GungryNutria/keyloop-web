@@ -36,6 +36,10 @@ export class PreRegistrosFalsos extends AnclasConFirmas {
   /** Una API anterior a la spec 051. */
   sinRutas = false
   sinRed = false
+  /** «QR nuevo» crea el enlace, pero la respuesta se pierde. */
+  pierdeEnlace = false
+  /** Ya dados de alta: el id de su titular. */
+  registrados = new Map<string, string>()
   /** Lo que responde la siguiente llamada de cada tipo. */
   sigue: Partial<Record<'crear' | 'retomar' | 'guardar' | 'enlace' | 'cancelar' | 'archivo', 'cae' | { estado: number; codigo: string; detalles?: object}>> = {}
 
@@ -71,6 +75,8 @@ export class PreRegistrosFalsos extends AnclasConFirmas {
       if (!p) return r.fallback()
       // Con la ruta del alta por caja, un pre-registro no existe.
       if (r.request().method() === 'PUT') return r.fulfill(NADA)
+      const titularId = this.registrados.get(p.id)
+      if (titularId) return r.fulfill(json(409, { codigo: 'ALTA_YA_REGISTRADA', mensaje: 'Esta alta ya se registró.', detalles: { titularId } }))
       return p.tomado === 'aqui' ? r.fallback() : r.fulfill(json(409, this.perdido(p)))
     })
     await page.route(/\/api\/v1\/(tickets|titulares)$/, (r) => {
@@ -119,7 +125,7 @@ export class PreRegistrosFalsos extends AnclasConFirmas {
       }
       const p = this.pres.get(id)
       if (!p) return r.fulfill(NADA)
-      if (que === 'enlace') return p.terminado ? r.fulfill(json(409, { codigo: 'PRE_REGISTRO_TERMINADO', mensaje: 'La persona ya terminó. Pídele su código para retomarlo.' })) : (p.abierto = false, creado(p))
+      if (que === 'enlace') return p.terminado ? r.fulfill(json(409, { codigo: 'PRE_REGISTRO_TERMINADO', mensaje: 'La persona ya terminó. Pídele su código para retomarlo.' })) : this.pierdeEnlace ? (this.tokens.push('perdido'), r.abort('failed')) : (p.abierto = false, creado(p))
       if (que === 'cancelar') { p.cancelado = true; return r.fulfill({ status: 204 }) }
       if (sub === 'toma') { this.soltados.push(id); if (p.tomado === 'aqui') p.tomado = null; return r.fulfill({ status: 204 }) }
       if (m === 'GET' && !sub) {
