@@ -17,6 +17,7 @@ async function entrar(page: Page) {
 for (const [pantalla, ruta, texto] of [
   ['cobro', '/titular/maria/cobrar', 'Alt A anualidad para todos los TAGs.'],
   ['ticket', '/ticket/t1', /sin factura|Sin factura/],
+  ['Pagos en línea', '/pagos-en-linea', /^Pagos (con tarjeta )?desde el portal del residente/],
   ['Carga al panel', '/carga', /^Genera, revisa qué entra/],
   ['Reportes › Proyección', '/reportes/proyeccion', /^Calcula el mes en curso/],
   ['Reportes › Titulares sin teléfono', '/reportes/sin-telefono', /titulares? sin teléfono|tienen teléfono/],
