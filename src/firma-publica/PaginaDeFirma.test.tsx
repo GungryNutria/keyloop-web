@@ -75,7 +75,7 @@ describe('la firma en el celular', () => {
     for (const t of ['Aviso de privacidad y reglamento.', 'Avísale a la persona de la caja.', 'Si quieres una copia, pídela ahí.', 'Ya puedes cerrar esta página.']) expect(document.body.textContent).toContain(t)
     expect(de('abrir')).toEqual([{ token: CODIGO }])
     expect(de('texto')).toEqual([{ token: CODIGO, clase: 'aviso_privacidad' }, { token: CODIGO, clase: 'reglamento' }])
-    expect(de('firmar')[0]).toEqual({ token: CODIGO, clase: 'aviso_privacidad', version: 'v1', huella: 'a'.repeat(64), leidoCompleto: true, trazo: { ancho: 300, alto: 200, lineas: [[[10, 20], [200, 90]]] } })
+    expect(de('firmar')[0]).toEqual({ token: CODIGO, clase: 'aviso_privacidad', version: 'v1', huella: 'a'.repeat(64), leidoCompleto: true, trazo: { ancho: 300, alto: 200, lineas: [[[10, 20], [200, 90]]] }, mostrado: { nombre: 'María E.' } })
     for (const p of api.pedidas) expect(p.opciones).toMatchObject({ method: 'POST', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', headers: { 'Content-Type': 'application/json' } })
     expect(document.body.innerHTML).not.toContain(CODIGO)
   })

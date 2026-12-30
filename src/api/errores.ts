@@ -30,7 +30,7 @@ const SIN_CONEXION: ErrorApi = {
 export const SOLICITUD_EN_CURSO = 'SOLICITUD_EN_CURSO'
 
 /** La API contestó sobre este cuerpo: no se guardó. Un 401, un 403 o el 409 `ELEGIR_PRIVADA` llegan antes de mirar la llave y no dicen nada del envío anterior. */
-export const noSeGuardo = (e: ErrorDeApi) => [400, 409, 422].includes(e.estado) && ![SOLICITUD_EN_CURSO, 'ELEGIR_PRIVADA'].includes(e.error.codigo)
+export const noSeGuardo = (e: ErrorDeApi) => [400, 409, 410, 422].includes(e.estado) && ![SOLICITUD_EN_CURSO, 'ELEGIR_PRIVADA'].includes(e.error.codigo)
 
 const SIN_FORMA = 'ERROR'
 /** La respuesta traía un error de keyloop-api. Lo demás lo pudo contestar el proxy. */

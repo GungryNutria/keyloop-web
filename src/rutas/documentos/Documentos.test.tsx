@@ -16,7 +16,7 @@ import type { ListaDeDocumentos } from './textos'
 // Spec 045, primera parte: subir documentos. API simulada; personas, fotos y PDF inventados. La conversión de fotos (canvas) se prueba en el e2e.
 type Lista = ListaDeDocumentos
 type Doc = Lista['documentos'][number]
-const doc = (clase: Doc['clase'], x: Partial<Doc> = {}): Doc => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'fotos', paginas: 2, bytes: 100, subidoEn: '2026-12-27T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, ...x })
+const doc = (clase: Doc['clase'], x: Partial<Doc> = {}): Doc => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'fotos', paginas: 2, bytes: 100, subidoEn: '2026-12-27T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, enSuCelular: false, ...x })
 const lista = (tenencia: string | null, documentos: Doc[] = []): Lista => {
   const requeridos: Lista['requeridos'] = api.tipo !== 'residente' ? [] : ['ine', 'comprobante_domicilio', ...(tenencia === 'inquilino' ? ['contrato_arrendamiento' as const] : [])]
   // Spec 050: una API con adicionales los acepta para todos los tipos.
