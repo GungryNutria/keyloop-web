@@ -50,7 +50,7 @@ export function ReembolsoAprobado({ s }: { s: Solicitud }) {
           )
         })}
       </Box>
-      {devoluciones.length > 0 && <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13, mt: 1 }}>{NOTA_DEVOLUCION}</Typography>}
+      {devoluciones.length > 0 && <Typography variant="body2" sx={{ color: 'text.secondary', fontSize: 13, mt: 1 }}>{NOTA_DEVOLUCION}</Typography>}
     </Box>
   )
 }

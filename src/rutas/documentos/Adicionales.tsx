@@ -51,7 +51,7 @@ export function Adicionales({ titularId, nombre, d, rol, zona, onLista, onReleer
     <Box component="section" aria-labelledby="adicionales" sx={SUPERFICIE}>
       <Box sx={{ px: 4, py: 2.5 }}>
         <Typography id="adicionales" component="h2" sx={{ fontSize: 16, fontWeight: 700 }}>Adicionales (opcional) · {adicionales.length} de {TOPE_ADICIONALES}</Typography>
-        <Typography color="text.secondary">Cualquier otro archivo, por ejemplo una carta poder.</Typography>
+        <Typography sx={{ color: 'text.secondary' }}>Cualquier otro archivo, por ejemplo una carta poder.</Typography>
       </Box>
       {adicionales.map((x) => {
         const n = nombreDelAdicional(x)

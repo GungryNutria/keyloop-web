@@ -111,7 +111,7 @@ export function Calles() {
       <Box sx={{ display: 'grid', gap: 4, minWidth: 0 }}>
         <Panel titulo="Calles">
           {lista.data.length === 0 ? (
-            <Typography color="text.secondary">Todavía no hay calles. Agrega la primera para poder crear unidades.</Typography>
+            <Typography sx={{ color: 'text.secondary' }}>Todavía no hay calles. Agrega la primera para poder crear unidades.</Typography>
           ) : (
             <Table aria-label="Calles">
               <TableHead>
@@ -136,7 +136,7 @@ export function Calles() {
                       <TableCell align="right" sx={{ ...MONO, px: 2 }}>{c.unidades}</TableCell>
                       <TableCell align="right" sx={{ whiteSpace: 'nowrap', pl: 2 }}>
                         {marcada ? (
-                          <Typography component="span" variant="body2" color="text.secondary">{enEdicion ? 'Editando' : 'Moviendo unidades'}</Typography>
+                          <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>{enEdicion ? 'Editando' : 'Moviendo unidades'}</Typography>
                         ) : (
                           <>
                             {c.unidades > 0 && (
@@ -153,7 +153,7 @@ export function Calles() {
               </TableBody>
             </Table>
           )}
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>
             Solo se elimina una calle sin unidades; si tiene, primero muévelas a otra calle. La clave corta no cambia si la calle ya tiene unidades.
           </Typography>
         </Panel>

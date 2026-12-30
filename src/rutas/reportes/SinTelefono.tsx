@@ -27,7 +27,7 @@ export function SinTelefono({ sesion }: { sesion: SesionVista }) {
   return (
     <>
       <Typography variant="h1" component="h1">Titulares sin teléfono</Typography>
-      {lista.data && <Typography role="status" variant="body2" color="text.secondary" sx={{ mb: 3 }}>{n === 0 ? `Todos los titulares de ${privada} tienen teléfono` : `${n} ${n === 1 ? 'titular sin teléfono' : 'titulares sin teléfono'}`}</Typography>}
+      {lista.data && <Typography role="status" variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>{n === 0 ? `Todos los titulares de ${privada} tienen teléfono` : `${n} ${n === 1 ? 'titular sin teléfono' : 'titulares sin teléfono'}`}</Typography>}
       {lista.isPending && <Cargando />}
       {lista.isError && <ErrorConReintento error={lista.error} onReintentar={() => void lista.refetch()} />}
       {lista.data && n > 0 && (movil ? (

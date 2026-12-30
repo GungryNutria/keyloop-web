@@ -75,7 +75,7 @@ export function CuotaDeLaCasa({ casa, hoy, titulares, cierre, conClave, accion, 
           {/* A 360 px «Suspendido desde oct 2026» no cabe junto a «Estado»: baja a su renglón. */}
           {datos.map(([k, v]) => (
             <Box key={k} sx={{ display: { xs: 'flex', md: 'block' }, alignItems: 'center', flexWrap: k === 'Estado' ? 'wrap' : undefined, columnGap: 3, rowGap: 0.5 }}>
-              <Typography component="dt" variant="body2" color="text.secondary" sx={{ width: { xs: 112, md: 'auto' }, flexShrink: 0 }}>{k}</Typography>
+              <Typography component="dt" variant="body2" sx={{ color: 'text.secondary', width: { xs: 112, md: 'auto' }, flexShrink: 0 }}>{k}</Typography>
               <Box component="dd" sx={{ m: 0, mt: { md: 0.5 } }}>{v}</Box>
             </Box>
           ))}

@@ -77,7 +77,7 @@ function Grupo({ titulo, nota, icono, cambios, razon }: { titulo: string; nota?:
   return (
     <Box component="section" aria-label={titulo} sx={{ mb: 2 }}>
       <Typography component="h3" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>{icono}{titulo} ({cambios.length})</Typography>
-      {nota && <Typography variant="body2" color="text.secondary" sx={{ pl: 3, mb: 0.5 }}>{nota}</Typography>}
+      {nota && <Typography variant="body2" sx={{ color: 'text.secondary', pl: 3, mb: 0.5 }}>{nota}</Typography>}
       {cambios.map((c) => (
         <Typography key={c.tagId} sx={{ pl: 3, display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1, minHeight: 32 }}>
           <span><span style={MONO}>{c.numero}</span> · {c.titular ?? 'Sin titular'}{razon && ' ·'}</span> {razon?.(c)}
@@ -134,7 +134,7 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
     <>
       <Ruta tramos={[{ etiqueta: 'Carga al panel' }]} />
       <Typography variant="h1" component="h1">Carga al panel</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>Genera, revisa qué entra y qué sale de {privada}, y descarga.</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>Genera, revisa qué entra y qué sale de {privada}, y descarga.</Typography>
       <AvisoDeCorte sesion={sesion} en="carga" />
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' }, gap: 4, alignItems: 'start' }}>
         <Box sx={{ display: 'grid', gap: 3 }}>
@@ -173,7 +173,7 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
                   <Button ref={boton} variant="contained" disabled={generar.isPending} onClick={() => generar.mutate()} sx={{ gap: 2 }}>
                     Descargar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla>
                   </Button>
-                  {ultima && !generar.isPending && <Typography role="status" variant="body2" color="text.secondary">Carga descargada: {ultima.tags} TAGs, generada en {ultima.segundos} s.</Typography>}
+                  {ultima && !generar.isPending && <Typography role="status" variant="body2" sx={{ color: 'text.secondary' }}>Carga descargada: {ultima.tags} TAGs, generada en {ultima.segundos} s.</Typography>}
                 </Box>
                 {mensajeDe(generar.error) && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(generar.error)}</Typography>}
               </>
@@ -190,7 +190,7 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
           {historial.isPending && <Cargando filas={3} />}
           {historial.isError && <ErrorConReintento error={historial.error} onReintentar={() => void historial.refetch()} />}
           {historial.data && (historial.data.length === 0
-            ? <Typography color="text.secondary">Todavía no hay cargas.</Typography>
+            ? <Typography sx={{ color: 'text.secondary' }}>Todavía no hay cargas.</Typography>
             : (
               <Box component="table" aria-label="Historial de cargas" sx={{ width: '100%', borderCollapse: 'collapse', '& th, & td': { textAlign: 'left', py: 1 }, '& td.num, & th.num': { textAlign: 'right' } }}>
                 <thead><tr><th scope="col">Fecha</th><th scope="col">Usuario</th><th scope="col" className="num">TAGs</th><th scope="col"><span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Descarga</span></th></tr></thead>
@@ -207,7 +207,7 @@ export function Carga({ sesion }: { sesion: SesionVista }) {
               </Box>
             ))}
           {mensajeDe(bajar.error) && <Typography role="alert" color="error" sx={{ mt: 2 }}>{mensajeDe(bajar.error)}</Typography>}
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>Una carga anterior se descarga igual que se generó. Primera carga: todo aparece como alta.</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mt: 2 }}>Una carga anterior se descarga igual que se generó. Primera carga: todo aparece como alta.</Typography>
         </Panel>
       </Box>
     </>

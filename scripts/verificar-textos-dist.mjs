@@ -16,6 +16,9 @@
 //   VERIFICAR_EJEMPLO=true    datos de contacto de ejemplo que vería el residente: "ejemplo.com" y "0000 0000" (spec 025).
 // Ignora nombres internos que no cambian: paquete "keyloop-web", dominio keyloop[-dev].mejsoftware.com,
 // clave de localStorage "keyloop.ultimaPrivada", campos de contrato "estadoKeyloop" y "totales.keyloop" y rutas "/api".
+// Y dos cosas de pdf.js que llevan diez ceros y no son el teléfono de relleno: los números hexadecimales (0x20000000000000) y la primera
+// línea de la tabla de un PDF (`0000000000 ${Math.min(x.gen+1,65535)…} f`). Se quitan solo con esa forma exacta: en el mismo archivo, un
+// "0000000000" suelto sigue fallando.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -46,7 +49,7 @@ if (comprobaciones.length === 0) {
 const hallazgos = []
 for (const ruta of archivos(raiz)) {
   if (!/\.(html|js|css|json|svg|txt|webmanifest|map)$/i.test(ruta)) continue
-  const texto = readFileSync(ruta, 'utf8').replace(/keyloop-web|keyloop(-dev)?\.mejsoftware\.com|keyloop\.ultimaPrivada|estadoKeyloop|totales.keyloop|\/api[\w/.-]*/gi, '')
+  const texto = readFileSync(ruta, 'utf8').replace(/keyloop-web|keyloop(-dev)?\.mejsoftware\.com|keyloop\.ultimaPrivada|estadoKeyloop|totales.keyloop|\/api[\w/.-]*|\b0x[\da-f]+\b|0{10} (?=\$\{Math\.min\(\w+\.gen\+1,65535\))/gi, '')
   for (const { variable, patron } of comprobaciones) {
     const m = texto.match(patron)
     if (m) hallazgos.push(`${ruta}: "${m[0]}" (${variable})`)

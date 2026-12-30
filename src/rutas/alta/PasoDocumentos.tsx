@@ -70,7 +70,7 @@ export function PasoDocumentos({ altaId, residente, tenencia, d, vencidos, caido
             : <Box component="span" sx={{ color: cobranza.ok.ink, fontWeight: 600 }}>Completos</Box>}
         </Box>
       )}
-      <Typography color="text.secondary">{residente
+      <Typography sx={{ color: 'text.secondary' }}>{residente
         ? 'Obligatorios para dar de alta a un residente. Pasan a su ficha al confirmar el alta; si no se termina, se borran solos en 24 horas.'
         : 'Opcional: si traes algún archivo, súbelo aquí. Pasa a su ficha al confirmar el alta; si no se termina, se borra solo en 24 horas.'}</Typography>
       {caido && (
@@ -105,7 +105,7 @@ export function PasoDocumentos({ altaId, residente, tenencia, d, vencidos, caido
       <Box component="section" aria-labelledby="adicionales" sx={{ display: 'grid', gap: 2 }}>
         <Box sx={{ mt: residente ? 2 : 1 }}>
           <Typography id="adicionales" component="h3" sx={{ fontSize: 16, fontWeight: 700 }}>Adicionales (opcional) · {adicionales.length} de {TOPE_ADICIONALES}</Typography>
-          {residente && <Typography color="text.secondary">Cualquier otro archivo, por ejemplo una carta poder.</Typography>}
+          {residente && <Typography sx={{ color: 'text.secondary' }}>Cualquier otro archivo, por ejemplo una carta poder.</Typography>}
           {vencidos.includes('adicional') && adicionales.length === 0 && <Typography sx={{ color: 'error.main', fontWeight: 600 }}>{ADICIONALES_VENCIDOS}</Typography>}
         </Box>
         <Box sx={{ mx: -4, borderBottom: 1, borderColor: 'hairline' }}>
