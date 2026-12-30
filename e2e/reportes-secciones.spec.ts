@@ -152,3 +152,21 @@ for (const [width, height] of [[1366, 768], [1180, 820], [390, 844]] as const) {
     await captura(page, '08-corte-cerrado')
   })
 }
+
+// Los «solo para lector» con position: absolute (Pastel, ListaDeGastos) alargaban el documento si `main` no estaba posicionado:
+// al bajar al fondo se movía la página entera y el riel azul dejaba una franja blanca.
+test('Reportes › Día: el documento no pasa de la ventana y el riel llega al fondo tras desplazarse', async ({ page }) => {
+  await entrar(page, 'super.norte', (api) => { api.cierres = [structuredClone(CIERRE)] as never })
+  await page.goto('/reportes/dia')
+  await expect(titulo(page)).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); document.querySelector('main')!.scrollTo(0, 1e6) })
+  const m = await page.evaluate(() => ({
+    documento: document.documentElement.scrollHeight, ventana: window.innerHeight, scrollY: window.scrollY,
+    riel: document.querySelector('nav[aria-label="Principal"]')!.closest('div')!.getBoundingClientRect().bottom,
+  }))
+  expect(m.documento).toBeLessThanOrEqual(m.ventana)
+  expect(m.scrollY).toBe(0)
+  expect(m.riel).toBeGreaterThanOrEqual(m.ventana - 1)
+  if (process.env.CAPTURAS_REPORTES) await page.screenshot({ path: `${process.env.CAPTURAS_REPORTES}/franja-fondo.png` })
+})
