@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api/cliente'
+import type { Cabeceras } from '../../api/sondeo'
 import { useAviso } from '../../componentes/Avisos'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Panel } from '../../componentes/Panel'
@@ -19,6 +20,8 @@ import { ContarCajaInicial } from './ContarCajaInicial'
 import { CuentaDeLaCaja, TablaDelConteo } from './ConteoDeLaCaja'
 import { useConfiguracion } from './datos'
 
+const pedirCaja = (headers?: Cabeceras) => exigir(api.GET('/api/v1/configuracion/caja-inicial', { headers }))
+
 /** SCRUM-82: el dinero con el que empieza la caja de la privada activa. Se puede volver a contar hasta el primer corte. */
 export function Caja({ sesion }: { sesion: SesionVista }) {
   const privadaId = sesion.privadaActiva?.id ?? ''
@@ -26,7 +29,7 @@ export function Caja({ sesion }: { sesion: SesionVista }) {
   const clientes = useQueryClient()
   const avisar = useAviso()
   const config = useConfiguracion()
-  const consulta = useQuery({ queryKey: ['caja-inicial', privadaId], queryFn: () => exigir(api.GET('/api/v1/configuracion/caja-inicial')) })
+  const consulta = useQuery({ queryKey: ['caja-inicial', privadaId], queryFn: () => pedirCaja() })
   const [contando, setContando] = useState(false)
   // Después de guardar o de cancelar, el foco va al título de lo guardado, que apenas aparece.
   const alTitulo = useRef(false)
@@ -51,7 +54,11 @@ export function Caja({ sesion }: { sesion: SesionVista }) {
     return (
       <ContarCajaInicial
         key={privadaId} caja={caja} privada={sesion.privadaActiva?.nombre ?? ''} usuarioId={usuarioId} hoy={hoy} clave={clave} guardado={guardado}
-        leer={async () => (await consulta.refetch({ throwOnError: true })).data!}
+        leer={async (headers) => {
+          const c = await pedirCaja(headers)
+          clientes.setQueryData(['caja-inicial', privadaId], c)
+          return c
+        }}
         onGuardada={(c) => {
           clientes.setQueryData(['caja-inicial', privadaId], c)
           // El corte ya se puede contar, y su saldo inicial sale de aquí.

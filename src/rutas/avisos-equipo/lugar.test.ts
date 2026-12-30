@@ -4,9 +4,9 @@ import { esDelicada, lugarPara } from './lugar'
 const base = { ventana: { ancho: 1366, alto: 768 }, ancho: 400, alto: 190, compacto: false, delicada: false, panel: null, barra: null, campo: null }
 const caja = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom })
 
-it('solo el cobro y el conteo son delicados', () => {
-  for (const r of ['/alta/cobrar', '/titular/abc/cobrar', '/corte/contar']) expect(esDelicada(r), r).toBe(true)
-  for (const r of ['/', '/alta', '/titular/abc', '/corte', '/ticket/t1', '/inicio']) expect(esDelicada(r), r).toBe(false)
+it('solo el cobro y los conteos son delicados', () => {
+  for (const r of ['/alta/cobrar', '/titular/abc/cobrar', '/corte/contar', '/configuracion/caja']) expect(esDelicada(r), r).toBe(true)
+  for (const r of ['/', '/alta', '/titular/abc', '/corte', '/ticket/t1', '/inicio', '/configuracion', '/configuracion/tarifas']) expect(esDelicada(r), r).toBe(false)
 })
 
 it('en el cobro sale en el hueco bajo la vista previa; si no cabe o todavía no hay panel, espera', () => {

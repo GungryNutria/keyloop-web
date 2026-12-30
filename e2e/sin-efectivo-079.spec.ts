@@ -140,7 +140,7 @@ for (const ancho of [360, 1180, 1366]) {
 for (const ancho of [360, 1366]) test(`aprobar una suspensión a ${ancho}: la solicitud sigue en la lista y se aprueba por transferencia`, async ({ page }) => {
   await page.setViewportSize({ width: ancho, height: ancho === 360 ? 740 : 768 })
   const api = await entrar(page, 'super.norte', PAGADO)
-  api.suspensiones.push(SUSPENSION)
+  api.suspensiones.push({ ...SUSPENSION })
   await page.goto('/solicitudes')
   const detalle = page.getByRole('region', { name: 'Detalle de la solicitud' })
   await detalle.getByRole('button', { name: /^Aprobar/ }).click()
