@@ -36,7 +36,7 @@ export function DialogoAjuste({ d, privadaId, admin, onCerrar }: { d: CierreDia;
   const conMovimientos = d.movimientosPosteriores.length > 0 && d.saldoConMovimientosCentavos !== null
   const fecha = formatoFechaConDia(c.fecha)
 
-  const cerrar = () => { if (!ajustar.isPending) onCerrar() }
+  const cerrar = () => { if (!ajustar.enviando) onCerrar() }
   const usarCifra = () => {
     setCorrecto(d.saldoConMovimientosCentavos)
     setVuelta((v) => v + 1)
@@ -55,7 +55,8 @@ export function DialogoAjuste({ d, privadaId, admin, onCerrar }: { d: CierreDia;
     if (!ajuste || ajuste.sinCambio) return
     setErrores({})
     try {
-      const r = await ajustar.mutateAsync({ id: c.id, cuerpo: { ajusteCentavos: ajuste.ajusteCentavos, motivo: motivo.trim() } })
+      const r = await ajustar.enviar({ id: c.id, cuerpo: { ajusteCentavos: ajuste.ajusteCentavos, motivo: motivo.trim() } })
+      if (!r) return
       avisar(admin ? `Saldo ajustado: ${formatoMoneda(r.cierre?.saldoAContinuarCentavos ?? correcto!)}.` : 'Ajuste enviado a Solicitudes.')
       onCerrar()
     } catch (err) {
@@ -76,7 +77,7 @@ export function DialogoAjuste({ d, privadaId, admin, onCerrar }: { d: CierreDia;
             <Typography>Saldo calculado del cierre</Typography>
             <Typography sx={MONO}>{formatoMoneda(c.saldoCalculadoCentavos)}</Typography>
           </Box>
-          {c.ajusteSaldoCentavos !== 0 && (
+          {!!c.ajusteSaldoCentavos && (
             <Box sx={fila}>
               <Typography>Saldo a continuar actual (con ajuste de {formatoMonedaConSigno(c.ajusteSaldoCentavos)})</Typography>
               <Typography sx={MONO}>{formatoMoneda(c.saldoAContinuarCentavos)}</Typography>
@@ -105,8 +106,8 @@ export function DialogoAjuste({ d, privadaId, admin, onCerrar }: { d: CierreDia;
       </DialogContent>
       <DialogActions sx={pieDeFormulario}>
         <Button variant="outlined" onClick={cerrar} sx={{ gap: 2, minHeight: 44 }}>Volver <Tecla>Esc</Tecla></Button>
-        <Button variant="contained" onClick={() => void enviar()} disabled={ajustar.isPending || !!ajuste?.sinCambio} sx={{ minHeight: 44 }}>
-          {ajustar.isPending ? <CircularProgress size={18} color="inherit" aria-label="Enviando" /> : admin ? 'Aplicar ajuste' : 'Pedir ajuste'}
+        <Button variant="contained" onClick={() => void enviar()} disabled={ajustar.enviando || !!ajuste?.sinCambio} sx={{ minHeight: 44 }}>
+          {ajustar.enviando ? <CircularProgress size={18} color="inherit" aria-label="Enviando" /> : admin ? 'Aplicar ajuste' : 'Pedir ajuste'}
         </Button>
       </DialogActions>
     </Dialog>

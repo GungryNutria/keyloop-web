@@ -4268,7 +4268,7 @@ export interface components {
             diferenciaCentavos: number;
             retiroBancoCentavos: number;
             saldoCalculadoCentavos: number;
-            ajusteSaldoCentavos: number;
+            ajusteSaldoCentavos: number | null;
             saldoAContinuarCentavos: number;
             observaciones: string | null;
             cerradoPor: components["schemas"]["PersonaDto"];
@@ -4292,10 +4292,10 @@ export interface components {
             efectoCentavos: number;
         };
         AjustePendienteDto: {
-            solicitudId: string;
-            cierreId: string;
+            solicitudId?: string;
+            cierreId?: string;
             cierreFecha: string;
-            ajusteCentavos: number;
+            ajusteCentavos?: number;
             ajusteDesglose?: components["schemas"]["PiezasAjusteDto"][];
         };
         CierreDiaDto: {
@@ -4320,6 +4320,7 @@ export interface components {
             movimientosPosteriores: components["schemas"]["MovimientoPosteriorDto"][];
             efectoPosteriorCentavos: number;
             saldoConMovimientosCentavos: number | null;
+            efectivoPosteriorCentavos: number | null;
             ajustePendiente: components["schemas"]["AjustePendienteDto"] | null;
             esUltimoCierre: boolean;
             ultimoCierreFecha: string | null;

@@ -1647,10 +1647,18 @@ export class ApiFalsa {
     return { centavos: this.cifrasDe(desde).saldoAContinuar + dias.reduce((t, x) => t + x.netoCentavos, 0), origen: 'arrastre', desdeCierre: desde.fecha, diasSinCerrar: dias }
   }
 
+  /** Al cajero solo le llega la fecha del cierre (spec 053, D6). */
   private pendienteDto() {
     const a = this.ajustePendiente
     const c = a && this.cierres.find((x) => x.id === a.cierreId)
+    if (a && c && this.persona!.rol === 'cajero') return { cierreFecha: c.fecha }
     return a && c ? { solicitudId: `sa-${c.id}`, cierreId: c.id, cierreFecha: c.fecha, ajusteCentavos: a.ajusteCentavos, ajusteDesglose: a.ajusteDesglose ?? null } : null
+  }
+
+  /** Spec 053: el neto en efectivo de los días que siguen a `dia`, hasta hoy. */
+  private efectivoPosterior(dia: string) {
+    const fechas = [...new Set([...Object.keys(this.cobrosEfectivo), ...this.gastos.map((g) => g.dia)])].filter((f) => f > dia && f <= this.hoyPrivada)
+    return fechas.reduce((t, f) => t + (this.cobrosEfectivo[f]?.centavos ?? 0) - this.gastosDelDia(f).centavos - this.reembolsosDe(f).efectivo, 0)
   }
 
   /** API-1: `GET /cierres/dia`. */
@@ -1663,19 +1671,21 @@ export class ApiFalsa {
       const k = this.cifrasDe(c)
       const movimientos = this.movimientos[dia] ?? []
       const efecto = movimientos.reduce((t, m) => t + m.efectoCentavos, 0)
-      const pendiente = this.pendienteDto()
+      const cajero = this.persona!.rol === 'cajero'
+      const saldoDesglose = c.contadoDesglose?.concat(c.ajusteDesglose?.filter((x) => !c.contadoDesglose!.some((y) => y.denominacionCentavos === x.denominacionCentavos)) ?? [])
+        .map((x) => ({ ...x, cantidad: piezasPor(x.denominacionCentavos, c.contadoDesglose) - piezasPor(x.denominacionCentavos, c.retiroDesglose) + piezasPor(x.denominacionCentavos, c.ajusteDesglose) })).filter((x) => x.cantidad !== 0) ?? null
       return {
         ...base, estado: 'cerrado', requiereSaldoInicial: false, saldoInicial: c.saldoInicial, efectivoCobradoCentavos: c.efectivoCobradoCentavos,
         gastosEfectivoCentavos: c.gastosEfectivoCentavos, reembolsosEfectivoCentavos: c.reembolsosEfectivoCentavos ?? 0, reembolsos: this.reembolsosDe(dia).reembolsos, ticketsConSaldo: this.ticketsConSaldo, dineroRetenido: this.persona!.rol === 'cajero' ? [] : this.dineroRetenido, anuladosSinAutorizacion: this.anuladosSinAutorizacion, esperadoCentavos: k.esperado, ticketsEfectivo: c.ticketsEfectivo, gastosRegistrados: c.gastosRegistrados,
         gastosCancelados: c.gastosCancelados,
         cierre: {
           id: c.id, fecha: c.fecha, contadoCentavos: c.contadoCentavos, diferenciaCentavos: k.diferencia, retiroBancoCentavos: c.retiroBancoCentavos,
-          saldoCalculadoCentavos: k.saldoCalculado, ajusteSaldoCentavos: c.ajusteSaldoCentavos, saldoAContinuarCentavos: k.saldoAContinuar,
-          observaciones: c.observaciones, cerradoPor: c.cerradoPor, cerradoEn: c.cerradoEn, ajuste: this.persona!.rol === 'cajero' ? null : c.ajuste,
-          ...(this.apiSinDesglose ? {} : { contadoDesglose: c.contadoDesglose ?? null, retiroDesglose: c.retiroDesglose ?? null, retiroRecibe: c.retiroRecibe ?? null, ajusteDesglose: c.ajusteDesglose ?? null }),
+          saldoCalculadoCentavos: k.saldoCalculado, ajusteSaldoCentavos: cajero ? null : c.ajusteSaldoCentavos, saldoAContinuarCentavos: k.saldoAContinuar,
+          observaciones: c.observaciones, cerradoPor: c.cerradoPor, cerradoEn: c.cerradoEn, ajuste: cajero ? null : c.ajuste,
+          ...(this.apiSinDesglose ? {} : { contadoDesglose: c.contadoDesglose ?? null, retiroDesglose: c.retiroDesglose ?? null, retiroRecibe: c.retiroRecibe ?? null, ajusteDesglose: cajero ? null : c.ajusteDesglose ?? null, saldoDesglose }),
         },
-        movimientosPosteriores: movimientos, efectoPosteriorCentavos: efecto, saldoConMovimientosCentavos: k.saldoCalculado + efecto,
-        ajustePendiente: pendiente?.cierreId === c.id ? pendiente : null, esUltimoCierre: ultimo?.id === c.id,
+        movimientosPosteriores: movimientos, efectoPosteriorCentavos: efecto, saldoConMovimientosCentavos: c.contadoDesglose ? k.saldoAContinuar : k.saldoCalculado + efecto,
+        ...(this.apiSinDesglose ? {} : { efectivoPosteriorCentavos: null }), ajustePendiente: this.ajustePendiente?.cierreId === c.id ? this.pendienteDto() : null, esUltimoCierre: ultimo?.id === c.id,
       }
     }
     const cobros = this.cobrosEfectivo[dia] ?? { centavos: 0, tickets: 0 }
@@ -1689,7 +1699,8 @@ export class ApiFalsa {
       reembolsosEfectivoCentavos: this.reembolsosDe(dia).efectivo, reembolsos: this.reembolsosDe(dia).reembolsos, ticketsConSaldo: this.ticketsConSaldo, dineroRetenido: this.persona!.rol === 'cajero' ? [] : this.dineroRetenido, anuladosSinAutorizacion: this.anuladosSinAutorizacion,
       esperadoCentavos: saldoInicial ? saldoInicial.centavos + cobros.centavos - g.centavos - this.reembolsosDe(dia).efectivo : null,
       ticketsEfectivo: cobros.tickets, gastosRegistrados: g.registrados, gastosCancelados: g.cancelados, cierre: null, movimientosPosteriores: [],
-      efectoPosteriorCentavos: 0, saldoConMovimientosCentavos: null, ajustePendiente: !fueraDeOrden && ultimo ? this.pendienteDto() : null, esUltimoCierre: false,
+      efectoPosteriorCentavos: 0, saldoConMovimientosCentavos: null, ...(this.apiSinDesglose ? {} : { efectivoPosteriorCentavos: fueraDeOrden || this.persona!.rol === 'cajero' ? null : this.efectivoPosterior(dia) }),
+      ajustePendiente: !fueraDeOrden && ultimo ? this.pendienteDto() : null, esUltimoCierre: false,
     }
   }
 

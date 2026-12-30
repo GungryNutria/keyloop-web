@@ -54,9 +54,11 @@ function titulo(s: Solicitud, total?: number, conSugerido = false): string {
   }
 }
 
-/** Spec 011: "Saldo calculado $X → $Y", con Y = saldo calculado + ajuste total. Con desglose, el calculado es lo que quedó al cerrar (spec 053). */
-const saldosDelAjuste = (a: NonNullable<Solicitud['cierreAjuste']>) =>
-  `${a.ajusteDesglose ? 'Saldo al cerrar' : 'Saldo calculado'} ${formatoMoneda(a.saldoCalculadoCentavos)} → ${formatoMoneda(a.saldoCalculadoCentavos + a.ajusteCentavos)}`
+/** Spec 011: "Saldo calculado $X → $Y", con Y = saldo calculado + ajuste total. Con desglose (spec 053), solo en cuánto quedaría: la solicitud no trae el saldo actual, que puede llevar otro ajuste. */
+const saldosDelAjuste = (a: NonNullable<Solicitud['cierreAjuste']>) => {
+  const quedaria = formatoMoneda(a.saldoCalculadoCentavos + a.ajusteCentavos)
+  return a.ajusteDesglose ? `Saldo a continuar: quedaría en ${quedaria}` : `Saldo calculado ${formatoMoneda(a.saldoCalculadoCentavos)} → ${quedaria}`
+}
 
 const anulado = (s: Solicitud) => s.tipo === 'descuento_libre' && s.ticketEstado === 'anulado'
 const ESQUEMA: Record<string, string> = { mensual: 'Mensualidad', anual: 'Anualidad', ciclo: 'Ciclo escolar' }

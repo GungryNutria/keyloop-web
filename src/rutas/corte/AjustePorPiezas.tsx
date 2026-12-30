@@ -12,7 +12,7 @@ import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../comp
 import { formatoFechaConDia, formatoMoneda } from '../../lib/formato'
 import { conSigno } from './AnuladosSinAutorizacion'
 import { Casilla } from './Casilla'
-import { sinContar, soloPagosEnLinea, type CierreDia } from './cierre'
+import { sinContar, type CierreDia } from './cierre'
 import { useAjustarCierre } from './datos'
 import { BILLETES, calcularCaptura, calcularPiezas, cantidadConSigno, cara, filasDe, mismasPiezas, MONEDAS, nombreDe, piezasDe, piezasEscritas, sumaDe, TODAS, type Denominacion } from './denominaciones'
 import { MONO } from './Etiquetas'
@@ -21,6 +21,8 @@ import { Renglon } from './Renglon'
 
 const COLUMNAS = { display: 'grid', gridTemplateColumns: '64px 40px 80px 64px', columnGap: 2, alignItems: 'center' } as const
 const idDe = (d: Denominacion) => `ajuste-${d}`
+/** En celular el grupo no cabe junto con su error. */
+const aLaVista = (n: HTMLElement | null) => n?.scrollIntoView?.({ block: 'nearest' })
 
 /**
  * Ajuste de un cierre con desglose (spec 053, D10): se escribe cuántas piezas debe haber y el cambio sale solo. A la API va el ajuste total, contra
@@ -38,25 +40,29 @@ export function AjustePorPiezas({ d, privadaId, admin, onCerrar }: { d: CierreDi
   const [escrito, setEscrito] = useState(() => calcularCaptura((x) => String(hay[x])))
   const [motivo, setMotivo] = useState('')
   const [errores, setErrores] = useState<ErroresDelAjuste>({})
+  /** La casilla a la que va el foco con el error de las piezas, que se dice en su grupo. */
+  const [malEn, setMalEn] = useState<Denominacion | null>(null)
   const debe = piezasEscritas(escrito)
   const vacias = sinContar(escrito)
   const sinCambio = mismasPiezas(debe, hay)
-  const conMovimientos = d.movimientosPosteriores.length > 0 && !soloPagosEnLinea(d.movimientosPosteriores) && d.saldoConMovimientosCentavos !== null
 
-  const cerrar = () => { if (!ajustar.isPending) onCerrar() }
+  const cerrar = () => { if (!ajustar.enviando) onCerrar() }
   const enviar = async () => {
     const e: ErroresDelAjuste = {}
     if (vacias[0]) e.cifra = 'Hay casillas vacías: escribe 0 donde no deba haber piezas.'
     else if (sinCambio) e.cifra = 'No cambiaste ninguna cantidad.'
     if (!motivo.trim()) e.motivo = MSG_MOTIVO
+    const casilla = e.cifra ? vacias[0] ?? TODAS[0]! : null
     setErrores(e)
+    setMalEn(casilla)
     if (e.cifra || e.motivo) {
-      document.getElementById(e.cifra ? idDe(vacias[0] ?? TODAS[0]!) : 'ajuste-motivo')?.focus()
+      document.getElementById(casilla ? idDe(casilla) : 'ajuste-motivo')?.focus()
       return
     }
     const total = calcularPiezas((x) => debe[x] - (contado[x] - retiro[x]))
     try {
-      const r = await ajustar.mutateAsync({ id: c.id, cuerpo: { ajusteCentavos: sumaDe(total), ajusteDesglose: filasDe(total), motivo: motivo.trim() } })
+      const r = await ajustar.enviar({ id: c.id, cuerpo: { ajusteCentavos: sumaDe(total), ajusteDesglose: filasDe(total), motivo: motivo.trim() } })
+      if (!r) return
       avisar(admin ? `Saldo ajustado: ${formatoMoneda(r.cierre?.saldoAContinuarCentavos ?? sumaDe(debe))}.` : 'Ajuste enviado a Solicitudes.')
       onCerrar()
     } catch (err) {
@@ -64,6 +70,7 @@ export function AjustePorPiezas({ d, privadaId, admin, onCerrar }: { d: CierreDi
     }
   }
 
+  const error = errores.cifra && <Typography ref={aLaVista} id="ajuste-error" role="alert" sx={{ my: 1, color: 'error.main' }}>{errores.cifra}</Typography>
   const grupo = (titulo: string, lista: readonly Denominacion[]) => (
     <Box role="group" aria-label={titulo}>
       <Box aria-hidden="true" sx={{ ...COLUMNAS, fontSize: 13, fontWeight: 600, mb: 1, '& > * + *': { textAlign: 'right', whiteSpace: 'nowrap' } }}>
@@ -85,6 +92,7 @@ export function AjustePorPiezas({ d, privadaId, admin, onCerrar }: { d: CierreDi
           </Box>
         )
       })}
+      {malEn !== null && lista.includes(malEn) && error}
     </Box>
   )
 
@@ -98,10 +106,10 @@ export function AjustePorPiezas({ d, privadaId, admin, onCerrar }: { d: CierreDi
           {grupo('Billetes', BILLETES)}
           {grupo('Monedas', MONEDAS)}
         </Box>
-        {errores.cifra && <Typography id="ajuste-error" role="alert" sx={{ mt: 2, color: 'error.main' }}>{errores.cifra}</Typography>}
+        {/* Lo que rechaza la API no es de una casilla. */}
+        {malEn === null && error}
         <Box component="dl" sx={{ m: 0, my: 3 }}>
           <Renglon etiqueta="Saldo a continuar actual">{formatoMoneda(c.saldoAContinuarCentavos)}</Renglon>
-          {conMovimientos && <Renglon etiqueta="Con los movimientos posteriores">{formatoMoneda(d.saldoConMovimientosCentavos!)}</Renglon>}
           <Renglon etiqueta="Ajuste" vivo>{vacias.length ? '—' : sinCambio ? 'Sin cambio' : conSigno(sumaDe(debe) - sumaDe(hay))}</Renglon>
           <Renglon etiqueta="Saldo a continuar" sub={admin ? undefined : 'Cuando se autorice'} fuerte>{vacias.length ? '—' : formatoMoneda(sumaDe(debe))}</Renglon>
         </Box>
@@ -109,8 +117,8 @@ export function AjustePorPiezas({ d, privadaId, admin, onCerrar }: { d: CierreDi
       </DialogContent>
       <DialogActions sx={{ ...pieDeFormulario, pt: 3 }}>
         <Button variant="outlined" onClick={cerrar} sx={{ gap: 2, minHeight: 44 }}>Volver <Tecla>Esc</Tecla></Button>
-        <Button variant="contained" onClick={() => void enviar()} disabled={ajustar.isPending} sx={{ minHeight: 44 }}>
-          {ajustar.isPending ? <CircularProgress size={18} color="inherit" aria-label="Enviando" /> : admin ? 'Aplicar ajuste' : 'Pedir ajuste'}
+        <Button variant="contained" onClick={() => void enviar()} disabled={ajustar.enviando} sx={{ minHeight: 44 }}>
+          {ajustar.enviando ? <CircularProgress size={18} color="inherit" aria-label="Enviando" /> : admin ? 'Aplicar ajuste' : 'Pedir ajuste'}
         </Button>
       </DialogActions>
     </Dialog>

@@ -1,7 +1,7 @@
 import type { components } from '../../api/tipos'
 import { ErrorDeApi } from '../../api/errores'
 import { formatoFecha, formatoFechaConDia, formatoMoneda } from '../../lib/formato'
-import { cara, enLista, filasDe, mismasPiezas, piezasDe, piezasEscritas, sumaDe, TODAS, type Captura, type Denominacion } from './denominaciones'
+import { calcularPiezas, cara, enLista, filasDe, mismasPiezas, piezasDe, piezasEscritas, sumaDe, TODAS, type Captura, type Denominacion, type Piezas } from './denominaciones'
 
 // Spec 011 (diseño 010-012/spec/02): lógica pura del panel Cierre del día, sin DOM. Las fórmulas son las de `core/cierre.ts` de la
 // API (D-1) y solo sirven de vista previa: la cifra que vale es la que devuelve la API.
@@ -28,7 +28,7 @@ export function esperadoDe(d: CierreDia, saldoCapturado: number | null): number 
 }
 
 /**
- * Spec 053 (D5): mañana arranca con lo que de verdad queda, contado − retiro. Es la vista previa de un cierre con desglose; el saldo de uno ya
+ * Spec 053 (D5): el día siguiente arranca con lo que de verdad queda, contado − retiro. Es la vista previa de un cierre con desglose; el saldo de uno ya
  * hecho (también los de antes, que parten del esperado) se lee de la API y no se recalcula.
  */
 export const saldoAContinuarDe = (c: { contado: number; retiro: number }) => c.contado - c.retiro
@@ -124,11 +124,76 @@ export interface Conteo {
 export const rutaDelCorte = (dia: string) => `/corte?dia=${dia}`
 export const rutaDeContar = (dia: string) => `/corte/contar?dia=${dia}`
 
-/** El `state` con el que se regresa a `/corte` después de contar. */
-export interface TrasContar {
-  dia: string
-  /** Lo contado aquí, si el día lo cerró otro conteo; `null` si se cerró con este. */
-  sinGuardar: number | null
+/**
+ * El `state` con el que se regresa a `/corte` después de contar. Lleva de quién es: el historial sobrevive al cambio de usuario en la misma
+ * pestaña, y otra persona llegaría a él con Atrás.
+ */
+export type TrasContar = { usuarioId: string; privadaId: string | undefined; dia: string } & (
+  | { paso: 'cerrado' }
+  /** El día lo cerró otro conteo: lo que se contó aquí. */
+  | { paso: 'otroConteo'; contado: Piezas; retiro: Piezas }
+  /** Al cajero le pasó la medianoche contando. `enDuda`: se había mandado el cierre y no llegó la respuesta. */
+  | { paso: 'cambioElDia'; enDuda: boolean }
+)
+
+/** El aviso de que el conteo de quien mira no es el del cierre, y en qué no coinciden. */
+export function textosDeOtroConteo(t: Extract<TrasContar, { paso: 'otroConteo' }>, c: CierreHecho): { titulo: string; detalle: string } {
+  const contado = sumaDe(t.contado)
+  const retiro = sumaDe(t.retiro)
+  const mismoContado = contado === c.contadoCentavos
+  const mismoRetiro = retiro === c.retiroBancoCentavos
+  const deRetiro = (centavos: number) => (centavos ? formatoMoneda(centavos) : 'sin retiro')
+  const partes = ['Tu conteo no se guardó.']
+  if (!mismoContado) partes.push(`Contaste ${formatoMoneda(contado)} y el cierre dice ${formatoMoneda(c.contadoCentavos)}.`)
+  if (!mismoRetiro) partes.push(`${mismoContado ? 'El total contado es el mismo, pero cambia el retiro' : 'También cambia el retiro'}: tú, ${deRetiro(retiro)}; el cierre, ${deRetiro(c.retiroBancoCentavos)}.`)
+  if (mismoContado && mismoRetiro) {
+    const mismas = !c.contadoDesglose || (mismasPiezas(piezasDe(c.contadoDesglose), t.contado) && mismasPiezas(piezasDe(c.retiroDesglose), t.retiro))
+    partes.push(mismas ? 'Las cifras del cierre son las mismas.' : 'Los totales son los mismos, pero cambian los billetes y las monedas.')
+  }
+  return {
+    titulo: c.cerradoPor.id === t.usuarioId ? 'Este día ya se había cerrado con tu usuario.' : `${c.cerradoPor.nombre} cerró este día mientras contabas.`,
+    detalle: partes.join(' '),
+  }
+}
+
+/** Al cajero le cambió el día contando. Con la respuesta del cierre perdida, solo se afirma que se cerró si ese día ya es el último cierre. */
+export function textosDelCambioDeDia(t: Extract<TrasContar, { paso: 'cambioElDia' }>, ultimoCierreFecha: string | null): { titulo: string; detalle: string } {
+  const dia = formatoFechaConDia(t.dia)
+  if (!t.enDuda) return { titulo: 'Cambió el día mientras contabas.', detalle: `Tu conteo del ${dia} no se guardó. Un día atrasado lo cierra un supervisor o un administrador.` }
+  if (ultimoCierreFecha === t.dia) return { titulo: `El ${dia} ya quedó cerrado.`, detalle: 'Se perdió la conexión al cerrarlo y cambió el día, pero ese día ya tiene su cierre.' }
+  return { titulo: `No sabemos si el ${dia} quedó cerrado.`, detalle: 'Se perdió la conexión al cerrarlo y cambió el día. Pide a un supervisor o a un administrador que lo revise.' }
+}
+
+/** Se cuenta un día que ya pasó: lo que quede no es para mañana. */
+export const esAtrasado = (d: Pick<CierreDia, 'fecha' | 'hoy'>) => d.fecha < d.hoy
+
+/**
+ * Al contar un día atrasado, en la caja también está (o ya falta) el efectivo que se movió después, y el desglose lo tomaría como de ese día.
+ * `null` si no hay nada que decir; tampoco si la API todavía no manda el campo.
+ */
+export function textoDeEfectivoPosterior(d: Pick<CierreDia, 'efectivoPosteriorCentavos'>): string | null {
+  const x = d.efectivoPosteriorCentavos
+  if (!x) return null
+  return x > 0
+    ? `Después de este día entraron ${formatoMoneda(x)} en efectivo. Sepáralos y no los cuentes aquí.`
+    : `Después de este día salieron ${formatoMoneda(-x)} en efectivo. Ya no están en la caja, pero ese día sí estaban: súmalos a lo que cuentes aquí.`
+}
+
+/** Lo que quedó al cerrar, antes de cualquier ajuste. */
+const quedaAlCerrar = (c: CierreHecho): Piezas => {
+  const contado = piezasDe(c.contadoDesglose)
+  const retiro = piezasDe(c.retiroDesglose)
+  return calcularPiezas((d) => contado[d] - retiro[d])
+}
+
+/**
+ * ¿El cierre tiene un ajuste? Cuenta también el que cambió piezas sin mover el saldo. Al cajero la API no le manda nada del ajuste (spec 053, D6):
+ * se nota en que lo que queda no es contado − retiro.
+ */
+export function estaAjustado(c: CierreHecho): boolean {
+  if (c.ajuste || c.ajusteSaldoCentavos || c.ajusteDesglose?.length) return true
+  if (!c.contadoDesglose) return false
+  return c.saldoDesglose ? !mismasPiezas(piezasDe(c.saldoDesglose), quedaAlCerrar(c)) : c.saldoAContinuarCentavos !== c.contadoCentavos - c.retiroBancoCentavos
 }
 
 /** Lo que se guarda en la pestaña mientras se cuenta. */

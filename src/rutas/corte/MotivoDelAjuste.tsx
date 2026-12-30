@@ -1,9 +1,9 @@
-import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import { ErrorDeApi } from '../../api/errores'
 import { Campo } from '../../componentes/Campo'
 import { mensajeDe } from '../configuracion/datos'
 import { LARGO_MOTIVO_AJUSTE } from './cierre'
+import { ConContador } from './ConContador'
 
 /** Lo que comparten los dos ajustes de saldo: por piezas (spec 053) y en pesos (los cierres sin desglose). */
 
@@ -38,12 +38,7 @@ export function MotivoDelAjuste({ motivo, onCambio, errores }: { motivo: string;
         onChange={(e) => onCambio(e.target.value.slice(0, LARGO_MOTIVO_AJUSTE))}
         slotProps={{ htmlInput: { maxLength: LARGO_MOTIVO_AJUSTE } }}
         error={!!errores.motivo}
-        helperText={
-          <Box component="span" sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
-            <span>{errores.motivo}</span>
-            <span>{motivo.length}/{LARGO_MOTIVO_AJUSTE}</span>
-          </Box>
-        }
+        helperText={<ConContador largo={motivo.length} maximo={LARGO_MOTIVO_AJUSTE}>{errores.motivo}</ConContador>}
       />
       {errores.general && <Typography role="alert" sx={{ mt: 2, color: 'error.main' }}>{errores.general}</Typography>}
     </>

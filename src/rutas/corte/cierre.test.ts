@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import {
   ajusteDe, cuentaDe, cuerpoDelCierre, diferenciaDe, errorAlCerrar, esMiCierre, esperadoDe, ID_CAMPO, idContado, idRetiro, MSG_API_SIN_DESGLOSE, MSG_OBSERVACIONES, origenDelSaldo,
-  pideObservaciones, retiroDeMas, soloPagosEnLinea, textoDeDiaSinCerrar, textoDeGastosDelCierre, textoDeMovimiento, textoDeTickets, textoSinContar, validarConteo,
+  pideObservaciones, retiroDeMas, soloPagosEnLinea, textoDeDiaSinCerrar, textoDeEfectivoPosterior, textoDeGastosDelCierre, textoDeMovimiento, textoDeTickets, textosDelCambioDeDia, textoSinContar,
+  validarConteo,
   type CierreDia, type CierreHecho, type Conteo,
 } from './cierre'
 import { calcularCaptura, SIN_CONTAR, type Denominacion } from './denominaciones'
@@ -12,7 +13,7 @@ const abierto: CierreDia = {
   fecha: '2026-12-14', hoy: '2026-12-14', estado: 'abierto', requiereSaldoInicial: false,
   saldoInicial: { centavos: 421530, origen: 'arrastre', desdeCierre: '2026-12-13', diasSinCerrar: [] },
   efectivoCobradoCentavos: 685000, gastosEfectivoCentavos: 232550, reembolsosEfectivoCentavos: 0, reembolsos: [], esperadoCentavos: 873980, ticketsEfectivo: 9, gastosRegistrados: 3, gastosCancelados: 1,
-  cierre: null, movimientosPosteriores: [], efectoPosteriorCentavos: 0, saldoConMovimientosCentavos: null, ajustePendiente: null, esUltimoCierre: false,
+  cierre: null, movimientosPosteriores: [], efectoPosteriorCentavos: 0, saldoConMovimientosCentavos: null, efectivoPosteriorCentavos: 0, ajustePendiente: null, esUltimoCierre: false,
   ultimoCierreFecha: '2026-12-13', primerCierreFecha: '2026-10-01', ticketsConSaldo: [], dineroRetenido: [], anuladosSinAutorizacion: { filas: [], porUsuario: [], total: { veces: 0, devueltoCentavos: 0, cobradoCentavos: 0 } },
 }
 const primero: CierreDia = { ...abierto, requiereSaldoInicial: true, saldoInicial: null, esperadoCentavos: null, ultimoCierreFecha: null, primerCierreFecha: null }
@@ -187,5 +188,20 @@ describe('movimientos después del cierre con pagos en línea (spec 020 F2, fram
   })
   it('el movimiento dice «en línea», no «tarjeta»', () => {
     expect(textoDeMovimiento({ tipo: 'ticket_cobrado', folio: 1352, metodo: 'en_linea', hora: '22:14', montoCentavos: 30000, en: '2026-12-19T04:14:00.000Z', efectoCentavos: 0 })).toBe('Ticket 1352 cobrado después del cierre · en línea · 22:14')
+  })
+})
+
+describe('avisos al contar (spec 053)', () => {
+  it('efectivo de días posteriores: entró, salió, nada, o la API no lo manda', () => {
+    expect(textoDeEfectivoPosterior({ efectivoPosteriorCentavos: 100000 })).toBe('Después de este día entraron $1,000.00 en efectivo. Sepáralos y no los cuentes aquí.')
+    expect(textoDeEfectivoPosterior({ efectivoPosteriorCentavos: -30000 })).toContain('salieron $300.00 en efectivo.')
+    for (const x of [0, null, undefined]) expect(textoDeEfectivoPosterior({ efectivoPosteriorCentavos: x as number | null })).toBeNull()
+  })
+
+  it('cambio de día: solo con el cierre a la vista se afirma que quedó cerrado', () => {
+    const t = { usuarioId: 'u1', privadaId: 'p1', dia: '2026-12-29', paso: 'cambioElDia' } as const
+    expect(textosDelCambioDeDia({ ...t, enDuda: false }, '2026-12-28').titulo).toBe('Cambió el día mientras contabas.')
+    expect(textosDelCambioDeDia({ ...t, enDuda: true }, '2026-12-29').titulo).toBe('El mar 29 dic 2026 ya quedó cerrado.')
+    for (const ultimo of ['2026-12-28', '2026-12-30', null]) expect(textosDelCambioDeDia({ ...t, enDuda: true }, ultimo).titulo).toBe('No sabemos si el mar 29 dic 2026 quedó cerrado.')
   })
 })

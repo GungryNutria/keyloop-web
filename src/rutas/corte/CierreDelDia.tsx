@@ -2,16 +2,16 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import type { UseQueryResult } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Cargando, ErrorConReintento } from '../../componentes/Estados'
 import { Panel } from '../../componentes/Panel'
 import { borrarConteo, claveDeConteo, leerConteo } from '../../lib/conteoEnCurso'
 import { formatoFecha, formatoHora } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
-import type { CierreDia, ConteoGuardado, TrasContar } from './cierre'
+import { textosDelCambioDeDia, type CierreDia, type ConteoGuardado, type TrasContar } from './cierre'
 import { DiaAbierto, filasDelFlujo } from './DiaAbierto'
 import { DiaCerrado } from './DiaCerrado'
-import { EstadoDelDia } from './Etiquetas'
+import { AVISO, EstadoDelDia } from './Etiquetas'
 import { Flujo } from './Flujo'
 
 const ID_TITULO = 'cierre-del-dia'
@@ -33,6 +33,19 @@ function FueraDeOrden({ d, privada }: { d: CierreDia; privada: string }) {
   )
 }
 
+/** Al cajero le pasó la medianoche contando: por qué ya no está su conteo y qué se sabe del día que contaba. */
+function CambioElDia({ tras, d }: { tras: Extract<TrasContar, { paso: 'cambioElDia' }>; d: CierreDia }) {
+  const aviso = useRef<HTMLDivElement>(null)
+  useEffect(() => { aviso.current?.focus() }, [])
+  const { titulo, detalle } = textosDelCambioDeDia(tras, d.ultimoCierreFecha)
+  return (
+    <Box ref={aviso} tabIndex={-1} role="alert" sx={{ ...AVISO, mb: 4, outline: 'none' }}>
+      <Typography sx={{ fontWeight: 700 }}>{titulo}</Typography>
+      <Typography>{detalle}</Typography>
+    </Box>
+  )
+}
+
 /**
  * Panel "Cierre del día" de `/corte` (spec 011, frames 06 a 13), para los tres roles desde la spec 053 (D6). La consulta la hace `Corte`, que
  * también usa el estado del día para el encabezado y para bloquear el alta de gastos en un día cerrado (Q3).
@@ -41,7 +54,7 @@ export function CierreDelDia({ consulta, sesion, zona, trasContar }: {
   consulta: UseQueryResult<CierreDia>
   sesion: SesionVista
   zona: string
-  /** Se viene de contar y cerrar este día. */
+  /** Se viene de contar. */
   trasContar: TrasContar | null
 }) {
   const d = consulta.data
@@ -52,7 +65,7 @@ export function CierreDelDia({ consulta, sesion, zona, trasContar }: {
   const clave = claveDeConteo(usuarioId, privadaId ?? '', d?.fecha ?? '')
   // El conteo a medias de un día que ya se cerró no sirve.
   useEffect(() => { if (cerrado) borrarConteo(clave) }, [cerrado, clave])
-  const recienCerrado = cerrado && trasContar?.sinGuardar === null
+  const recienCerrado = cerrado && trasContar?.paso === 'cerrado'
   useEffect(() => { if (recienCerrado) document.getElementById(ID_TITULO)?.focus() }, [recienCerrado])
 
   return (
@@ -66,9 +79,10 @@ export function CierreDelDia({ consulta, sesion, zona, trasContar }: {
           </Box>
         ))}
       </Box>
+      {d && trasContar?.paso === 'cambioElDia' && <CambioElDia tras={trasContar} d={d} />}
       {consulta.isPending ? <Cargando filas={6} />
         : consulta.isError ? <ErrorConReintento error={consulta.error} onReintentar={() => void consulta.refetch()} />
-        : d!.estado === 'cerrado' ? <DiaCerrado d={d!} privadaId={privadaId} rol={rol} zona={zona} sinGuardar={trasContar?.sinGuardar ?? null} />
+        : d!.estado === 'cerrado' ? <DiaCerrado d={d!} privadaId={privadaId} rol={rol} zona={zona} otroConteo={trasContar?.paso === 'otroConteo' ? trasContar : null} />
         : d!.estado === 'fueraDeOrden' ? <FueraDeOrden d={d!} privada={privada} />
         : <DiaAbierto d={d!} privada={privada} admin={rol === 'administrador'} cajero={rol === 'cajero'} horaDelConteo={leerConteo<ConteoGuardado>(clave, d!.hoy)?.hora ?? null} />}
     </Panel>
