@@ -116,6 +116,11 @@ describe('límite de intentos con contraseña (spec 031)', () => {
     expect(limiteDeIntentos(limite({ reintentarEnSegundos: 900 }), ahora)).toEqual({ hasta: ahora.getTime() + 900_000, texto: 'Podrás intentar de nuevo a las 18:40.' })
     expect(limiteDeIntentos(limite(), ahora)).toEqual({ hasta: null, texto: 'Espera unos minutos y vuelve a intentar.' })
   })
+  it('más de una hora (los topes por red llegan a 24): ni hora ni minutos', () => {
+    const ahora = new Date(2026, 11, 23, 18, 25, 0)
+    expect(limiteDeIntentos(limite({ reintentarEnSegundos: 3600 }), ahora)?.texto).toBe('Podrás intentar de nuevo a las 19:25.')
+    for (const s of [3601, 86_400]) expect(limiteDeIntentos(limite({ reintentarEnSegundos: s }), ahora)).toEqual({ hasta: null, texto: 'Intenta de nuevo más tarde o pide ayuda en la caja.' })
+  })
   it('otro error no es el límite', () => {
     expect(limiteDeIntentos(new ErrorDeApi(401, { codigo: 'CONTRASENA_INCORRECTA', mensaje: 'x' }))).toBeNull()
     expect(limiteDeIntentos(new Error('x'))).toBeNull()
