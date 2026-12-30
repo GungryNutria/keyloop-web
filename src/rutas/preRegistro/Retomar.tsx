@@ -21,7 +21,7 @@ export function BotonRetomar() {
   if (!hay) return null
   return (
     <>
-      <Button variant="text" onClick={() => setAbierto(true)} sx={{ mt: 2 }}>Retomar pre-registro</Button>
+      <Button variant="text" onClick={() => setAbierto(true)}>Retomar pre-registro</Button>
       {abierto && <Retomar onCerrar={() => setAbierto(false)} />}
     </>
   )
