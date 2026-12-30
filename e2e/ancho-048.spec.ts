@@ -78,12 +78,15 @@ for (const [caso, { id = 'maria', usuario = 'super.norte', documentos, preparar,
 test('los botones de un documento van a su derecha si la tarjeta mide 480 px o más; si no, debajo', async ({ page }) => {
   await entrar(page, 'admin.demo', '/titular/maria', CASOS['06-completos']!.preparar)
   const ine = page.getByRole('region', { name: 'Documentos' }).getByRole('group').first()
-  for (const width of [1920, 1366, 1279, 1180, 700, 360]) {
+  // Leer la tarjeta y sus botones por separado mezclaba el acomodo de antes y el de después; y bajo 1024 px el menú lateral sale un momento más tarde.
+  // Por eso se lee todo de una vez y se espera el valor final.
+  // El resultado se alterna de un ancho al siguiente, así que lo que quedó del ancho anterior nunca pasa.
+  for (const [width, derecha] of [[1920, true], [1366, false], [1279, true], [1180, false], [700, true], [360, false]] as const) {
     await page.setViewportSize({ width, height: 900 })
-    const derecha = (await caja(page, 'sec-documentos')).ancho >= 480
-    if (width === 1920 || width === 1366) expect(derecha, `${width}`).toBe(width === 1920)
-    const [t, b] = [(await ine.locator('strong').first().boundingBox())!, (await ine.getByRole('button').first().boundingBox())!]
-    expect(b.y < t.y + t.height, `${width}`).toBe(derecha)
+    await expect.poll(() => ine.evaluate((e) => {
+      const t = e.querySelector('strong')!.getBoundingClientRect(), b = e.querySelector('button')!.getBoundingClientRect()
+      return { ventana: innerWidth, ancha: e.closest('section')!.getBoundingClientRect().width >= 480, alLado: b.top < t.bottom }
+    }), `${width}`).toEqual({ ventana: width, ancha: derecha, alLado: derecha })
   }
 })
 
