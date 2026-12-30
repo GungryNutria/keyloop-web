@@ -5,7 +5,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Typography from '@mui/material/Typography'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../../api/cliente'
 import { ErrorDeApi } from '../../api/errores'
 import { useAviso } from '../../componentes/Avisos'
@@ -21,12 +21,14 @@ import { mensajeDe, useConfiguracion } from '../configuracion/datos'
 import { Pie } from '../solicitudes/HistorialDeSolicitudes'
 import { useTicket } from '../titular/datos'
 import { conPagina, paginaCorregida, paginaDe, paginas as paginasDe } from '../titular/historial'
-import type { CatalogoFiscal, Factura } from './datos'
+import { useGuardarDatosFiscales, type CatalogoFiscal, type Factura } from './datos'
 import { DatosEnPares } from './DatosEnPares'
 import { DatosQueCambiaron, versionesDe, type Versiones } from './DatosQueCambiaron'
+import { DialogoFacturacion } from './DialogoFacturacion'
 import { EstadoDeFactura } from './EstadoDeFactura'
 import { conFiltros, consultaDe, ESTADOS, filtrosDe, mesesParaElegir, normalizarFolio, TAMANO, vacio, type Filtros } from './filtros'
 import { AvisoFiscal } from './piezas'
+import { paraEditar } from './validar'
 
 const MONO = { fontFamily: "'Atkinson Hyperlegible Mono', monospace", fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const
 const CAJA = { bgcolor: 'background.paper', border: 1, borderColor: 'hairline', borderRadius: 1.5 } as const
@@ -120,7 +122,7 @@ function Fila({ f, zona, elegida, onElegir }: { f: Factura; zona: string; elegid
   )
 }
 
-type Accion = { tipo: 'hecha'; folioFiscal: string; datosFiscalesId?: string; usarAnteriores?: true } | { tipo: 'rechazar'; motivo: string } | { tipo: 'cancelada' }
+type Accion = { tipo: 'hecha'; folioFiscal: string; /** `usarAnteriores` nunca va sin su id: la API lo rechaza. */ version?: { datosFiscalesId: string; usarAnteriores?: true } } | { tipo: 'rechazar'; motivo: string } | { tipo: 'cancelada' }
 const HECHO: Record<Accion['tipo'], string> = { hecha: 'marcada como hecha', rechazar: 'rechazada', cancelada: 'marcada como cancelada' }
 
 function Detalle({ f, catalogo, onCambio }: { f: Factura; catalogo: CatalogoFiscal; onCambio: (f: Factura) => void }) {
@@ -136,6 +138,13 @@ function Detalle({ f, catalogo, onCambio }: { f: Factura; catalogo: CatalogoFisc
   const [idVisto, setIdVisto] = useState(f.datosFiscales?.id)
   if (!idVisto && f.datosFiscales?.id) setIdVisto(f.datosFiscales.id)
   const [versiones, setVersiones] = useState<Versiones | null>(null)
+  // Aquí, y no solo en la ficha: quien ya no factura o está en baja también puede tener una pendiente, y su ficha no deja corregirlos.
+  const [corrigiendo, setCorrigiendo] = useState(false)
+  const datos = useGuardarDatosFiscales(f.titular.id, (ficha) => {
+    setIdVisto(ficha.datosFiscales[0]?.id)
+    setCorrigiendo(false)
+    avisar('Datos de facturación guardados')
+  })
   const params = { params: { path: { id: f.id } } }
   const poner = (x: Factura) => {
     // En las listas ya leídas cambia de una vez; las que se filtran por estado se vuelven a leer.
@@ -151,7 +160,7 @@ function Detalle({ f, catalogo, onCambio }: { f: Factura; catalogo: CatalogoFisc
   const accion = useMutation({
     networkMode: 'always',
     // Repetir la misma acción devuelve la factura como quedó: si se pierde la respuesta, basta con volver a pulsar.
-    mutationFn: (a: Accion) => exigir(a.tipo === 'hecha' ? api.POST('/api/v1/facturas/{id}/hecha', { ...params, body: { folioFiscal: a.folioFiscal, ...(a.datosFiscalesId ? { datosFiscalesId: a.datosFiscalesId } : {}), ...(a.usarAnteriores ? { usarAnteriores: true } : {}) } })
+    mutationFn: (a: Accion) => exigir(a.tipo === 'hecha' ? api.POST('/api/v1/facturas/{id}/hecha', { ...params, body: { folioFiscal: a.folioFiscal, ...a.version } })
       : a.tipo === 'rechazar' ? api.POST('/api/v1/facturas/{id}/rechazar', { ...params, body: { motivo: a.motivo } }) : api.POST('/api/v1/facturas/{id}/cancelada', params)),
     onSuccess: (x, a) => { avisar(`Factura del ticket ${x.ticket.folio} ${HECHO[a.tipo]}`); poner(x) },
     onError: async (e) => {
@@ -180,7 +189,7 @@ function Detalle({ f, catalogo, onCambio }: { f: Factura; catalogo: CatalogoFisc
     e.preventDefault()
     if (modo === 'hecha') {
       const folioFiscal = normalizarFolio(escrito)
-      if (folioFiscal) mandar({ tipo: 'hecha', folioFiscal, ...(idVisto ? { datosFiscalesId: idVisto } : {}) })
+      if (folioFiscal) mandar({ tipo: 'hecha', folioFiscal, ...(idVisto ? { version: { datosFiscalesId: idVisto } } : {}) })
       else setFalta('El folio fiscal lleva 32 letras y números.')
     } else if (escrito.trim()) mandar({ tipo: 'rechazar', motivo: escrito.trim() })
     else setFalta('Escribe por qué se rechaza.')
@@ -189,7 +198,7 @@ function Detalle({ f, catalogo, onCambio }: { f: Factura; catalogo: CatalogoFisc
     const folioFiscal = normalizarFolio(escrito)
     if (!versiones || !folioFiscal) return
     if (cual === 'vigentes') setIdVisto(versiones.vigentes.id)
-    mandar({ tipo: 'hecha', folioFiscal, datosFiscalesId: versiones[cual].id, ...(cual === 'anteriores' ? { usarAnteriores: true } : {}) })
+    mandar({ tipo: 'hecha', folioFiscal, version: { datosFiscalesId: versiones[cual].id, ...(cual === 'anteriores' ? { usarAnteriores: true } : {}) } })
   }
   const error = accion.error && !deOtra ? mensajeDe(accion.error) : null
   // Con el formulario abierto, lo que contesta la API es de ese campo; sin respuesta, no.
@@ -205,8 +214,12 @@ function Detalle({ f, catalogo, onCambio }: { f: Factura; catalogo: CatalogoFisc
       </Box>
       {deOtra && <Typography role="alert" sx={{ fontWeight: 600 }}>Otra persona ya la atendió. Así quedó.</Typography>}
       {f.datosFiscales ? !versiones && <DatosEnPares datos={f.datosFiscales} catalogo={catalogo} /> : (
-        <AvisoFiscal tono="rojo" titulo="Faltan los datos de facturación">Para hacerla, agrégalos en <Link to={`/titular/${f.titular.id}`}>la ficha de {f.titular.nombre}</Link>.</AvisoFiscal>
+        <AvisoFiscal tono="rojo" titulo="Faltan los datos de facturación">Sin ellos no se puede marcar como hecha.</AvisoFiscal>
       )}
+      {f.estado === 'pendiente' && !modo && (
+        <Button variant={f.datosFiscales ? 'text' : 'outlined'} onClick={() => { datos.reset(f.datosFiscales); setCorrigiendo(true) }} sx={{ minHeight: { xs: 44, md: 36 }, justifySelf: { md: 'start' } }}>{f.datosFiscales ? 'Corregir datos' : 'Agregar datos'}</Button>
+      )}
+      {corrigiendo && <DialogoFacturacion catalogo={catalogo} inicial={f.datosFiscales && paraEditar(f.datosFiscales)} guardando={datos.isPending} error={datos.error} onGuardar={(d) => { if (!datos.isPending) datos.mutate(d) }} onCerrar={() => setCorrigiendo(false)} />}
       <Box sx={{ borderTop: 1, borderColor: 'hairline', pt: 2, display: 'grid', gap: 1 }}>
         {ticket?.renglones.map((r, i) => <div key={i}>{textoDeRenglon(r)}</div>)}
         {linea('Subtotal', formatoMoneda(f.subtotalCentavos))}

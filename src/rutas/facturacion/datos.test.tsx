@@ -69,6 +69,14 @@ describe('useGuardarDatosFiscales', () => {
     const vieja = (c: unknown[]) => x.clientes.getQueryState(c)!.isInvalidated
     expect([['titular', 'maria'], ['facturas', { estado: 'por_atender' }, 1], ['ticket', 't1'], ['tarifas']].map(vieja)).toEqual([true, true, true, false])
   })
+  it('manda los que recibió de la pantalla, aunque la ficha diga otra cosa', async () => {
+    const x = abrir([])
+    x.contesta(() => json(200, { id: 'maria' }))
+    act(() => x.h.current.reset({ id: 'v1', ...DATOS }))
+    act(() => x.h.current.mutate(NUEVOS))
+    await waitFor(() => expect(x.guardo).toHaveBeenCalledWith({ id: 'maria' }))
+    expect(x.cuerpos).toEqual([{ ...NUEVOS, visto: DATOS }])
+  })
   it('sin datos todavía, lo que se veía va nulo', async () => {
     const x = abrir([])
     x.contesta(() => json(200, {}))
