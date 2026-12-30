@@ -438,7 +438,7 @@ describe('cancelar un gasto', () => {
   const CANCELAR = 'POST /gastos/x84/solicitar-cancelacion'
   beforeEach(() => { api.rutas['GET /gastos'] = lista('registrado') })
   const abrir = async (admin: boolean) => {
-    montar(<ListaDeGastos dia="2026-12-23" privadaId="p1" zona="America/Monterrey" deSupervision admin={admin} esHoy agrega={false} contar={null} conteo={null} onAgregado={() => {}} />)
+    montar(<ListaDeGastos dia="2026-12-23" privadaId="p1" usuarioId="u1" zona="America/Monterrey" deSupervision admin={admin} esHoy agrega={false} contar={null} conteo={null} onAgregado={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Cancelar el gasto 84' }))
     const d = await screen.findByRole('dialog', { name: 'Cancelar el gasto 84' })
     fireEvent.change(within(d).getByRole('textbox'), { target: { value: 'Se capturó dos veces' } })

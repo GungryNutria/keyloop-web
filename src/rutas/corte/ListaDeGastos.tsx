@@ -23,8 +23,9 @@ import { mensajeDe } from '../configuracion/datos'
 import { AgregarGasto } from './AgregarGasto'
 import { useCancelarGastoDirecto } from './cancelarGasto'
 import { useGastos, useRegistrarGasto, useSolicitarCancelacion } from './datos'
+import { ESPERADO_CAMBIO, REVISA_TU_CONTEO, type CambioDelEsperado } from './cierre'
 import { AVISO, MONO } from './Etiquetas'
-import { cancelable, cancelacionPendiente, gastosQueCuentan, LARGO_MOTIVO, lineaDeTarjeta, porFolioDescendente, textoDeGastos, type Gasto } from './gastos'
+import { cancelable, cancelacionPendiente, gastosQueCuentan, LARGO_MOTIVO, lineaDeTarjeta, porFolioDescendente, textoDeAgregado, textoDeGastos, type Gasto } from './gastos'
 
 // Encabezado solo para lectores de pantalla (mismo patrón que Carga y el riel).
 const OCULTO = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const
@@ -39,16 +40,18 @@ function Pendiente() {
 }
 
 /** El conteo que esa persona dejó a medias en este día. */
-export interface ConteoAMedias { hora: string; cambio: { antes: number; ahora: number } | null }
+export interface ConteoAMedias { hora: string; cambio: CambioDelEsperado | null }
 
 /** Frames 12 y 13. Agregar un gasto nunca borra el conteo. */
 function AvisoDelConteo({ conteo: { hora, cambio }, agrega }: { conteo: ConteoAMedias; agrega: boolean }) {
   if (!cambio) return <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>Tienes un conteo sin terminar de las {hora}.{agrega && ' No se pierde si agregas un gasto.'}</Typography>
   return (
-    <Box role="note" sx={{ ...AVISO, mb: 3 }}>
+    <Box role="status" sx={{ ...AVISO, mb: 3 }}>
       <Typography sx={{ fontWeight: 700 }}>Tu conteo de las {hora} sigue guardado.</Typography>
       <Typography>
-        El esperado cambió de <Box component="span" sx={MONO}>{formatoMoneda(cambio.antes)}</Box> a <Box component="span" sx={MONO}>{formatoMoneda(cambio.ahora)}</Box>. Si ya habías contado ese dinero, corrige tu conteo.
+        {cambio.cifras
+          ? <>El esperado cambió de <Box component="span" sx={MONO}>{formatoMoneda(cambio.cifras.antes)}</Box> a <Box component="span" sx={MONO}>{formatoMoneda(cambio.cifras.ahora)}</Box>. Si ya habías contado ese dinero, corrige tu conteo.</>
+          : `${ESPERADO_CAMBIO} ${REVISA_TU_CONTEO}`}
       </Typography>
     </Box>
   )
@@ -68,10 +71,11 @@ const tachado = (g: Gasto) => (g.estado === 'cancelado' ? { textDecoration: 'lin
  * «Gastos del día» (SCRUM-83, frames 08 a 13): arriba, «Agregar gasto» y «Contar la caja»; abajo, tabla desde `sm` y tarjetas en celular.
  * `deSupervision` = supervisor o admin (ve los de todos y quién los registró).
  */
-export function ListaDeGastos({ dia, esHoy, privadaId, zona, deSupervision, admin, agrega, contar, conteo, onAgregado }: {
+export function ListaDeGastos({ dia, esHoy, privadaId, usuarioId, zona, deSupervision, admin, agrega, contar, conteo, onAgregado }: {
   dia: string
   esHoy: boolean
   privadaId: string | undefined
+  usuarioId: string
   zona: string
   deSupervision: boolean
   /** Spec 035: el administrador cancela directo; los demás lo piden. */
@@ -84,7 +88,7 @@ export function ListaDeGastos({ dia, esHoy, privadaId, zona, deSupervision, admi
   onAgregado: (g: Gasto) => void
 }) {
   const consulta = useGastos(dia, privadaId)
-  const registrar = useRegistrarGasto()
+  const avisar = useAviso()
   const movil = useBajoSm()
   const idTitulo = useId()
   const titulo = useRef<HTMLHeadingElement>(null)
@@ -96,6 +100,12 @@ export function ListaDeGastos({ dia, esHoy, privadaId, zona, deSupervision, admi
     const t = setTimeout(() => setResaltado(null), 3000)
     return () => clearTimeout(t)
   }, [resaltado])
+  // Se perdió la respuesta de un gasto y la lista releída lo trae: quedó guardado.
+  const [guardado, setGuardado] = useState<string | null>(null)
+  const registrar = useRegistrarGasto({
+    dia, privadaId, usuarioId,
+    alSaberse: (g, cuerpo) => { avisar(textoDeAgregado(g)); setGuardado(cuerpo); setResaltado(g.id); onAgregado(g) },
+  })
   const [aCancelar, setACancelar] = useState<Gasto | null>(null)
   // En un efecto, porque al cerrarse el diálogo regresa el foco a su botón y esto va después: tras cancelar, al encabezado; al salir de la
   // ventana, a «Agregar gasto», que ya no está si mientras tanto cerraron el día.
@@ -107,6 +117,7 @@ export function ListaDeGastos({ dia, esHoy, privadaId, zona, deSupervision, admi
     destino?.focus()
   }, [aCancelar, agregando])
   const cerrarVentana = () => { enfocar.current = 'agregar'; setAgregando(false) }
+  const abrirVentana = () => { setGuardado(null); setAgregando(true) }
   const trasCancelar = () => { enfocar.current = 'titulo'; setACancelar(null) }
 
   const items = porFolioDescendente(consulta.data?.items ?? [])
@@ -128,9 +139,9 @@ export function ListaDeGastos({ dia, esHoy, privadaId, zona, deSupervision, admi
           <Box sx={{ display: 'flex', gap: 2, width: { xs: 1, sm: 'auto' }, '& > *': { minHeight: 44, flex: { xs: '1 1 0', sm: 'none' }, px: { xs: 1, sm: 4 }, whiteSpace: 'nowrap' } }}>
             {agrega && (
               <Button
-                ref={botonAgregar} variant="outlined" onClick={() => setAgregando(true)}
+                ref={botonAgregar} variant="outlined" onClick={abrirVentana}
                 // Con Enter sostenido al guardar, el foco regresa aquí y la ventana se abriría otra vez.
-                onKeyDown={(e) => { if (e.repeat) e.preventDefault() }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault() }}
               >
                 Agregar gasto
               </Button>
@@ -160,7 +171,7 @@ export function ListaDeGastos({ dia, esHoy, privadaId, zona, deSupervision, admi
       ) : (
         <Tabla idTitulo={idTitulo} items={items} zona={zona} deSupervision={deSupervision} resaltado={resaltado} vacia={vacia} total={total} etiquetaDelTotal={etiquetaDelTotal} onCancelar={setACancelar} />
       ))}
-      {agregando && <AgregarGasto registrar={registrar} onCerrar={cerrarVentana} onAgregado={(g) => { setResaltado(g.id); onAgregado(g); cerrarVentana() }} />}
+      {agregando && <AgregarGasto registrar={registrar} guardado={guardado} onCerrar={cerrarVentana} onAgregado={(g) => { setResaltado(g.id); onAgregado(g); cerrarVentana() }} />}
       {aCancelar && (admin
         ? <CancelarDirecto g={aCancelar} dia={dia} privadaId={privadaId} onCerrar={() => setACancelar(null)} onHecha={trasCancelar} />
         : <Cancelar g={aCancelar} onCerrar={() => setACancelar(null)} onEnviada={trasCancelar} />)}

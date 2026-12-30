@@ -30,7 +30,7 @@ function escenario() {
     gasto(44, 50000, 'Reparación de la pluma', '16:31', 'super.norte'),
   ]
   api.cobrosEfectivo = { [HOY]: { centavos: 270000, tickets: 9 } }
-  api.cierres = [CIERRE_DE_AYER]
+  api.cierres = [{ ...CIERRE_DE_AYER }]
   return api
 }
 
@@ -127,12 +127,12 @@ for (const ancho of [360, 1180, 1366]) {
       await expect(page.getByRole('status').filter({ hasText: 'Gasto 45 agregado · $350.00.' })).toBeVisible()
       await expect(ventana(page)).toHaveCount(0)
       await expect(agregar(page)).toBeFocused()
-      await expect(gastos(page).getByRole('note')).toContainText(/Tu conteo de las \d\d:\d\d sigue guardado\.El esperado cambió de \$2,590\.00 a \$2,240\.00\. Si ya habías contado ese dinero, corrige tu conteo\./)
+      await expect(gastos(page).getByRole('status')).toContainText(/Tu conteo de las \d\d:\d\d sigue guardado\.El esperado cambió de \$2,590\.00 a \$2,240\.00\. Si ya habías contado ese dinero, corrige tu conteo\./)
       await revisar(page, `13-gasto-agregado-${ancho}`)
       expect(api.altasGasto).toHaveLength(1)
 
       await seguir(page).click()
-      const aviso = page.getByRole('note').filter({ hasText: 'El esperado cambió desde que empezaste a contar.' })
+      const aviso = page.getByRole('status').filter({ hasText: 'El esperado cambió desde que empezaste a contar.' })
       await expect(aviso).toContainText('Pasó de $2,590.00 a $2,240.00 por el gasto 45. Tus casillas siguen como las dejaste. Si ese dinero ya estaba contado, corrige esas piezas.')
       await expect(casilla(page, 100000)).toBeFocused()
       await expect(casilla(page, 10000)).toHaveValue('2')
@@ -154,18 +154,18 @@ test.describe('SCRUM-83: reglas', () => {
     await contarAMedias(page)
     api.cobrosEfectivo = { [HOY]: { centavos: 300000, tickets: 10 } }
     await page.reload()
-    await expect(gastos(page).getByRole('note')).toContainText('El esperado cambió de $2,590.00 a $2,890.00.')
+    await expect(gastos(page).getByRole('status')).toContainText('El esperado cambió de $2,590.00 a $2,890.00.')
     await llenar(page)
     await guardar(page).click()
-    await expect(gastos(page).getByRole('note')).toContainText('de $2,590.00 a $2,540.00')
+    await expect(gastos(page).getByRole('status')).toContainText('de $2,590.00 a $2,540.00')
     await seguir(page).click()
-    const nota = page.getByRole('note').filter({ hasText: 'El esperado cambió' })
+    const nota = page.getByRole('status').filter({ hasText: 'El esperado cambió' })
     await expect(nota).toContainText('Pasó de $2,590.00 a $2,540.00. Tus casillas')
     await expect(nota).not.toContainText('por el gasto')
     api.cobrosEfectivo = { [HOY]: { centavos: 305000, tickets: 11 } }
     await page.goto('/corte')
     await expect(gastos(page)).toContainText('Tienes un conteo sin terminar')
-    await expect(gastos(page).getByRole('note')).toHaveCount(0)
+    await expect(gastos(page).getByRole('status')).toHaveCount(0)
   })
 
   test('doble clic al abrir no la cierra; mientras guarda tampoco se cierra y no se manda dos veces', async ({ page }) => {
@@ -210,6 +210,98 @@ test.describe('SCRUM-83: reglas', () => {
     expect(llaves).toHaveLength(2)
     expect(llaves[1]).toBe(llaves[0])
   })
+
+  test('sin conexión: sale el error, se puede cerrar y al volver la red no se manda nada', async ({ page, context }) => {
+    const api = await entrar(page, 'caja.norte')
+    await page.goto('/corte')
+    await llenar(page)
+    await context.setOffline(true)
+    // `page.route` contesta aunque el navegador esté sin red; se corta igual que lo haría ella.
+    api.sinRed = /gastos/
+    await guardar(page).click()
+    await expect(ventana(page).getByRole('alert')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(ventana(page)).toHaveCount(0)
+    api.sinRed = null
+    const envios: string[] = []
+    page.on('request', (r) => { if (r.method() === 'POST') envios.push(r.url()) })
+    const releida = page.waitForResponse((r) => r.url().includes('/gastos?') && r.ok())
+    await context.setOffline(false)
+    await releida
+    await page.waitForTimeout(500)
+    expect(envios).toEqual([])
+    expect(api.altasGasto).toHaveLength(0)
+    expect(api.gastos).toHaveLength(4)
+  })
+
+  test('se guarda y se pierde la respuesta: se trata como guardado, y un segundo gasto idéntico tiene otro folio', async ({ page }) => {
+    const api = await entrar(page, 'caja.norte')
+    await page.goto('/corte')
+    await llenar(page)
+    api.pierdeRespuesta = /POST .*\/gastos$/
+    await guardar(page).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Gasto 45 agregado · $350.00.' })).toBeVisible()
+    await expect(ventana(page)).toHaveCount(0)
+    await expect(agregar(page)).toBeFocused()
+    api.pierdeRespuesta = null
+    await llenar(page)
+    await guardar(page).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Gasto 46 agregado · $350.00.' })).toBeVisible()
+    expect(api.altasGasto[1]!.llave).not.toBe(api.altasGasto[0]!.llave)
+    expect(api.gastos).toHaveLength(6)
+  })
+
+  test('se pierde la respuesta y tampoco se puede leer la lista: se sabe al volver la red, sin borrar otro gasto que ya se escribía', async ({ page }) => {
+    const api = await entrar(page, 'caja.norte')
+    await page.goto('/corte')
+    await llenar(page)
+    api.pierdeRespuesta = /POST .*\/gastos$/
+    api.sinRed = /^GET .*\/(gastos|cierres)/
+    await guardar(page).click()
+    await expect(ventana(page).getByRole('alert')).toBeFocused()
+    await ventana(page).getByLabel('Concepto').fill('Pilas')
+    api.pierdeRespuesta = null
+    api.sinRed = null
+    await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    // La ventana tapa «Reintentar» de la lista: se cierra y se relee.
+    await page.keyboard.press('Escape')
+    await gastos(page).getByRole('button', { name: 'Reintentar' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Gasto 45 agregado' })).toBeVisible()
+    expect(api.altasGasto).toHaveLength(1)
+  })
+
+  for (const usuario of ['caja.norte', 'super.norte']) {
+    test(`corrigen el corte anterior con el conteo a medias: ${usuario === 'caja.norte' ? 'el cajero no ve cifras' : 'el supervisor sí'}, en Corte y al contar`, async ({ page }) => {
+      const api = await entrar(page, usuario)
+      await contarAMedias(page)
+      Object.assign(api.cierres[0]!, { contadoCentavos: 71550, retiroBancoCentavos: 0, ajusteSaldoCentavos: -50000 })
+      await page.reload()
+      const [enCorte, alContar] = [gastos(page).getByRole('status'), page.getByRole('status').filter({ hasText: 'El esperado cambió desde que empezaste a contar.' })]
+      if (usuario === 'caja.norte') {
+        await expect(enCorte).toContainText('El esperado cambió desde que empezaste a contar. Revisa tu conteo.')
+        await expect(enCorte).not.toContainText('$')
+      } else await expect(enCorte).toContainText(/El esperado cambió de \$2,590\.00 a \$/)
+      await seguir(page).click()
+      await expect(alContar).toContainText(usuario === 'caja.norte' ? 'Revisa tu conteo.' : 'Pasó de $2,590.00 a $')
+      if (usuario === 'caja.norte') await expect(alContar).not.toContainText('$')
+    })
+
+    test(`409 al cerrar porque cambió el saldo inicial: ${usuario}`, async ({ page }) => {
+      const api = await entrar(page, usuario)
+      await page.goto('/corte/contar')
+      await casilla(page, 100000).focus()
+      // $2,590.00: 2 de 1,000, 1 de 500, 1 de 50 y 2 de 20.
+      for (const n of [2, 1, 0, 0, 1, 2, 0, 0, 0, 0, 0]) { await page.keyboard.type(String(n)); await page.keyboard.press('Enter') }
+      await page.getByRole('button', { name: 'Revisar cierre' }).click()
+      Object.assign(api.cierres[0]!, { ajusteSaldoCentavos: -50000 })
+      await page.getByRole('dialog').getByRole('button', { name: 'Cerrar el día' }).click()
+      const alerta = page.getByRole('alert').filter({ hasText: /esperado/i })
+      await expect(alerta).toBeFocused()
+      if (usuario === 'caja.norte') await expect(alerta).toHaveText('El esperado cambió desde que empezaste a contar. Revisa tu conteo.')
+      else await expect(alerta).toContainText('El esperado pasó de $2,590.00 a $2,090.00.')
+      expect(api.cierres).toHaveLength(1)
+    })
+  }
 
   test('si cierran el día con la ventana abierta, no se pierde lo escrito y al salir el foco va al título', async ({ page }) => {
     const api = await entrar(page, 'super.norte')

@@ -1,5 +1,6 @@
 import type { components } from '../../api/tipos'
 import { ErrorDeApi } from '../../api/errores'
+import { formatoMoneda } from '../../lib/formato'
 
 // Spec 010 (diseño 010-012/spec/01): lógica pura de Gastos en `/corte`, sin DOM.
 
@@ -23,7 +24,13 @@ export function gastosQueCuentan(items: readonly Gasto[]): number {
   return items.filter((g) => g.estado === 'registrado').length
 }
 
+export const textoDeAgregado = (g: Gasto) => `Gasto ${g.folio} agregado · ${formatoMoneda(g.montoCentavos)}.`
+
 export const textoDeGastos = (k: number) => `${k} ${k === 1 ? 'gasto' : 'gastos'}`
+
+/** El gasto de un envío sin respuesta: uno que no estaba antes de mandarlo, de esa persona y con los mismos datos. */
+export const gastoQueSeGuardo = (items: readonly Gasto[], antes: ReadonlySet<string>, c: { montoCentavos: number; concepto: string; autorizo?: string }, usuarioId: string): Gasto | null =>
+  porFolioDescendente(items).find((g) => !antes.has(g.id) && g.registradoPor.id === usuarioId && g.montoCentavos === c.montoCentavos && g.concepto === c.concepto && g.autorizo === (c.autorizo ?? null)) ?? null
 
 /** La línea de la tarjeta en celular. El cajero solo ve los suyos: no dice quién registró. */
 export const lineaDeTarjeta = (g: Gasto, hora: string, conRegistro: boolean): string =>
