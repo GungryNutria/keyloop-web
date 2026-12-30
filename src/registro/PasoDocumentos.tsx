@@ -12,15 +12,16 @@ import { enfocar, type Registro } from './registro'
 import { esTope, falloDelRegistro, subirConCuidado } from './subida'
 import { bloqueoDeDocumentos, renglonesDe, textoDelSubido } from './textos'
 
-/** Mientras sube un PDF, «Atrás» del celular no lo corta. Con las fotos abiertas pregunta su propio diálogo. */
-function NoSalir() {
-  const bloqueo = useBlocker(true)
+/** Mientras sube un PDF, «Atrás» del celular no lo corta. Va montado desde antes de subir; con las fotos abiertas, no: pregunta su propio diálogo. */
+function NoSalir({ subiendo, ocupado }: { subiendo: () => boolean; ocupado: boolean }) {
+  const bloqueo = useBlocker(subiendo)
   useEffect(() => { if (bloqueo.state === 'blocked') bloqueo.reset() }, [bloqueo])
   useEffect(() => {
+    if (!ocupado) return
     const alSalir = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', alSalir)
     return () => window.removeEventListener('beforeunload', alSalir)
-  }, [])
+  }, [ocupado])
   return null
 }
 
@@ -85,7 +86,7 @@ export function PasoDocumentos({ registro, onSeguir, onAtras }: { registro: Regi
         })}
       </Box>
       {subida.campos}
-      {subida.ocupado && <NoSalir />}
+      {!subida.conFotos && <NoSalir subiendo={subida.subiendo} ocupado={subida.ocupado} />}
     </MarcoDePaso>
   )
 }

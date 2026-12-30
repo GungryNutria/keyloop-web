@@ -81,5 +81,6 @@ export function useSubida<L = ListaDeDocumentos>({ etiquetas, onListo, onReleer,
       {fotos && <Fotos<L> falloDe={falloDe} el={fotos.envio.el} del={fotos.envio.del} mandar={(f, x) => fotos.envio.mandar({ fotos: f }, x)} iniciales={fotos.archivos} onCerrar={() => setFotos(null)} onFallo={onReleer} onSubido={(d) => { setFotos(null); onListo(d, fotos.envio) }} />}
     </>
   )
-  return { elegir, ocupado: pdf !== null, estado, campos }
+  /** `subiendo` se puede preguntar desde un evento: cambia al empezar, sin esperar a que se pinte. */
+  return { elegir, ocupado: pdf !== null, subiendo: () => control.current !== null, conFotos: fotos !== null, estado, campos }
 }

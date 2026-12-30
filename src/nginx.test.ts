@@ -14,7 +14,7 @@ const PROXY = ['set $api_interna ${API_INTERNA};', 'proxy_pass $api_interna;', '
 describe('nginx.conf', () => {
   it('la subida de documentos: 100 MB, sin guardarla en el proxy y con tiempo para armar el PDF', () => {
     for (const ruta of [`titulares/${ID}/documentos`, `titulares/${ID}/firmas/papel`, `altas-en-espera/${ID}/documentos`, `altas-en-espera/${ID}/firmas/papel`, 'registro/documentos']) {
-      expect(lineas(`/api/v1/${ruta}`), ruta).toEqual([...PROXY, 'client_max_body_size 100m;', 'proxy_request_buffering off;', 'proxy_read_timeout 120s;'])
+      expect(lineas(`/api/v1/${ruta}`), ruta).toEqual([...PROXY, 'client_max_body_size 100m;', 'proxy_buffering off;', 'proxy_request_buffering off;', 'proxy_read_timeout 120s;'])
     }
   })
   it('lo que lleva datos de la persona, de ida o de vuelta: sin copias temporales', () => {

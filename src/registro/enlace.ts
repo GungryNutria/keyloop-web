@@ -30,7 +30,7 @@ function guardado(): Enlace {
 export function tomarEnlace(): Enlace {
   const token = tomarCodigo()
   if (token === null) return guardado()
-  if (!VALIDO.test(token)) return { en: 'no sirve' }
+  if (!VALIDO.test(token)) { borrarEnlace(); return { en: 'no sirve' } }
   guardarEnlace(token, new Date(Date.now() + HORAS * 3_600_000).toISOString())
   return { en: 'bueno', token }
 }

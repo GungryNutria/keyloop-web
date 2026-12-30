@@ -37,6 +37,8 @@ describe('el enlace', () => {
     expect(tomarEnlace()).toEqual({ en: 'no sirve' })
     expect(sessionStorage).toHaveLength(0)
     expect(tomarEnlace()).toEqual({ en: 'ninguno' })
+    // El de antes tampoco se queda: puede ser de otra persona.
+    sessionStorage.setItem('registro.enlace', JSON.stringify({ token: TOKEN, venceEn: '2099-01-01T00:00:00.000Z' }))
     en('/registro#hola')
     expect(tomarEnlace()).toEqual({ en: 'no sirve' })
     expect(sessionStorage).toHaveLength(0)

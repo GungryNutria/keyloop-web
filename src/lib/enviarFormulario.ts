@@ -6,6 +6,7 @@ export interface OpcionesDeEnvio { /** De 0 a 1. */ onAvance?: (parte: number) =
 /**
  * Manda un formulario con archivos. Con XMLHttpRequest y no `fetch`, que no dice cuánto va subido. Al cancelar rechaza con un `AbortError`; quien llama
  * vuelve a leer, porque la API pudo guardarlo antes de enterarse. No sabe nada de la sesión: la caja usa `subirFormulario`.
+ * XMLHttpRequest manda las cookies del mismo origen y no se puede evitar (`credentials: 'omit'` solo existe en `fetch`); en las rutas públicas la API las ignora.
  */
 export function enviarFormulario(ruta: string, cuerpo: FormData, { onAvance, senal, cabeceras = {}, topeMs = 0 }: OpcionesDeEnvio = {}): Promise<unknown> {
   return new Promise((listo, mal) => {

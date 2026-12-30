@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, type NavigateOptions } from 'react-router-dom'
 import { ErrorDeApi } from '../api/errores'
 import { Espera, Esperando, Final, Marco, Problema } from '../firma-publica/piezas'
 import { crearCandado } from '../lib/candado'
@@ -20,6 +20,16 @@ const RUTA = '/registro'
 type Estado = { en: 'abriendo' } | { en: 'sin enlace' } | { en: 'no vigente' } | { en: 'no abrio'; error: unknown } | { en: 'abierto' }
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
+/** Con otro enlace en la misma pestaña, esta página se quita y llega la de otra persona: una respuesta tardía ya no guarda, no borra ni navega. */
+function useViva() {
+  const montada = useRef(true)
+  useLayoutEffect(() => { montada.current = true; return () => { montada.current = false } }, [])
+  const mover = useNavigate()
+  const viva = useCallback(() => montada.current, [])
+  const navegar = useCallback(async (a: string | -1, o?: NavigateOptions) => { if (montada.current) await (a === -1 ? mover(-1) : mover(a, o)) }, [mover])
+  return { viva, navegar }
+}
+
 /** Frames 20 a 43: la persona llena su alta en su celular, con el enlace del QR. Cada paso se guarda en la API; aquí solo queda lo que se está escribiendo. */
 export function PaginaDeRegistro({ enlace }: { enlace: Enlace }) {
   const token = enlace.en === 'bueno' ? enlace.token : ''
@@ -28,7 +38,7 @@ export function PaginaDeRegistro({ enlace }: { enlace: Enlace }) {
   // Lo escrito sin guardar; `null`, lo mismo que tiene la API.
   const [datos, setDatos] = useState<Datos | null>(null)
   const [vehiculos, setVehiculos] = useState<VehiculoEscrito[] | null>(null)
-  const navegar = useNavigate()
+  const { viva, navegar } = useViva()
   const sitio = useLocation()
   const lugar = (sitio.state ?? {}) as Lugar
   const inicial = useRef(lugar)
@@ -39,8 +49,8 @@ export function PaginaDeRegistro({ enlace }: { enlace: Enlace }) {
   const candado = useRef(crearCandado())
   const permiso = useMemo(() => crearPermisoDeFirma(token), [token])
 
-  const poner = useCallback((v: Vista) => { guardarEnlace(token, v.venceEn); setVista(v) }, [token])
-  const morir = useCallback(() => { borrarEnlace(); setVista(null); setEstado({ en: 'no vigente' }) }, [])
+  const poner = useCallback((v: Vista) => { if (!viva()) return; guardarEnlace(token, v.venceEn); setVista(v) }, [token, viva])
+  const morir = useCallback(() => { if (!viva()) return; borrarEnlace(); setVista(null); setEstado({ en: 'no vigente' }) }, [viva])
   const enCurso = useRef<Promise<Vista> | null>(null)
   const releer = useCallback(() => {
     enCurso.current ??= abrir(token).then((v) => { poner(v); return v }, (e: unknown) => { if (e instanceof RegistroNoVigente) morir(); throw e }).finally(() => { enCurso.current = null })
@@ -115,7 +125,7 @@ export function PaginaDeRegistro({ enlace }: { enlace: Enlace }) {
     const donde = aqui.current
     try {
       poner(await guardar())
-      if (aqui.current === donde) luego()
+      if (viva() && aqui.current === donde) luego()
     } catch (e) {
       await onFallo(e)
     } finally {

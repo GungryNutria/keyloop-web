@@ -306,6 +306,45 @@ test.describe('en el celular', () => {
     expect(api.pedidas.at(-1)!.cuerpo).toEqual({ token: 'z'.repeat(43) })
   })
 
+  // Dos personas en el mismo celular: la respuesta de A llega cuando ya se abrió el enlace de B.
+  for (const [caso, ruta, vive] of [['se guardó', 'vehiculos', true], ['410', 'vehiculos', false], ['abrir, se guardó', 'abrir', true], ['abrir, 410', 'abrir', false], ['firma guardada', 'firma/firmar', true]] as const) {
+    test(`otro enlace en la misma pestaña · respuesta tardía del primero (${caso}): todo sigue siendo de la segunda persona`, async ({ page }) => {
+      const b = new RegistroFalso().hasta('documentos')
+      b.token = 'inventado-de-rosa-'.padEnd(43, 'Cd_7')
+      b.datos = { ...b.datos, nombre: 'Rosa Ficticia' }
+      let soltar = () => {}
+      const a = await abrir(page, (r) => {
+        r.hasta(ruta === 'firma/firmar' ? 'firmas' : 'vehiculos').otro = b
+        r.detenida[ruta] = new Promise((ok) => { soltar = ok })
+      })
+      if (ruta === 'vehiculos') await boton(page, 'Siguiente').click()
+      if (ruta === 'firma/firmar') await firmar(page, 'el reglamento')
+      await expect.poll(() => a.de(ruta).length).toBe(1)
+      await page.evaluate((t) => { location.hash = t }, b.token)
+      await expect(titulo(page, 'Tus documentos')).toBeVisible()
+      a.vivo = vive
+      // Tras firmar, la página de A pregunta cómo quedó: la última respuesta es ese `abrir`.
+      const ultima = ruta === 'firma/firmar' ? 'abrir' : ruta
+      const llego = page.waitForResponse((r) => r.url().endsWith(`/${ultima}`) && (r.request().postDataJSON() as { token: string }).token === a.token)
+      soltar()
+      await (await llego).finished()
+      await page.waitForTimeout(300)
+      await expect(titulo(page, 'Tus documentos')).toBeVisible()
+      expect(JSON.parse((await guardado(page)).sesion['registro.enlace']!)).toMatchObject({ token: b.token })
+
+      await page.reload()
+      await expect(titulo(page, 'Tus documentos')).toBeVisible()
+      await boton(page, 'Subir PDF de la INE').click()
+      await page.getByLabel('Documento en PDF').setInputFiles(archivo())
+      await expect(renglon(page, 'INE')).toContainText('PDF · ')
+      expect(b.de('documentos').map((p) => p.cabeceras['x-registro-token'])).toEqual([b.token])
+      expect(a.de('documentos')).toEqual([])
+      await boton(page, 'Atrás').click()
+      await boton(page, 'Atrás').click()
+      await expect(page.getByLabel('Nombre completo')).toHaveValue('Rosa Ficticia')
+    })
+  }
+
   test('AC-3 · un enlace mal escrito ni se pregunta, y un 400 al abrir es el mismo final', async ({ page }) => {
     const api = new RegistroFalso()
     await api.instalar(page)

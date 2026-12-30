@@ -18,6 +18,11 @@ export const DATOS = { nombre: 'María Ejemplo', celular: '8110000001', correo: 
 const NADA: Registro['datos'] = { nombre: null, celular: null, correo: null, tenencia: null, razonSocial: null, puesto: null, alumno: null, nivel: null, escuela: null }
 
 export class RegistroFalso {
+  token = TOKEN
+  /** El registro de otra persona, con su propio enlace. */
+  otro?: RegistroFalso
+  /** La respuesta de esa ruta no sale hasta que se cumpla. */
+  detenida: Partial<Record<Ruta, Promise<void>>> = {}
   tipo: Registro['tipo'] = 'residente'
   vivo = true
   terminado = false
@@ -67,15 +72,18 @@ export class RegistroFalso {
   async instalar(page: Page) {
     await page.route(/\/api\/v1\/(registro\/\w+|firma\/(texto|firmar))$/, (r) => this.contestar(r))
   }
-  private async contestar(r: Route) {
+  private async contestar(r: Route): Promise<void> {
     const ruta = /\/api\/v1\/(?:registro\/(\w+)|(firma\/\w+))$/.exec(r.request().url())!.slice(1).find(Boolean) as Ruta
     const cabeceras = await r.request().allHeaders()
     const subida = ruta === 'documentos'
     const cuerpo = subida ? {} : (r.request().postDataJSON() as Record<string, unknown>)
+    const token = subida ? cabeceras['x-registro-token'] : cuerpo.token
+    if (this.otro && (token === this.otro.token || this.otro.enlacesFirma.includes(String(token)))) return this.otro.contestar(r)
     this.pedidas.push({ ruta, cuerpo, cabeceras })
     const json = (estado: number, c: unknown) => r.fulfill({ status: estado, contentType: 'application/json', body: JSON.stringify(c) })
     const mal = (estado: number, codigo: string, detalles?: object) => json(estado, { codigo, mensaje: 'De la API.', detalles })
     if (this.tarda[ruta]) await new Promise((ok) => setTimeout(ok, this.tarda[ruta]))
+    await this.detenida[ruta]
     const sigue = this.sigue[ruta]?.shift()
     if (sigue === 'sin red') return r.abort('failed')
     if (sigue === 'proxy') return r.fulfill({ status: 504, contentType: 'text/html', body: '<html>Gateway Time-out</html>' })
@@ -90,7 +98,7 @@ export class RegistroFalso {
       this.firmadas = [...this.firmadas.filter((f) => f.clase !== clase), { clase, nombre: this.datos.nombre! }]
       return bien({ nombre: 'María E.', privada: 'Demo Norte', venceEn: VENCE, documentos: [] })
     }
-    if ((subida ? cabeceras['x-registro-token'] : cuerpo.token) !== TOKEN || !this.vivo) return mal(410, 'ENLACE_NO_VIGENTE')
+    if (token !== this.token || !this.vivo) return mal(410, 'ENLACE_NO_VIGENTE')
     if (this.terminado && ['datos', 'vehiculos', 'documentos', 'firma'].includes(ruta)) return mal(409, 'REGISTRO_TERMINADO')
     if (ruta === 'aviso') return bien(this.texto('aviso_privacidad'))
     if (ruta === 'datos') { const d = { ...cuerpo }; delete d.token; this.datos = { ...NADA, ...d } }
