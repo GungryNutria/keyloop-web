@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../api/errores'
 import {
-  avisoDePago, celularOculto, cuentaRegresiva, estadoDelCodigo, fechaCorta, formatoCelular, fraseDelTag, limiteDeIntentos, mesesDelConcepto, normalizarCelular, numeroDeTag, primerNombre, reglasDeContrasena, textoDeAvisos,
+  avisoDePago, cuentaRegresiva, estadoDelCodigo, fechaCorta, formatoCelular, fraseDelTag, limiteDeIntentos, mesesDelConcepto, normalizarCelular, numeroDeTag, primerNombre, reglasDeContrasena, textoDeAvisos,
   type ConceptoAdeudo,
 } from './textos'
 
@@ -135,10 +135,9 @@ describe('pequeños formatos', () => {
 })
 
 describe('tarjeta Avisos del Perfil (spec 021, D-7)', () => {
-  it('maquetas 13 y 14: el número oculto y qué pasa si lo apaga', () => {
-    expect(celularOculto('5512345678')).toBe('55 •••• 5678')
-    expect(textoDeAvisos(true, '5512345678')).toBe('Te escribimos al 55 •••• 5678 antes de que venza tu pago.')
-    expect(textoDeAvisos(false, '5512345678')).toBe('Hoy no te escribimos. Actívalo para recibir un aviso antes de que venza tu pago.')
+  it('maquetas 13 y 14: se guarda el permiso, sin prometer avisos (spec 055)', () => {
+    expect(textoDeAvisos(true, '5512345678')).toBe('Guardamos tu permiso. Todavía no enviamos avisos.')
+    expect(textoDeAvisos(false, '5512345678')).toBe('Todavía no enviamos avisos. Puedes dejar tu permiso desde ahora.')
     expect(textoDeAvisos(false, null)).toBe('Sin celular registrado. Para recibirlos, acércate a la caja.')
   })
 })

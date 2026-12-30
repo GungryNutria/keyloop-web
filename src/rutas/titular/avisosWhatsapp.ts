@@ -24,7 +24,7 @@ export function razonSinCelular(f: Ficha): string | null {
 export function detalleDeAvisos(f: Ficha, zona: string): string {
   const razon = razonSinCelular(f)
   const a = f.avisosWhatsapp
-  if (!a.acepta) return razon ?? 'Pregúntale si quiere un aviso antes de que venza su pago.'
+  if (!a.acepta) return razon ?? 'Pregúntale si quiere avisos de pago cuando empiecen.'
   if (!a.actualizadoEn) return 'Acepta avisos en este teléfono.'
   const cuando = formatoFechaHora(a.actualizadoEn, zona)
   // La API no dice qué usuario de la caja lo marcó: el nombre se lee en el Historial.

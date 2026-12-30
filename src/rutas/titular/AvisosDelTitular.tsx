@@ -78,7 +78,7 @@ function DialogoAcepta({ celular, cargando, error, onCancelar, onAceptar }: { ce
       <DialogContent sx={{ display: 'grid', gap: 2, pt: 1, alignContent: 'start' }}>
         <Typography>Pregúntale al titular:</Typography>
         <Typography sx={{ px: 3, py: 2, border: 1, borderColor: 'text.primary', borderRadius: 1 }}>
-          «¿Quieres que te mandemos por WhatsApp, al <Box component="span" sx={{ fontFamily: fuentes.mono, whiteSpace: 'nowrap' }}>{formatoCelular(celular)}</Box>, un aviso antes de que venza tu pago?»
+          «Todavía no enviamos avisos. Cuando empiecen, ¿quieres que te mandemos uno por WhatsApp, al <Box component="span" sx={{ fontFamily: fuentes.mono, whiteSpace: 'nowrap' }}>{formatoCelular(celular)}</Box>, antes de que venza tu pago?»
         </Typography>
         <Typography variant="body2" sx={{ color: 'text.secondary' }}>
           Márcalo solo si dijo que sí. Queda en el historial con tu nombre. Lo puede quitar cuando quiera, en la caja o en el portal.

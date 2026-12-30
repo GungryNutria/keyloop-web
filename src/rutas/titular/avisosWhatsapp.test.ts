@@ -28,7 +28,7 @@ describe('avisos por WhatsApp en la ficha (spec 021, D-4)', () => {
   })
 
   it('maquetas 06 y 07: si no acepta, qué preguntarle', () => {
-    expect(detalleDeAvisos(base, ZONA)).toBe('Pregúntale si quiere un aviso antes de que venza su pago.')
+    expect(detalleDeAvisos(base, ZONA)).toBe('Pregúntale si quiere avisos de pago cuando empiecen.')
   })
 
   it('maqueta 05: dónde y cuándo se marcó, en la hora de la privada', () => {
