@@ -1,12 +1,11 @@
 import Box from '@mui/material/Box'
 import { useState, type ReactNode } from 'react'
 import { useAviso } from '../../componentes/Avisos'
-import { formatoFechaHora } from '../../lib/formato'
 import { subirDocumento } from './datos'
 import { EliminarDocumento } from './EliminarDocumento'
 import { FALTA } from './piezas'
 import { Accion, MasAcciones, Reemplazar, Renglon } from './Renglon'
-import { diaDe, DOCUMENTO, renglones, textoDelSubido, type Clase, type Documento, type ListaDeDocumentos as Lista } from './textos'
+import { diaDe, DOCUMENTO, filasDelSubido, quienLoSubio, renglones, textoDelSubido, type Clase, type Documento, type ListaDeDocumentos as Lista } from './textos'
 import { useSubida, type Envio } from './useSubida'
 import { useVisor } from './useVisor'
 
@@ -33,7 +32,7 @@ export function ListaDeDocumentos({ titularId, nombre, d, rol, zona, activo, enF
   const elegir = (que: 'fotos' | 'pdf', e: Envio) => { visor.limpiar(); subida.elegir(que, e) }
   const ver = (doc: Documento) => visor.ver({
     id: doc.id, el: DOCUMENTO[doc.clase].el, titulo: DOCUMENTO[doc.clase].titulo, nombre, archivo: `${doc.clase.replaceAll('_', '-')}.pdf`,
-    filas: [['Subido', formatoFechaHora(doc.subidoEn, zona)], ['Lo subió', doc.subidoPor.nombre], ...(doc.paginas !== null ? [['Fotos', String(doc.paginas)] as [string, string]] : [])],
+    filas: filasDelSubido(doc, zona),
   })
 
   return (
@@ -56,7 +55,7 @@ export function ListaDeDocumentos({ titularId, nombre, d, rol, zona, activo, enF
         )
         return (
           <Renglon key={clase} nombre={t.titulo} idFoco={`documento-${clase}`} titulo={t.titulo} listo={!falta} falta={!doc && !enFicha} enFicha={enFicha} acciones={acciones}
-            detalle={doc ? (enFicha ? `Subido el ${diaDe(doc.subidoEn, zona)} · ${doc.subidoPor.nombre}` : textoDelSubido(doc, zona)) : enFicha ? <Box component="span" sx={FALTA}>Falta</Box> : t.ayuda}>
+            detalle={doc ? (enFicha ? `Subido el ${diaDe(doc.subidoEn, zona)} · ${quienLoSubio(doc)}` : textoDelSubido(doc, zona)) : enFicha ? <Box component="span" sx={FALTA}>Falta</Box> : t.ayuda}>
             {subida.estado(clase, doc?.id)}
             {doc && visor.fallo(doc.id)}
           </Renglon>

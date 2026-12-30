@@ -6,6 +6,7 @@ import { Tecla } from '../componentes/Tecla'
 import type { SesionVista } from '../sesion/sesion'
 import { ResumenDeAvisos } from './avisos/ResumenDeAvisos'
 import { AvisoDeCorte } from './carga/AvisoDeCorte'
+import { BotonRetomar } from './preRegistro/Retomar'
 import { useShell } from './shell/Shell'
 
 // Pantalla de inicio de la caja: la búsqueda vacía con el foco puesto (FX-27, AC-UX-69).
@@ -28,6 +29,7 @@ export function Caja({ sesion }: { sesion: SesionVista }) {
       <Button variant="text" onClick={() => navegar('/alta')} sx={{ mt: 2, gap: 2 }}>
         Dar de alta <Tecla>Alt N</Tecla>
       </Button>
+      <BotonRetomar />
       {/* Spec 021 (D-6): debajo de lo de Caja, para no quitarle el foco a la búsqueda. */}
       <ResumenDeAvisos sesion={sesion} />
     </>

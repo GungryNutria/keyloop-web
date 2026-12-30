@@ -58,6 +58,7 @@ export function useGuardarAlta(alGuardar: (f: Ficha) => void) {
   const enCurso = error instanceof ErrorDeApi && error.error.codigo === EN_CURSO
 
   return {
+    error,
     guardando: guardar.isPending,
     guardar: (cuerpo: CuerpoAlta) => { if (candado.tomar()) guardar.mutate(cuerpo) },
     /** Spec 050: 422 `DOCUMENTOS_REQUERIDOS`, con lo que falta; no se guardó nada. */

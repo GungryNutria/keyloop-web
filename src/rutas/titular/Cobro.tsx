@@ -44,11 +44,13 @@ import { esSinTarifa, mensajeDe, useAccesoPadres, useCicloActual, useConfiguraci
 import { useAtajo } from '../shell/Shell'
 import { NotaDelTitular } from '../../componentes/NotaDelTitular'
 import { yaGuardadaEn } from '../alta/documentosDelAlta'
-import { faltanAlDarDeAlta, pasoQueFalta, rechazoDelCobro, VER_AL_TITULAR, YA_SE_GUARDO } from '../alta/reglasDocumentos'
+import { faltanAlDarDeAlta, HORAS_PRE_REGISTRO, pasoQueFalta, rechazoDelCobro, VER_AL_TITULAR, YA_SE_GUARDO } from '../alta/reglasDocumentos'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type TagConVehiculo } from '../alta/datos'
 import { CamposVehiculoNuevo, SelectorVehiculo } from '../alta/VehiculoDelTag'
 import { CampoNumeroDeTag } from './CampoNumeroDeTag'
-import { useClaveDeAlta, type RegresoAlAlta } from '../alta/altaEnCurso'
+import { regresoAlAlta, useClaveDeAlta, type RegresoAlAlta } from '../alta/altaEnCurso'
+import { AlSalirSuelta, PerdioElPreRegistro, useSalida } from '../preRegistro/Avisos'
+import { perdidaDe, soloDeLaCaja } from '../preRegistro/textos'
 import { usePorCobrar, type EstadoDelCobro, type PorCobrar } from './porCobrar'
 import { CLAVE_DISPONIBILIDAD, numerosDelEnvio, SeVende, TAG_QUE_NO_SIRVE, useDisponibilidad } from './disponibilidad'
 import { useFicha, useTicket, type Borrador, type Ficha, type Propuesta, type VistaPrevia } from './datos'
@@ -161,7 +163,7 @@ const filasDe = (renglones: Propuesta['renglones'], reponer?: string): Fila[] =>
 const esDudoso = (e: ErrorDeApi | null) => e !== null && (e.estado === 0 || e.estado >= 500)
 const SIN_SABER = 'No sabemos si el ticket se guardó. Toca Reintentar: si ya se hizo, se abre ese mismo y no se cobra dos veces.'
 /** Spec 050: 422 `DOCUMENTOS_REQUERIDOS`, con lo que falta; `null` si es otro error. */
-const textoDeDocumentos = (e: Error) => { const f = faltanAlDarDeAlta(e); return f ? rechazoDelCobro(f) : yaGuardadaEn(e) !== null ? YA_SE_GUARDO : null }
+const textoDeDocumentos = (e: Error, horas?: number) => { const f = faltanAlDarDeAlta(e); return f ? rechazoDelCobro(f, horas) : yaGuardadaEn(e) !== null ? YA_SE_GUARDO : null }
 
 // Talón del cobro (DESIGN.md): banda con guilloché solo en pantalla, renglones por TAG y el total como la cifra más grande.
 function Talon({ vista, cargando, error, metodo, onConfirmar, confirmando, onCancelar, onAtras, accionDelError, errorConfirmar, compacto, numerosNuevos, numerosReposicion, ayudaNumero, efectos, puedeIntentar, descuento, sinTotal, enCasa, vacio, onActualizar, actualizando, cuenta, folioAnulado, anula, ayuda, decir, registrar, conFactura, idAyuda }: {
@@ -475,6 +477,9 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const claveAlta = useClaveDeAlta()
   const ref = (useLocation().state as EstadoDelCobro | null)?.ref
   const enAlta = !!alta?.titular
+  // Spec 051: el alta de un pre-registro retomado.
+  const pre = enAlta ? alta?.borrador?.preRegistro ?? null : null
+  const { libre, liberar } = useSalida()
   // Lo guardado es de esta alta si coincide el nombre y los TAGs; si es de otra, ni se lee ni se le escribe encima.
   const [guardada] = useState(() => {
     const g = enAlta && alta?.borrador ? leerAltaGuardada<BorradorAlta>(claveAlta) : null
@@ -674,6 +679,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
       headers: { 'Idempotency-Key': clave },
     })),
     onSuccess: (t) => {
+      liberar()
       seGuardo.current = true
       if (enAlta) borrarAltaEnCurso(claveAlta)
       borrarDelHistorial(claveAlta, ref)
@@ -707,6 +713,15 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     },
   })
   const errorConfirmar = confirmar.error instanceof ErrorDeApi ? confirmar.error : null
+  const perdida = pre && perdidaDe(errorConfirmar)
+  // Si se perdió, de lo guardado solo queda lo que se capturó en la caja.
+  const deLaCaja = perdida && alta?.borrador ? JSON.stringify(soloDeLaCaja({ ...alta.borrador, fiscales: fiscalesDelAlta })) : null
+  useEffect(() => {
+    if (!deLaCaja) return
+    const corregida = JSON.parse(deLaCaja) as BorradorAlta
+    actualizarAltaEnCurso<BorradorAlta>(claveAlta, corregida)
+    guardarDelHistorial<PorCobrar>(claveAlta, { corregida }, ref)
+  }, [deLaCaja, ref, claveAlta])
   const enviado = confirmar.variables && JSON.stringify(confirmar.variables.borrador) === actual ? confirmar.variables : null
   // Sin respuesta no se sabe si el ticket se guardó: reintentar manda el mismo cuerpo con la misma llave, y la API devuelve el que ya hizo.
   const reintento = esDudoso(errorConfirmar) ? enviado : null
@@ -773,7 +788,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   }
   // Al confirmar manda el mensaje de la API, que dice qué hacer («Recarga la página para cobrar»), y no el detalle del campo.
   // En VALIDACION es al revés: su mensaje es general.
-  const decir = (e: Error): ReactNode => alSustituir(e) ?? textoDeDocumentos(e) ?? (e instanceof ErrorDeApi && e.error.codigo === 'VALIDACION' ? mensajeDe(e) : null) ?? e.message
+  const decir = (e: Error): ReactNode => alSustituir(e) ?? textoDeDocumentos(e, pre ? HORAS_PRE_REGISTRO : undefined) ?? (e instanceof ErrorDeApi && e.error.codigo === 'VALIDACION' ? mensajeDe(e) : null) ?? e.message
   // El Enter que abrió este cobro no lo confirma: puede venir sin nada que elegir.
   const vistaDesde = useRef(Infinity)
   const hayVista = vista !== undefined
@@ -818,16 +833,16 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     }
   }
   const cancelar = () => {
-    // En duda se pregunta antes: el alta en curso se borra solo si de verdad sale.
+    // En duda se pregunta antes: el alta en curso se borra solo si de verdad sale. Salir de un pre-registro (spec 051) siempre pregunta.
     cancelando.current = true
-    if (enAlta && !sinRespuesta) { borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref) }
+    if (enAlta && !pre && !sinRespuesta) { borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref) }
     // Spec 052: el ticket sigue vigente; se vuelve a él.
     navegar(sustitucion?.anula ? `/ticket/${sustitucion.ticketId}` : titularId ? `/titular/${titularId}` : '/')
   }
   // Regresar al alta no pierde nada: con lo guardado es la misma entrada del historial que la flecha del navegador; si caducó,
   // como la ruta, va por la referencia. Lo elegido en el cobro (meses, método) sí se vuelve a elegir. Mientras se envía o no se sabe si el
   // ticket se guardó no se ofrece: otro Confirmar llevaría otra Idempotency-Key y podría cobrar dos veces.
-  const regreso: RegresoAlAlta = { restaurar: ref }
+  const regreso: RegresoAlAlta = regresoAlAlta(ref, alta?.borrador)
   const atras = enAlta && alta?.borrador && !enDuda && !dudoso ? () => {
     if (hayAltaEnCurso(claveAlta) && (window.history.state as { idx?: number } | null)?.idx) navegar(-1)
     else navegar('/alta', { state: regreso })
@@ -844,7 +859,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   // Spec 050: la ancla ya se ligó a un alta guardada (p. ej. se fue la red al confirmar y se volvió a mandar). No se abre otra: se va a su ficha.
   const guardadaEn = enAlta ? yaGuardadaEn(errorConfirmar) : null
   const accionDelError = aLoQueFalta ? { texto: `Volver a ${pasoFaltante}`, onClick: aLoQueFalta }
-    : guardadaEn ? { texto: VER_AL_TITULAR, onClick: () => { borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref); navegar(`/titular/${guardadaEn}`, { replace: true }) } } : null
+    : guardadaEn ? { texto: VER_AL_TITULAR, onClick: () => { liberar(); borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref); navegar(`/titular/${guardadaEn}`, { replace: true }) } } : null
 
   // Enter confirma y Esc cancela, salvo que el foco esté en un campo o un botón que ya hace lo suyo.
   // Un Enter que se deja oprimido no cuenta: tras un 409 confirmaría el total nuevo sin que se lea.
@@ -979,10 +994,10 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
   const importeDeEntrega = (clave: string) => (!vistaRenglones ? null : cobrados[clave] ? vistaRenglones.renglones.find((r) => r.tipo === 'nuevo_tag' && r.precioUnitarioCentavos > 0)?.precioUnitarioCentavos ?? null : 0)
   const leyenda = vistaRenglones?.entrega && <Typography sx={{ mt: 2, fontWeight: 700 }}>{vistaRenglones.entrega.leyenda}</Typography>
   const botonVolver = <Button id="volver-a-agregar" variant="outlined" onClick={volverAAgregar} sx={{ mt: 2, minHeight: { xs: 44, md: 36 }, ...FOCO_MOVIDO }}>Volver a agregar</Button>
-  return (
+  const pantalla = (
     <>
     <SalidaEnDuda activa={sinRespuesta} enviando={confirmar.isPending} nombre={nombre} pasa={() => seGuardo.current}
-      onSalir={() => { if (enAlta && cancelando.current) { borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref) } }} onSeguir={() => { cancelando.current = false }} />
+      onSalir={(delAlta) => { if (delAlta || (enAlta && !pre && cancelando.current)) { borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref) } }} onSeguir={() => { cancelando.current = false }} />
     {dudoso && !reintento && !(confirmar.isPending && enviado) && (
       // Pegado arriba: en el teléfono la cajera está abajo, junto a Confirmar, y no lo vería.
       <Box role="alert" sx={{ position: 'sticky', top: 0, zIndex: 3, display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', border: 1, borderColor: 'error.main', borderRadius: 1.5, bgcolor: 'background.paper', p: 3, mb: 3 }}>
@@ -1325,6 +1340,7 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
         descuento={resumenDescuento && { etiqueta: resumenDescuento.etiqueta, montoCentavos: montoDescuento, nota: rol === 'administrador' ? 'Se aprueba al cobrar.' : 'Al confirmar se envía a revisión.', onEditar: () => setDialogoDescuento(true), onQuitar: quitarDescuento }}
       />
     </Box>
+    {perdida && <PerdioElPreRegistro perdida={perdida} onSalir={() => { liberar(); navegar('/') }} />}
     {dialogoDescuento && (
       <DialogoDescuento
         elegibles={elegibles.map((t) => ({ ...t, importeCentavos: importeDeTag(t) }))}
@@ -1365,6 +1381,11 @@ function FormCobro({ titularId, nombre, filas: filasIniciales, avisos, alta, rep
     )}
     </>
   )
+  // Sin saber si se cobró no se suelta: pudo quedar registrado, y lo pregunta `SalidaEnDuda`.
+  return pre ? (
+    <AlSalirSuelta id={pre.id} venceEn={pre.venceEn} zona={config.data?.zonaHoraria} referencia={ref ?? ''} libre={libre} perdido={!!perdida}
+      callada={guardadaEn !== null} onSalir={() => { borrarAltaEnCurso(claveAlta); borrarDelHistorial(claveAlta, ref) }}>{pantalla}</AlSalirSuelta>
+  ) : pantalla
 }
 
 /** El último dato leído; con `conservar`, el que había aunque llegue otro. `de`: de quién es, para no mostrar el de otro titular. */
@@ -1484,7 +1505,7 @@ export function Cobro() {
   const [catalogoAlAbrir, setCatalogoAlAbrir] = useState<CatalogoFiscal | null | 'sin saber'>()
   if (noEsSuyo) return <Navigate to="/" replace />
   // Se corrigió después de llegar aquí: lo de antes no se cobra, se regresa a lo corregido.
-  if (dato?.corregida || dato?.tagsCorregidos) return <Navigate to={dato.corregida ? '/alta' : `/titular/${id}/agregar-tag`} state={{ restaurar: ref } satisfies RegresoAlAlta} replace />
+  if (dato?.corregida || dato?.tagsCorregidos) return <Navigate to={dato.corregida ? '/alta' : `/titular/${id}/agregar-tag`} state={regresoAlAlta(ref, dato.corregida)} replace />
   if (esSinTarifa(tarifa.error)) return <SinPrecios />
   // Spec 042: si paga mensualidad lo dice su tipo y, en un personal especial, la tarifa. Sin saberlo no se arma nada: serían dos tickets distintos.
   const cobraMeses = tipo ? cobraComo(tipo as TipoTitular, tarifa.data?.mensualPersonalEspecial ?? null) : true

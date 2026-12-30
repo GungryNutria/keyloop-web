@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
 import type { ListaDeDocumentos } from '../src/rutas/documentos/textos'
 import { ApiFalsa, CONTRASENA, fichaDeMaria } from './api-falsa'
+import { quieto } from './quieto'
 
 // Spec 045: la API de documentos y de la firma, simulada. Fotos, textos y firmas inventados. Con CAPTURAS_045=<carpeta>, `revisar` guarda cada pantalla
 // con el número de su frame.
@@ -10,7 +11,7 @@ export type Lista = ListaDeDocumentos
 export type Doc = Lista['documentos'][number]
 export type Firma = Lista['firmas'][number]
 export type Pendiente = Lista['firmasPendientes'][number]
-export const doc = (clase: Doc['clase'], x: Partial<Doc> = {}): Doc => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'fotos', paginas: 2, bytes: 100, subidoEn: '2026-12-05T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, ...x })
+export const doc = (clase: Doc['clase'], x: Partial<Doc> = {}): Doc => ({ id: `d-${clase}`, clase, descripcion: null, origen: 'fotos', paginas: 2, bytes: 100, subidoEn: '2026-12-05T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, enSuCelular: false, ...x })
 export const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF')
 
 export interface Parte { campo: string; nombre: string | null; datos: Buffer }
@@ -196,7 +197,7 @@ export const inquilino = (_: DocumentosFalsos, api: ApiFalsa) => { api.titulares
 
 /** Sin violaciones graves de axe, nada fuera de la pantalla y botones de 44 px a cualquier ancho en lo de documentos. */
 export async function revisar(page: Page, nombre: string, donde = 'main') {
-  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running' && !((x.effect as KeyframeEffect).target as Element).closest('.MuiTouchRipple-root')).length)).toBe(0)
+  await quieto(page)
   const r = await new AxeBuilder({ page }).exclude('button[aria-controls="cajon-principal"]').analyze()
   const graves = r.violations.filter((v) => (v.impact === 'serious' || v.impact === 'critical') && !(v.id === 'scrollable-region-focusable' && v.nodes.every((n) => n.target.join() === 'main')))
   expect(graves.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join()).join(' | ')}`), nombre).toEqual([])

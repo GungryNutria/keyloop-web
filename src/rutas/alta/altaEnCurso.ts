@@ -2,11 +2,24 @@ import { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { actualizarAltaEnCurso, borrarAltaEnCurso, borrarDelHistorial, claveDeAlta, guardarAltaEnCurso, leerAltaEnCurso, guardarDelHistorial, leerDelHistorial } from '../../lib/altaEnCurso'
 import { useSesion } from '../../sesion/sesion'
-import type { PorCobrar } from '../titular/porCobrar'
+import type { EstadoDelCobro, PorCobrar } from '../titular/porCobrar'
 import type { BorradorAlta } from './datos'
 
 /** El `state` con el que el cobro regresa al alta: la referencia de lo que se estaba cobrando, nunca los datos. */
-export interface RegresoAlAlta { restaurar?: string; aDocumentos?: boolean; aFirmas?: boolean }
+export interface RegresoAlAlta {
+  restaurar?: string
+  aDocumentos?: boolean
+  aFirmas?: boolean
+  /** Es un pre-registro retomado (spec 051): el alta empieza de nuevo con él, aunque ya se estuviera en ella. */
+  retomada?: true
+}
+export const regresoAlAlta = (ref: string | undefined, borrador?: BorradorAlta): RegresoAlAlta => ({ restaurar: ref, ...(borrador?.preRegistro ? { retomada: true } : {}) })
+/** La referencia de un alta, en el `state` del alta o en el de su cobro. */
+export const refDe = (state: unknown): string | null => {
+  const x = state as (RegresoAlAlta & EstadoDelCobro) | null
+  const ref = x?.restaurar ?? x?.ref
+  return typeof ref === 'string' && ref ? ref : null
+}
 
 /** La clave del alta en curso de quien está en la caja, en su privada. */
 export function useClaveDeAlta() {
@@ -43,7 +56,7 @@ export function useAltaEnCurso() {
     guardarAltaEnCurso(clave, key, borrador)
     guardarDelHistorial<PorCobrar>(clave, { corregida: borrador }, ref)
     // Si se llega a otra entrada del alta, lo guardado para esta se tira: con la referencia, esta también regresa a lo corregido.
-    if (restaurar !== ref) navegar({ pathname, search, hash }, { replace: true, state: { restaurar: ref } satisfies RegresoAlAlta })
+    if (restaurar !== ref) navegar({ pathname, search, hash }, { replace: true, state: regresoAlAlta(ref, borrador) })
   }, [clave, key, restaurar, navegar, pathname, search, hash])
   const actualizar = useCallback((cambio: Partial<BorradorAlta>) => actualizarAltaEnCurso<BorradorAlta>(clave, cambio), [clave])
   return {

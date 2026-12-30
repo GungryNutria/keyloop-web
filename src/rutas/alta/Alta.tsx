@@ -5,7 +5,7 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { BarraDeAccion } from '../../componentes/BarraDeAccion'
 import { Campo } from '../../componentes/Campo'
@@ -27,13 +27,17 @@ import { AvisoDeError, FALTA, TOCA } from '../documentos/piezas'
 import { esAlmacenCaido, type Clase } from '../documentos/textos'
 import { faltanDocumentos } from '../documentos/datos'
 import { FIRMA, type ClaseFirma } from '../firmas/textos'
+import { AlSalirSuelta, DelPreRegistro, PerdioElPreRegistro, useSalida } from '../preRegistro/Avisos'
+import { guardar as guardarPreRegistro, useConPreRegistro } from '../preRegistro/datos'
+import { PreRegistro, QuienLlena, type Modo } from '../preRegistro/PreRegistro'
+import { MAX_VEHICULOS, perdidaDe, porQueNo, qrDe, seLlenaEnCelular, soloDeLaCaja, TOPE_VEHICULOS } from '../preRegistro/textos'
 import { DialogoFacturacion } from '../facturacion/DialogoFacturacion'
 import { FacturacionDelAlta } from '../facturacion/FacturacionDelAlta'
 import { SinSaberFacturacion } from '../facturacion/SinSaberFacturacion'
 import { camposDeEscolar, NIVELES, TENENCIAS, type CampoEscolar } from '../titular/campos'
 import { cobraComo } from '../titular/cambioDeTipo'
 import { TIPO_TITULAR, useFicha, type Ficha } from '../titular/datos'
-import { useConfiguracion, useTarifa } from '../configuracion/datos'
+import { mensajeDe, useConfiguracion, useTarifa } from '../configuracion/datos'
 import { ayudaDeNumero, hayQueNoSirve, REPETIDO, TAG_QUE_NO_SIRVE, useDisponibilidad, useRevisarNumero } from '../titular/disponibilidad'
 import { CampoNumeroDeTag } from '../titular/CampoNumeroDeTag'
 import { faltaVehiculoNuevo, MSG_VEHICULO_NUEVO, NUMERO_DE_TAG, tagsConVehiculos, VEHICULO_NUEVO, type AltaPayload, type BorradorAlta, type CrearTitular, type TagConVehiculo } from './datos'
@@ -45,10 +49,11 @@ import { usePorCobrar, type PorCobrar } from '../titular/porCobrar'
 import { anclaAjena, useAlmacenDelAlta, useDocumentosDelAlta, yaGuardadaEn } from './documentosDelAlta'
 import { PasoDocumentos } from './PasoDocumentos'
 import { FirmasCaidas, PasoFirmas } from './PasoFirmas'
-import { firmaEnElAlta, motivoDeBloqueo, motivoSinFirmas, pasoQueFalta, rechazoSinTag, vanALaFicha, VER_AL_TITULAR, YA_SE_GUARDO } from './reglasDocumentos'
+import { firmaEnElAlta, HORAS_ALTA, HORAS_PRE_REGISTRO, motivoDeBloqueo, motivoSinFirmas, pasoQueFalta, rechazoSinTag, vanALaFicha, VER_AL_TITULAR, YA_SE_GUARDO } from './reglasDocumentos'
 import { ID_RELACION, MSG_RELACION } from './relacion'
 import { CrearUnidad, SelectorUnidad, type UnidadElegida } from './Unidad'
 import { CamposVehiculoNuevo, MAX_MARCA_MODELO, SelectorVehiculo } from './VehiculoDelTag'
+import { crearCandado } from '../../lib/candado'
 
 type Tipo = Ficha['tipo']
 const SIN_COBRO: Tipo[] = ['visita_programada', 'personal_especial']
@@ -69,7 +74,13 @@ const enfocarPrimero = (e: Errores) => {
 }
 
 // FX-9 y capturas B1 a B3: alta guiada en 4 pasos, hasta 6 con Documentos y Firmas (spec 050). Con TAGs, el último paso es el cobro (REQ-54) o la entrega (spec 042).
+// Retomar un pre-registro (spec 051) llega a esta misma ruta, a veces desde ella: `retomada` empieza de nuevo con lo que trae.
 export function Alta() {
+  const { state } = useLocation() as { state: RegresoAlAlta | null }
+  return <FormularioDelAlta key={state?.retomada ? state.restaurar : ''} />
+}
+
+function FormularioDelAlta() {
   const navegar = useNavigate()
   const clientes = useQueryClient()
   const sesion = useSesion().data
@@ -80,7 +91,15 @@ export function Alta() {
   const { restaurado, recordar, corregir, descartar, actualizar } = useAltaEnCurso()
   const porCobrar = usePorCobrar()
   const [ref] = useState(() => restaurado?.ref ?? crypto.randomUUID())
-  const cancelar = () => { descartar(); navegar('/') }
+  // Spec 051: un pre-registro retomado. Su id es la ancla y nunca se estrena otra; salir lo suelta, y lo pregunta `AlSalirSuelta`.
+  const pre = restaurado?.preRegistro ?? null
+  const { libre, liberar } = useSalida()
+  const cancelar = () => { if (!pre) descartar(); navegar('/') }
+  const conPreRegistro = useConPreRegistro()
+  const { state: estadoDeLaRuta } = useLocation() as { state: unknown }
+  const [modoElegido, setModo] = useState<Modo>(() => (qrDe(estadoDeLaRuta) ? 'residente' : 'caja'))
+  // Si resulta que no se ofrece, se llena en la caja.
+  const modo: Modo = conPreRegistro.hay === false ? 'caja' : modoElegido
   // «Volver a Documentos» o «Volver a Firmas» del cobro (422) regresa a ese paso; «Atrás», al Resumen; lo que se estaba corrigiendo, a su paso.
   const [paso, setPaso] = useState<Paso>(restaurado ? (restaurado.aDocumentos ? 'Documentos' : restaurado.aFirmas ? 'Firmas' : (restaurado.paso as Paso | undefined) ?? 'Resumen') : 'Titular')
   const [tipo, setTipo] = useState<Tipo>((restaurado?.tipo as Tipo | undefined) ?? 'residente')
@@ -94,6 +113,8 @@ export function Alta() {
   const [fiscales, setFiscales] = useState<DatosFiscales | null>(restaurado?.fiscales ?? null)
   const [capturandoFiscales, setCapturandoFiscales] = useState(false)
   const alBotonFiscal = () => setTimeout(() => document.getElementById('alta-facturacion')?.focus(), 0)
+  // A quien no firma no se le puede pre-registrar: pasa a residente. Lo demás se queda como estaba, por si se regresa a «Por caja».
+  const elegirModo = (m: Modo) => { if (m === 'residente' && !seLlenaEnCelular(tipo)) elegirTipo('residente'); setErrores({}); setModo(m) }
   const elegirTipo = (t: Tipo) => { setTipo(t); setFirmasVencidas([]); if (!llevaFactura(t)) setFiscales(null) }
 
   // Spec 050: la ancla de lo subido. Solo se guarda su id: los documentos se vuelven a leer de la API.
@@ -112,16 +133,6 @@ export function Alta() {
   // Un 404 al preparar la ancla (unidad o ancla de otra privada) estrena otra una sola vez; si se repite, queda el error con Reintentar.
   const [estrenadaPorAjena, setEstrenadaPorAjena] = useState(false)
 
-  // Con algo corregido después de ir al cobro, ese cobro ya no vale: sin esto, la flecha del navegador lo abriría con lo de antes.
-  const capturado = JSON.stringify({ tipo, d, unidad, vehiculos, tags, fiscales, altaId, ref } satisfies BorradorAlta)
-  const [alAbrir] = useState(capturado)
-  const corregida = useRef(!!restaurado?.paso)
-  useEffect(() => {
-    if (!restaurado || (capturado === alAbrir && !corregida.current)) return
-    corregida.current = true
-    corregir({ ...(JSON.parse(capturado) as BorradorAlta), paso }, ref)
-  }, [restaurado, capturado, alAbrir, paso, corregir, ref])
-
   useDeclararSinGuardar(d.nombre.trim() ? `El alta en curso se descarta: ${d.nombre.trim()}.` : null)
   useEffect(() => enfocarPrimero(errores), [errores])
   const puedeEspecial = rol !== 'cajero'
@@ -136,6 +147,9 @@ export function Alta() {
   const pasos = apagados ? SIN_DOCUMENTOS : firma ? PASOS : SIN_FIRMAS
   const actual: Paso = pasos.includes(paso) ? paso : 'Resumen'
   const numero = pasos.indexOf(actual) + 1
+  // Cambia cada vez que se llega a un paso. Después de un `await`, si ya es otra, la respuesta llegó tarde y no se avanza.
+  const visita = useRef(0)
+  useLayoutEffect(() => { visita.current += 1 }, [actual])
   const residente = tipo === 'residente'
   // Salen impresos junto a la firma: el alta debe mandar los mismos que la ancla, en todos los tipos, o la API pide firmar otra vez (R-8).
   const nombre = d.nombre.trim()
@@ -143,11 +157,11 @@ export function Alta() {
   const documentos = useDocumentosDelAlta(altaId, {
     tipo, tenencia: residente && (d.tenencia === 'propietario' || d.tenencia === 'inquilino') ? d.tenencia : null,
     nombre: nombre || null, unidadId,
-  }, actual === 'Documentos' || actual === 'Firmas' || actual === 'Resumen')
+  }, modo === 'caja' && (!!pre || actual === 'Documentos' || actual === 'Firmas' || actual === 'Resumen'), !!pre)
   const lista = documentos.q.data
   // Lo último que se supo del almacén se recuerda: al cambiar un dato, la lista nueva tarda y el paso no debe aparecer y desaparecer.
   // Antes de la lista, lo dice la consulta del paso 1.
-  const almacen = useAlmacenDelAlta(altaId)
+  const almacen = useAlmacenDelAlta(altaId, !pre)
   const apagadosAhora = lista ? !lista.habilitado : almacen === false ? true : apagados
   if (apagados !== apagadosAhora) setApagados(apagadosAhora)
   const sinFirmasAhora = lista?.habilitado && firmaEnElAlta(tipo) ? lista.firmas.length + lista.firmasPendientes.length === 0 : sinFirmas
@@ -156,7 +170,7 @@ export function Alta() {
   if (firmadas.join() !== firmadasAhora.join()) setFirmadas(firmadasAhora)
   // La ancla venció (24 horas): se empieza otra y el paso se vuelve a pedir. Si ya es de un alta guardada no: daría un segundo titular.
   const guardadaEn = yaGuardadaEn(documentos.q.error)
-  if (lista?.vencida && reiniciadaDesde !== altaId) {
+  if (lista?.vencida && !pre && reiniciadaDesde !== altaId) {
     setReiniciadaDesde(altaId)
     setAltaId(crypto.randomUUID())
     setVencidos(lista.vencidos)
@@ -165,12 +179,14 @@ export function Alta() {
     // A quien no se le venció ningún documento se le deja en «Firmas».
     if (paso === 'Resumen' || paso === 'Firmas') setPaso(firma && !residente && lista.vencidos.length === 0 ? 'Firmas' : 'Documentos')
   }
-  if (anclaAjena(documentos.q.error) && !estrenadaPorAjena) {
+  if (anclaAjena(documentos.q.error) && !pre && !estrenadaPorAjena) {
     setEstrenadaPorAjena(true)
     setAltaId(crypto.randomUUID())
   }
   // Lo guardado para volver del cobro sigue a la ancla nueva: al recargar no se pierde lo que se suba en ella.
   useEffect(() => { if (restaurado) actualizar({ altaId }) }, [restaurado, actualizar, altaId])
+  const horas = pre ? HORAS_PRE_REGISTRO : HORAS_ALTA
+  const vencio = !!pre && !!lista?.vencida
   const habilitados = !!lista?.habilitado
   // Sin almacén (503 al subir) o sin poder leer lo subido.
   const caido = sinAlmacen || (documentos.q.isError && guardadaEn === null)
@@ -179,7 +195,7 @@ export function Alta() {
     : actual === 'Firmas' ? motivoSinFirmas(caido, lista?.firmasPendientes ?? []) : null
   const esperando = (actual === 'Documentos' || actual === 'Firmas') && !lista && !documentos.q.isError
   // A quien firma y al residente, siempre (así la API lo exige aunque su bandera siga apagada); a los demás, solo si subieron algo.
-  const conDocumentos = !apagados && (residente || firma || (habilitados && vanALaFicha(lista!, false).length > 0))
+  const conDocumentos = !!pre || (!apagados && (residente || firma || (habilitados && vanALaFicha(lista!, false).length > 0)))
   const alSinAlmacen = useCallback(() => setSinAlmacen(true), [])
   const tenencia = residente ? TENENCIAS.find(([v]) => v === d.tenencia)?.[1].toLowerCase() ?? '' : ''
   const zona = useConfiguracion().data?.zonaHoraria
@@ -213,6 +229,7 @@ export function Alta() {
     setUnidad(u)
     if (u) setTimeout(() => document.getElementById('alta-siguiente')?.focus(), 0)
   }
+  const lleno = !!pre && vehiculos.length >= MAX_VEHICULOS
   const agregarVehiculo = () => {
     setErrores({})
     setVehiculos([...vehiculos, VEHICULO_VACIO])
@@ -246,14 +263,57 @@ export function Alta() {
     return { ...a.titular!, ...(a.vehiculos?.length ? { vehiculos: a.vehiculos } : {}) }
   }
   // Sin TAG la ficha lo avisa y deja el foco en Agregar TAG (FX-9, AC-UX-78).
-  const { guardar, guardando, rechazo, faltan, olvidarRechazo, aviso, guardadaEn: guardadaAlGuardar } = useGuardarAlta((f) => {
+  const { guardar, guardando, rechazo, faltan, olvidarRechazo, aviso, guardadaEn: guardadaAlGuardar, error: errorDelAlta } = useGuardarAlta((f) => {
+    liberar()
     descartar()
     // Spec 045: sin ticket, los documentos siguen al guardar. Mientras se averigua, el candado del alta sigue tomado.
     void faltanDocumentos(clientes, f.id).then((si) => navegar(si ? `/titular/${f.id}/documentos` : `/titular/${f.id}`, { replace: true, state: si ? { alta: 'sinTag' } : { sinTag: true } }))
   })
-  const avisoDeDuda = actual === 'Resumen' ? aviso(cuerpo()) : null
+  const enDuda = aviso(cuerpo())
+  const avisoDeDuda = actual === 'Resumen' ? enDuda : null
   // Ya es de un alta guardada: lo dijo la ancla o el Guardar.
   const yaGuardada = guardadaEn ?? guardadaAlGuardar
+  // Spec 051: lo corregido se guarda al pasar de paso, siempre que haya cambiado: la API compara las firmas con el nombre y la unidad que ella tiene.
+  const [guardado, setGuardado] = useState<string | null>(null)
+  const [guardandoPre, setGuardandoPre] = useState(false)
+  const [errorPre, setErrorPre] = useState<unknown>(null)
+  const [candadoPre] = useState(crearCandado)
+  const guardarPre = async (): Promise<boolean> => {
+    if (!pre) return true
+    // Lo mismo que irá en el alta, sin lo que es solo de la caja: la nota y la factura no salen de aquí.
+    const t = titular()
+    const body = { nombre: t.nombre, celular: t.celular ?? '', correo: t.correo, unidadId: t.unidadId, tenencia: t.tenencia, razonSocial: t.razonSocial, puesto: t.puesto, alumno: t.alumno, nivel: t.nivel, escuela: t.escuela, vehiculos: alta().vehiculos ?? [] }
+    const texto = JSON.stringify(body)
+    if (texto === guardado) return true
+    if (!candadoPre.tomar()) return false
+    setErrorPre(null)
+    setGuardandoPre(true)
+    try {
+      documentos.poner(await guardarPreRegistro(pre.id, body))
+      setGuardado(texto)
+      return true
+    } catch (e) {
+      setErrorPre(e)
+      // Pudo vencer o tomarlo otra caja: lo dice la lista.
+      documentos.releer()
+      return false
+    } finally { setGuardandoPre(false); candadoPre.soltar() }
+  }
+  // En cualquier paso: lo que falle por esto (guardar, subir, firmar, abrir, registrar) vuelve a leer la lista, y ella lo dice.
+  const perdida = pre && (perdidaDe(documentos.q.error) ?? perdidaDe(errorPre) ?? perdidaDe(errorDelAlta))
+  const detenido = vencio || !!perdida || guardandoPre
+  // Con algo corregido después de ir al cobro, ese cobro ya no vale: sin esto, la flecha del navegador lo abriría con lo de antes. Un pre-registro se guarda
+  // así desde que se retoma: recargar no pierde los TAGs, la nota ni la factura. Si se perdió, solo queda lo de la caja.
+  const capturado = JSON.stringify({ tipo, d, unidad, vehiculos, tags, fiscales, altaId, ref, ...(pre ? { preRegistro: pre } : {}) } satisfies BorradorAlta)
+  const [alAbrir] = useState(capturado)
+  const corregida = useRef(!!restaurado?.paso)
+  const sePerdio = !!perdida
+  useEffect(() => {
+    if (!restaurado || (capturado === alAbrir && !corregida.current && !sePerdio)) return
+    corregida.current = true
+    const borrador = JSON.parse(capturado) as BorradorAlta
+    corregir(sePerdio ? soloDeLaCaja(borrador) : { ...borrador, paso }, ref)
+  }, [restaurado, capturado, alAbrir, paso, corregir, ref, sePerdio])
   // Se revisan al completar los 8 dígitos y al volver a la pestaña; fuera de su paso no hace falta.
   const disponibilidad = useDisponibilidad(actual === 'TAGs' ? tags.map((t) => t.numero) : [])
   const noSirve = hayQueNoSirve(disponibilidad)
@@ -263,17 +323,19 @@ export function Alta() {
   async function seguirDeLaAncla() {
     const sigue = pasos[numero] ?? 'Resumen'
     if (bloqueo || esperando) return
+    const donde = visita.current
     let l
     try {
       l = await documentos.comprobar()
     } catch (e) {
+      if (visita.current !== donde) return
       if (yaGuardadaEn(e) !== null) return
       // A quien no es residente los documentos no lo detienen: sin poder leer (red, 5xx) sigue, como dice el aviso. Las firmas sí.
       if (actual === 'Documentos' && !residente) { setPaso(sigue); return }
       if (esAlmacenCaido(e)) setSinAlmacen(true)
       return
     }
-    if (l.vencida) return
+    if (l.vencida || visita.current !== donde) return
     if (residente && l.habilitado && l.faltan.length > 0) { setPaso('Documentos'); return }
     if (actual === 'Firmas' && l.habilitado && l.firmasPendientes.length > 0) return
     setPaso(sigue)
@@ -281,10 +343,13 @@ export function Alta() {
 
   async function siguiente(e?: FormEvent) {
     e?.preventDefault()
+    if (detenido || (pre && yaGuardada !== null)) return
     // Enter no sube, no firma ni avanza en Documentos y en Firmas: ahí Siguiente se toca.
     if (actual === 'Documentos' || actual === 'Firmas') return
+    const donde = visita.current
     const nuevos: Errores = {}
-    if (actual === 'Titular') {
+    // Lo que llenó la persona también se revisa antes de guardarlo: si algo no sirve, se corrige en Titular.
+    if (actual === 'Titular' || pre) {
       if (!d.nombre.trim()) nuevos['alta-nombre'] = 'Falta el nombre.'
       // Spec 040 (A4): obligatorio en todos los tipos.
       const malTelefono = d.celular.trim() ? errorCelular(d.celular) : MSG_CELULAR
@@ -297,6 +362,7 @@ export function Alta() {
       if (tipo === 'residente' && !d.tenencia) nuevos['alta-tenencia'] = 'Elige el tipo de residente.'
       if (tipo === 'personal_especial' && !d.dependenciaMotivo.trim()) nuevos['alta-dependencia'] = 'Falta la dependencia o el motivo.'
       if (tipo === 'residente' && !unidad) nuevos['alta-unidad'] = 'Elige la unidad o crea una.'
+      if (actual !== 'Titular' && Object.keys(nuevos).length > 0) { setPaso('Titular'); setErrores(nuevos); return }
     }
     if (actual === 'Vehículos') {
       // P-OPC-5: un vehículo necesita marca o placas; si lo agregaron vacío, se quita o se llena.
@@ -319,12 +385,13 @@ export function Alta() {
           const n = t.numero.trim()
           if (!n) continue
           const x = await revisar(n)
+          if (visita.current !== donde) return
           if (x && !x.disponible) nuevos[`alta-tag-${i}`] = x.mensaje ?? 'Este TAG no se puede vender.'
         }
       }
     }
     setErrores(nuevos)
-    if (Object.keys(nuevos).length === 0) setPaso(pasos[numero] ?? 'Resumen')
+    if (Object.keys(nuevos).length === 0 && (await guardarPre()) && visita.current === donde) setPaso(pasos[numero] ?? 'Resumen')
   }
 
   // Resumen (FX-9 paso 6): los datos vacíos que la ficha marcará como "Falta dato" ya se ven así, sin Completar.
@@ -390,10 +457,11 @@ export function Alta() {
   const antesALoQueFalta = () => { if (!faltanAlResidente && !faltaFirmar) return false; setPaso(faltanAlResidente ? 'Documentos' : 'Firmas'); return true }
   const aCobro = () => {
     if (antesALoQueFalta()) return
-    const borrador = { tipo, d, unidad, vehiculos, tags, fiscales, altaId, ref }
+    const borrador: BorradorAlta = { tipo, d, unidad, vehiculos, tags, fiscales, altaId, ref, ...(pre ? { preRegistro: pre } : {}) }
     recordar(borrador)
     navegar('/alta/cobrar', { state: { ref: porCobrar({ alta: { ...alta(), borrador } }, ref) } })
   }
+  const salirSinSoltar = () => { liberar(); descartar(); navegar('/') }
   // En un escolar el correo va al final (frame 16): la relación queda junto a los datos de la escuela.
   const correo = (
     <Campo etiqueta="Correo (opcional)" id="alta-correo" value={d.correo} onChange={poner('correo')} placeholder="nombre@correo.example" error={!!errores['alta-correo']} helperText={errores['alta-correo']} />
@@ -405,19 +473,32 @@ export function Alta() {
     {bloqueo && <Typography id="docs-bloqueo" role="status" sx={{ ...FALTA, mb: bajoMd ? 2 : 0, textAlign: { md: 'right' } }}>{bloqueo}</Typography>}
     <Box sx={bajoMd ? { display: 'flex', flexDirection: 'row-reverse', gap: 3 } : { display: 'flex', flexDirection: 'row-reverse', gap: 3, justifyContent: 'flex-start' }}>
       {actual !== 'Resumen' ? (
-        <Button id="alta-siguiente" disabled={noSirve || !!bloqueo || esperando || ((actual === 'Documentos' || actual === 'Firmas') && yaGuardada !== null)} aria-describedby={noSirve ? 'tag-no-sirve' : bloqueo ? 'docs-bloqueo' : undefined}
+        <Button id="alta-siguiente" disabled={noSirve || !!bloqueo || esperando || detenido || (pre && yaGuardada !== null) || ((actual === 'Documentos' || actual === 'Firmas') && yaGuardada !== null)} aria-describedby={noSirve ? 'tag-no-sirve' : bloqueo ? 'docs-bloqueo' : undefined}
           {...(actual === 'Documentos' || actual === 'Firmas' ? { type: 'button' as const, onClick: () => void seguirDeLaAncla() } : { type: 'submit' as const, form: 'alta-form' })} variant="contained" sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Siguiente <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : conTicket ? (
-        <Button variant="contained" disabled={(documentos.q.isPending && !apagados) || yaGuardada !== null} onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{entrega ? 'Ir a la entrega' : 'Cobrar el alta'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+        <Button variant="contained" disabled={(documentos.q.isPending && !apagados) || yaGuardada !== null || detenido} onClick={aCobro} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{entrega ? 'Ir a la entrega' : 'Cobrar el alta'} <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       ) : (
-        <Button variant="contained" disabled={guardando || (documentos.q.isPending && !apagados) || yaGuardada !== null} onClick={() => { if (!antesALoQueFalta()) guardar(cuerpo()) }} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
+        <Button variant="contained" disabled={guardando || (documentos.q.isPending && !apagados) || yaGuardada !== null || detenido} onClick={() => { if (!antesALoQueFalta()) guardar(cuerpo()) }} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>Guardar <Tecla sx={{ bgcolor: 'transparent', color: 'inherit', borderColor: 'currentColor' }}>Enter</Tecla></Button>
       )}
-      <Button variant="outlined" onClick={() => (numero === 1 ? cancelar() : setPaso(pasos[numero - 2]!))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{numero === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
+      <Button variant="outlined" disabled={guardandoPre} onClick={() => (numero === 1 ? cancelar() : setPaso(pasos[numero - 2]!))} sx={{ gap: 2, ...(bajoMd ? { flex: 1, minHeight: 48 } : {}) }}>{numero === 1 ? 'Cancelar' : bajoMd ? 'Atrás' : 'Volver'} <Tecla>Esc</Tecla></Button>
     </Box>
     </>
   )
 
-  return (
+  // Al recargar con un QR todavía no se sabe si se ofrece: un alta vacía aquí no pasaría de Documentos.
+  if (modo === 'residente' && !conPreRegistro.hay) {
+    return (
+      <Box sx={{ maxWidth: 1000 }}>
+        <Box sx={{ mb: 3 }}>
+          <Ruta tramos={[{ etiqueta: 'Caja', a: '/' }, { etiqueta: 'Alta de titular' }]} />
+          <Typography variant="h1" component="h1">Alta de titular</Typography>
+        </Box>
+        {conPreRegistro.error ? <ErrorConReintento error={conPreRegistro.error} onReintentar={conPreRegistro.reintentar} /> : <Cargando />}
+      </Box>
+    )
+  }
+  if (modo === 'residente') return <PreRegistro tipo={seLlenaEnCelular(tipo) ? tipo : 'residente'} unidad={unidad} onTipo={elegirTipo} onUnidad={elegirUnidad} onModo={setModo} />
+  const pantalla = (
     <>
     <Box sx={{ maxWidth: 1000 }}>
       <Box sx={{ mb: 3 }}>
@@ -433,6 +514,7 @@ export function Alta() {
           </Box>
         ))}
       </Box>}
+      {pre && actual !== 'Resumen' && <DelPreRegistro unidad={residente ? unidad?.clave ?? null : null} />}
 
       <Box sx={{ display: 'grid', gridTemplateColumns: actual === 'Titular' && tipo === 'residente' ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.5fr) minmax(0, 1fr)' } : 'minmax(0, 1fr)', gap: 4, alignItems: 'start' }}
         onKeyDown={(e) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[role=listbox]')) cancelar() }}>
@@ -442,12 +524,14 @@ export function Alta() {
 
             {actual === 'Titular' && (
               <>
-                <Box>
+                {conPreRegistro.hay && !pre && <QuienLlena modo="caja" onModo={elegirModo} />}
+                {/* El tipo de un pre-registro no se cambia: la API no lo acepta, y de él dependen los documentos y las firmas. */}
+                {pre ? <Box><Typography variant="subtitle2">Tipo de titular</Typography><div>{TIPO_TITULAR[tipo]}</div><Typography variant="body2" sx={{ color: 'text.secondary' }}>No se puede cambiar. Si está mal, hay que empezar otro.</Typography></Box> : <Box>
                   <Typography variant="subtitle2" id="alta-tipo" sx={{ mb: 1 }}>Tipo de titular</Typography>
                   <ToggleButtonGroup exclusive size="small" color="primary" value={tipo} aria-labelledby="alta-tipo" orientation={bajoSm ? 'vertical' : 'horizontal'} fullWidth={bajoSm} onChange={(_, v: Tipo | null) => v && elegirTipo(v)}>
                     {tipos.map((t) => <ToggleButton key={t} value={t} sx={{ textTransform: 'none', height: { xs: 44, md: 36 }, px: 3 }}>{TIPO_TITULAR[t]}</ToggleButton>)}
                   </ToggleButtonGroup>
-                </Box>
+                </Box>}
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
                   <Campo etiqueta="Nombre" id="alta-nombre" autoFocus value={d.nombre} onChange={poner('nombre')} error={!!errores['alta-nombre']} helperText={errores['alta-nombre']} />
                   <CampoTelefono id="alta-celular" valor={d.celular} onCambio={(celular) => setD({ ...d, celular })} error={errores['alta-celular']} />
@@ -494,7 +578,8 @@ export function Alta() {
                     <Button variant="text" onClick={() => quitarVehiculo(i)} aria-label={`Quitar vehículo ${i + 1}`} sx={{ mt: { xs: 0, md: 6 }, justifySelf: 'start' }}>Quitar</Button>
                   </Box>
                 ))}
-                <Box><Button id="alta-agregar-vehiculo" autoFocus variant="outlined" onClick={agregarVehiculo}>Agregar vehículo</Button></Box>
+                <Box><Button id="alta-agregar-vehiculo" autoFocus variant="outlined" disabled={lleno} aria-describedby={lleno ? 'alta-tope-vehiculos' : undefined} onClick={agregarVehiculo}>Agregar vehículo</Button></Box>
+                {lleno && <Typography id="alta-tope-vehiculos" sx={{ color: 'text.secondary' }}>{TOPE_VEHICULOS}</Typography>}
               </>
             )}
 
@@ -518,19 +603,23 @@ export function Alta() {
               </>
             )}
 
-            {yaGuardada !== null && (actual === 'Documentos' || actual === 'Firmas' || actual === 'Resumen') && (
-              <AvisoDeError titulo={YA_SE_GUARDO} accion={yaGuardada ? <Button variant="outlined" onClick={() => { descartar(); navegar(`/titular/${yaGuardada}`, { replace: true }) }} sx={TOCA}>{VER_AL_TITULAR}</Button> : undefined}>{null}</AvisoDeError>
+            {vencio && (
+              <AvisoDeError titulo="Este pre-registro ya venció." accion={<Button variant="outlined" onClick={salirSinSoltar} sx={TOCA}>Volver a Caja</Button>}>Pasaron 48 horas o se canceló. Hay que empezar otro.</AvisoDeError>
             )}
-            {actual === 'Documentos' && yaGuardada === null && (lista?.habilitado ? (
-              <PasoDocumentos altaId={altaId} residente={residente} tenencia={tenencia} d={lista} vencidos={vencidos}
+            {errorPre !== null && !perdida && !vencio && <AvisoDeError titulo="No se guardó.">{mensajeDe(errorPre) ?? porQueNo(errorPre)}</AvisoDeError>}
+            {yaGuardada !== null && (pre || actual === 'Documentos' || actual === 'Firmas' || actual === 'Resumen') && (
+              <AvisoDeError titulo={YA_SE_GUARDO} accion={yaGuardada ? <Button variant="outlined" onClick={() => { liberar(); descartar(); navegar(`/titular/${yaGuardada}`, { replace: true }) }} sx={TOCA}>{VER_AL_TITULAR}</Button> : undefined}>{null}</AvisoDeError>
+            )}
+            {actual === 'Documentos' && yaGuardada === null && !vencio && (lista?.habilitado ? (
+              <PasoDocumentos altaId={altaId} residente={residente} tenencia={tenencia} d={lista} vencidos={vencidos} preRegistro={pre ? { nombre } : undefined}
                 caido={caido} zona={zona} onLista={documentos.poner} onReleer={documentos.releer} onReintentar={reintentarDocumentos} onCaido={alSinAlmacen} onOcupado={setSubiendo} />
             ) : documentos.q.isError ? (
               <AvisoDeError titulo="Los documentos no se pueden guardar ahora." accion={<Button variant="outlined" onClick={reintentarDocumentos} sx={TOCA}>Reintentar</Button>}>
                 {residente ? 'Sin ellos no se puede dar de alta a un residente. Intenta en unos minutos; si sigue igual, avisa a un administrador.' : 'Puedes seguir sin ellos y subirlos después desde su ficha.'}
               </AvisoDeError>
             ) : <Cargando />)}
-            {actual === 'Firmas' && yaGuardada === null && (lista?.habilitado ? (
-              <PasoFirmas key={altaId} altaId={altaId} tipo={tipo} quien={[TIPO_TITULAR[tipo], tenencia].filter(Boolean).join(', ')} nombre={nombre} atendio={sesion.usuario.nombre} rol={rol} d={lista} vencidas={firmasVencidas}
+            {actual === 'Firmas' && yaGuardada === null && !vencio && (lista?.habilitado ? (
+              <PasoFirmas key={altaId} altaId={altaId} tipo={tipo} quien={[TIPO_TITULAR[tipo], tenencia].filter(Boolean).join(', ')} nombre={nombre} atendio={sesion.usuario.nombre} rol={rol} d={lista} vencidas={firmasVencidas} horas={horas}
                 caido={caido} zona={zona} onLista={documentos.poner} onReleer={documentos.releer} onReintentar={reintentarDocumentos} onCaido={alSinAlmacen} onGuardado={() => setSinAlmacen(false)} onCorregir={() => setPaso('Titular')} />
             ) : documentos.q.isError ? <FirmasCaidas onReintentar={reintentarDocumentos} /> : <Cargando />)}
 
@@ -546,8 +635,8 @@ export function Alta() {
                       : `${TIPO_TITULAR[tipo]}, sin cobro. Al registrar la entrega se guarda todo y sale un ticket en $0.00.`}
                 </Typography>
                 {faltan ? (
-                  <AvisoDeError titulo="No se guardó el alta." accion={<Button variant="outlined" onClick={() => { olvidarRechazo(); documentos.releer(); setPaso(pasoQueFalta(faltan)) }} sx={TOCA}>Volver a {pasoQueFalta(faltan)}</Button>}>{rechazoSinTag(faltan)}</AvisoDeError>
-                ) : rechazo && yaGuardada === null && <Typography role="alert" color="error">{rechazo}</Typography>}
+                  <AvisoDeError titulo="No se guardó el alta." accion={<Button variant="outlined" onClick={() => { olvidarRechazo(); documentos.releer(); setPaso(pasoQueFalta(faltan)) }} sx={TOCA}>Volver a {pasoQueFalta(faltan)}</Button>}>{rechazoSinTag(faltan, horas)}</AvisoDeError>
+                ) : rechazo && yaGuardada === null && !perdida && <Typography role="alert" color="error">{rechazo}</Typography>}
                 {avisoDeDuda && <Typography role="alert" color="error">{avisoDeDuda}</Typography>}
               </>
             )}
@@ -559,6 +648,7 @@ export function Alta() {
       </Box>
     </Box>
     {bajoMd && <BarraDeAccion aria-label="Atrás y Siguiente">{botones}</BarraDeAccion>}
+    {perdida && <PerdioElPreRegistro perdida={perdida} onSalir={() => { liberar(); navegar('/') }} />}
     {/* Fuera del formulario y de su Esc: en React, lo que pasa en un diálogo sube a quien lo pinta. */}
     {capturandoFiscales && catalogo && (
       <DialogoFacturacion catalogo={catalogo} inicial={fiscales} onCerrar={() => setCapturandoFiscales(false)}
@@ -566,6 +656,11 @@ export function Alta() {
     )}
     </>
   )
+  // Sin saber si se guardó no se pregunta ni se suelta: pudo quedar dada de alta.
+  return pre ? (
+    <AlSalirSuelta id={pre.id} venceEn={pre.venceEn} zona={zona} referencia={ref} libre={libre} perdido={!!perdida}
+      callada={guardando || enDuda !== null || vencio || yaGuardada !== null} onSalir={descartar}>{pantalla}</AlSalirSuelta>
+  ) : pantalla
 }
 
 const TAG_VACIO: TagConVehiculo = { numero: '', vehiculo: '', marcaModelo: '', placas: '' }

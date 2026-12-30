@@ -31,7 +31,7 @@ const lista = (a: Ancla): DocumentosAlta => {
   return { habilitado: true, venceEn: '2026-12-30T17:00:00.000Z', vencida: a.vencida, vencidos: a.vencida ? [...new Set(a.documentos.map((d) => d.clase))] : [], acepta: [...r, 'adicional'], requeridos: r,
     faltan: r.filter((c) => !documentos.some((d) => d.clase === c)), documentos, firmas: [], firmasPendientes: [], enlaceFirma: null }
 }
-const doc = (clase: Documento['clase'], x: Partial<Documento> = {}): Documento => ({ id: `d${++api.n}`, clase, descripcion: null, origen: 'pdf', paginas: null, bytes: 1, subidoEn: '2026-12-29T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, ...x })
+const doc = (clase: Documento['clase'], x: Partial<Documento> = {}): Documento => ({ id: `d${++api.n}`, clase, descripcion: null, origen: 'pdf', paginas: null, bytes: 1, subidoEn: '2026-12-29T17:28:00.000Z', subidoPor: { id: 'u1', nombre: 'caja.norte' }, enSuCelular: false, ...x })
 
 vi.mock('../../lib/subirFormulario', () => ({
   subirFormulario: async (ruta: string, cuerpo: FormData) => {
