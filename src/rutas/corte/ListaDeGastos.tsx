@@ -101,10 +101,10 @@ export function ListaDeGastos({ dia, esHoy, privadaId, usuarioId, zona, deSuperv
     return () => clearTimeout(t)
   }, [resaltado])
   // Se perdió la respuesta de un gasto y la lista releída lo trae: quedó guardado.
-  const [guardado, setGuardado] = useState<string | null>(null)
+  const [guardado, setGuardado] = useState<{ cuerpo: string; texto: string } | null>(null)
   const registrar = useRegistrarGasto({
     dia, privadaId, usuarioId,
-    alSaberse: (g, cuerpo) => { avisar(textoDeAgregado(g)); setGuardado(cuerpo); setResaltado(g.id); onAgregado(g) },
+    alSaberse: (g, cuerpo) => { const texto = textoDeAgregado(g); avisar(texto); setGuardado({ cuerpo, texto }); setResaltado(g.id); onAgregado(g) },
   })
   const [aCancelar, setACancelar] = useState<Gasto | null>(null)
   // En un efecto, porque al cerrarse el diálogo regresa el foco a su botón y esto va después: tras cancelar, al encabezado; al salir de la

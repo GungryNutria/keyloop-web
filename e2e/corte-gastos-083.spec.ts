@@ -265,8 +265,9 @@ test.describe('SCRUM-83: reglas', () => {
     api.sinRed = null
     // Al volver la red, la lista se relee sola, con la ventana abierta.
     await context.setOffline(false)
-    // Por su texto: con la ventana abierta, el aviso se ve pero queda fuera del árbol accesible.
-    await expect(page.getByText('Gasto 45 agregado · $350.00.')).toBeVisible()
+    // Se ve en el aviso de abajo, que con la ventana abierta un lector de pantalla no alcanza: a él se le dice dentro.
+    await expect(page.locator('.MuiSnackbar-root')).toContainText('Gasto 45 agregado · $350.00.')
+    await expect(ventana(page).getByRole('status')).toHaveText('Gasto 45 agregado · $350.00.')
     await expect(ventana(page).getByRole('alert')).toHaveCount(0)
     await expect(ventana(page).getByLabel('Monto')).toHaveValue('$350.00')
     await expect(ventana(page).getByLabel('Concepto')).toHaveValue('Pilas')
