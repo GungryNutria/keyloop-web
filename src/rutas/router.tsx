@@ -21,6 +21,7 @@ import { TagDeInventario } from './inventario/TagDeInventario'
 import { PagosEnLinea } from './pagos/PagosEnLinea'
 import { Seccion } from './Seccion'
 import { Solicitudes } from './solicitudes/Solicitudes'
+import { ReporteDePeriodo } from './reportes/periodo/ReporteDePeriodo'
 import { Proyeccion } from './reportes/Proyeccion'
 import { InicioReportes, ReporteMudado, Reportes } from './reportes/Reportes'
 import { SinTelefono } from './reportes/SinTelefono'
@@ -141,6 +142,8 @@ export const router = createBrowserRouter([
           { path: 'inventario/:numero', element: <Pantalla id="inventario" pantalla={() => <TagDeInventario />} /> },
           { path: 'reportes', element: <Pantalla id="reportes" pantalla={(s) => <InicioReportes sesion={s} />} /> },
           { path: 'reportes/dia', element: <Pantalla id="reportes" pantalla={(s) => <Reportes sesion={s} id="dia"><ReporteCierre sesion={s} /></Reportes>} /> },
+          { path: 'reportes/mes', element: <Pantalla id="reportes" pantalla={(s) => <Reportes sesion={s} id="mes"><ReporteDePeriodo key="mes" sesion={s} tipo="mes" /></Reportes>} /> },
+          { path: 'reportes/anio', element: <Pantalla id="reportes" pantalla={(s) => <Reportes sesion={s} id="anio"><ReporteDePeriodo key="anio" sesion={s} tipo="anio" /></Reportes>} /> },
           { path: 'reportes/proyeccion', element: <Pantalla id="reportes" pantalla={(s) => <Reportes sesion={s} id="proyeccion"><Proyeccion sesion={s} /></Reportes>} /> },
           { path: 'reportes/tickets', element: <Pantalla id="reportes" pantalla={(s) => <Reportes sesion={s} id="tickets"><Tickets sesion={s} /></Reportes>} /> },
           { path: 'reportes/sin-telefono', element: <Pantalla id="reportes" pantalla={(s) => <Reportes sesion={s} id="sin-telefono"><SinTelefono sesion={s} /></Reportes>} /> },

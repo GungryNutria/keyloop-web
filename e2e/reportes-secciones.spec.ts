@@ -5,7 +5,7 @@ import { ApiFalsa, CONTRASENA } from './api-falsa'
 // Con CAPTURAS_REPORTES=<carpeta> guarda las capturas a 1366, 1180 y 390.
 
 const HOY = '2026-12-14'
-const DE_SUPERVISION = ['Día', 'Proyección', 'Tickets', 'Titulares sin teléfono']
+const DE_SUPERVISION = ['Día', 'Mes', 'Año', 'Proyección', 'Tickets', 'Titulares sin teléfono']
 const CIERRE = {
   id: 'cie-14', fecha: HOY, saldoInicial: { centavos: 421530, origen: 'arrastre', desdeCierre: '2026-12-13', diasSinCerrar: [] },
   efectivoCobradoCentavos: 685000, gastosEfectivoCentavos: 232550, ticketsEfectivo: 9, gastosRegistrados: 3, gastosCancelados: 0,
@@ -46,7 +46,7 @@ const ruta = (page: Page) => page.getByRole('navigation', { name: 'Ruta' })
 const alReporte = (page: Page) => page.getByRole('main').getByRole('link', { name: /reporte/i })
 
 for (const usuario of ['super.norte', 'admin.demo']) {
-  // La lista exacta también prueba que «Mes» y «Año» no salen antes de tener pantalla (SCRUM-45).
+  // Mes y Año se recorren en reportes-periodo.spec.ts.
   test(`${usuario}: Reportes abre en Día y las pestañas llevan a cada sección`, async ({ page }) => {
     await entrar(page, usuario)
     await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: /^Reportes/ }).click()
@@ -152,3 +152,21 @@ for (const [width, height] of [[1366, 768], [1180, 820], [390, 844]] as const) {
     await captura(page, '08-corte-cerrado')
   })
 }
+
+// Los «solo para lector» con position: absolute (Pastel, ListaDeGastos) alargaban el documento si `main` no estaba posicionado:
+// al bajar al fondo se movía la página entera y el riel azul dejaba una franja blanca.
+test('Reportes › Día: el documento no pasa de la ventana y el riel llega al fondo tras desplazarse', async ({ page }) => {
+  await entrar(page, 'super.norte', (api) => { api.cierres = [structuredClone(CIERRE)] as never })
+  await page.goto('/reportes/dia')
+  await expect(titulo(page)).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); document.querySelector('main')!.scrollTo(0, 1e6) })
+  const m = await page.evaluate(() => ({
+    documento: document.documentElement.scrollHeight, ventana: window.innerHeight, scrollY: window.scrollY,
+    riel: document.querySelector('nav[aria-label="Principal"]')!.closest('div')!.getBoundingClientRect().bottom,
+  }))
+  expect(m.documento).toBeLessThanOrEqual(m.ventana)
+  expect(m.scrollY).toBe(0)
+  expect(m.riel).toBeGreaterThanOrEqual(m.ventana - 1)
+  if (process.env.CAPTURAS_REPORTES) await page.screenshot({ path: `${process.env.CAPTURAS_REPORTES}/franja-fondo.png` })
+})
