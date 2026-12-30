@@ -111,7 +111,9 @@ function BarraSuperior({ busqueda, sesion, cajonAbierto, onAbrirCajon, buscando,
             sx={enBarra}
           >
             <Badge
-              badgeContent={pendientes}
+              // Sin pendientes, nada: MUI deja un «0» invisible que no está en el nombre del botón. Sin tope: con «99+» tampoco coincidiría.
+              badgeContent={pendientes || null}
+              max={Infinity}
               slotProps={{ badge: { 'aria-hidden': true } as object }}
               sx={{ '& .MuiBadge-badge': { bgcolor: colores.railText, color: colores.rail, fontWeight: 700 } }}
             >

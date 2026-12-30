@@ -99,7 +99,8 @@ for (const [ancho, alto, dedo] of MEDIDAS) {
 for (const [ancho, alto] of [[1366, 768], [360, 740]] as const) {
   test(`05 · al terminar el alta, el ticket sigue con documentos (${ancho})`, async ({ page }) => {
     await page.setViewportSize({ width: ancho, height: alto })
-    await entrar(page, 'caja.norte', '/alta', (_, api) => { api.titulares.set('nuevo', { ...fichaDeMaria(), id: 'nuevo', nombre: 'Rosa Ficticia' }) })
+    // Desde Caja: /alta abierta por dirección cambia su propia entrada del historial al montarse y pisaba la que se arma aquí.
+    await entrar(page, 'caja.norte', '/', (_, api) => { api.titulares.set('nuevo', { ...fichaDeMaria(), id: 'nuevo', nombre: 'Rosa Ficticia' }) })
     await abrirAltaPorCobrar(page, 'Rosa Ficticia', '10000777')
     await elegirMetodo(page)
     await expect(page.getByRole('button', { name: /^Confirmar/ })).toBeEnabled()

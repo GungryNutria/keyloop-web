@@ -23,7 +23,7 @@ export function Seccion({ id, sesion, children }: { id: string; sesion: SesionVi
       <Typography variant="h1" component="h1" sx={{ mb: 2 }}>
         {seccion.etiqueta}
       </Typography>
-      <Typography color="text.secondary">Esta pantalla todavía no está disponible.</Typography>
+      <Typography sx={{ color: 'text.secondary' }}>Esta pantalla todavía no está disponible.</Typography>
     </>
   )
 }
