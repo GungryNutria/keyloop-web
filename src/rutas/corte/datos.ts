@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { api } from '../../api/cliente'
+import { ErrorDeApi } from '../../api/errores'
 import type { components } from '../../api/tipos'
+import { useAccionDirecta } from '../../lib/accionDirecta'
 import { exigir } from '../../sesion/sesion'
+import type { CierreDia, CuerpoCierre } from './cierre'
 
 export type CuerpoGasto = components['schemas']['CrearGastoDto']
 
@@ -59,45 +62,82 @@ export function useSolicitarCancelacion() {
 
 // --- Spec 011: cierre de caja ---
 
-export type CuerpoCierre = components['schemas']['CerrarDiaDto']
 export type CuerpoAjuste = components['schemas']['AjusteCierreDto']
 
-/**
- * API-1: el corte de un día, en vivo si está abierto o del snapshot si está cerrado. Solo supervisor y admin (D-14: exige
- * `cierre.dia`). Se refresca al volver el foco a la ventana; sin sondeo periódico.
- */
-export const useCierreDia = (dia: string, privadaId: string | undefined, habilitado: boolean) =>
-  useQuery({
-    queryKey: [...claveCierre, dia, privadaId],
-    enabled: habilitado,
-    refetchOnWindowFocus: true,
-    queryFn: () => exigir(api.GET('/api/v1/cierres/dia', { params: { query: { fecha: dia } } })),
-  })
+const claveDelDia = (dia: string, privadaId: string | undefined) => [...claveCierre, dia, privadaId] as const
+const pedirDia = (dia: string) => exigir(api.GET('/api/v1/cierres/dia', { params: { query: { fecha: dia } } }))
 
 /**
- * `POST /cierres` (201). Sin `Idempotency-Key`: la API no la lee en cierres, y el reintento ya es seguro (un segundo cierre del
- * mismo día da 409 `DIA_CERRADO`, que la pantalla trata como "ya quedó cerrado").
+ * API-1: el corte de un día, en vivo si está abierto o del snapshot si está cerrado. El cajero, solo el de hoy (spec 053, D9). Se refresca al
+ * volver el foco a la ventana; sin sondeo periódico.
  */
-export function useCerrarDia(privadaId: string | undefined) {
+export const useCierreDia = (dia: string, privadaId: string | undefined, habilitado: boolean) =>
+  useQuery({ queryKey: claveDelDia(dia, privadaId), enabled: habilitado, refetchOnWindowFocus: true, queryFn: () => pedirDia(dia) })
+
+const codigoDe = (e: unknown) => (e instanceof ErrorDeApi ? e.error.codigo : null)
+/** La API anterior a la spec 053 no deja ver el corte al cajero: se queda solo con sus gastos, como antes. */
+export const sinCorteParaElCajero = (e: unknown) => codigoDe(e) === 'SIN_PERMISO'
+/** Al cajero le cambió el día con la pantalla abierta. */
+export const yaEsOtroDia = (e: unknown) => codigoDe(e) === 'SOLO_DIA_DE_HOY'
+
+/**
+ * `POST /cierres` (201), sin cerrar dos veces (spec 053): si la respuesta se pierde o el día ya estaba cerrado, relee el día. `alTerminar` recibe
+ * el día cerrado, lo haya cerrado este envío o no: quien llama lo distingue con `esMiCierre`.
+ */
+export function useCerrarDia({ dia, privadaId, alTerminar, alFallar }: {
+  dia: string
+  privadaId: string | undefined
+  alTerminar: (d: CierreDia) => void
+  alFallar: (e: unknown) => void
+}) {
   const clientes = useQueryClient()
-  return useMutation({
-    mutationFn: (cuerpo: CuerpoCierre) => exigir(api.POST('/api/v1/cierres', { body: cuerpo })),
-    onSuccess: (d) => clientes.setQueryData([...claveCierre, d.fecha, privadaId], d),
-    // El día siguiente arrastra este saldo.
-    onSettled: () => void clientes.invalidateQueries({ queryKey: claveCierre }),
+  return useAccionDirecta({
+    enviar: (cuerpo: CuerpoCierre) => exigir(api.POST('/api/v1/cierres', { body: cuerpo })),
+    releer: async () => {
+      try {
+        const d = await pedirDia(dia)
+        return d.estado === 'cerrado' ? d : null
+      } catch (e) {
+        // Pasó la medianoche y el cajero ya no puede leer ese día: que lo diga la respuesta del cierre.
+        if (yaEsOtroDia(e)) return null
+        throw e
+      }
+    },
+    yaHecha: ['DIA_CERRADO'],
+    alTerminar: (d) => {
+      clientes.setQueryData(claveDelDia(dia, privadaId), d)
+      // El día siguiente arrastra este saldo.
+      void clientes.invalidateQueries({ queryKey: claveCierre })
+      alTerminar(d)
+    },
+    alFallar,
   })
 }
 
 /** `POST /cierres/:id/ajuste` (D-6): el admin lo aplica; el supervisor crea una solicitud `cierre_ajuste`. */
 export function useAjustarCierre(privadaId: string | undefined) {
   const clientes = useQueryClient()
-  return useMutation({
+  const ocupado = useRef(false)
+  const ajustar = useMutation({
     mutationFn: ({ id, cuerpo }: { id: string; cuerpo: CuerpoAjuste }) =>
       exigir(api.POST('/api/v1/cierres/{id}/ajuste', { params: { path: { id } }, body: cuerpo })),
-    onSuccess: (d) => clientes.setQueryData([...claveCierre, d.fecha, privadaId], d),
+    onSuccess: (d) => clientes.setQueryData(claveDelDia(d.fecha, privadaId), d),
     onSettled: () => {
       void clientes.invalidateQueries({ queryKey: claveCierre })
       void clientes.invalidateQueries({ queryKey: ['solicitudes'] })
     },
   })
+  return {
+    enviando: ajustar.isPending,
+    /** Un segundo clic antes de que el botón se deshabilite no manda otro: `null`. */
+    enviar: async (datos: { id: string; cuerpo: CuerpoAjuste }) => {
+      if (ocupado.current) return null
+      ocupado.current = true
+      try {
+        return await ajustar.mutateAsync(datos)
+      } finally {
+        ocupado.current = false
+      }
+    },
+  }
 }
