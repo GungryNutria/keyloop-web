@@ -66,8 +66,9 @@ export function PasoDatos({ registro, d, onCambio, sinGuardar, foco, enviar, onA
           <Box>
             <Typography variant="subtitle2" id="tenencia-etiqueta" sx={{ mb: 1, color: errores.tenencia ? 'error.main' : 'text.primary' }}>¿Eres propietario o inquilino?</Typography>
             <ToggleButtonGroup exclusive fullWidth color="primary" value={d.tenencia || null} aria-labelledby="tenencia-etiqueta" onChange={(_, x: string | null) => { if (x) poner('tenencia')(x) }}>
-              {TENENCIAS.map(([x, t], i) => <ToggleButton key={x} value={x} id={i === 0 ? 'tenencia' : undefined} aria-describedby={errores.tenencia ? 'tenencia-error' : undefined} sx={{ textTransform: 'none', height: 48, '&:not(:first-of-type)': { ml: 0, borderLeftWidth: 0 }, '&:first-of-type': { borderRightWidth: 1, borderRightColor: 'hairline' }, ...(errores.tenencia ? { borderColor: 'error.main' } : {}) }}>{t}</ToggleButton>)}
+              {TENENCIAS.map(([x, t], i) => <ToggleButton key={x} value={x} id={i === 0 ? 'tenencia' : undefined} aria-describedby={errores.tenencia ? 'tenencia-error' : undefined} sx={{ textTransform: 'none', height: 48, px: 1, '&:not(:first-of-type)': { ml: 0, borderLeftWidth: 0 }, '&:first-of-type': { borderRightWidth: 1, borderRightColor: 'hairline' }, ...(errores.tenencia ? { borderColor: 'error.main' } : {}) }}>{t}</ToggleButton>)}
             </ToggleButtonGroup>
+            <Box role="status" sx={{ color: 'text.secondary', fontSize: 14, mt: d.tenencia === 'inquilino' ? 1 : 0 }}>{d.tenencia === 'inquilino' ? 'Más adelante te pediremos tu contrato de arrendamiento.' : ''}</Box>
             {errores.tenencia && <Typography id="tenencia-error" role="alert" sx={{ mt: 1, fontSize: 13, color: 'error.main' }}>{errores.tenencia}</Typography>}
           </Box>
         )}

@@ -57,7 +57,7 @@ export function PasoVehiculos({ registro, vs, onCambio, sinGuardar, enviar, onAt
         )
       })}
       <Box sx={{ ...UNA_COLUMNA, gap: 2 }}>
-        <Button id={AGREGAR} variant="outlined" disabled={lleno} aria-describedby={lleno ? 'tope-vehiculos' : undefined} onClick={agregar} sx={{ minHeight: 48 }}>{vs.length > 0 ? 'Agregar otro vehículo' : 'Agregar vehículo'}</Button>
+        <Button id={AGREGAR} variant="outlined" disabled={lleno} aria-describedby={lleno ? 'tope-vehiculos' : undefined} onClick={agregar} sx={{ minHeight: 48, height: 'auto', lineHeight: 1.3, py: 2 }}>{vs.length > 0 ? 'Agregar otro vehículo' : 'Agregar vehículo'}</Button>
         <Box id="tope-vehiculos" role="status" sx={{ color: 'text.secondary' }}>{lleno ? TOPE_VEHICULOS : ''}</Box>
       </Box>
     </MarcoDePaso>

@@ -11,9 +11,9 @@ export const Listo = ({ vista: { privada, codigo, venceEn } }: { vista: Vista })
   <Marco titulo={privada}>
     <Final icono="listo" titulo="Listo, ya terminaste">
       <div>Este es tu código. Enséñalo en la caja de {privada} para recoger tu TAG y pagar.</div>
-      <Box sx={{ ...HOJA, position: 'relative', my: 4, py: 4, px: { xs: 3, sm: 6 } }}>
+      <Box sx={{ ...HOJA, position: 'relative', my: 4, py: 4, px: { xs: 2, sm: 6 } }}>
         <Box sx={{ color: 'text.secondary', fontSize: 14 }}>Código</Box>
-        <Box aria-hidden="true" sx={{ fontFamily: fuentes.mono, fontWeight: 600, fontSize: 44, letterSpacing: 2, lineHeight: 1.2 }}>{codigo?.slice(0, 3)} {codigo?.slice(3)}</Box>
+        <Box aria-hidden="true" sx={{ fontFamily: fuentes.mono, fontWeight: 600, fontSize: { xs: 38, sm: 44 }, letterSpacing: 0, lineHeight: 1.2, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', columnGap: '16px', whiteSpace: 'nowrap' }}><span>{codigo?.slice(0, 3)}</span>{' '}<span>{codigo?.slice(3)}</span></Box>
         {/* Dígito por dígito, no como una cantidad. */}
         <Box component="span" sx={SOLO_LECTOR}>{codigo?.split('').join(' ')}</Box>
         <Box sx={{ color: 'text.secondary', fontSize: 14 }}>Sirve hasta el {formatoFechaHora(venceEn)}</Box>

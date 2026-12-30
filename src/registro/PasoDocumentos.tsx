@@ -2,6 +2,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import { useEffect, useRef, useState } from 'react'
 import { useBlocker } from 'react-router-dom'
+import { ErrorDeApi } from '../api/errores'
 import { AvisoDeError, SOLO_LECTOR, TOCA } from '../rutas/documentos/piezas'
 import { Accion, Reemplazar, Renglon } from '../rutas/documentos/Renglon'
 import { DOCUMENTO, esAlmacenCaido } from '../rutas/documentos/textos'
@@ -30,13 +31,24 @@ export function PasoDocumentos({ registro, onSeguir, onAtras }: { registro: Regi
   const { token, vista, poner, releer, falla } = registro
   const [caido, setCaido] = useState(false)
   const [tope, setTope] = useState(false)
-  const [fallo, setFallo] = useState<string | null>(null)
+  const [fallo, setFallo] = useState<{ titulo: string; texto: string } | null>(null)
   const [revisando, setRevisando] = useState(false)
   const [anuncio, setAnuncio] = useState('')
   const cancelada = useRef(false)
-  const preguntar = async (): Promise<boolean> => {
+  const preguntar = async (): Promise<Vista | null> => {
     setFallo(null)
-    try { await releer(); return true } catch (e) { setFallo(await falla(e, 'Reintentar')); return false }
+    try { return await releer() } catch (e) {
+      const texto = await falla(e, 'Reintentar')
+      setFallo(texto ? { titulo: !caido ? 'No sabemos si se subió.' : e instanceof ErrorDeApi && e.estado === 429 ? 'Demasiados intentos.' : 'No hay conexión.', texto } : null)
+      return null
+    }
+  }
+  /** Otra vez con el almacén: si contesta, el foco va al primer documento que falta. */
+  const reintentar = async () => {
+    setRevisando(true)
+    const v = await preguntar()
+    if (v) { setCaido(false); const falta = v.documentos.faltan[0]; if (falta) enfocar(`documento-${falta}`) }
+    setRevisando(false)
   }
   const subida = useSubida<Vista>({
     etiquetas: { pdf: 'Documento en PDF', fotos: 'Fotos del documento' }, falloDe: falloDelRegistro, sinAviso: (e) => esAlmacenCaido(e) || esTope(e),
@@ -64,9 +76,9 @@ export function PasoDocumentos({ registro, onSeguir, onAtras }: { registro: Regi
   return (
     <MarcoDePaso registro={registro} paso="documentos" bloqueo={bloqueoDeDocumentos(vista, { subiendo: subida.ocupado, caido })} sinAtras={subida.ocupado} onSiguiente={onSeguir} onAtras={onAtras}>
       <div>Toma fotos claras o sube un PDF. Solo los ve el personal autorizado.</div>
-      {caido && <AvisoDeError titulo="Tus documentos no se pueden guardar ahora." accion={<Button variant="outlined" loading={revisando} onClick={() => { setRevisando(true); void preguntar().then((si) => { if (si) setCaido(false); setRevisando(false) }) }} sx={TOCA}>Reintentar</Button>}>Lo que ya subiste no se pierde. Intenta en unos minutos.</AvisoDeError>}
+      {caido && <AvisoDeError titulo="Tus documentos no se pueden guardar ahora." accion={<Button variant="outlined" loading={revisando} onClick={() => void reintentar()} sx={TOCA}>Reintentar</Button>}>Lo que ya subiste no se pierde. Espera unos minutos, toca Reintentar y sube el documento otra vez.</AvisoDeError>}
       {tope && <AvisoDeError titulo="Ya no se pueden subir más archivos con este enlace.">Lo que ya subiste no se pierde. Pide ayuda en la caja.</AvisoDeError>}
-      {fallo && <AvisoDeError titulo="No sabemos si se subió." accion={<Button variant="outlined" onClick={() => void preguntar()} sx={TOCA}>Reintentar</Button>}>{fallo}</AvisoDeError>}
+      {fallo && <AvisoDeError titulo={fallo.titulo} accion={!caido && <Button variant="outlined" onClick={() => void preguntar()} sx={TOCA}>Reintentar</Button>}>{fallo.texto}</AvisoDeError>}
       <Box role="status" sx={SOLO_LECTOR}>{anuncio}</Box>
       <Box sx={{ ...HOJA, '& > :first-of-type': { borderTop: 0 } }}>
         {renglonesDe(vista).map(({ clase, doc }) => {
