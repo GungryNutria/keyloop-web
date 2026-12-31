@@ -235,7 +235,7 @@ export interface CierreFalso {
   observaciones: string | null
   cerradoPor: PersonaRef
   cerradoEn: string
-  ajuste: { motivo: string; solicitadoPor: PersonaRef; autorizoPor: PersonaRef; en: string } | null
+  ajuste: { motivo: string; solicitadoPor: PersonaRef; autorizoPor: PersonaRef; en: string; movimientoCentavos?: number | null; movimientoDesglose?: PiezasFalsas | null } | null
   /** Spec 057, de la más nueva a la más vieja. */
   correcciones?: { id: string; montoCentavos: number; desglose: PiezasFalsas; motivo: string; corrigio: PersonaRef; en: string }[]
   /** Lo que las correcciones del corte anterior, hechas ya cerrado este, le cambiaron a `saldoInicial.centavos`. */
@@ -1890,16 +1890,24 @@ export class ApiFalsa {
     return [{
       id: `sa-${c.id}`, tipo: 'cierre_ajuste', estado: 'pendiente', ticketId: null, ticketFolio: null, tagId: null, tagNumero: null, ticketEstado: null,
       montoCentavos: a.ajusteCentavos, motivo: a.motivo, descuento: null, gasto: null,
-      cierreAjuste: { cierreId: c.id, cierreFecha: c.fecha, saldoCalculadoCentavos: this.cifrasDe(c).saldoCalculado, ajusteCentavos: a.ajusteCentavos, ...(this.apiSin057 ? {} : { correccionCentavos: this.corregidoDe(c) }), ...(a.ajusteDesglose ? { ajusteDesglose: a.ajusteDesglose } : {}) },
+      cierreAjuste: { cierreId: c.id, cierreFecha: c.fecha, saldoCalculadoCentavos: this.cifrasDe(c).saldoCalculado, ajusteCentavos: a.ajusteCentavos, ...(this.apiSin057 ? {} : { correccionCentavos: this.corregidoDe(c) }), ...(a.ajusteDesglose ? { ajusteDesglose: a.ajusteDesglose } : {}), ...this.movimientoDe(c, a.ajusteCentavos, a.ajusteDesglose) },
       solicitadaPor: a.por, regresos: [], autorizable: p.rol === 'administrador' && p.id !== a.por.id, resueltaPor: null, resueltaEn: null, motivoRechazo: null, creadaEn: a.en,
     }]
   }
 
+  /** SCRUM-91: lo que mete o quita un ajuste: el acumulado nuevo menos el que tiene el corte. */
+  private movimientoDe(c: CierreFalso, ajusteCentavos: number, ajusteDesglose: PiezasFalsas | undefined) {
+    const caras = [...new Set([...(ajusteDesglose ?? []), ...(c.ajusteDesglose ?? [])].map((x) => x.denominacionCentavos))].sort((a, b) => b - a)
+    const piezas = caras.map((d) => ({ denominacionCentavos: d, cantidad: piezasPor(d, ajusteDesglose) - piezasPor(d, c.ajusteDesglose) })).filter((x) => x.cantidad)
+    return { movimientoCentavos: ajusteCentavos - c.ajusteSaldoCentavos, movimientoDesglose: c.contadoDesglose ? piezas : null }
+  }
+
   private aplicarAjuste(c: CierreFalso, ajusteCentavos: number, ajusteDesglose: PiezasFalsas | undefined, motivo: string, por: PersonaRef, autorizo: PersonaRef) {
+    const movimiento = this.movimientoDe(c, ajusteCentavos, ajusteDesglose)
     c.version = (c.version ?? 1) + 1
     c.ajusteDesglose = ajusteDesglose
     c.ajusteSaldoCentavos = ajusteCentavos
-    c.ajuste = { motivo, solicitadoPor: por, autorizoPor: autorizo, en: `${this.hoyPrivada}T23:50:00.000Z` }
+    c.ajuste = { motivo, solicitadoPor: por, autorizoPor: autorizo, en: `${this.hoyPrivada}T23:50:00.000Z`, ...movimiento }
   }
 
   /** Spec 011: GET /cierres/dia, POST /cierres (201), POST /cierres/:id/ajuste (201) y la aprobación del `cierre_ajuste`. */
@@ -1964,7 +1972,7 @@ export class ApiFalsa {
       if (!c) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
       if (!b.motivo?.trim()) return this.json(ruta, 422, { codigo: 'MOTIVO_REQUERIDO', mensaje: 'Escribe el motivo del ajuste de saldo.' })
       if (this.ordenados().at(-1)?.id !== c.id) return this.json(ruta, 409, { codigo: 'NO_ES_ULTIMO_CIERRE', mensaje: 'Solo se ajusta el último cierre.' })
-      if (b.versionVista !== undefined && b.versionVista !== (c.version ?? 1)) return this.json(ruta, 409, { codigo: 'CIFRAS_CAMBIARON', mensaje: 'Las cifras del corte cambiaron. Revísalas y vuelve a intentar.' })
+      if ((b.versionVista ?? 1) !== (c.version ?? 1)) return this.json(ruta, 409, { codigo: 'CIFRAS_CAMBIARON', mensaje: 'Las cifras del corte cambiaron. Revísalas y vuelve a intentar.' })
       if (c.contadoDesglose) {
         if (!b.ajusteDesglose) return this.json(ruta, 422, { codigo: 'DESGLOSE_REQUERIDO', mensaje: 'Escribe el ajuste por billetes y monedas.' })
         if (sumaDePiezas(b.ajusteDesglose) !== b.ajusteCentavos) return this.json(ruta, 422, { codigo: 'DESGLOSE_NO_COINCIDE', mensaje: 'La suma de billetes y monedas no coincide con el total.' })
@@ -1974,11 +1982,15 @@ export class ApiFalsa {
       } else if (b.ajusteDesglose) return this.json(ruta, 422, { codigo: 'DESGLOSE_NO_APLICA', mensaje: 'Este corte se cerró sin contar billetes y monedas: el ajuste va solo en pesos.' })
       if (!c.contadoDesglose && b.ajusteCentavos === c.ajusteSaldoCentavos) return this.json(ruta, 422, { codigo: 'AJUSTE_SIN_CAMBIO', mensaje: 'Es igual al saldo a continuar actual: no hay nada que cambiar.' })
       if (this.ajustePendiente) return this.json(ruta, 409, { codigo: 'SOLICITUD_PENDIENTE', mensaje: 'Este cierre ya tiene un ajuste de saldo pendiente de autorizar.' })
+      const disponible = this.cifrasDe(c).saldoAContinuar + this.efectivoPosterior(c.fecha)
+      const quita = c.ajusteSaldoCentavos - b.ajusteCentavos
+      if (quita > 0 && quita > disponible) return this.json(ruta, 422, { codigo: 'EFECTIVO_INSUFICIENTE', mensaje: 'No se puede quitar tanto dinero: una parte ya se usó después.', detalles: { maximoCentavos: Math.max(0, disponible) } })
       if (p.rol === 'administrador') {
+        const movimiento = this.movimientoDe(c, b.ajusteCentavos, b.ajusteDesglose)
         this.aplicarAjuste(c, b.ajusteCentavos, b.ajusteDesglose, b.motivo.trim(), yo, yo)
         this.resueltas.unshift(this.autoaprobada({
           id: `sa-${this.resueltas.length + 1}`, tipo: 'cierre_ajuste', montoCentavos: b.ajusteCentavos, motivo: b.motivo.trim(),
-          cierreAjuste: { cierreId: c.id, cierreFecha: c.fecha, saldoCalculadoCentavos: this.cifrasDe(c).saldoCalculado, ajusteCentavos: b.ajusteCentavos, correccionCentavos: this.corregidoDe(c) },
+          cierreAjuste: { cierreId: c.id, cierreFecha: c.fecha, saldoCalculadoCentavos: this.cifrasDe(c).saldoCalculado, ajusteCentavos: b.ajusteCentavos, correccionCentavos: this.corregidoDe(c), ...(b.ajusteDesglose ? { ajusteDesglose: b.ajusteDesglose } : {}), ...movimiento },
         }))
       }
       else this.ajustePendiente = { cierreId: c.id, ajusteCentavos: b.ajusteCentavos, ajusteDesglose: b.ajusteDesglose, motivo: b.motivo.trim(), por: yo, en: `${this.hoyPrivada}T23:40:00.000Z` }

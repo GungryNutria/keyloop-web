@@ -1,14 +1,15 @@
 import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useEffectEvent, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from '../../api/cliente'
-import { ErrorDeApi, noSeGuardo } from '../../api/errores'
-import type { Cabeceras } from '../../api/sondeo'
+import { ErrorDeApi, errorDeRed, noSeGuardo } from '../../api/errores'
+import { DE_SONDEO, type Cabeceras } from '../../api/sondeo'
 import type { components } from '../../api/tipos'
-import { enDuda, useAccionDirecta } from '../../lib/accionDirecta'
+import { enDuda, esSinConexion, sinRespuesta, useAccionDirecta } from '../../lib/accionDirecta'
 import { exigir } from '../../sesion/sesion'
 import { claveReportePeriodo } from '../reportes/periodo/datos'
-import type { CierreDia, CuerpoCierre } from './cierre'
+import type { CierreDia, CierreHecho, CuerpoCierre } from './cierre'
 import { gastoQueSeGuardo, type Gasto } from './gastos'
+import { borrarDuda, comprobar, guardarDuda, iguales, leerDuda, MIAS_POR_PAGINA, type Comprobado, type MovimientoEnDuda } from './movimientoEnDuda'
 
 export type CuerpoGasto = components['schemas']['CrearGastoDto']
 
@@ -163,38 +164,147 @@ export function useCerrarDia({ dia, privadaId, alTerminar, alFallar }: {
   })
 }
 
-/** `POST /cierres/:id/ajuste` (D-6): el admin lo aplica; el supervisor crea una solicitud `cierre_ajuste`. */
-export function useAjustarCierre(privadaId: string | undefined) {
+/** Alguien movió el corte después de verlo: no se mandó nada, o la API no lo aceptó. Trae el corte de ahora. */
+export class CorteCambio extends Error {
+  readonly ahora: CierreDia
+  constructor(ahora: CierreDia) {
+    super('CIFRAS_CAMBIARON')
+    this.ahora = ahora
+  }
+}
+
+type Quien = { usuarioId: string; privadaId: string | undefined }
+
+const misSolicitudes = async (cabeceras?: Cabeceras) =>
+  (await exigir(api.GET('/api/v1/solicitudes', { params: { query: { mias: 'true', tamano: MIAS_POR_PAGINA } }, headers: cabeceras }))).items
+
+/** Relee el corte y mis solicitudes: ¿se guardó? Si ya se sabe, la duda se borra. */
+export async function comprobarDuda(m: MovimientoEnDuda, { usuarioId, privadaId }: Quien, cabeceras?: Cabeceras): Promise<Comprobado> {
+  const d = await pedirDia(m.corte.fecha, cabeceras)
+  const r = comprobar(m, d, await misSolicitudes(cabeceras))
+  if (r.estado !== 'sinRastro') borrarDuda(usuarioId, privadaId)
+  return r
+}
+
+/** Manda lo anotado; reenviarlo no lo guarda dos veces, porque la API solo lo acepta en la versión del corte que se vio. Sin respuesta, rechaza con `SIN_CONEXION`. */
+async function mandar(m: MovimientoEnDuda, quien: Quien): Promise<Comprobado> {
+  try {
+    const d = await exigir(api.POST('/api/v1/cierres/{id}/ajuste', { params: { path: { id: m.corte.id } }, body: m.cuerpo }))
+    borrarDuda(quien.usuarioId, quien.privadaId)
+    return { estado: 'si', d, solicitud: null }
+  } catch (e) {
+    if (!(e instanceof ErrorDeApi)) throw e
+    // También con un rechazo: pudo llegar antes el mismo envío (`CIFRAS_CAMBIARON`, `SOLICITUD_PENDIENTE`, `AJUSTE_SIN_CAMBIO`).
+    const r = await comprobarDuda(m, quien).catch(() => { throw errorDeRed() })
+    if (r.estado !== 'sinRastro') return r
+    throw sinRespuesta(e) ? errorDeRed() : e
+  }
+}
+
+export const refrescarAjuste = (clientes: ReturnType<typeof useQueryClient>) => {
+  void clientes.invalidateQueries({ queryKey: claveCierre })
+  void clientes.invalidateQueries({ queryKey: ['solicitudes'] })
+}
+
+/** Un segundo clic o Enter mientras se manda no hace nada. */
+function useEnvioUnico<D>({ privadaId, enviar, alTerminar, alFallar }: {
+  privadaId: string | undefined
+  enviar: (datos: D) => Promise<Comprobado>
+  alTerminar: (r: Comprobado) => void
+  alFallar: (e: unknown) => void
+}) {
   const clientes = useQueryClient()
   const ocupado = useRef(false)
-  const ajustar = useMutation({
-    mutationFn: ({ id, cuerpo }: { id: string; fecha: string; cuerpo: CuerpoAjuste }) =>
-      exigir(api.POST('/api/v1/cierres/{id}/ajuste', { params: { path: { id } }, body: cuerpo })),
-    onSuccess: (d) => clientes.setQueryData(claveDelDia(d.fecha, privadaId), d),
-    onSettled: () => {
-      void clientes.invalidateQueries({ queryKey: claveCierre })
-      void clientes.invalidateQueries({ queryKey: ['solicitudes'] })
-    },
+  const accion = useMutation({
+    // Sin red se intenta y falla: en pausa, TanStack la mandaría sola más tarde, sin que nadie la vea.
+    networkMode: 'always',
+    mutationFn: enviar,
+    onSuccess: (r) => { clientes.setQueryData(claveDelDia(r.d.fecha, privadaId), r.d); refrescarAjuste(clientes); alTerminar(r) },
+    // Sin red no se refresca: la página pasaría a su error y cerraría esta ventana.
+    onError: (e) => { if (!esSinConexion(e)) refrescarAjuste(clientes); alFallar(e) },
+    onSettled: () => { ocupado.current = false },
   })
   return {
-    enviando: ajustar.isPending,
-    /**
-     * Un segundo clic antes de que el botón se deshabilite no manda otro: `null`. `cambio`: alguien movió el corte después de verlo; no se guardó y trae
-     * el corte de ahora, para capturar otra vez.
-     */
-    enviar: async (datos: { id: string; fecha: string; cuerpo: CuerpoAjuste }): Promise<{ hecho: CierreDia } | { cambio: CierreDia } | null> => {
-      if (ocupado.current) return null
+    enviando: accion.isPending,
+    enviar: (datos: D) => {
+      if (ocupado.current) return
       ocupado.current = true
-      try {
-        return { hecho: await ajustar.mutateAsync(datos) }
-      } catch (e) {
-        if (codigoDe(e) !== 'CIFRAS_CAMBIARON') throw e
-        return { cambio: await clientes.fetchQuery({ queryKey: claveDelDia(datos.fecha, privadaId), queryFn: () => pedirDia(datos.fecha) }) }
-      } finally {
-        ocupado.current = false
-      }
+      accion.mutate(datos)
     },
   }
+}
+
+/**
+ * `POST /cierres/:id/ajuste` (D-6): el administrador lo aplica; el supervisor crea una solicitud `cierre_ajuste`. A la API va el ajuste acumulado, así que
+ * contra un corte viejo borraría lo que otra persona movió: si cambió, no se manda y falla con `CorteCambio`. Se anota antes de mandarlo
+ * (`movimientoEnDuda.ts`); si no se supo si se guardó, `alFallar` recibe esa anotación.
+ */
+export function useMoverDinero({ visto, alTerminar, alFallar, ...quien }: Quien & {
+  visto: CierreHecho
+  alTerminar: () => void
+  /** `duda`: lo que salió y no se sabe si se guardó. */
+  alFallar: (e: unknown, duda: MovimientoEnDuda | null) => void
+}) {
+  return useEnvioUnico({
+    privadaId: quien.privadaId,
+    enviar: async ({ cuerpo, centavos }: { cuerpo: CuerpoAjuste; centavos: number }) => {
+      // Otra pestaña dejó uno sin saberse: primero ese.
+      if (leerDuda(quien.usuarioId, quien.privadaId)) throw errorDeRed()
+      const d = await pedirDia(visto.fecha)
+      if (d.cierre?.version !== visto.version) throw new CorteCambio(d)
+      const m: MovimientoEnDuda = {
+        corte: { id: visto.id, fecha: visto.fecha, version: visto.version }, cuerpo, centavos,
+        antes: iguales(await misSolicitudes(), visto.id, cuerpo).map((s) => s.id), enviadoEn: Date.now(),
+      }
+      guardarDuda(quien.usuarioId, quien.privadaId, m)
+      try {
+        const r = await mandar(m, quien)
+        if (r.estado !== 'si') throw new CorteCambio(r.d)
+        return r
+      } catch (e) {
+        // La API contestó que no, y era el primer envío: no hay nada por saber.
+        if (!esSinConexion(e)) borrarDuda(quien.usuarioId, quien.privadaId)
+        throw e
+      }
+    },
+    alTerminar,
+    alFallar: (e) => alFallar(e, leerDuda(quien.usuarioId, quien.privadaId)),
+  })
+}
+
+/** Lo que quedó sin saberse. Se comprueba al abrir, cada 5 s y al volver la red; también se puede mandar otra vez. */
+export function useMovimientoEnDuda({ m, alSaberse, alFallar, ...quien }: Quien & { m: MovimientoEnDuda; alSaberse: (r: Comprobado) => void; alFallar: (e: unknown) => void }) {
+  /** Lo último que se leyó: `null` mientras no se ha podido leer. */
+  const [leido, setLeido] = useState<'sinRastro' | 'sinRed' | null>(null)
+  const clientes = useQueryClient()
+  const { enviando, enviar } = useEnvioUnico<void>({
+    privadaId: quien.privadaId,
+    enviar: async () => {
+      const r = await comprobarDuda(m, quien).catch(() => { throw errorDeRed() })
+      return r.estado === 'sinRastro' ? mandar(m, quien) : r
+    },
+    alTerminar: alSaberse,
+    alFallar: (e) => { setLeido(esSinConexion(e) ? 'sinRed' : 'sinRastro'); alFallar(e) },
+  })
+  const revisar = useEffectEvent(async (vigente: () => boolean) => {
+    if (enviando) return
+    const r = await comprobarDuda(m, quien, DE_SONDEO).catch(() => null)
+    if (!vigente()) return
+    if (r && r.estado !== 'sinRastro') {
+      clientes.setQueryData(claveDelDia(r.d.fecha, quien.privadaId), r.d)
+      refrescarAjuste(clientes)
+      alSaberse(r)
+    } else setLeido(r ? 'sinRastro' : 'sinRed')
+  })
+  useEffect(() => {
+    let vivo = true
+    const una = () => void revisar(() => vivo)
+    una()
+    const reloj = setInterval(una, 5_000)
+    window.addEventListener('online', una)
+    return () => { vivo = false; clearInterval(reloj); window.removeEventListener('online', una) }
+  }, [])
+  return { leido, enviando, reintentar: () => enviar() }
 }
 
 /**

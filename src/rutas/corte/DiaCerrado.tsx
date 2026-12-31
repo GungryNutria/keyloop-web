@@ -7,15 +7,15 @@ import { Link as RouterLink } from 'react-router-dom'
 import { diaEn } from '../../lib/anulacion'
 import { formatoFechaConDia, formatoFechaHora, formatoMoneda } from '../../lib/formato'
 import type { SesionVista } from '../../sesion/sesion'
-import { AjustePorPiezas } from './AjustePorPiezas'
 import { conSigno } from './AnuladosSinAutorizacion'
 import { estaAjustado, NOTA_SOLO_EN_LINEA, origenDelSaldo, rutaDelCorte, soloPagosEnLinea, textoDeMovimiento, textosDeOtroConteo, type CierreDia, type CierreHecho, type TrasContar } from './cierre'
 import { CorregirCorte } from './CorregirCorte'
 import { antesDeCorregir, avisosAlCajero, comoQuedo, pesosORaya } from './correccion'
 import { ListaDeCorrecciones, MeterOQuitar } from './Correcciones'
 import { piezasDe } from './denominaciones'
-import { DialogoAjuste } from './DialogoAjuste'
 import { AjustePendiente, AVISO, MONO, TEXTO_EN_CIFRA } from './Etiquetas'
+import { accionDe, pesos } from './movimiento'
+import { MoverDinero } from './MoverDinero'
 import { Diferencia } from './Renglon'
 import { ChipNeutro } from './reporte/piezas'
 import { TablaDePiezas } from './TablaDePiezas'
@@ -51,8 +51,8 @@ function filasDe(d: CierreDia, c: CierreHecho, cajero: boolean, zona: string): F
   if (!con) filas.push({ concepto: 'Saldo calculado', sub: 'Esperado − retiro', valor: formatoMoneda(c.saldoCalculadoCentavos) })
   if (!cajero && (ajustado || !con)) {
     filas.push({
-      operador: '±', concepto: 'Ajuste de saldo', valor: conSigno(c.ajusteSaldoCentavos ?? 0),
-      sub: c.ajuste ? `Motivo: ${c.ajuste.motivo} · Autorizó ${c.ajuste.autorizoPor.nombre} · Se hizo el ${formatoFechaConDia(diaEn(new Date(c.ajuste.en), zona))}.` : undefined,
+      operador: '±', concepto: 'Ajuste acumulado', valor: conSigno(c.ajusteSaldoCentavos ?? 0),
+      sub: c.ajuste ? `Lo que se ha metido y quitado, sumado. ${c.ajuste.movimientoCentavos == null ? 'Último motivo' : `Lo último: ${accionDe(c.ajuste.movimientoCentavos, c.ajuste.movimientoDesglose)}. Motivo`}: ${c.ajuste.motivo} · Autorizó ${c.ajuste.autorizoPor.nombre} · Se hizo el ${formatoFechaConDia(diaEn(new Date(c.ajuste.en), zona))}.` : undefined,
     })
   }
   if (corregido) {
@@ -64,6 +64,13 @@ function filasDe(d: CierreDia, c: CierreHecho, cajero: boolean, zona: string): F
     antes: corregido && d.original ? `${antesDeCorregir(ajustado)} era ${formatoMoneda(d.original.saldoAContinuarCentavos)}.` : undefined,
   })
   return filas
+}
+
+/** Cuánto meter o quitar por lo que pasó después. No se sugiere un saldo: el ajuste es un movimiento, y uno de antes pudo ya contarlo. */
+function queHacer(efecto: number, rol: SesionVista['usuario']['rol']): string {
+  if (!efecto) return 'No hay que meter ni quitar dinero.'
+  const mover = `${efecto > 0 ? 'meter' : 'quitar'} ${pesos(Math.abs(efecto))}`
+  return `Si nadie lo ha anotado, hay que ${mover}: ${rol === 'administrador' ? 'usa «Meter o quitar dinero hoy»' : rol === 'cajero' ? 'avisa a un supervisor' : 'usa «Pedir ajuste de saldo»'}.`
 }
 
 /**
@@ -92,9 +99,7 @@ function Movimientos({ d, rol }: { d: CierreDia; rol: SesionVista['usuario']['ro
       </Typography>
       ) : (
       <Typography variant="body2" sx={{ mt: 1.5 }}>
-        {/* Saldo calculado + efecto (no el saldo a continuar actual): un ajuste anterior no se suma dos veces. */}
-        El cierre no cambia. Con estos movimientos, el saldo a continuar sería <Box component="b" sx={MONO}>{formatoMoneda(d.saldoConMovimientosCentavos)}</Box>;{' '}
-        {rol === 'administrador' ? 'si así es, usa «Meter o quitar dinero hoy».' : rol === 'cajero' ? 'si así es, avisa a un supervisor.' : 'si así es, pide un ajuste de saldo.'}
+        El cierre no cambia. {queHacer(d.efectoPosteriorCentavos, rol)}
       </Typography>
       )}
     </Box>
@@ -106,9 +111,10 @@ function Movimientos({ d, rol }: { d: CierreDia; rol: SesionVista['usuario']['ro
  * solo aplica al último cierre (D-6): el supervisor lo pide (solicitud `cierre_ajuste`) y el administrador lo aplica. La corrección (spec 057) es dinero de
  * ese día, en cualquier corte con desglose, y es solo del administrador. El cajero no cambia nada y solo se entera de que hubo una corrección.
  */
-export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
+export function DiaCerrado({ d, privadaId, usuarioId, rol, zona, otroConteo }: {
   d: CierreDia
   privadaId: string | undefined
+  usuarioId: string
   rol: SesionVista['usuario']['rol']
   zona: string
   /** Lo que contó quien mira, si el día lo cerró otro conteo. */
@@ -127,7 +133,6 @@ export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
   const [abierto, setAbierto] = useState<'hoy' | 'corregir' | null>(null)
   const aviso = useRef<HTMLDivElement>(null)
   useEffect(() => { aviso.current?.focus() }, [])
-  const Ajuste = con ? AjustePorPiezas : DialogoAjuste
   return (
     <>
       {noGuardado && (
@@ -192,7 +197,7 @@ export function DiaCerrado({ d, privadaId, rol, zona, otroConteo }: {
             : <Typography sx={{ color: 'text.secondary' }}>Este corte solo lo corrige un administrador.</Typography>}
         </Box>
       )}
-      {abierto === 'hoy' && <Ajuste d={d} privadaId={privadaId} admin={admin} onCerrar={() => setAbierto(null)} />}
+      {abierto === 'hoy' && <MoverDinero d={d} privadaId={privadaId} usuarioId={usuarioId} admin={admin} onCerrar={() => setAbierto(null)} />}
       {abierto === 'corregir' && <CorregirCorte d={d} privadaId={privadaId} onCerrar={() => setAbierto(null)} />}
     </>
   )

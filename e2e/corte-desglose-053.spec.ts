@@ -460,29 +460,29 @@ test.describe('Spec 053: cambia el día a medianoche con la pantalla abierta', (
   })
 })
 
+/** Un billete de $50, con su motivo. */
+const meter = async (page: Page) => {
+  await dialogo(page).getByRole('button', { name: 'Meter dinero' }).click()
+  await page.locator('#ajuste-5000').fill('1')
+  await page.getByLabel('Motivo (obligatorio)').fill(MOTIVO)
+}
+
 test.describe('Spec 053: ajuste por piezas y su solicitud', () => {
   test('AC-4: el supervisor pide +1 billete de $50, el administrador lo autoriza y el segundo ajuste dice solo lo que cambia', async ({ page, browser }) => {
     test.slow() // dos sesiones y dos ajustes en el mismo test
     const api = escenario()
     api.cierres.push(cierreDeHoy())
     await entrar(page, 'super.norte', api)
-    const pedir = async (cuantos: string) => {
+    const pedir = async () => {
       await page.goto('/corte')
       await panel(page).getByRole('button', { name: 'Pedir ajuste de saldo' }).click()
-      await page.locator('#ajuste-5000').fill(cuantos)
-      await page.getByLabel('Motivo (obligatorio)').fill(MOTIVO)
-      await dialogo(page).getByRole('button', { name: 'Pedir ajuste' }).click()
-      await expect(page.getByRole('status').filter({ hasText: 'Ajuste enviado a Solicitudes.' })).toBeVisible()
+      await meter(page)
+      await expect(dialogo(page)).toContainText('Metes+$50.00')
+      await sinViolacionesGraves(page)
+      await dialogo(page).getByRole('button', { name: 'Pedir meter $50' }).click()
+      await expect(page.getByRole('status').filter({ hasText: 'Pediste meter $50.' })).toBeVisible()
     }
-    await page.goto('/corte')
-    await panel(page).getByRole('button', { name: 'Pedir ajuste de saldo' }).click()
-    await dialogo(page).getByRole('button', { name: 'Pedir ajuste' }).click()
-    await expect(dialogo(page).getByText('No cambiaste ninguna cantidad.')).toBeVisible()
-    await page.locator('#ajuste-5000').fill('6')
-    await expect(dialogo(page)).toContainText('Ajuste+$50.00')
-    await expect(dialogo(page)).toContainText('Saldo a continuarCuando se autorice$2,040.00')
-    await sinViolacionesGraves(page)
-    await pedir('6')
+    await pedir()
     expect(api.ajustesRecibidos[0]!.cuerpo).toEqual({ ajusteCentavos: 5000, ajusteDesglose: filas([0, 0, 0, 0, 1]), motivo: MOTIVO, versionVista: 1 })
 
     const contexto = await browser.newContext({ locale: 'es-MX', timezoneId: 'America/Monterrey', viewport: { width: 1366, height: 768 }, baseURL: test.info().project.use.baseURL })
@@ -498,15 +498,15 @@ test.describe('Spec 053: ajuste por piezas y su solicitud', () => {
       await expect.poll(() => api.ajustePendiente).toBeNull()
       api.persona = antes
     }
-    await autorizar(['Saldo a continuar $1,990.00 → $2,040.00', 'Cambia: +1 billete de $50.'])
+    await autorizar(['Meter $50', 'Con: 1 billete de $50.', 'Hay en la caja $1,990.00 · Queda $2,040.00'])
     await page.goto('/corte')
-    await expect(panel(page)).toContainText(`Ajuste de saldoMotivo: ${MOTIVO} · Autorizó admin.demo · Se hizo el mar 29 dic 2026.+$50.00`)
+    await expect(panel(page)).toContainText(`Ajuste acumuladoLo que se ha metido y quitado, sumado. Lo último: Meter $50. Motivo: ${MOTIVO} · Autorizó admin.demo · Se hizo el mar 29 dic 2026.+$50.00`)
     await expect(panel(page)).toContainText('Saldo a continuarContado − retiro ± ajuste$2,040.00')
 
-    // El segundo sustituye al primero: a la API va el total (+2) y a quien autoriza se le dice lo que cambia (+1).
-    await pedir('7')
+    // El segundo se suma al primero: a la API va el total (+2) y a quien autoriza se le dice lo que se mete (+1).
+    await pedir()
     expect(api.ajustesRecibidos[1]!.cuerpo).toEqual({ ajusteCentavos: 10000, ajusteDesglose: filas([0, 0, 0, 0, 2]), motivo: MOTIVO, versionVista: 2 })
-    await autorizar(['ajuste total +$100.00', 'Saldo a continuar $2,040.00 → $2,090.00', 'Cambia: +1 billete de $50.'])
+    await autorizar(['Meter $50', 'Con: 1 billete de $50.', 'Hay en la caja $2,040.00 · Queda $2,090.00'])
     await contexto.close()
   })
 })
@@ -576,8 +576,9 @@ test.describe('Spec 053: movimientos después de un cierre con desglose', () => 
     await expect(panel(page).getByRole('note')).toContainText('El saldo a continuar sale de lo que se contó: usa «Meter o quitar dinero hoy» solo si este dinero entró o salió de la caja después de contar.')
     await expect(panel(page)).not.toContainText('$1,690.00')
     await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
-    await expect(dialogo(page)).toContainText('Saldo a continuar actual$1,990.00')
-    await expect(dialogo(page)).not.toContainText(/movimientos posteriores|1,690/)
+    await expect(dialogo(page)).toContainText('Hay en la caja$1,990.00')
+    await expect(dialogo(page)).toContainText('salieron $300.00 en efectivo que esta cuenta no suma. Quítalos solo si nadie los ha anotado.')
+    await expect(dialogo(page)).not.toContainText('1,690')
   })
 })
 
@@ -691,9 +692,8 @@ test.describe('Spec 053: un solo envío y topes', () => {
     await entrar(page, 'admin.demo', api)
     await page.goto('/corte')
     await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
-    await page.locator('#ajuste-5000').fill('6')
-    await page.getByLabel('Motivo (obligatorio)').fill(MOTIVO)
-    await tresClics(page, 'Aplicar ajuste')
+    await meter(page)
+    await tresClics(page, 'Meter $50')
     await expect(panel(page)).toContainText('$2,040.00')
     expect(api.ajustesRecibidos).toHaveLength(1)
   })
@@ -702,10 +702,9 @@ test.describe('Spec 053: un solo envío y topes', () => {
     const api = await entrar(page, 'admin.demo')
     await page.goto(`/corte?dia=${AYER}`)
     await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
-    await page.getByLabel('Saldo a continuar correcto').fill('1200')
-    await page.getByLabel('Motivo (obligatorio)').fill(MOTIVO)
-    await tresClics(page, 'Aplicar ajuste')
-    await expect(panel(page)).toContainText('$1,200.00')
+    await meter(page)
+    await tresClics(page, 'Meter $50')
+    await expect(panel(page)).toContainText('$1,265.50')
     expect(api.ajustesRecibidos).toHaveLength(1)
   })
 
@@ -728,18 +727,20 @@ test.describe('Spec 053: un solo envío y topes', () => {
     expect(api.cierresRecibidos).toEqual([])
   })
 
-  test('a 390 px el error del ajuste queda junto a su grupo y «0/300» en un renglón', async ({ page }) => {
+  test('a 390 px el error del ajuste se ve y «0/300» en un renglón', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     const api = escenario()
     api.cierres.push(cierreDeHoy())
     await entrar(page, 'admin.demo', api)
     await page.goto('/corte')
     await panel(page).getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
-    await page.locator('#ajuste-100000').fill('')
-    await dialogo(page).getByRole('button', { name: 'Aplicar ajuste' }).click()
+    await dialogo(page).getByRole('button', { name: 'Quitar dinero' }).click()
+    await page.locator('#ajuste-5000').fill('6')
+    await dialogo(page).getByRole('button', { name: 'Quitar $300' }).click()
     const error = dialogo(page).getByRole('group', { name: 'Billetes' }).getByRole('alert')
-    await expect(error).toHaveText('Hay casillas vacías: escribe 0 donde no deba haber piezas.')
+    await expect(error).toHaveText('Solo hay 5')
     await expect(error).toBeInViewport()
+    await expect(page.locator('#ajuste-5000')).toBeFocused()
     expect((await dialogo(page).getByText('0/300', { exact: true }).boundingBox())!.height).toBeLessThan(24)
     await sinViolacionesGraves(page)
   })
@@ -857,7 +858,7 @@ test('capturas de la spec 053', async ({ browser }) => {
     return a
   }
   const llenar = async (p: Page) => { await contar(p); await retirar(p); await observaciones(p).fill(OBS) }
-  const ajustar = async (p: Page) => { await p.getByRole('button', { name: 'Pedir ajuste de saldo' }).click(); await p.locator('#ajuste-5000').fill('6'); await p.getByLabel('Motivo (obligatorio)').fill(MOTIVO) }
+  const ajustar = async (p: Page) => { await p.getByRole('button', { name: 'Pedir ajuste de saldo' }).click(); await meter(p) }
   const CASOS: Caso[] = [
     ['01-abierto-supervisor', 'super.norte', escenario, '/corte'],
     ['02-contar-vacio', 'super.norte', escenario, '/corte/contar'],
@@ -876,7 +877,7 @@ test('capturas de la spec 053', async ({ browser }) => {
     ['25-salio-dinero-contar', 'super.norte', salio, `/corte/contar?dia=${HOY}`],
     ['26-salio-dinero-confirmar', 'super.norte', salio, `/corte/contar?dia=${HOY}`, async (p) => { await llenar(p); await revisar(p) }],
     ['27-cajero-movimientos', 'caja.norte', conMovimiento, '/corte'],
-    ['24-ajuste-con-error', 'super.norte', con(cierreDeHoy()), '/corte', async (p) => { await ajustar(p); await p.locator('#ajuste-100000').fill(''); await dialogo(p).getByRole('button', { name: 'Pedir ajuste' }).click() }],
+    ['24-ajuste-con-error', 'super.norte', con(cierreDeHoy()), '/corte', async (p) => { await ajustar(p); await p.locator('#ajuste-5000').fill(''); await dialogo(p).getByRole('button', { name: 'Pedir meter $0' }).click() }],
     ['17-cajero-cerrado', 'caja.norte', con(cierreDeHoy({ cerradoPor: quien('caja.norte') })), '/corte'],
   ]
   for (const [width, height] of [[1366, 768], [1180, 820], [390, 844]] as const) {
