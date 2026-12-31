@@ -4,7 +4,7 @@ import { mensajeDe } from '../configuracion/datos'
 import type { CierreDia, CierreHecho } from './cierre'
 import { piezasMovidas } from './correccion'
 import type { CuerpoAjuste } from './datos'
-import { calcularPiezas, filasDe, mismasPiezas, piezasDe, sumaDe, TODAS, type Denominacion, type Piezas } from './denominaciones'
+import { calcularPiezas, filasDe, piezasDe, sumaDe, TODAS, type Denominacion, type Piezas } from './denominaciones'
 
 // Meter o quitar dinero hoy, sin DOM. La persona dice cuánto se mueve; a la API va el ajuste acumulado del último corte (`core/cierre.ts` de keyloop-api).
 
@@ -45,18 +45,6 @@ export function cuerpoDelMovimiento(c: CierreHecho, sentido: Sentido, mueve: Pie
     motivo: motivo.trim(),
     versionVista: c.version,
   }
-}
-
-const mismoAjuste = (a: { ajusteCentavos?: number | null; ajusteDesglose?: CuerpoAjuste['ajusteDesglose'] | null }, cuerpo: CuerpoAjuste) =>
-  a.ajusteCentavos === cuerpo.ajusteCentavos && mismasPiezas(piezasDe(a.ajusteDesglose), piezasDe(cuerpo.ajusteDesglose))
-
-/** Se perdió la respuesta: ¿el corte de ahora ya trae lo que mandó esta persona? `visto` es el corte contra el que se mandó. */
-export function seGuardo({ cierre, ajustePendiente }: Pick<CierreDia, 'cierre' | 'ajustePendiente'>, visto: CierreHecho, cuerpo: CuerpoAjuste, usuarioId: string): boolean {
-  if (cierre?.id !== visto.id) return false
-  if (ajustePendiente && mismoAjuste(ajustePendiente, cuerpo)) return true
-  const a = cierre.ajuste
-  return !!a && a.en !== visto.ajuste?.en && a.solicitadoPor.id === usuarioId && a.motivo === cuerpo.motivo
-    && mismoAjuste({ ajusteCentavos: cierre.ajusteSaldoCentavos, ajusteDesglose: cierre.ajusteDesglose }, cuerpo)
 }
 
 /** `cifra`: el error de lo que se mueve. */

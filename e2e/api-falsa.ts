@@ -1990,7 +1990,7 @@ export class ApiFalsa {
         this.aplicarAjuste(c, b.ajusteCentavos, b.ajusteDesglose, b.motivo.trim(), yo, yo)
         this.resueltas.unshift(this.autoaprobada({
           id: `sa-${this.resueltas.length + 1}`, tipo: 'cierre_ajuste', montoCentavos: b.ajusteCentavos, motivo: b.motivo.trim(),
-          cierreAjuste: { cierreId: c.id, cierreFecha: c.fecha, saldoCalculadoCentavos: this.cifrasDe(c).saldoCalculado, ajusteCentavos: b.ajusteCentavos, correccionCentavos: this.corregidoDe(c), ...movimiento },
+          cierreAjuste: { cierreId: c.id, cierreFecha: c.fecha, saldoCalculadoCentavos: this.cifrasDe(c).saldoCalculado, ajusteCentavos: b.ajusteCentavos, correccionCentavos: this.corregidoDe(c), ...(b.ajusteDesglose ? { ajusteDesglose: b.ajusteDesglose } : {}), ...movimiento },
         }))
       }
       else this.ajustePendiente = { cierreId: c.id, ajusteCentavos: b.ajusteCentavos, ajusteDesglose: b.ajusteDesglose, motivo: b.motivo.trim(), por: yo, en: `${this.hoyPrivada}T23:40:00.000Z` }

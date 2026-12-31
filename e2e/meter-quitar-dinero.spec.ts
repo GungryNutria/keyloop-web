@@ -23,16 +23,21 @@ function escenario(extra: Partial<CierreFalso> = {}) {
   }]
   return api
 }
+/** Una solicitud de ajuste de admin.demo ya aplicada, sin su movimiento guardado. */
+function mia(ajuste: { ajusteCentavos: number; ajusteDesglose?: ReturnType<typeof piezas> }, motivo = MOTIVO) {
+  const [persona, en] = [quien('admin.demo'), `${HOY}T14:00:00.000Z`]
+  return {
+    id: 'vieja', tipo: 'cierre_ajuste', estado: 'aprobada', ticketId: null, ticketFolio: null, ticketEstado: null, tagId: null, tagNumero: null, montoCentavos: ajuste.ajusteCentavos, descuento: null, gasto: null, suspension: null, reembolso: null,
+    devolucionesEnLinea: [], devolucionPedida: null, devolucionAprobada: null, regresos: [], ticketTotalCentavos: null, autorizable: false, autoaprobada: true, motivoRechazo: null, motivo, solicitadaPor: persona, resueltaPor: persona,
+    creadaEn: en, resueltaEn: en, cierreAjuste: { cierreId: `c-${MAR}`, cierreFecha: MAR, saldoCalculadoCentavos: 10_020_000, correccionCentavos: 0, movimientoCentavos: null, movimientoDesglose: null, ...ajuste },
+  } as unknown as ApiFalsa['resueltas'][number]
+}
 /** Un ajuste de antes, de +$500, sin su movimiento guardado. */
 function conHistorial() {
   const persona = quien('admin.demo')
   const en = `${HOY}T14:00:00.000Z`
   const api = escenario({ ajusteSaldoCentavos: 50000, ajusteDesglose: piezas([[50000, 1]]), ajuste: { motivo: 'Cambio de la semana.', solicitadoPor: persona, autorizoPor: persona, en }, version: 2 })
-  api.resueltas = [{
-    id: 'vieja', tipo: 'cierre_ajuste', estado: 'aprobada', ticketId: null, ticketFolio: null, ticketEstado: null, tagId: null, tagNumero: null, montoCentavos: 50000, descuento: null, gasto: null, suspension: null, reembolso: null,
-    devolucionesEnLinea: [], devolucionPedida: null, devolucionAprobada: null, regresos: [], ticketTotalCentavos: null, autorizable: false, autoaprobada: true, motivoRechazo: null, motivo: 'Cambio de la semana.', solicitadaPor: persona, resueltaPor: persona,
-    creadaEn: en, resueltaEn: en, cierreAjuste: { cierreId: `c-${MAR}`, cierreFecha: MAR, saldoCalculadoCentavos: 10_020_000, ajusteCentavos: 50000, correccionCentavos: 0, movimientoCentavos: null, movimientoDesglose: null },
-  } as unknown as (typeof api.resueltas)[number]]
+  api.resueltas = [mia({ ajusteCentavos: 50000 }, 'Cambio de la semana.')]
   return api
 }
 const SIN_DESGLOSE = { contadoDesglose: undefined }
@@ -199,8 +204,7 @@ test('sin red: antes de salir dice que no se guardó; si se cortó al mandar, so
   await expect(dialogo(page).getByRole('alert')).toHaveText('No se pudo conectar. No se guardó nada. Revisa la conexión e intenta otra vez.')
   api.sinRed = /POST .*\/ajuste$/
   await boton(page, 'Meter $500').click()
-  await expect(dialogo(page).getByRole('alert')).toContainText('no sabemos si se guardó')
-  await expect(dialogo(page).locator('[inert]')).toHaveCount(1)
+  await expect(dialogo(page).getByRole('alert')).toContainText('No sabemos si se guardó tu movimiento.')
   await revisar(page)
   api.sinRed = null
   await boton(page, 'Reintentar').click()
@@ -240,26 +244,118 @@ for (const sin of [false, true]) {
   })
 }
 
-test('no se sabe si se guardó y la caja cambió: no se repite sin confirmar que se revisó', async ({ page }) => {
+const DE_OTRO = { ajusteSaldoCentavos: 20000, ajusteDesglose: piezas([[20000, 1]]), version: 2, ajuste: { motivo: 'Otro', solicitadoPor: quien('super.norte'), autorizoPor: quien('super.norte'), en: `${HOY}T14:00:00.000Z` } }
+/** La API guarda, pero se pierde la respuesta y la red se cae: tampoco se puede releer. */
+async function guardaYSeVaLaRed(page: Page, api: ApiFalsa, accion: string) {
+  api.pierdeRespuesta = /POST .*\/ajuste$/
+  await page.route('**/cierres/*/ajuste', (ruta) => { api.sinRed = /GET .*\/(cierres|solicitudes)/; return ruta.fallback() }, { times: 1 })
+  await boton(page, accion).click()
+  await expect(dialogo(page).getByRole('alert')).toContainText(/no sabemos si se guardó/i)
+  api.pierdeRespuesta = null
+}
+const reabrir = (page: Page, usuario = 'admin.demo') => page.getByRole('button', { name: usuario === 'admin.demo' ? 'Meter o quitar dinero hoy' : 'Pedir ajuste de saldo' }).click()
+
+for (const como of ['cerrar y abrir', 'cambiar de pantalla', 'recargar'] as const) {
+  test(`se guardó y no se supo; ${como}: no se escribe otro hasta comprobarlo, y se dice que sí se guardó`, async ({ page }) => {
+    const api = escenario()
+    await abrir(page, api)
+    await escribir(page, 'Quitar', [[100000, 1]])
+    await guardaYSeVaLaRed(page, api, 'Quitar $1,000')
+    if (como === 'cerrar y abrir') await page.context().setOffline(true)
+    // Vuelve la red, pero todavía no se puede comprobar.
+    else api.sinRed = /GET .*\/solicitudes/
+    await dialogo(page).getByRole('button', { name: 'Cerrar' }).last().click()
+    await expect(dialogo(page)).toHaveCount(0)
+    if (como === 'cambiar de pantalla') {
+      await page.getByRole('link', { name: 'Inventario' }).click()
+      await page.goBack()
+    }
+    if (como === 'recargar') await page.reload()
+    await reabrir(page)
+    await expect(dialogo(page).getByRole('alert')).toContainText('No sabemos si se guardó tu movimiento.Quitar $1,000 · corte del 29 dic 2026 · Motivo: Se trajo cambio')
+    await expect(dialogo(page)).toContainText('No hay conexión. Lo comprobamos solos cuando vuelva.')
+    await expect(boton(page, 'Quitar dinero')).toHaveCount(0)
+    await expect(dialogo(page).getByRole('checkbox')).toHaveCount(0)
+    await expect(dialogo(page)).not.toContainText(/no se guardó|otra persona/i)
+    await revisar(page)
+    api.sinRed = null
+    await page.context().setOffline(false)
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect(dialogo(page).getByRole('alert')).toContainText('Sí se guardó tu movimiento.')
+    await expect(dialogo(page).getByRole('alert')).toContainText('Ya está en la caja: no lo repitas.')
+    await revisar(page)
+    expect(api.ajustesRecibidos).toHaveLength(1)
+    expect(api.cierres[0]!.ajusteSaldoCentavos).toBe(-100000)
+    // Ya se sabe: el siguiente se cuenta contra lo que de verdad hay.
+    await boton(page, 'Escribir otro').click()
+    await expect(dialogo(page)).toContainText('Hay en la caja$99,200.00')
+  })
+}
+
+test('no llegó y otra persona movió la caja: se comprueba, se dice que no se guardó y se puede hacer otra vez', async ({ page }) => {
   const api = escenario()
   await abrir(page, api)
   await escribir(page, 'Meter', [[50000, 1]])
   api.sinRed = /POST .*\/ajuste$/
   await boton(page, 'Meter $500').click()
   await expect(boton(page, 'Reintentar')).toBeVisible()
-  Object.assign(api.cierres[0]!, { ajusteSaldoCentavos: 20000, ajusteDesglose: piezas([[20000, 1]]), version: 2, ajuste: { motivo: 'Otro', solicitadoPor: quien('super.norte'), autorizoPor: quien('super.norte'), en: `${HOY}T14:00:00.000Z` } })
+  Object.assign(api.cierres[0]!, DE_OTRO)
   api.sinRed = null
   await boton(page, 'Reintentar').click()
-  await expect(dialogo(page).getByRole('alert')).toContainText('La caja cambió y no sabemos si tu movimiento se guardó.')
-  await expect(dialogo(page).getByRole('alert')).toContainText('Último movimiento guardado: Otro · super.norte')
-  await expect(dialogo(page)).toContainText('Hay en la caja$100,400.00')
-  await expect(boton(page, 'Meter $500')).toBeDisabled()
+  await expect(dialogo(page).getByRole('alert')).toContainText('No se guardó tu movimiento.')
   await revisar(page)
   expect(api.ajustesRecibidos).toEqual([])
-  await dialogo(page).getByRole('checkbox', { name: 'Ya revisé y mi movimiento no se guardó.' }).check()
+  await boton(page, 'Escribir otro').click()
+  await expect(dialogo(page)).toContainText('Hay en la caja$100,400.00')
+  await escribir(page, 'Meter', [[50000, 1]])
   await boton(page, 'Meter $500').click()
   await expect(page.getByText('Metiste $500.')).toBeVisible()
   expect(api.cierres[0]!.ajusteSaldoCentavos).toBe(70000)
+})
+
+test('se guardó, no se supo y luego otra persona movió la caja: se dice que sí se guardó', async ({ page }) => {
+  const api = escenario()
+  await abrir(page, api)
+  await escribir(page, 'Meter', [[50000, 1]])
+  await guardaYSeVaLaRed(page, api, 'Meter $500')
+  Object.assign(api.cierres[0]!, DE_OTRO, { ajusteSaldoCentavos: 70000, ajusteDesglose: piezas([[50000, 1], [20000, 1]]), version: 3 })
+  api.sinRed = null
+  await boton(page, 'Reintentar').click()
+  await expect(page.getByText('Metiste $500.')).toBeVisible()
+  expect(api.ajustesRecibidos).toHaveLength(1)
+  expect(api.cierres[0]!.ajusteSaldoCentavos).toBe(70000)
+})
+
+test('no aparece todavía: dice dónde revisar, y solo con «Ya revisé» se escribe otro', async ({ page }) => {
+  const api = escenario()
+  await abrir(page, api)
+  await escribir(page, 'Meter', [[50000, 1]])
+  api.sinRed = /POST .*\/ajuste$/
+  await boton(page, 'Meter $500').click()
+  await expect(dialogo(page)).toContainText('Todavía no aparece. Toca «Reintentar»: no se guarda dos veces.')
+  await expect(dialogo(page).getByRole('link', { name: 'Solicitudes › Historial' })).toHaveAttribute('href', '/solicitudes?vista=historial')
+  await expect(boton(page, 'Escribir otro')).toHaveCount(0)
+  await revisar(page)
+  await dialogo(page).getByRole('checkbox', { name: 'Ya revisé y mi movimiento no se guardó.' }).check()
+  await boton(page, 'Escribir otro').click()
+  await expect(boton(page, 'Meter dinero')).toBeVisible()
+  // La duda se borró: al abrir de nuevo ya no sale.
+  await page.keyboard.press('Escape')
+  await reabrir(page)
+  await expect(boton(page, 'Meter dinero')).toBeVisible()
+})
+
+test('la caja cambió por otro movimiento de la misma persona: no culpa a nadie más y pide confirmar', async ({ page }) => {
+  const api = escenario()
+  await abrir(page, api)
+  await escribir(page, 'Quitar', [[100000, 1]])
+  Object.assign(api.cierres[0]!, { ajusteSaldoCentavos: -100000, ajusteDesglose: piezas([[100000, -1]]), version: 2, ajuste: { motivo: MOTIVO, solicitadoPor: quien('admin.demo'), autorizoPor: quien('admin.demo'), en: `${HOY}T14:00:00.000Z`, movimientoCentavos: -100000, movimientoDesglose: piezas([[100000, -1]]) } })
+  await boton(page, 'Quitar $1,000').click()
+  await expect(dialogo(page).getByRole('alert')).toContainText(`Antes se guardó otro tuyo: Quitar $1,000 · ${MOTIVO}`)
+  await expect(boton(page, 'Quitar $1,000')).toBeDisabled()
+  await dialogo(page).getByRole('checkbox', { name: 'Ya revisé: este es otro movimiento.' }).check()
+  await expect(boton(page, 'Quitar $1,000')).toBeEnabled()
+  expect(api.ajustesRecibidos).toEqual([])
 })
 
 test('el primer envío llegó tarde y la API contesta que las cifras cambiaron: se dice que se guardó', async ({ page }) => {
@@ -267,6 +363,7 @@ test('el primer envío llegó tarde y la API contesta que las cifras cambiaron: 
   await abrir(page, api)
   await escribir(page, 'Meter', [[50000, 1]])
   await page.route('**/cierres/*/ajuste', (ruta) => {
+    api.resueltas = [mia({ ajusteCentavos: 50000, ajusteDesglose: piezas([[50000, 1]]) })]
     Object.assign(api.cierres[0]!, { ajusteSaldoCentavos: 50000, ajusteDesglose: piezas([[50000, 1]]), version: 2, ajuste: { motivo: MOTIVO, solicitadoPor: quien('admin.demo'), autorizoPor: quien('admin.demo'), en: `${HOY}T14:00:00.000Z` } })
     return ruta.fallback()
   })
@@ -276,6 +373,29 @@ test('el primer envío llegó tarde y la API contesta que las cifras cambiaron: 
   expect(api.cierres[0]!.ajusteSaldoCentavos).toBe(50000)
 })
 
+test('supervisor: su solicitud llegó tarde y la API dice que ya hay una pendiente; se le dice que es la suya', async ({ page }) => {
+  const api = escenario()
+  await abrir(page, api, 'super.norte')
+  await escribir(page, 'Quitar', [[100000, 1]])
+  await page.route('**/cierres/*/ajuste', (ruta) => {
+    api.ajustePendiente = { cierreId: `c-${MAR}`, ajusteCentavos: -100000, ajusteDesglose: piezas([[100000, -1]]), motivo: MOTIVO, por: quien('super.norte'), en: `${HOY}T15:00:00.000Z` }
+    return ruta.fallback()
+  })
+  await boton(page, 'Pedir quitar $1,000').click()
+  await expect(page.getByText('Pediste quitar $1,000. Un administrador lo autoriza en Solicitudes.')).toBeVisible()
+  await expect(dialogo(page)).toHaveCount(0)
+})
+
+test('supervisor: la pendiente es de otra persona; no se le dice que es la suya', async ({ page }) => {
+  const api = escenario()
+  await abrir(page, api, 'super.norte')
+  await escribir(page, 'Quitar', [[100000, 1]])
+  api.ajustePendiente = { cierreId: `c-${MAR}`, ajusteCentavos: -100000, ajusteDesglose: piezas([[100000, -1]]), motivo: MOTIVO, por: { id: 'u99', nombre: 'super.sur' }, en: `${HOY}T15:00:00.000Z` }
+  await boton(page, 'Pedir quitar $1,000').click()
+  await expect(dialogo(page).getByRole('alert')).toHaveText('Este cierre ya tiene un ajuste de saldo pendiente de autorizar.')
+  await expect(boton(page, 'Pedir quitar $1,000')).toBeVisible()
+})
+
 test('se pidió quitar y el dinero ya salió: no alcanza y no se ofrece aprobar', async ({ page }) => {
   const api = escenario()
   await abrir(page, api)
@@ -283,7 +403,7 @@ test('se pidió quitar y el dinero ya salió: no alcanza y no se ofrece aprobar'
   api.gastos = [{ id: 'g1', folio: 1, montoCentavos: 900000, concepto: 'Portón', autorizo: null, estado: 'registrado', registradoPor: quien('super.norte'), creadoEn: `${HOY}T15:12:00.000Z`, cancelacion: null, dia: HOY }]
   await page.goto('/solicitudes')
   const detalle = page.getByRole('region', { name: 'Detalle de la solicitud' })
-  await expect(detalle.getByRole('alert')).toHaveText('No alcanza el efectivo.Hay $91,200.00 en la caja y se pide quitar $100,000.00. No se puede aprobar.')
+  await expect(detalle.getByRole('alert')).toHaveText('No alcanza el efectivo.Hay $91,200.00 en la caja y se pide quitar $100,000.00. No se puede aprobar.Leer otra vez')
   await expect(detalle).not.toContainText('Queda')
   await expect(detalle.getByRole('button', { name: /^Aprobar/ })).toHaveCount(0)
   await expect(detalle.getByRole('button', { name: /^Rechazar/ })).toBeVisible()
@@ -292,6 +412,11 @@ test('se pidió quitar y el dinero ya salió: no alcanza y no se ofrece aprobar'
   await page.keyboard.press('Enter')
   await page.waitForTimeout(300)
   expect(api.aprobadas).toEqual([])
+  // Se canceló el gasto: al leer otra vez, alcanza.
+  api.gastos = []
+  await detalle.getByRole('button', { name: 'Leer otra vez' }).click()
+  await expect(detalle.getByRole('button', { name: /^Aprobar/ })).toBeVisible()
+  await expect(detalle).toContainText('Queda $200.00')
 })
 
 test('el Historial dice cada movimiento, no el acumulado; en los de antes, que es el acumulado', async ({ page }) => {

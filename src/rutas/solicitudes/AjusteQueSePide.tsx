@@ -1,22 +1,25 @@
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
+import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../../api/tipos'
 import { formatoMoneda } from '../../lib/formato'
 import { piezasMovidas } from '../corte/correccion'
-import { useCierreDia, useCorteDeHoy } from '../corte/datos'
+import { claveCierre, useCierreDia, useCorteDeHoy } from '../corte/datos'
 import { calcularPiezas, piezasDe, textoDePiezas, TODAS } from '../corte/denominaciones'
 import { accionDe, netoDespuesDelCorte } from '../corte/movimiento'
 
 type Ajuste = components['schemas']['CierreAjusteSolicitudDto']
 
-/** La solicitud trae el ajuste acumulado que quedaría: lo que se mete o se quita es la resta con el que el corte ya tiene, y hay que leerlo. */
+/** Lo que se mete o se quita es lo que guardó la solicitud. Las de antes solo traen el ajuste acumulado: es la resta con el que el corte ya tiene. */
 function useLoQueSeMueve(a: Ajuste | null, privadaId: string | undefined) {
   const cierre = useCierreDia(a?.cierreFecha ?? '', privadaId, !!a).data?.cierre
   if (!a || cierre?.id !== a.cierreId) return null
   const [total, actual] = [piezasDe(a.ajusteDesglose), piezasDe(cierre.ajusteDesglose)]
   const [centavos, piezas] = [a.ajusteCentavos - (cierre.ajusteSaldoCentavos ?? 0), calcularPiezas((d) => total[d] - actual[d])]
   // Recién autorizada, el corte ya la trae y la solicitud todavía no se va.
-  return centavos || TODAS.some((d) => piezas[d]) ? { cierre, centavos, piezas } : null
+  if (!centavos && !TODAS.some((d) => piezas[d])) return null
+  return a.movimientoCentavos == null ? { cierre, centavos, piezas } : { cierre, centavos: a.movimientoCentavos, piezas: piezasDe(a.movimientoDesglose) }
 }
 
 const quedaria = (a: Ajuste) => a.saldoCalculadoCentavos + (a.correccionCentavos ?? 0) + a.ajusteCentavos
@@ -41,6 +44,8 @@ export function useNoAlcanza(a: Ajuste | null, privadaId: string | undefined): n
 export function AjusteQueSePide({ a, privadaId, noAlcanza }: { a: Ajuste; privadaId: string | undefined; noAlcanza: number | null }) {
   const mueve = useLoQueSeMueve(a, privadaId)
   const hoy = useCorteDeHoy(privadaId).data
+  const clientes = useQueryClient()
+  const leyendo = useIsFetching({ queryKey: claveCierre }) > 0
   if (!mueve) return <Typography>El corte quedaría en {formatoMoneda(quedaria(a))}.</Typography>
   const { cierre, centavos, piezas } = mueve
   const neto = hoy ? netoDespuesDelCorte(cierre, hoy) : null
@@ -55,6 +60,7 @@ export function AjusteQueSePide({ a, privadaId, noAlcanza }: { a: Ajuste; privad
         <Box role="alert" sx={{ border: 1, borderColor: 'error.main', borderRadius: 1, p: 2, my: 2 }}>
           <Typography sx={{ color: 'error.main', fontWeight: 700 }}>No alcanza el efectivo.</Typography>
           <Typography>{noAlcanza > 0 ? `Hay ${formatoMoneda(noAlcanza)} en la caja` : 'No hay dinero en la caja'} y se pide quitar {formatoMoneda(-centavos)}. No se puede aprobar.</Typography>
+          <Button variant="outlined" disabled={leyendo} onClick={() => void clientes.invalidateQueries({ queryKey: claveCierre })} sx={{ mt: 1.5, minHeight: 44 }}>Leer otra vez</Button>
         </Box>
       ) : <Typography>{neto === null ? 'Saldo del corte' : 'Hay en la caja'} {formatoMoneda(hay)} · Queda <b>{formatoMoneda(hay + centavos)}</b></Typography>}
     </>
