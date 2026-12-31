@@ -365,7 +365,7 @@ export interface paths {
         };
         get: operations["CallesController_edificios_v1"];
         put?: never;
-        post?: never;
+        post: operations["ConfigurarDomiciliosController_crearEdificio_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -397,7 +397,7 @@ export interface paths {
         };
         get: operations["ColoniasController_listar_v1"];
         put?: never;
-        post?: never;
+        post: operations["ConfigurarDomiciliosController_crearColonia_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2900,6 +2900,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/colonias/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ConfigurarDomiciliosController_editarColonia_v1"];
+        trace?: never;
+    };
+    "/api/v1/colonias/{id}/baja": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConfigurarDomiciliosController_bajaColonia_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/edificios/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ConfigurarDomiciliosController_editarEdificio_v1"];
+        trace?: never;
+    };
+    "/api/v1/edificios/{id}/baja": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConfigurarDomiciliosController_bajaEdificio_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/unidades/baja-vacias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConfigurarDomiciliosController_bajaVacias_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/unidades/{id}/baja": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConfigurarDomiciliosController_bajaUnidad_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/domicilios/mover/vista-previa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConfigurarDomiciliosController_vistaPrevia_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/domicilios/mover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConfigurarDomiciliosController_mover_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3224,6 +3352,7 @@ export interface components {
         };
         CalleListaDto: {
             edificios?: number;
+            residentes?: number;
             coloniaId?: string | null;
             colonia?: string | null;
             id: string;
@@ -3236,25 +3365,32 @@ export interface components {
             nombre: string;
             dentroFraccionamiento: boolean | null;
             unidades: number;
+            residentes: number;
         };
         EdificiosDeCalleDto: {
             edificios: components["schemas"]["EdificioDto"][];
             sinEdificio: number;
+            residentesSinEdificio: number;
         };
         UnidadDeCalleDto: {
             id: string;
             interior: string;
             clave: string;
             conResidentes: boolean;
+            residentes: number;
         };
         ColoniaDto: {
             id: string;
             nombre: string;
             calles: number;
+            unidades: number;
+            residentes: number;
         };
         CrearCalleDto: {
             nombre: string;
-            claveCorta: string;
+            claveCorta?: string;
+            /** Format: uuid */
+            coloniaId?: string;
         };
         EditarCalleDto: {
             nombre?: string;
@@ -3287,6 +3423,7 @@ export interface components {
             edificioId?: string;
             edificio?: string;
             interior: string;
+            sinEdificio?: boolean;
         };
         UnidadCreadaDto: {
             id: string;
@@ -6477,6 +6614,159 @@ export interface components {
             inicio?: string | null;
             fin: string;
         };
+        BajaNivelDto: {
+            incluirVacios?: boolean;
+        };
+        NombreColoniaDto: {
+            nombre: string;
+        };
+        ColoniaEditadaDto: {
+            id: string;
+            nombre: string;
+        };
+        BajaHechaDto: {
+            id: string;
+            calles: number;
+            edificios: number;
+            domicilios: number;
+        };
+        CrearEdificioDto: {
+            nombre: string;
+            dentroFraccionamiento?: boolean | null;
+        };
+        EditarEdificioDto: {
+            nombre?: string;
+            dentroFraccionamiento?: boolean | null;
+        };
+        EdificioEditadoDto: {
+            dentroFraccionamiento: boolean | null;
+            id: string;
+            nombre: string;
+        };
+        BajaVaciasDto: {
+            unidadIds: string[];
+        };
+        BajaVaciasHechaDto: {
+            bajas: number;
+        };
+        OrigenDto: {
+            /** @enum {string} */
+            nivel: "calle" | "edificio";
+            /** Format: uuid */
+            id: string;
+        };
+        DestinoDto: {
+            /** @enum {string} */
+            nivel: "colonia" | "calle" | "edificio";
+            /** Format: uuid */
+            id: string;
+        };
+        MovimientoPedidoDto: {
+            origen: components["schemas"]["OrigenDto"];
+            destino: components["schemas"]["DestinoDto"];
+        };
+        ParejaDto: {
+            /** Format: uuid */
+            origenId: string;
+            /** Format: uuid */
+            destinoId: string;
+        };
+        VistaPreviaMoverPedidoDto: {
+            movimientos: components["schemas"]["MovimientoPedidoDto"][];
+            juntar?: components["schemas"]["ParejaDto"][];
+            darDeBaja?: components["schemas"]["DestinoDto"];
+        };
+        NivelVistoDto: {
+            /** @enum {string} */
+            nivel: "edificio" | "calle" | "colonia";
+            id: string;
+            nombre: string;
+        };
+        NombreIdDto: {
+            id: string;
+            nombre: string;
+        };
+        FilaMovidaDto: {
+            seJuntaCon?: components["schemas"]["NombreIdDto"] | null;
+            /** @enum {string} */
+            nivel: "edificio" | "calle" | "sinEdificio";
+            id: string | null;
+            nombre: string | null;
+            antes: string | null;
+            despues: string | null;
+            domicilios: number;
+            residentes: number;
+        };
+        MovimientoVistoDto: {
+            origen: components["schemas"]["NivelVistoDto"];
+            destino: components["schemas"]["NivelVistoDto"];
+            domicilios: number;
+            residentes: number;
+            filas: components["schemas"]["FilaMovidaDto"][];
+        };
+        LadoCoincidenciaDto: {
+            id: string;
+            nombre: string;
+            padre: string | null;
+            domicilios: number;
+            residentes: number;
+        };
+        CoincidenciaDto: {
+            /** @enum {string} */
+            nivel: "edificio" | "calle";
+            origen: components["schemas"]["LadoCoincidenciaDto"];
+            destino: components["schemas"]["LadoCoincidenciaDto"];
+        };
+        LadoRepetidoDto: {
+            unidadId: string;
+            clave: string;
+            domicilio: string;
+            interior: string;
+            residentes: number;
+            ocupada: boolean;
+        };
+        RepetidoDto: {
+            mismoDomicilio: boolean;
+            clave: string;
+            origen: components["schemas"]["LadoRepetidoDto"];
+            destino: components["schemas"]["LadoRepetidoDto"];
+        };
+        DentroDistintoDto: {
+            edificioId: string;
+            nombre: string;
+            origen: boolean;
+            queda: boolean;
+        };
+        SinDestinoDto: {
+            /** @enum {string} */
+            nivel: "edificio" | "calle" | "sinEdificio";
+            id: string | null;
+            nombre: string | null;
+            domicilios: number;
+            residentes: number;
+        };
+        VistaPreviaMoverDto: {
+            domicilios: number;
+            residentes: number;
+            movimientos: components["schemas"]["MovimientoVistoDto"][];
+            coincidencias: components["schemas"]["CoincidenciaDto"][];
+            repetidos: components["schemas"]["RepetidoDto"][];
+            dentroDistinto: components["schemas"]["DentroDistintoDto"][];
+            sinDestino: components["schemas"]["SinDestinoDto"][];
+            listo: boolean;
+            huella: string;
+        };
+        MoverPedidoDto: {
+            movimientos: components["schemas"]["MovimientoPedidoDto"][];
+            juntar?: components["schemas"]["ParejaDto"][];
+            darDeBaja?: components["schemas"]["DestinoDto"];
+            huella: string;
+        };
+        MovidoDto: {
+            domicilios: number;
+            residentes: number;
+            dadosDeBaja: components["schemas"]["NivelVistoDto"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -7333,7 +7623,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BajaNivelDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -11234,6 +11528,244 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AvisoDto"];
+                };
+            };
+        };
+    };
+    ConfigurarDomiciliosController_crearEdificio_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrearEdificioDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EdificioDto"];
+                };
+            };
+        };
+    };
+    ConfigurarDomiciliosController_crearColonia_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NombreColoniaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ColoniaDto"];
+                };
+            };
+        };
+    };
+    ConfigurarDomiciliosController_editarColonia_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NombreColoniaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ColoniaEditadaDto"];
+                };
+            };
+        };
+    };
+    ConfigurarDomiciliosController_bajaColonia_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BajaNivelDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BajaHechaDto"];
+                };
+            };
+        };
+    };
+    ConfigurarDomiciliosController_editarEdificio_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditarEdificioDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EdificioEditadoDto"];
+                };
+            };
+        };
+    };
+    ConfigurarDomiciliosController_bajaEdificio_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BajaNivelDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BajaHechaDto"];
+                };
+            };
+        };
+    };
+    ConfigurarDomiciliosController_bajaVacias_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BajaVaciasDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BajaVaciasHechaDto"];
+                };
+            };
+        };
+    };
+    ConfigurarDomiciliosController_bajaUnidad_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BajaHechaDto"];
+                };
+            };
+        };
+    };
+    ConfigurarDomiciliosController_vistaPrevia_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VistaPreviaMoverPedidoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VistaPreviaMoverDto"];
+                };
+            };
+        };
+    };
+    ConfigurarDomiciliosController_mover_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoverPedidoDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovidoDto"];
                 };
             };
         };
