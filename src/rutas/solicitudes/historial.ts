@@ -2,6 +2,7 @@ import type { components, operations } from '../../api/tipos'
 import { textoDeAprobada } from '../../lib/anulacion'
 import { totalReembolsado } from '../../lib/devolucion'
 import { formatoFecha, formatoMoneda, formatoMonedaConSigno } from '../../lib/formato'
+import { accionDe } from '../corte/movimiento'
 
 // Spec 035 (R6, docs/diseno/035/spec): el Historial de Solicitudes. Lógica pura, sin React.
 
@@ -98,6 +99,10 @@ export const textoPagina = (pagina: number, paginas: number, total: number) => (
 
 // --- Cada fila ---
 
+/** «Meter $400 · corte del 20 dic 2026». Las solicitudes de antes no guardaron su movimiento, solo el ajuste acumulado del corte: `siNo` lo dice. */
+export const tituloDelAjuste = (a: Solicitud['cierreAjuste'], siNo: string): string =>
+  `${a?.movimientoCentavos == null ? siNo : accionDe(a.movimientoCentavos, a.movimientoDesglose)}${a ? ` · corte del ${formatoFecha(a.cierreFecha)}` : ''}`
+
 /** Qué se pidió, sin el monto (va en su columna). `switch` exhaustivo: un tipo nuevo no compila hasta tener su texto. */
 export function tituloEnHistorial(s: Solicitud): string {
   switch (s.tipo) {
@@ -105,7 +110,7 @@ export function tituloEnHistorial(s: Solicitud): string {
     case 'anulacion': return `Anulación del ticket ${s.ticketFolio ?? '—'}`
     case 'suspension': return s.suspension?.objetivo === 'casa' ? `Suspensión de la casa ${s.suspension.unidadClave ?? '—'}` : `Suspensión del TAG ${s.suspension?.tagNumero ?? s.tagNumero ?? '—'}`
     case 'gasto_cancelacion': return `Cancelación del gasto ${s.gasto?.folio ?? '—'}`
-    case 'cierre_ajuste': return `Ajuste del saldo del cierre${s.cierreAjuste ? ` del ${formatoFecha(s.cierreAjuste.cierreFecha)}` : ''}`
+    case 'cierre_ajuste': return tituloDelAjuste(s.cierreAjuste, 'Ajuste acumulado')
     case 'activacion_reposicion': return `Activación del TAG repuesto ${s.tagNumero ?? '—'}`
     default: {
       const nuevo: never = s.tipo
@@ -122,7 +127,11 @@ export function montoEnHistorial(s: Solicitud): string {
     case 'anulacion': return pesos(s.ticketTotalCentavos)
     case 'suspension': return pesos(totalReembolsado(s.reembolso?.montoCentavos ?? 0, s.devolucionesEnLinea) || null)
     case 'gasto_cancelacion': return pesos(s.gasto?.montoCentavos)
-    case 'cierre_ajuste': return s.cierreAjuste ? formatoMonedaConSigno(s.cierreAjuste.ajusteCentavos).replace('-', '−') : '—'
+    case 'cierre_ajuste': {
+      const a = s.cierreAjuste
+      // En 0 se cambiaron unas piezas por otras, y el título dice cuáles.
+      return !a || a.movimientoCentavos === 0 ? '—' : formatoMonedaConSigno(a.movimientoCentavos ?? a.ajusteCentavos).replace('-', '−')
+    }
     default: return '—'
   }
 }

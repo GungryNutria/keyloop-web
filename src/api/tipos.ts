@@ -4175,6 +4175,10 @@ export interface components {
             cantidad: number;
         };
         CierreAjusteSolicitudDto: {
+            /** @description Lo que metió (+) o quitó (−) esta solicitud, no el acumulado; 0 si solo cambió unas piezas por otras. Nulo si se pidió antes de guardarse este dato. */
+            movimientoCentavos: number | null;
+            /** @description Las piezas de ese movimiento, con signo. Nulo en los mismos casos y en un cierre sin desglose. */
+            movimientoDesglose: components["schemas"]["PiezasAjusteSolicitudDto"][] | null;
             cierreId: string;
             cierreFecha: string;
             saldoCalculadoCentavos: number;
@@ -4830,6 +4834,10 @@ export interface components {
             total: components["schemas"]["SumaSinAutorizacionDto"];
         };
         AjusteAplicadoDto: {
+            /** @description Lo que metió (+) o quitó (−) el último ajuste, no el acumulado; 0 si solo cambió unas piezas por otras. Nulo si se hizo antes de guardarse este dato. */
+            movimientoCentavos: number | null;
+            /** @description Las piezas de ese movimiento, con signo. Nulo en los mismos casos y en un cierre sin desglose. */
+            movimientoDesglose: components["schemas"]["PiezasAjusteDto"][] | null;
             motivo: string;
             solicitadoPor: components["schemas"]["PersonaDto"];
             autorizoPor: components["schemas"]["PersonaDto"];
@@ -4908,6 +4916,10 @@ export interface components {
             ajusteCentavos?: number;
             /** @description El ajuste por billetes y monedas; solo si el cierre tiene desglose. No viene para el cajero. */
             ajusteDesglose?: components["schemas"]["PiezasAjusteDto"][];
+            /** @description Lo que mete (+) o quita (−) esta solicitud, no el acumulado; 0 si solo cambia unas piezas por otras. Nulo si se pidió antes de guardarse este dato. No viene para el cajero. */
+            movimientoCentavos?: number | null;
+            /** @description Las piezas de ese movimiento, con signo. Nulo en los mismos casos y en un cierre sin desglose. No viene para el cajero. */
+            movimientoDesglose?: components["schemas"]["PiezasAjusteDto"][] | null;
         };
         SaldoInicialCorregidoDto: {
             /** @description Con signo. No viene para el cajero. */

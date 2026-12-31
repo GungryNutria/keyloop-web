@@ -95,7 +95,7 @@ const RESUELTAS: Solicitud[] = [
   }),
   resuelta({ id: 'h4', tipo: 'anulacion', estado: 'rechazada', ticketFolio: 1330, ticketTotalCentavos: 35000, motivoRechazo: 'El mes es correcto', creadaEn: '2026-12-04T23:30:00.000Z', resueltaEn: '2026-12-04T23:48:00.000Z' }),
   resuelta({ id: 'h5', tipo: 'gasto_cancelacion', gasto: { id: 'g', folio: 79, montoCentavos: 8500, concepto: 'Agua', estado: 'cancelado' }, motivo: 'Se capturó dos veces', solicitadaPor: LUIS, resueltaPor: YO, creadaEn: '2026-12-03T19:10:00.000Z', resueltaEn: '2026-12-03T19:15:00.000Z' }),
-  resuelta({ id: 'h6', tipo: 'cierre_ajuste', cierreAjuste: { cierreId: 'c', cierreFecha: '2026-12-02', saldoCalculadoCentavos: 150000, ajusteCentavos: -5000, correccionCentavos: 0 }, montoCentavos: -5000, motivo: 'Faltó registrar cambio entregado', solicitadaPor: YO, resueltaPor: YO, autoaprobada: true, creadaEn: '2026-12-03T15:05:00.000Z', resueltaEn: '2026-12-03T15:05:00.000Z' }),
+  resuelta({ id: 'h6', tipo: 'cierre_ajuste', cierreAjuste: { cierreId: 'c', cierreFecha: '2026-12-02', saldoCalculadoCentavos: 150000, ajusteCentavos: -5000, correccionCentavos: 0, movimientoCentavos: null, movimientoDesglose: null }, montoCentavos: -5000, motivo: 'Faltó registrar cambio entregado', solicitadaPor: YO, resueltaPor: YO, autoaprobada: true, creadaEn: '2026-12-03T15:05:00.000Z', resueltaEn: '2026-12-03T15:05:00.000Z' }),
   ...Array.from({ length: 126 }, (_, i) => resuelta({ id: `r${i}`, tipo: 'anulacion', ticketFolio: 1200 - i, ticketTotalCentavos: 35000, creadaEn: '2026-11-10T17:00:00.000Z', resueltaEn: `2026-11-10T18:00:00.${String(999 - i)}Z` })),
 ]
 
@@ -388,11 +388,12 @@ test('el ajuste del administrador sigue igual y sale en el Historial (frame 09)'
   await page.goto('/corte?dia=2026-12-04')
   await page.getByRole('button', { name: 'Meter o quitar dinero hoy' }).click()
   const d = page.getByRole('dialog', { name: /^Meter o quitar dinero hoy/ })
-  await d.getByLabel('Saldo a continuar correcto').fill('1450')
+  await d.getByRole('button', { name: 'Quitar dinero' }).click()
+  await page.locator('#ajuste-5000').fill('1')
   await d.getByLabel('Motivo (obligatorio)').fill('Faltó registrar cambio entregado')
   await revisar(page, '09-ajuste')
-  await d.getByRole('button', { name: 'Aplicar ajuste' }).click()
-  await expect(page.getByText('Saldo ajustado: $1,450.00.')).toBeVisible()
+  await d.getByRole('button', { name: 'Quitar $50' }).click()
+  await expect(page.getByText('Quitaste $50.')).toBeVisible()
   await page.goto('/solicitudes?vista=historial')
-  await expect(page.getByRole('row', { name: /Ajuste del saldo del cierre del 4 dic 2026/ })).toContainText(MARCA)
+  await expect(page.getByRole('row', { name: /Quitar \$50 · corte del 4 dic 2026.*−\$50\.00/ })).toContainText(MARCA)
 })

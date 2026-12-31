@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
-import { ajusteDe, estaAjustado, type CierreHecho } from './cierre'
+import { estaAjustado, type CierreHecho } from './cierre'
 import { antesDeCorregir, avisosAlCajero, comoQuedo, errorAlCorregir, MSG_SIN_RED, pesosORaya, piezasMovidas } from './correccion'
 import { piezasDe } from './denominaciones'
 
@@ -18,9 +18,6 @@ describe('un corte corregido no es un corte ajustado', () => {
   })
   it('al cajero no le llega el saldo de un corte corregido: no se deduce nada', () => {
     expect(estaAjustado({ ...c, ajusteSaldoCentavos: null, saldoAContinuarCentavos: null, saldoDesglose: null, version: undefined, correccionCentavos: undefined, correccionDesglose: undefined, correcciones: undefined })).toBe(false)
-  })
-  it('sin desglose el ajuste sigue saliendo del saldo calculado', () => {
-    expect(ajusteDe(205000, { saldoCalculadoCentavos: 200000, saldoAContinuarCentavos: 200000 })).toMatchObject({ ajusteCentavos: 5000 })
   })
 })
 

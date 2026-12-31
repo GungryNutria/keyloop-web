@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import {
-  ajusteDe, cambioDelEsperado, cifrasVistas, cuentaDe, cuerpoDelCierre, diferenciaDe, errorAlCerrar, esMiCierre, ID_CAMPO, idContado, idRetiro, MSG_API_SIN_DESGLOSE, MSG_OBSERVACIONES, origenDelSaldo,
+  cambioDelEsperado, cifrasVistas, cuentaDe, cuerpoDelCierre, diferenciaDe, errorAlCerrar, esMiCierre, ID_CAMPO, idContado, idRetiro, MSG_API_SIN_DESGLOSE, MSG_OBSERVACIONES, origenDelSaldo,
   pideObservaciones, retiroDeMas, sePuedeContar, soloPagosEnLinea, textoDeDiaSinCerrar, textoDeEfectivoPosterior, textoDeGastosDelCierre, textoDeMovimiento, textoDeTickets, textosDelCambioDeDia, textoSinContar,
   validarConteo,
   type CierreDia, type CierreHecho, type Conteo,
@@ -153,18 +153,6 @@ describe('errorAlCerrar', () => {
   })
   it('SCRUM-79: un día atrasado que dejaría la caja en negativo dice el mensaje de la API', () => {
     expect(errorAlCerrar(error(422, 'EFECTIVO_INSUFICIENTE', 'Este corte dejaría la caja en negativo.'))).toMatchObject({ mensaje: 'Este corte dejaría la caja en negativo.' })
-  })
-})
-
-describe('ajusteDe (UX-D6)', () => {
-  const cierre = { saldoCalculadoCentavos: 273980, saldoAContinuarCentavos: 273980 }
-  it('el ajuste es el total sobre el saldo calculado', () => {
-    expect(ajusteDe(278530, cierre)).toEqual({ ajusteCentavos: 4550, sinCambio: false })
-    expect(ajusteDe(null, cierre)).toBeNull()
-  })
-  it('igual al saldo a continuar actual no cambia nada; volver a 0 con un ajuste previo sí es cambio', () => {
-    expect(ajusteDe(273980, cierre)).toEqual({ ajusteCentavos: 0, sinCambio: true })
-    expect(ajusteDe(273980, { ...cierre, saldoAContinuarCentavos: 278530 })).toEqual({ ajusteCentavos: 0, sinCambio: false })
   })
 })
 
