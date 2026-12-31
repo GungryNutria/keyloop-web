@@ -1,19 +1,16 @@
 import ErrorIcon from '@mui/icons-material/Error'
 import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { memo, useMemo, useState } from 'react'
+import { memo, useMemo } from 'react'
 import { Panel } from '../../componentes/Panel'
 import { cobranza, colores, administrativo } from '../../tema/tokens'
+import { useTandas, VerMas } from './Tandas'
 import { conservaDe, marcasDe, ordenadas, otrosDe, porRevisar, renglonesDe, type Cambios, type Marca, type PersonaQueCambia } from './textosCambios'
 
-/** Con miles de personas pintarlas todas traba la pantalla: se ven por tandas, y las que hay que revisar van en la primera. */
-export const POR_TANDA = 100
 const numero = (n: number) => n.toLocaleString('es-MX')
-const ID = 'cambia-'
 const COLOR: Record<Marca['tono'], { bg: string; ink: string }> = { otra: cobranza.moroso, baja: administrativo.cancelado }
 
-const Persona = memo(function Persona({ p, i }: { p: PersonaQueCambia; i: number }) {
+const Persona = memo(function Persona({ p, id }: { p: PersonaQueCambia; id: string }) {
   const marcas = marcasDe(p)
   const renglones = renglonesDe(p)
   const otros = otrosDe(p)
@@ -32,7 +29,7 @@ const Persona = memo(function Persona({ p, i }: { p: PersonaQueCambia; i: number
     </th>
   )
   return (
-    <tbody id={`${ID}${i}`} tabIndex={-1}>
+    <tbody id={id} tabIndex={-1}>
       {renglones.map((r, k) => (
         <tr key={r.campo}>{k === 0 && quien}<td>{r.dato}</td><td>{r.antes}</td><td><strong>{r.despues}</strong></td></tr>
       ))}
@@ -44,18 +41,12 @@ const Persona = memo(function Persona({ p, i }: { p: PersonaQueCambia; i: number
 
 /** Spec 046: a quién que ya existe le cambiaría los datos la importación, antes de confirmar. Solo se lee. */
 export function PanelCambios({ cambios }: { /** Ausente en una importación anterior a este aviso. */ cambios: Cambios | undefined }) {
-  const [vistas, setVistas] = useState(POR_TANDA)
   const lista = useMemo(() => (cambios ? ordenadas(cambios.lista) : []), [cambios])
+  // Las que hay que revisar van en la primera tanda.
+  const tandas = useTandas(lista.length)
   const revisar = useMemo(() => (cambios ? porRevisar(cambios) : null), [cambios])
   const titulo = 'Personas que van a cambiar'
   if (!cambios) return <Panel titulo={titulo}><Typography role="note">Esta vista previa no dice a quién le cambiarían los datos. Vuelve a subir el archivo para verlo.</Typography></Panel>
-  const faltan = lista.length - vistas
-  const mas = Math.min(POR_TANDA, faltan)
-  const verMas = () => {
-    setVistas(vistas + POR_TANDA)
-    // El botón se va o cambia: el foco sigue en la primera de las nuevas.
-    setTimeout(() => document.getElementById(`${ID}${vistas}`)?.focus(), 0)
-  }
   return (
     <Panel titulo={`${titulo} (${numero(cambios.total)})`}>
       {cambios.total === 0 ? <Typography role="status">A nadie que ya exista le cambian sus datos personales. Sus TAGs y vehículos se ven aparte.</Typography> : <>
@@ -69,15 +60,10 @@ export function PanelCambios({ cambios }: { /** Ausente en una importación ante
           }}>
             <colgroup><col style={{ width: '32%' }} /><col style={{ width: '16%' }} /><col style={{ width: '26%' }} /><col style={{ width: '26%' }} /></colgroup>
             <thead><tr><th scope="col">Persona</th><th scope="col">Dato</th><th scope="col">Antes</th><th scope="col">Después</th></tr></thead>
-            {lista.slice(0, vistas).map((p, i) => <Persona key={`${p.fila}-${p.titularId}`} p={p} i={i} />)}
+            {lista.slice(0, tandas.vistas).map((p, i) => <Persona key={`${p.fila}-${p.titularId}`} p={p} id={tandas.idDe(i)} />)}
           </Box>
         </Box>
-        {faltan > 0 && (
-          <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 3 }}>
-            <Button variant="outlined" onClick={verMas}>Ver {mas} más</Button>
-            <Typography role="status" sx={{ color: 'text.secondary' }}>Se ven {numero(vistas)} de {numero(lista.length)}.</Typography>
-          </Box>
-        )}
+        <VerMas tandas={tandas} />
       </>}
     </Panel>
   )

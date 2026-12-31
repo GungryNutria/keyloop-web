@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { ApiFalsa, CONTRASENA, historialDemo, vistaPreviaImportacion } from './api-falsa'
+import { quieto } from './quieto'
 
 // SPEC 015 (D-9, D-11; docs/diseno/015): panel "Historial de pagos" en la vista previa de importación, contra la API simulada.
 // La unidad es la celda (un TAG en un mes); el historial no cuenta en `conteos`.
@@ -27,6 +28,7 @@ async function subir(page: Page, nombre = 'historial.xlsx') {
 }
 
 async function sinViolacionesGraves(page: Page) {
+  await quieto(page)
   const r = await new AxeBuilder({ page }).analyze()
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'), JSON.stringify(r.violations.map((v) => v.id))).toEqual([])
 }
@@ -46,7 +48,7 @@ test.describe('historial de pagos en la importación (SPEC 015, AC-12)', () => {
   test('ayuda de la pestaña: subtítulo y párrafo de la hoja Historial (frame 04)', async ({ page }) => {
     await entrarComoAdmin(page)
     await page.goto('/configuracion/importar')
-    await expect(page.getByText('Sube calles, titulares, vehículos, TAGs o el historial de pagos de un Excel o CSV; antes de guardar ves qué pasaría.')).toBeVisible()
+    await expect(page.getByText('Sube domicilios, titulares, vehículos, TAGs o el historial de pagos de un Excel o CSV; antes de guardar ves qué pasaría.')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Elige el archivo' })).toContainText('La hoja Historial es opcional: trae cuántos meses pagó cada TAG en cada mes desde marzo de 2022 (columnas tag, mes y meses_pagados). Un archivo puede traer solo esa hoja.')
   })
 
