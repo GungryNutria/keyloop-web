@@ -432,26 +432,16 @@ export class ApiFalsa {
   solicitudDescuento = { montoCentavos: 5000, motivo: 'Convenio de pago puntual', alcance: 'tags', tags: [{ tagId: 'tm1', numero: '10000001', montoCentavos: 5000 }] }
   /** Ids de las solicitudes aprobadas con POST /solicitudes/:id/aprobar. */
   aprobadas: string[] = []
-  /** Calles activas (SPEC 004): GET /calles solo devuelve estas; la baja las quita. */
-  calles: { id: string; nombre: string; claveCorta: string; /** Fija el conteo de GET /calles (lista vieja). */ unidades?: number }[] = [{ id: 'c1', nombre: 'Calle Uno', claveCorta: 'UNO' }]
+  /** `GET /calles` sin parámetros: solo lo pide la web contra una API de antes de los domicilios. */
+  calles = [{ id: 'c1', nombre: 'Calle Uno', claveCorta: 'UNO', unidades: 0 }]
   /** Spec 058: las listas del domicilio y `POST /unidades`; `null`, una API de antes (404). */
   domicilios: DomiciliosFalsos | null = new DomiciliosFalsos()
-  /** Unidades activas por calle: con alguna, la baja y el cambio de clave corta dan 409 CALLE_CON_UNIDADES. */
-  unidadesPorCalle: Record<string, number> = {}
-  /** Si es true, el 409 CALLE_CON_UNIDADES llega sin `detalles.unidades` (la web usa el `mensaje`). */
-  sinDetalleUnidades = false
   /** SCRUM-84: qué pasa con la cuenta al conservarla en `PATCH /titulares/:id`; `fallaEditar` responde ese error en vez de guardar. */
   cambioDePortal: 'movida' | 'separada' | 'ya_tenia' | 'retirada' = 'movida'
   fallaEditar: { estado: number; cuerpo: unknown } | null = null
   /** SCRUM-84: celulares que ya tiene otro titular activo. Salen en la búsqueda (salvo `busquedaCaida`) y se rechazan en todo lo que escribe uno. */
   celularesEnUso: Record<string, { titularId: string; titular: string }> = {}
   busquedaCaida = false
-  /** Cuerpos recibidos por PATCH /calles/:id y los ids de POST /calles/:id/baja, en orden. */
-  callesEditadas: { id: string; cuerpo: Record<string, unknown> }[] = []
-  callesDeBaja: string[] = []
-  /** SPEC 009: cuerpos de POST /calles/:id/transferir y, si se fija, el 409 UNIDADES_EN_CONFLICTO con esa lista (vacía = D-1). */
-  transferencias: { id: string; cuerpo: Record<string, unknown> }[] = []
-  conflictosAlTransferir: { unidadId: string; clave: string; claveDestino: string; existente: { id: string; clave: string } }[] | null = null
   /** Spec 016: movimientos de GET /titulares/:id/historial (cualquier titular) y su primer registro; `fallaHistorial` responde 500. */
   historial: Movimiento[] = historialDeMaria()
   primerRegistro: string | null = '2026-10-01T15:00:00.000Z'
@@ -830,7 +820,7 @@ export class ApiFalsa {
       if (inventario) return inventario
       const acceso = this.acceso028(ruta, url, metodo)
       if (acceso) return acceso
-      const domicilio = await this.domicilios?.responder(metodo, url, () => req.postDataJSON())
+      const domicilio = await this.domicilios?.responder(metodo, url, () => req.postDataJSON(), this.persona.rol)
       if (domicilio) return this.json(ruta, domicilio.estado, domicilio.cuerpo)
       const titulares = this.titularesApi(ruta, url.pathname, metodo)
       if (titulares) return titulares
@@ -909,31 +899,6 @@ export class ApiFalsa {
     return /^\d{10}$/.test(v) ? null : 'Escriba un teléfono de 10 dígitos'
   }
 
-  private calleDto(c: ApiFalsa['calles'][number]) {
-    return { id: c.id, nombre: c.nombre, claveCorta: c.claveCorta, unidades: c.unidades ?? this.unidadesPorCalle[c.id] ?? 0 }
-  }
-
-  /** Como keyloop-api (SPEC 009, R-1): solo el admin; 400 si destino = origen; 404 si alguna no está activa; todo o nada. */
-  private transferirCalle(ruta: Route, id: string, b: Record<string, unknown>) {
-    this.transferencias.push({ id, cuerpo: b })
-    if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
-    if (b.calleDestinoId === id) return this.error400(ruta, 'calleDestinoId', 'La calle destino debe ser otra.')
-    const origen = this.calles.find((x) => x.id === id)
-    const destino = this.calles.find((x) => x.id === b.calleDestinoId)
-    if (!origen || !destino) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró lo que buscas.' })
-    if (this.conflictosAlTransferir) {
-      return this.json(ruta, 409, { codigo: 'UNIDADES_EN_CONFLICTO', mensaje: 'Algunas unidades chocan con claves que ya existen: no se movió nada.', detalles: { conflictos: this.conflictosAlTransferir } })
-    }
-    const n = this.unidadesPorCalle[id] ?? 0
-    const unidades = Array.from({ length: n }, (_, i) => ({ id: `u-${id}-${i}`, claveAntes: `${origen.claveCorta}-A-${101 + i}`, claveDespues: `${destino.claveCorta}-A-${101 + i}` }))
-    this.unidadesPorCalle[destino.id] = (this.unidadesPorCalle[destino.id] ?? 0) + n
-    this.unidadesPorCalle[id] = 0
-    delete origen.unidades
-    const vistaOrigen = this.calleDto(origen)
-    if (b.darDeBaja === true) this.calles = this.calles.filter((x) => x !== origen)
-    return this.json(ruta, 200, { origen: vistaOrigen, destino: this.calleDto(destino), unidades, origenEnBaja: b.darDeBaja === true })
-  }
-
   /** SCRUM-84: el 409 `CELULAR_EN_USO` de la API; `null` si nadie lo tiene. */
   private enUso(celular: unknown) {
     const detalles = this.celularesEnUso[String(celular)]
@@ -944,30 +909,7 @@ export class ApiFalsa {
   /** Titulares y su "completar" (REQ-129): solo escribe lo vacío; un dato ya capturado da 409 y no se escribe nada. */
   private titularesApi(ruta: Route, ruta_: string, metodo: string): Promise<void> | undefined {
     const req = ruta.request()
-    if (ruta_ === '/api/v1/calles' && metodo === 'GET') return this.json(ruta, 200, this.calles.map((c) => this.calleDto(c)))
-    const transferir = /^\/api\/v1\/calles\/([^/]+)\/transferir$/.exec(ruta_)
-    if (transferir && metodo === 'POST') return this.transferirCalle(ruta, transferir[1]!, (req.postDataJSON() ?? {}) as Record<string, unknown>)
-    const calle = /^\/api\/v1\/calles\/([^/]+)(\/baja)?$/.exec(ruta_)
-    if (calle && ((metodo === 'PATCH' && !calle[2]) || (metodo === 'POST' && calle[2]))) {
-      // Como keyloop-api (SPEC 004, R-1 y R-2): solo el administrador; con unidades activas, ni baja ni cambio de clave.
-      if (this.persona!.rol !== 'administrador') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
-      const c = this.calles.find((x) => x.id === calle[1])
-      if (!c) return this.json(ruta, 404, { codigo: 'NO_ENCONTRADO', mensaje: 'No se encontró.' })
-      const unidades = this.unidadesPorCalle[c.id] ?? 0
-      const conUnidades = (mensaje: string) => this.json(ruta, 409, { codigo: 'CALLE_CON_UNIDADES', mensaje, ...(this.sinDetalleUnidades ? {} : { detalles: { unidades } }) })
-      if (calle[2]) {
-        this.callesDeBaja.push(c.id)
-        // Una lista vieja (`unidades` fijo) se pone al día con el 409, como al releer la API.
-        if (unidades > 0) { delete c.unidades; return conUnidades(`La calle tiene ${unidades} unidades: no se puede eliminar.`) }
-        this.calles = this.calles.filter((x) => x !== c)
-        return this.json(ruta, 200, this.calleDto(c))
-      }
-      const b = (req.postDataJSON() ?? {}) as Record<string, unknown>
-      this.callesEditadas.push({ id: c.id, cuerpo: b })
-      if (typeof b.claveCorta === 'string' && b.claveCorta !== c.claveCorta && unidades > 0) return conUnidades(`La calle tiene ${unidades} unidades: no se puede cambiar su clave corta.`)
-      Object.assign(c, b)
-      return this.json(ruta, 200, this.calleDto(c))
-    }
+    if (ruta_ === '/api/v1/calles' && metodo === 'GET') return this.json(ruta, 200, this.calles)
     if (/^\/api\/v1\/titulares\/[^/]+\/historial$/.test(ruta_) && metodo === 'GET') {
       // Como keyloop-api (spec 016): `bitacora.ver` (el cajero recibe 403), filtro por tipo y página; `primerRegistro` sin filtro.
       if (this.persona!.rol === 'cajero') return this.json(ruta, 403, { codigo: 'SIN_PERMISO', mensaje: 'No tienes permiso para esta acción.' })
