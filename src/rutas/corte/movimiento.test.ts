@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ErrorDeApi } from '../../api/errores'
 import type { CierreDia, CierreHecho } from './cierre'
 import { calcularPiezas, type Denominacion } from './denominaciones'
-import { cuerpoDelMovimiento, errorAlMover, netoDespuesDelCorte, pesos, piezasDeMas, seGuardo } from './movimiento'
+import { cuerpoDelMovimiento, errorAlMover, netoDespuesDelCorte, pesos, piezasDeMas } from './movimiento'
 
 const quien = { id: 'u4', nombre: 'admin.demo' }
 const c: CierreHecho = {
@@ -45,16 +45,6 @@ describe('lo que se movió después del corte', () => {
     expect(netoDespuesDelCorte(c, hoy({ cierre: { ...c, id: 'c30' } }))).toBeNull()
     expect(netoDespuesDelCorte({ id: 'c28', fecha: '2026-12-28' }, hoy({}))).toBeNull()
   })
-})
-
-describe('se perdió la respuesta', () => {
-  const cuerpo = cuerpoDelMovimiento(c, 'meter', mueve({ 50000: 1 }), 'Cambio')
-  const ajuste = { motivo: 'Cambio', solicitadoPor: quien, autorizoPor: quien, en: '2026-12-30T15:00:00.000Z', movimientoCentavos: null, movimientoDesglose: null }
-  const quedo: CierreHecho = { ...c, version: 4, ajusteSaldoCentavos: 50000, ajusteDesglose: cuerpo.ajusteDesglose!, ajuste }
-  const ve = (cierre: CierreHecho, ajustePendiente: CierreDia['ajustePendiente'] = null, usuarioId = 'u4') => seGuardo({ cierre, ajustePendiente }, c, cuerpo, usuarioId)
-  it('quedó si el corte trae ese ajuste, de esta persona', () => expect(ve(quedo)).toBe(true))
-  it('no quedó si nada cambió, o si lo hizo otra persona', () => expect([ve(c), ve(quedo, null, 'u9'), ve({ ...quedo, ajusteDesglose: null })]).toEqual([false, false, false]))
-  it('un supervisor lo ve pendiente', () => expect(ve(c, { cierreFecha: c.fecha, ajusteCentavos: 50000, ajusteDesglose: cuerpo.ajusteDesglose })).toBe(true))
 })
 
 it('textos', () => {

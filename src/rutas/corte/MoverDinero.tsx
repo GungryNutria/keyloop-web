@@ -8,6 +8,7 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Typography from '@mui/material/Typography'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { BotonDirecto } from '../../componentes/AccionDirecta'
 import { useAviso } from '../../componentes/Avisos'
@@ -16,13 +17,15 @@ import { pieDeFormulario, TituloDeDialogo, useDialogoCompleto } from '../../comp
 import { esSinConexion } from '../../lib/accionDirecta'
 import { formatoMoneda } from '../../lib/formato'
 import { conSigno } from './AnuladosSinAutorizacion'
-import type { CierreDia } from './cierre'
-import { CorteCambio, useCorteDeHoy, useMoverDinero } from './datos'
+import type { CierreDia, CierreHecho } from './cierre'
+import { CorteCambio, refrescarAjuste, useCorteDeHoy, useMoverDinero } from './datos'
 import { BILLETES, MONEDAS, piezasDe, piezasEscritas, SIN_CONTAR, sumaDe, TODAS, type Captura, type Denominacion } from './denominaciones'
 import { AVISO, MONO } from './Etiquetas'
 import { GrupoDePiezas } from './GrupoDePiezas'
 import { ID_MOTIVO, MotivoDelAjuste } from './MotivoDelAjuste'
 import { accionDe, cuerpoDelMovimiento, errorAlMover, netoDespuesDelCorte, pesos, piezasDeMas, soloHay, type ErroresDelMovimiento, type Sentido } from './movimiento'
+import { borrarDuda, leerDuda, type MovimientoEnDuda } from './movimientoEnDuda'
+import { MovimientoSinSaberse } from './MovimientoSinSaberse'
 import { Renglon } from './Renglon'
 
 const ID_TITULO = 'ajuste-titulo'
@@ -33,29 +36,67 @@ const idSentido = (s: Sentido) => `ajuste-${s}`
 const aLaVista = (n: HTMLElement | null) => n?.scrollIntoView?.({ block: 'nearest' })
 const SENTIDOS = [['meter', 'Meter dinero', AddIcon], ['quitar', 'Quitar dinero', RemoveIcon]] as const
 
+interface Props { d: CierreDia; privadaId: string | undefined; usuarioId: string; admin: boolean; onCerrar: () => void }
+
 /**
  * El dinero que se mete o se quita de la caja hoy: con qué billetes y monedas, cuánto queda y por qué. El administrador lo aplica; el supervisor lo pide y
- * queda una solicitud `cierre_ajuste`. Se anota en el último corte, con desglose o sin él.
+ * queda una solicitud `cierre_ajuste`. Se anota en el último corte, con desglose o sin él. Si uno de antes quedó sin saberse, primero ese.
  */
-export function MoverDinero({ d, privadaId, usuarioId, admin, onCerrar }: { d: CierreDia; privadaId: string | undefined; usuarioId: string; admin: boolean; onCerrar: () => void }) {
-  // La cuenta es contra el corte que se vio. Si alguien lo mueve, no se manda: se muestra la cuenta nueva y se guarda otra vez.
-  const [visto, setVisto] = useState({ d, vez: 0, enDuda: false })
-  const c = visto.d.cierre!
+export function MoverDinero(p: Props) {
+  const [duda, setDuda] = useState(() => { const m = leerDuda(p.usuarioId, p.privadaId); return m && { m, reciente: false } })
   const avisar = useAviso()
   const completo = useDialogoCompleto()
+  const [enviando, setEnviando] = useState(false)
+  /** Viene del aviso: el foco no se queda en un botón que ya no está. */
+  const [otro, setOtro] = useState(false)
+  const clientes = useQueryClient()
+  const cerrar = () => {
+    if (enviando) return
+    // Pudo quedar guardado: que el corte diga lo que hay.
+    if (duda) refrescarAjuste(clientes)
+    p.onCerrar()
+  }
+  const alGuardar = (centavos: number) => {
+    const que = pesos(Math.abs(centavos))
+    avisar(p.admin ? `${centavos < 0 ? 'Quitaste' : 'Metiste'} ${que}.` : `Pediste ${centavos < 0 ? 'quitar' : 'meter'} ${que}. Un administrador lo autoriza en Solicitudes.`)
+    p.onCerrar()
+  }
+  return (
+    // Un clic afuera no cierra: ahí cae el segundo de un doble clic en el botón que lo abre, y se perdería lo escrito.
+    <Dialog open onClose={(_, razon) => { if (razon !== 'backdropClick') cerrar() }} fullWidth fullScreen={completo} aria-labelledby={ID_TITULO} slotProps={{ paper: { sx: completo ? undefined : { maxWidth: 780 } } }}>
+      <TituloDeDialogo id={ID_TITULO} onCerrar={cerrar}>{p.admin ? 'Meter o quitar dinero hoy' : 'Pedir ajuste de saldo'}</TituloDeDialogo>
+      {duda ? (
+        <MovimientoSinSaberse
+          m={duda.m} reciente={duda.reciente} admin={p.admin} usuarioId={p.usuarioId} privadaId={p.privadaId} onCerrar={cerrar} onGuardado={() => alGuardar(duda.m.centavos)}
+          onOtro={() => { borrarDuda(p.usuarioId, p.privadaId); setDuda(null); setOtro(true) }}
+        />
+      ) : <Formulario {...p} otro={otro} onCerrar={cerrar} onEnviando={setEnviando} onGuardado={alGuardar} onDuda={(m, reciente) => { setEnviando(false); setDuda({ m, reciente }) }} />}
+    </Dialog>
+  )
+}
+
+function Formulario({ d, privadaId, usuarioId, admin, otro, onCerrar, onEnviando, onGuardado, onDuda }: Props & {
+  otro: boolean
+  onEnviando: (enviando: boolean) => void
+  onGuardado: (centavos: number) => void
+  onDuda: (m: MovimientoEnDuda, reciente: boolean) => void
+}) {
+  // La cuenta es contra el corte que se vio. Si alguien lo mueve, no se manda: se muestra la cuenta nueva y se guarda otra vez.
+  const [visto, setVisto] = useState<{ d: CierreDia; vez: number; ultimo: CierreHecho['ajuste'] }>({ d, vez: 0, ultimo: null })
+  const c = visto.d.cierre!
   const hoy = useCorteDeHoy(privadaId)
   const [sentido, setSentido] = useState<Sentido | null>(null)
   const [escrito, setEscrito] = useState<Captura>(SIN_CONTAR)
   const [motivo, setMotivo] = useState('')
   const [errores, setErrores] = useState<ErroresDelMovimiento>({})
-  /** Se mandó y no se sabe si quedó guardado: solo se reintenta lo mismo o se cierra. */
-  const [enDuda, setEnDuda] = useState(false)
-  /** Con un movimiento que pudo guardarse, no se manda otro hasta que la persona diga que revisó. */
+  /** Si lo último que se guardó es de esta persona, puede ser este mismo: no se manda hasta que diga que es otro. */
   const [revisado, setRevisado] = useState(false)
   const aviso = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (otro) document.getElementById(idSentido('meter'))?.focus() }, [otro])
   useEffect(() => { if (visto.vez) aviso.current?.focus() }, [visto.vez])
 
-  const faltaRevisar = visto.enDuda && !revisado
+  const mio = visto.ultimo?.solicitadoPor.id === usuarioId
+  const faltaRevisar = mio && !revisado
   const quita = sentido === 'quitar'
   const mueve = piezasEscritas(escrito)
   const total = sumaDe(mueve)
@@ -68,34 +109,22 @@ export function MoverDinero({ d, privadaId, usuarioId, admin, onCerrar }: { d: C
   const errorDeCifra = errores.cifra ?? (pasa ? soloHay(hayAhora) : undefined)
   const seSabe = hayAhora !== null && !pasa && !deMas.length
 
-  const { enviando, enviar, refrescar } = useMoverDinero({
+  const { enviando, enviar } = useMoverDinero({
     visto: c, privadaId, usuarioId,
-    alTerminar: () => {
-      avisar(admin ? `${quita ? 'Quitaste' : 'Metiste'} ${pesos(total)}.` : `Pediste ${sentido} ${pesos(total)}. Un administrador lo autoriza en Solicitudes.`)
-      onCerrar()
-    },
-    alFallar: (e, mandado) => {
-      if (e instanceof CorteCambio) {
-        setErrores({})
-        setEnDuda(false)
+    alTerminar: () => onGuardado(quita ? -total : total),
+    alFallar: (e, duda) => {
+      onEnviando(false)
+      // Con otra anotación, la dejó otra pestaña y esto no se mandó.
+      if (duda) onDuda(duda, duda.corte.id === c.id && duda.corte.version === c.version && duda.cuerpo.ajusteCentavos === cuerpoDelMovimiento(c, sentido!, mueve, motivo).ajusteCentavos)
+      else if (e instanceof CorteCambio) {
+        setErrores(e.ahora.cierre ? {} : { general: 'No se guardó. Cierra esta ventana y ábrela otra vez.' })
         setRevisado(false)
-        if (e.ahora.cierre) setVisto((v) => ({ d: e.ahora, vez: v.vez + 1, enDuda }))
-        return
-      }
-      const duda = esSinConexion(e) && mandado
-      setEnDuda(duda)
-      setErrores(!esSinConexion(e) ? errorAlMover(e) : {
-        general: duda ? 'No se pudo conectar y no sabemos si se guardó. Toca «Reintentar»: no se guarda dos veces.' : 'No se pudo conectar. No se guardó nada. Revisa la conexión e intenta otra vez.',
-      })
+        const ajuste = e.ahora.cierre?.ajuste ?? null
+        if (e.ahora.cierre) setVisto((v) => ({ d: e.ahora, vez: v.vez + 1, ultimo: ajuste?.en === c.ajuste?.en ? null : ajuste }))
+      } else setErrores(esSinConexion(e) ? { general: 'No se pudo conectar. No se guardó nada. Revisa la conexión e intenta otra vez.' } : errorAlMover(e))
     },
   })
 
-  const cerrar = () => {
-    if (enviando) return
-    // Pudo quedar guardado: que el corte diga lo que hay.
-    if (enDuda) refrescar()
-    onCerrar()
-  }
   const elegir = (s: Sentido) => {
     if (s === sentido) return
     setSentido(s)
@@ -104,19 +133,18 @@ export function MoverDinero({ d, privadaId, usuarioId, admin, onCerrar }: { d: C
   }
   const guardar = () => {
     if (!sentido || hayAhora === null || faltaRevisar) return
-    if (!enDuda) {
-      const e: ErroresDelMovimiento = {}
-      if (!total) e.cifra = sinPiezas ? 'No hay billetes ni monedas para quitar.' : `Escribe cuántos billetes o monedas ${quita ? 'quitas' : 'metes'}.`
-      if (!motivo.trim()) e.motivo = 'Escribe el motivo.'
-      setErrores(e)
-      const primera = deMas[0] ?? TODAS.find((x) => (total ? mueve[x] > 0 : !quita || !hay || hay[x] > 0)) ?? null
-      const foco = deMas.length || e.cifra || pasa ? (primera ? idDe(primera) : idSentido(sentido)) : e.motivo ? ID_MOTIVO : null
-      if (foco) {
-        document.getElementById(foco)?.focus()
-        return
-      }
+    const e: ErroresDelMovimiento = {}
+    if (!total) e.cifra = sinPiezas ? 'No hay billetes ni monedas para quitar.' : `Escribe cuántos billetes o monedas ${quita ? 'quitas' : 'metes'}.`
+    if (!motivo.trim()) e.motivo = 'Escribe el motivo.'
+    setErrores(e)
+    const primera = deMas[0] ?? TODAS.find((x) => (total ? mueve[x] > 0 : !quita || !hay || hay[x] > 0)) ?? null
+    const foco = deMas.length || e.cifra || pasa ? (primera ? idDe(primera) : idSentido(sentido)) : e.motivo ? ID_MOTIVO : null
+    if (foco) {
+      document.getElementById(foco)?.focus()
+      return
     }
-    enviar(cuerpoDelMovimiento(c, sentido, mueve, motivo))
+    onEnviando(true)
+    enviar({ cuerpo: cuerpoDelMovimiento(c, sentido, mueve, motivo), centavos: quita ? -total : total })
   }
 
   const grupo = (titulo: 'Billetes' | 'Monedas', todas: readonly Denominacion[]) => {
@@ -133,27 +161,23 @@ export function MoverDinero({ d, privadaId, usuarioId, admin, onCerrar }: { d: C
   const posterior = d.efectoPosteriorCentavos
 
   return (
-    // Un clic afuera no cierra: ahí cae el segundo de un doble clic en el botón que lo abre, y se perdería lo escrito.
-    <Dialog open onClose={(_, razon) => { if (razon !== 'backdropClick') cerrar() }} fullWidth fullScreen={completo} aria-labelledby={ID_TITULO} slotProps={{ paper: { sx: completo ? undefined : { maxWidth: 780 } } }}>
-      <TituloDeDialogo id={ID_TITULO} onCerrar={cerrar}>{admin ? 'Meter o quitar dinero hoy' : 'Pedir ajuste de saldo'}</TituloDeDialogo>
-      {/* Con lo capturado bloqueado no queda nada que enfocar: así se puede recorrer con el teclado. */}
-      <DialogContent tabIndex={enDuda ? 0 : undefined}>
+    <>
+      <DialogContent>
         {visto.vez > 0 && (
           <Box ref={aviso} tabIndex={-1} role="alert" sx={{ ...AVISO, mb: 3, outline: 'none' }}>
-            <Typography sx={{ fontWeight: 700 }}>{visto.enDuda ? 'La caja cambió y no sabemos si tu movimiento se guardó.' : 'La caja cambió y tu movimiento no se guardó.'}</Typography>
-            {visto.enDuda ? (
-              <>
-                <Typography>No lo repitas sin revisar: se podría guardar dos veces. Mira cuánto hay ahora en la caja.</Typography>
-                {c.ajuste && <Typography sx={{ mt: 1, overflowWrap: 'anywhere' }}><b>Último movimiento guardado:</b> {c.ajuste.movimientoCentavos != null && `${accionDe(c.ajuste.movimientoCentavos, c.ajuste.movimientoDesglose)} · `}{c.ajuste.motivo} · {c.ajuste.solicitadoPor.nombre}</Typography>}
-                <FormControlLabel
-                  control={<Checkbox checked={revisado} onChange={(_, v) => setRevisado(v)} />} sx={{ mt: 1, minHeight: 44 }}
-                  label="Ya revisé y mi movimiento no se guardó."
-                />
-              </>
-            ) : <Typography>Otra persona la movió mientras escribías. Revisa la cuenta nueva y, si está bien, guarda otra vez.</Typography>}
+            <Typography sx={{ fontWeight: 700 }}>La caja cambió y tu movimiento no se guardó.</Typography>
+            {visto.ultimo && (
+              <Typography sx={{ overflowWrap: 'anywhere' }}>
+                {mio ? 'Antes se guardó otro tuyo: ' : `Antes se guardó uno de ${visto.ultimo.solicitadoPor.nombre}: `}
+                {visto.ultimo.movimientoCentavos != null && <b>{accionDe(visto.ultimo.movimientoCentavos, visto.ultimo.movimientoDesglose)} · </b>}{visto.ultimo.motivo}
+              </Typography>
+            )}
+            {mio
+              ? <FormControlLabel control={<Checkbox checked={revisado} onChange={(_, v) => setRevisado(v)} />} sx={{ mt: 1, minHeight: 44 }} label="Ya revisé: este es otro movimiento." />
+              : <Typography>Revisa la cuenta nueva y, si está bien, guarda otra vez.</Typography>}
           </Box>
         )}
-        <Box inert={enDuda || enviando}>
+        <Box inert={enviando}>
           {!admin && <Typography sx={{ mb: 2 }}>Un administrador lo autoriza en Solicitudes. Mientras tanto no se puede cerrar el día siguiente.</Typography>}
           <Typography sx={{ fontWeight: 600 }}>Hay en la caja</Typography>
           <Typography sx={{ ...MONO, fontSize: 28, fontWeight: 700 }}>{hayAhora === null ? '—' : formatoMoneda(hayAhora)}</Typography>
@@ -206,13 +230,13 @@ export function MoverDinero({ d, privadaId, usuarioId, admin, onCerrar }: { d: C
         )}
       </DialogContent>
       <DialogActions sx={{ ...pieDeFormulario, pt: 3 }}>
-        <Button variant="outlined" onClick={cerrar} sx={{ gap: 2, minHeight: 44 }}>{enDuda ? 'Cerrar' : 'Volver'} <Tecla>Esc</Tecla></Button>
+        <Button variant="outlined" onClick={onCerrar} sx={{ gap: 2, minHeight: 44 }}>Volver <Tecla>Esc</Tecla></Button>
         {sentido && (
-          <BotonDirecto enviando={enviando} textoEnviando="Guardando…" enDuda={enDuda} onClick={guardar} disabled={hayAhora === null || faltaRevisar} sx={{ minHeight: 44 }}>
+          <BotonDirecto enviando={enviando} textoEnviando="Guardando…" onClick={guardar} disabled={hayAhora === null || faltaRevisar} sx={{ minHeight: 44 }}>
             {`${admin ? (quita ? 'Quitar' : 'Meter') : `Pedir ${sentido}`} ${pesos(total)}`}
           </BotonDirecto>
         )}
       </DialogActions>
-    </Dialog>
+    </>
   )
 }
