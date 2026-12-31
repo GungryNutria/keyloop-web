@@ -3,7 +3,8 @@ import { ThemeProvider } from '@mui/material/styles'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tema } from '../../tema/tema'
-import { PanelCambios, POR_TANDA } from './PanelCambios'
+import { PanelCambios } from './PanelCambios'
+import { POR_TANDA } from './Tandas'
 import type { Cambios, PersonaQueCambia } from './textosCambios'
 
 // Spec 046: a quién le cambiaría los datos la importación. Personas, TAGs y casas inventados.
