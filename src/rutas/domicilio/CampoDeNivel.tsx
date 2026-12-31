@@ -21,22 +21,26 @@ const REINTENTAR = '+reintentar'
 const OPACO = (color: string) => ({ bgcolor: 'background.paper', backgroundImage: `linear-gradient(${color}, ${color})` })
 
 /** Un nivel del domicilio: una lista en la que se escribe. */
-export function CampoDeNivel({ nivel, id, opciones, valor, onElegir, onAgregar, cargando, fallo, onReintentar, bloqueado, detras, error }: {
+export function CampoDeNivel({ nivel, etiqueta = ETIQUETA[nivel], id, opciones, valor, onElegir, onAgregar, cargando, fallo, onReintentar, bloqueado, detras = false, error, ayuda, autoFocus }: {
   nivel: Nivel
+  etiqueta?: string
   id: string
   opciones: readonly Opcion[]
   valor: Opcion | null
   onElegir: (id: string) => void
-  /** Con lo que se había escrito. */
-  onAgregar: (texto: string) => void
+  /** Con lo que se había escrito. Sin él, solo se elige de la lista. */
+  onAgregar?: (texto: string) => void
   cargando: boolean
   fallo: boolean
   onReintentar: () => void
   /** Por qué todavía no se puede elegir. */
   bloqueado: string | null
   /** Con el diálogo de agregar encima: el foco que pase por aquí no abre la lista. */
-  detras: boolean
+  detras?: boolean
   error?: string
+  ayuda?: string
+  /** En un diálogo: el foco llega aquí al abrirlo, sin abrir la lista. */
+  autoFocus?: boolean
 }) {
   // Lo escrito vive aquí hasta elegir: salir del campo no elige nada y regresa lo que había.
   const [texto, setTexto] = useState<string | null>(null)
@@ -48,13 +52,13 @@ export function CampoDeNivel({ nivel, id, opciones, valor, onElegir, onAgregar, 
     if (cargando) return []
     const n = normalizar(q)
     const aparte = (donde: Opcion['aparte']) => opciones.filter((o) => o.aparte === donde && (n.length < 2 ? !n : normalizar(o.nombre).includes(n)))
-    return [...aparte('antes'), ...buscar(nivel, opciones.filter((o) => !o.aparte), q), ...aparte('despues'), { id: AGREGAR, nombre: `No está en la lista: agregar${q.trim() ? ` «${q.trim()}»` : ''}` }]
+    return [...aparte('antes'), ...buscar(nivel, opciones.filter((o) => !o.aparte), q), ...aparte('despues'), ...(onAgregar ? [{ id: AGREGAR, nombre: `No está en la lista: agregar${q.trim() ? ` «${q.trim()}»` : ''}` }] : [])]
   }
   const elegir = (o: Opcion) => {
     // Si se escribió el nombre exacto, MUI no llama `onInputChange` al elegirlo: lo escrito se suelta aquí, al cerrar la lista y al salir del campo.
     setTexto(null)
     if (o.id === REINTENTAR) onReintentar()
-    else if (o.id === AGREGAR) onAgregar(escrito)
+    else if (o.id === AGREGAR) onAgregar?.(escrito)
     else onElegir(o.id)
   }
 
@@ -83,15 +87,16 @@ export function CampoDeNivel({ nivel, id, opciones, valor, onElegir, onAgregar, 
         disabled={!!bloqueado}
         loading={cargando}
         loadingText="Cargando…"
+        noOptionsText="No hay ninguno con ese nombre."
         openText="Ver la lista"
         closeText="Ocultar la lista"
-        openOnFocus
+        openOnFocus={!autoFocus}
         selectOnFocus
         // Sin nada escrito no se resalta nada: el segundo Enter de quien acaba de elegir no escoge por su cuenta en la lista que sigue.
         autoHighlight={escrito !== '' || fallo}
         disableCloseOnSelect={fallo}
         slotProps={{
-          listbox: { 'aria-label': ETIQUETA[nivel], 'aria-labelledby': undefined, sx: { p: 0, maxHeight: 264 } },
+          listbox: { 'aria-label': etiqueta, 'aria-labelledby': undefined, sx: { p: 0, maxHeight: 264 } },
         }}
         renderOption={({ key, ...props }, o) => (o.id === AGREGAR ? (
           <Box component="li" key={key} {...props} sx={{
@@ -107,7 +112,7 @@ export function CampoDeNivel({ nivel, id, opciones, valor, onElegir, onAgregar, 
           </Box>
         ))}
         renderInput={(params) => (
-          <Campo {...params} etiqueta={ETIQUETA[nivel]} placeholder={bloqueado ?? 'Escribe o elige…'} error={!!error} helperText={error} />
+          <Campo {...params} etiqueta={etiqueta} placeholder={bloqueado ?? 'Escribe o elige…'} error={!!error} helperText={error ?? ayuda} autoFocus={autoFocus} />
         )}
       />
     </Box>
