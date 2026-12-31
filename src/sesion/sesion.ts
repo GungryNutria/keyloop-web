@@ -4,6 +4,7 @@ import { comoErrorDeApi, errorDeRed } from '../api/errores'
 import type { components } from '../api/tipos'
 import { borrarAjenas, borrarAltaEnCurso, borrarMenosDudas, claveDeAlta } from '../lib/altaEnCurso'
 import { borrarConteos } from '../lib/conteoEnCurso'
+import { borrarPorSaber } from '../lib/importacionPorSaber'
 
 export type SesionVista = components['schemas']['SesionVistaDto']
 export type Rol = SesionVista['usuario']['rol']
@@ -71,6 +72,7 @@ export const cambiarContrasena = (actual: string, nueva: string) =>
 export const salir = () => {
   borrarAltaEnCurso()
   borrarConteos()
+  borrarPorSaber()
   return exigir(api.DELETE('/api/v1/sesion'))
 }
 

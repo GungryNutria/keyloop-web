@@ -80,7 +80,7 @@ export function textoTagsInexistentes(h: Historial, privada: string): { encabeza
   }
 }
 
-const filasValidas = (n: number) => `${n} ${n === 1 ? 'fila válida' : 'filas válidas'}`
+const filasValidas = (n: number) => `${formatoNumero(n)} ${n === 1 ? 'fila válida' : 'filas válidas'}`
 
 /** Qué se va a importar: decide el botón, el diálogo y el atajo Enter (`validas > 0 || historialEntra`). */
 export type Modo = 'filas' | 'historial' | 'ambos' | 'nada'
