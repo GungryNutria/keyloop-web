@@ -8,9 +8,9 @@ import { Ruta } from '../../componentes/Ruta'
 import { SoloEscritorio } from '../../componentes/SoloEscritorio'
 import type { SesionVista } from '../../sesion/sesion'
 import { Caja } from './Caja'
-import { Calles } from './Calles'
 import { Ciclos } from './Ciclos'
 import { Cobranza } from './Cobranza'
+import { Domicilios } from './domicilios/Domicilios'
 import { Importacion } from './Importacion'
 import { Logo } from './Logo'
 import { Precios } from './Precios'
@@ -25,11 +25,11 @@ const PESTANAS = [
   { id: 'promos', etiqueta: 'Promos' },
   { id: 'ciclos', etiqueta: 'Ciclos' },
   { id: 'cobranza', etiqueta: 'Cobranza' },
-  // SCRUM-82: la única que se abre en celular.
+  // SCRUM-82: se abre en celular, como Domicilios.
   { id: 'caja', etiqueta: 'Caja' },
   { id: 'logo', etiqueta: 'Logo' },
   { id: 'ticket', etiqueta: 'Ticket' },
-  { id: 'calles', etiqueta: 'Calles' },
+  { id: 'domicilios', etiqueta: 'Domicilios' },
   { id: 'usuarios', etiqueta: 'Usuarios' },
   { id: 'privadas', etiqueta: 'Privadas' },
   { id: 'importar', etiqueta: 'Importar' },
@@ -43,7 +43,7 @@ const SUBTITULO: Record<string, (privada: string, empresa: string) => string> = 
   caja: (p) => `El dinero con el que empieza la caja de ${p}. No cambia las otras privadas.`,
   logo: () => 'El logo de la empresa lo usan todas las privadas que no tienen uno propio.',
   ticket: () => 'El espacio publicitario es de esta privada; no cambia las otras privadas.',
-  calles: (p) => `Las calles son de ${p}; con ellas se arman las claves de las unidades.`,
+  domicilios: (p) => `Las colonias, calles, edificios y departamentos de ${p}. De aquí salen las listas de la caja.`,
   usuarios: (_p, e) => `Los usuarios son de la empresa ${e}; aquí se les asignan privadas.`,
   privadas: (_p, e) => `Las privadas son de ${e}. Dar de alta una no cambia la privada que estás usando.`,
   importar: () => 'Sube domicilios, titulares, vehículos, TAGs o el historial de pagos de un Excel o CSV; antes de guardar ves qué pasaría.',
@@ -54,12 +54,14 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
   const { pestana } = useParams()
   if (sesion.usuario.rol !== 'administrador') return <SinPermiso pantalla="Configuración" quien="del administrador" rol={sesion.usuario.rol} />
   const privada = sesion.privadaActiva?.nombre ?? ''
+  // La pestaña se llamaba «Calles» hasta la spec 058 (E4).
+  if (pestana === 'calles') return <Navigate to="/configuracion/domicilios" replace />
   if (!PESTANAS.some((p) => p.id === pestana)) return <Navigate to="/configuracion/precios" replace />
   const id = pestana as (typeof PESTANAS)[number]['id']
   const etiqueta = PESTANAS.find((p) => p.id === id)!.etiqueta
 
   return (
-    <SoloEscritorio minimo={id === 'caja' ? 0 : 600} pantalla="La configuración">
+    <SoloEscritorio minimo={id === 'caja' || id === 'domicilios' ? 0 : 600} pantalla="La configuración">
       <Ruta tramos={[{ etiqueta: 'Configuración', a: '/configuracion' }, { etiqueta }]} />
       <Typography variant="h1" component="h1">Configuración · {etiqueta}</Typography>
       <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
@@ -78,7 +80,7 @@ export function Configuracion({ sesion }: { sesion: SesionVista }) {
         {id === 'caja' && <Caja key={sesion.privadaActiva?.id} sesion={sesion} />}
         {id === 'logo' && <Logo sesion={sesion} />}
         {id === 'ticket' && <Ticket />}
-        {id === 'calles' && <Calles />}
+        {id === 'domicilios' && <Domicilios key={sesion.privadaActiva?.id} />}
         {id === 'usuarios' && <Usuarios sesion={sesion} />}
         {id === 'privadas' && <Privadas />}
         {id === 'importar' && <SoloEscritorio minimo={1024} pantalla="La importación" encabezado={2}><Importacion privada={privada} /></SoloEscritorio>}
